@@ -50,6 +50,16 @@ TRAF = ['TRAF%d.DAT' % n for n in range(9)]
 BO = ['BO%02d.DAT' % c for c in range(14)]   # (filas 1 y 6 de 0x35a738: OutRun y misiones de C2C, conv_bo.py)
 COLBK = ['COLBK%02d.DAT' % k for k in (10, 11, 12, 13, 14, 25, 26, 27, 28, 29)]
 FIN = ['FIN.DAT', 'GOVER.DAT', 'FINC2C.DAT', 'GOALT.DAT']       # (conv_fin.py; FINC2C: el modo 35 de una mision de C2C; GOALT: la tabla de la meta)
+INFARTO = ['INFARTO.DAT', 'INFARTOP.DAT', 'INFARTOX.DAT', 'CHRH.DAT', 'HAOSO.DAT', 'HAOBJ.DAT', 'HAHUD.DAT', 'VOCESH.DAT', 'VOCESHC.DAT']
+# (y los HAMpqq.DAT, los carriles pintados de las misiones de los tipos 8 / 23: su numero sale del ELF, conv_infarto.metas)
+C2CHUD = ['C2CHUD.DAT', 'C2CH1.DAT', 'C2CH23.DAT', 'C2CH6.DAT']   # (conv_hud.py --c2c: el HUD y lo de cada tipo, aparte)
+CAMP = ['CAMP.DAT', 'CAMPHUD.DAT', 'CAMPOBJ.DAT', 'VOCESM.DAT']   # (conv_camp.py)
+BK_ULTIMA = 'BK508.DAT'                                          # la ultima de UNIONES.PAK (el arbol 302, AL_FINAL de pak_union.py)
+# Rev 2.9.9.d (agente win): la revision de los datos (trabajo/revision.txt al acabar bien). Con datos de antes (sin la
+# marca, o los de un GD-ROM: windows/outrun_taxi.py) se rehacen los pasos cuyos ficheros cambiaron sin que se note en
+# su contenido (minutos); las uniones (BK_ULTIMA) y los mipmaps (remipado) se miran en los propios ficheros
+REVISION = '2.9.9.d'
+CAMBIADOS = ['sp', 'mision', 'rivales', 'c2chud', 'camp', 'infarto']   # (RUTASP, MISION, RCnn, C2CHUD, CAMP*, HAHUD / VOCESH)
 # segundos aproximados de cada paso en un nucleo (para el porcentaje y el tiempo que queda; medidos en Linux)
 PESO = {'union': 4500, 'unionta': 3000, 'unionren': 600, 'curso': 650, 'seg': 450, 'video_ts': 150, 'video_attr': 450, 'mus': 20, 'coche': 15,
         'menu': 40, 'trafico': 30, 'camiones': 25}
@@ -130,14 +140,57 @@ def quita_viejos(D, W, segs, uniones, informe=print):
             if os.path.isfile(f): os.remove(f); n += 1
     return n
 
+def remipado(D, f):
+    """el ORD7 f de D (suelto o descriptor) ya pasado por tools/remip.py: alguna textura con el D adjust (bits 24-27 del
+    formato) que solo pone remip.py (las rectangulares estiradas); SEG00 y BK00 llevan varias. None si no se puede leer"""
+    try:
+        import remip
+        b = remip.lee(os.path.join(D, f)); n = struct.unpack_from('<13I', b, 4)[4]
+        return any(struct.unpack_from('<6I', b, 56 + 24 * i)[2] >> 24 & 15 for i in range(n))
+    except Exception: return None
+
+def recupera_uniones(D, W, informe=print):
+    """Rev 2.9.9.d: datos de antes con UNIONES.PAK pero sin las uniones nuevas (BK_ULTIMA: el arbol 302): las de antes,
+    recompuestas de sus descriptores, a trabajo/u0 (BK00..14, con BKD, SOL y las COLBK: el paso curso ya hecho) y
+    trabajo/u (BK15.., COLLR y COLBK), para que conv_union.py solo haga las que faltan (las ya hechas se quedan) y
+    pak_union.py las reempaquete todas. Solo si no han pasado por el remip (si lo hubieran hecho, se rehacen todas)"""
+    import pak_union, mmap
+    if not os.path.isfile(os.path.join(D, 'UNIONES.PAK')) or remipado(D, 'BK00.DAT') is not False: return 0
+    if not all(os.path.isfile(os.path.join(D, f)) for f in ('BKD.DAT', 'SOL.DAT', 'COLLR.DAT')): return 0
+    u0, u = os.path.join(W, 'u0'), os.path.join(W, 'u'); os.makedirs(u0, exist_ok=True); os.makedirs(u, exist_ok=True)
+    n = 0
+    with open(os.path.join(D, 'UNIONES.PAK'), 'rb') as fp:
+        P = mmap.mmap(fp.fileno(), 0, access=mmap.ACCESS_READ)
+        for f in sorted(os.listdir(D)):
+            if not (f.startswith('BK') and f[2:-4].isdigit() and f.endswith('.DAT')): continue
+            b = open(os.path.join(D, f), 'rb').read()
+            if b[:4] != b'PAKD' or b[20:36].rstrip(b'\0') != b'UNIONES.PAK': continue
+            dst = os.path.join(u0 if int(f[2:-4]) < 15 else u, f)
+            if not os.path.isfile(dst):
+                with open(dst + '.tmp', 'wb') as o: o.write(pak_union.recompone(b, P))
+                os.replace(dst + '.tmp', dst); n += 1
+        P.close()
+    for f in os.listdir(D):
+        if f.startswith('COLBK') or f == 'COLLR.DAT':
+            for d in (u0, u): shutil.copy2(os.path.join(D, f), d)
+    for f in ('BKD.DAT', 'SOL.DAT'): shutil.copy2(os.path.join(D, f), u0)
+    open(os.path.join(u0, '.hecho'), 'w').close()
+    informe('AVISO: las uniones son de antes del arbol 302 (sin %s): %d de antes recuperadas de UNIONES.PAK, se hacen solo las nuevas' % (BK_ULTIMA, n))
+    return n
+
 def hay(D, *fs): return all(os.path.isfile(os.path.join(D, f)) and os.path.getsize(os.path.join(D, f)) > 0 for f in fs)
 
+CONSERVA = set()                                                 # (regenera(conserva=...): los ficheros propios de D que no se cambian)
+
 def mueve(D, *rutas):
-    """a datos/ (solo cuando el paso ha acabado bien); con patrones"""
+    """a datos/ (solo cuando el paso ha acabado bien); con patrones. Los de CONSERVA que ya estan en D se quedan (el
+    Mod: windows/outrun_taxi.py, los que no salen de la ISO)"""
     for r in rutas:
         fs = sorted(glob.glob(r)) if any(c in r for c in '*?[') else [r]
         if not fs: raise RuntimeError('no se ha hecho %s' % r)
-        for f in fs: os.replace(f, os.path.join(D, os.path.basename(f)))
+        for f in fs:
+            if os.path.basename(f) in CONSERVA and os.path.isfile(os.path.join(D, os.path.basename(f))): os.remove(f)
+            else: os.replace(f, os.path.join(D, os.path.basename(f)))
 
 def enlaza(src, dst):
     if os.path.exists(dst): os.remove(dst)
@@ -223,7 +276,7 @@ def paso(C, n, log):
     elif n == 'salida': ej(T('conv_salida.py'), ISO, t); mueve(D, tj('SALIDA.DAT'))
     elif n == 'infarto':
         ej(T('conv_infarto.py'), ISO, t); ej(T('conv_chr.py'), ISO, tj('CHRH.DAT'), '--infarto')
-        mueve(D, tj('INFARTO.DAT'), tj('INFARTOP.DAT'), tj('INFARTOX.DAT'), tj('CHRH.DAT'), tj('HAOSO.DAT'), tj('HAOBJ.DAT'), tj('HAHUD.DAT'), tj('VOCESH.DAT'), tj('VOCESHC.DAT'))
+        mueve(D, *[tj(f) for f in INFARTO], tj('HAM[0-9]*.DAT'))
     elif n == 'fin': ej(T('conv_fin.py'), ISO, t, prev('fin')); mueve(D, *[tj(f) for f in FIN])
     elif n == 'sp':
         ej(T('conv_sp.py'), ISO, t, prev('sp'))
@@ -236,9 +289,9 @@ def paso(C, n, log):
     elif n == 'rivales':                                 # COAST 2 COAST: los coches de carreras (obj_rc, modelos 0..29)
         ej(T('conv_trafico.py'), ISO, t, '--rivales=' + ','.join(str(k) for k in range(30)), '--ligero'); mueve(D, tj('RC*.DAT'))
     elif n == 'mision': ej(T('conv_mision.py'), ISO, t); mueve(D, tj('MISION.DAT'))   # Races.bin y tablas de 47CF40
-    elif n == 'c2chud': ej(T('conv_hud.py'), ISO, t, '--c2c'); mueve(D, tj('C2CHUD.DAT'))   # HUD de las misiones de C2C
+    elif n == 'c2chud': ej(T('conv_hud.py'), ISO, t, '--c2c'); mueve(D, *[tj(f) for f in C2CHUD])   # HUD de las misiones de C2C
     elif n == 'c2c': ej(T('conv_c2c.py'), ISO, t); mueve(D, tj('C2C.DAT'))   # pantallas de C2C (banco 0x44, menu.c)
-    elif n == 'camp': ej(T('conv_camp.py'), ISO, t); mueve(D, tj('CAMP.DAT'), tj('CAMPHUD.DAT'), tj('CAMPOBJ.DAT'), tj('VOCESM.DAT'))   # campeonatos de C2C (campeonato.c)
+    elif n == 'camp': ej(T('conv_camp.py'), ISO, t); mueve(D, *[tj(f) for f in CAMP])   # campeonatos de C2C (campeonato.c)
     elif n == 'salon': ej(T('conv_salon.py'), ISO, t); mueve(D, tj('SALON.DAT'))   # el SALON (showroom, banco 0x44, menu.c)
     elif n == 'tablero': ej(T('conv_tablero.py'), ISO, t); mueve(D, tj('TABLERO.DAT'))   # tableros de cursos (banco 0x44, menu.c)
     elif n == 'camiones':                                        # los camiones con remolque de OUTRUN2SP (39/40, 41, 43)
@@ -300,8 +353,10 @@ def extras_hechos(D, fs):
     if os.path.isfile(os.path.join(D, 'SPFE.DAT')) and not fsp_musica.tiene(os.path.join(D, 'SPFE.DAT')): return False
     return min(os.path.getmtime(f) for f in sal) >= max(os.path.getmtime(f) for f in fs)
 
-def regenera(iso, D, W, jobs=4, informe=print, extras=None):
-    """rehace lo que falta en D; devuelve True si los datos estan completos"""
+def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=()):
+    """rehace lo que falta en D; devuelve True si los datos estan completos. conserva: ficheros de D que los pasos no
+    cambian si ya estan (los propios del Mod, windows/outrun_taxi.py)"""
+    CONSERVA.clear(); CONSERVA.update(conserva)
     iso = os.path.abspath(iso)
     if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
     os.makedirs(D, exist_ok=True); os.makedirs(W, exist_ok=True)
@@ -329,9 +384,18 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None):
     # Rev 2.9.9.c: las etapas y uniones del conversor de antes (cupula del cielo con UV a 0) se quitan y se rehacen
     sv, uv = cielos_viejos(D)
     if sv or uv: quita_viejos(D, W, sv, uv, informe)
+    # Rev 2.9.9.d: las uniones de antes del arbol 302 (sin BK_ULTIMA): se aprovechan las que ya estan
+    uniones_ok = hay(D, *UNIONES) and hay(D, BK_ULTIMA)
+    if not uniones_ok: recupera_uniones(D, W, informe)
+    try: rev = open(os.path.join(W, 'revision.txt')).read().strip()
+    except OSError: rev = ''
+    antes = rev != REVISION and any(f.endswith('.DAT') for f in os.listdir(D))
+    if not antes and rev != REVISION:                    # (datos/ vacia: todo de esta revision; si se corta, sigue sin rehacer)
+        with open(os.path.join(W, 'revision.txt'), 'w') as f: f.write(REVISION + '\n')
+    if antes: informe('AVISO: datos de antes de la revision %s: se rehacen %s' % (REVISION, ' '.join(CAMBIADOS)))
     # lista de pasos que faltan (lo hecho no se repite)
     falta = []
-    if not hay(D, *UNIONES):                             # (conv_union.py no rehace las uniones sueltas que ya estan)
+    if not uniones_ok:                             # (conv_union.py no rehace las uniones sueltas que ya estan)
         if not os.path.isfile(os.path.join(W, 'u0', '.hecho')): falta.append('curso')
         falta += ['union%d' % k for k in range(C.partes)]
     if not hay(D, *UNIONES_TA): falta += ['unionta%d' % k for k in range(C.partes)]
@@ -356,12 +420,13 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None):
     for fs, n in ((['EFECTOS.DAT'], 'efectos'), (['FAROS.DAT'], 'faros'), (chrs, 'chr'), (['BAND.DAT', 'BAND1.DAT'], 'band'), (['PARAM.DAT'], 'param'),
                   (['META.DAT'], 'meta'), (FIN, 'fin'),
                   (SP, 'sp'), (FINAL, 'final'),
-                  (['SALIDA.DAT'], 'salida'), (['INFARTO.DAT', 'INFARTOP.DAT', 'INFARTOX.DAT', 'CHRH.DAT', 'HAOSO.DAT', 'HAOBJ.DAT', 'HAHUD.DAT', 'VOCESH.DAT', 'VOCESHC.DAT'], 'infarto'), (['BO.DAT'] + BO, 'bo'),
+                  (['SALIDA.DAT'], 'salida'), (INFARTO, 'infarto'), (['BO.DAT'] + BO, 'bo'),
                   (['TRAFC.DAT', 'TAPD.DAT'] + TRAF, 'trafico'), (['TRAFK0.DAT', 'TRAFK1.DAT', 'TRAFK2.DAT'], 'camiones'),
                   (['MVTS.VQV'], 'video_ts'), (['MVATTR.VQV'], 'video_attr'),
-                  (['RC%02d.DAT' % k for k in range(30)], 'rivales'), (['MISION.DAT'], 'mision'), (['C2CHUD.DAT'], 'c2chud'),
-                  (['C2C.DAT'], 'c2c'), (['CAMP.DAT', 'VOCESM.DAT'], 'camp'), (['SALON.DAT'], 'salon'), (['TABLERO.DAT'], 'tablero')):
-        if not hay(D, *fs): falta.append(n)
+                  (['RC%02d.DAT' % k for k in range(30)], 'rivales'), (['MISION.DAT'], 'mision'), (C2CHUD, 'c2chud'),
+                  (['C2C.DAT'], 'c2c'), (CAMP, 'camp'), (['SALON.DAT'], 'salon'), (['TABLERO.DAT'], 'tablero')):
+        if not hay(D, *fs) or (antes and n in CAMBIADOS): falta.append(n)
+    if 'infarto' not in falta and not glob.glob(os.path.join(D, 'HAM[0-9]*.DAT')): falta.append('infarto')
     if 'fin' not in falta and hay(D, 'GOALT.DAT') and not tiene(D, 'GOALT.DAT', b'T_MEJOR'): falta.append('fin')
     if 'tablero' not in falta and hay(D, 'TABLERO.DAT') and not tiene(D, 'TABLERO.DAT', b'LST1'): falta.append('tablero')
 
@@ -409,7 +474,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None):
         ls = open(reg(nombre + '.txt'), encoding='utf-8', errors='replace').read().splitlines()
         for l in ls[len(ls) - ultimas:] if ultimas else []: informe(l)
     informe('== uniones: UNIONES.PAK y descriptores (pak_union.py)')
-    if not hay(D, *UNIONES):
+    if not uniones_ok:
         bk, pak = os.path.join(W, 'bk'), os.path.join(W, 'pak')
         borra(bk); borra(pak); os.makedirs(bk); os.makedirs(pak)
         for f in glob.glob(os.path.join(W, 'u0', 'BK[0-9]*.DAT')) + glob.glob(os.path.join(W, 'u', 'BK[0-9]*.DAT')):
@@ -471,8 +536,9 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None):
             informe('AVISO: %s; sigue sin REPSEC.DAT (opcional)' % e)
     # (Rev 2.7: sin REFLEJO.DAT: el reflejo del entorno se quito, daba tirones de noche; tools/conv_reflejo.py lo sigue
     #  haciendo a mano para -DCON_REFLEJO)
+    # (los coches nuevos de los pasos cocheN; antes solo sin COCHES.DAT: con unos de antes, se quedaban los viejos)
+    for f in glob.glob(os.path.join(W, 'coche', 'COCHE[0-9]*.DAT')): os.replace(f, os.path.join(D, os.path.basename(f)))
     if not hay(D, 'COCHES.DAT'):
-        for f in glob.glob(os.path.join(W, 'coche', 'COCHE[0-9]*.DAT')): os.replace(f, os.path.join(D, os.path.basename(f)))
         post('coches', py(os.path.join(TOOLS, 'conv_coche.py'), iso, '--todos', D, '--fichas', '99'), 0)   # solo COCHES.DAT
 
     informe('== segunda pasada de la VQ en los modelos sueltos (revq.py: trafico, personajes, banderero, objetos; no los coches)')
@@ -483,11 +549,18 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None):
     informe('== version lejana lowpoly de lo grande (tools/lod_grande.py; lo ya hecho no cambia)')
     post('lodgrande', py(os.path.join(TOOLS, 'regenera.py'), '--interno', 'lodgrande', D, os.path.join(W, 'lodgrande')))
     # mipmaps en lo lejano (tools/remip.py, docs/PARIDAD.md): sobre las etapas y uniones ya hechas, una vez (no es
-    # idempotente por si solo: cada pasada gastaria otra vez lo minimo de cada fichero; la marca va en trabajo/)
-    if not os.path.isfile(os.path.join(W, 'remip.hecho')):
+    # idempotente por si solo: cada pasada gastaria otra vez lo minimo de cada fichero). Rev 2.9.9.d: se mira en los
+    # ficheros (remipado de SEG00 y BK00), no con una marca en trabajo/ (con etapas o uniones rehechas despues, o los
+    # datos de un GD-ROM de antes, la marca mentia); si solo falta una clase, --solo con esa
+    rs, rb = remipado(D, 'SEG00.DAT'), remipado(D, 'BK00.DAT')
+    if not (rs and rb):
         informe('== mipmaps en lo lejano (tools/remip.py)')
-        post('remip', py(os.path.join(TOOLS, 'remip.py'), '--datos', D, D, os.path.join(W, 'remip')))
-        with open(os.path.join(W, 'remip.hecho'), 'w') as f: f.write('hecho\n')
+        solo = []
+        if rs or rb:
+            pre = 'BK' if rs else 'SEG'
+            solo = ['--solo', ','.join(sorted(f[:-4] for f in os.listdir(D) if f.startswith(pre) and f[len(pre):-4].isdigit() and f.endswith('.DAT')))]
+        post('remip', py(os.path.join(TOOLS, 'remip.py'), '--datos', D, D, os.path.join(W, 'remip'), *solo))
+        borra(os.path.join(W, 'remip'))
 
     # paso opcional: la tarjeta SPLASH WAVE REMASTER del selector de musica, solo con sus ficheros en extras/
     # (tools/menu_musica.py: parche del MENU.DAT de D, que no se puede rehacer desde cero, y MUS70 / MUS71.ADP)
@@ -516,9 +589,11 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None):
     nec = ['BAND.DAT', 'BAND1.DAT', 'BKD.DAT', 'BO.DAT'] + chrs + \
           'COCHES.DAT COLBK.DAT COLLR.DAT CURSO.DAT EFECTOS.DAT FAROS.DAT FIN.DAT GOVER.DAT HAHUD.DAT HUD.DAT INFARTO.DAT MENU.DAT META.DAT MODOV.DAT MVATTR.VQV MVTS.VQV PARAM.DAT SFX.DAT SEGS.PAK SOL.DAT TAPD.DAT TRAFC.DAT UNIONES.PAK VMU.DAT VOCES.DAT VOCESH.DAT VOCESC.DAT MISION.DAT C2CHUD.DAT C2C.DAT CAMP.DAT CAMPHUD.DAT VOCESM.DAT SALON.DAT TABLERO.DAT CURSOTA.DAT UNIONESTA.PAK UNIONESR.PAK'.split() + ['RC%02d.DAT' % k for k in range(30)] + \
           ['COCHE%02d.DAT' % k for k in range(15)] + ['COCHE%02dL.DAT' % k for k in range(15)] + ['MUS%d.ADP' % k for k in MUSICA] + SP + FINAL + \
-          ['TRAFK%d.DAT' % k for k in range(3)] + FIN + TRAF + BO + COLBK + ['SALIDA.DAT', 'CHRPAR.DAT', 'VISO.DAT', 'INFARTOP.DAT', 'INFARTOX.DAT', 'CHRH.DAT', 'HAOSO.DAT', 'HAOBJ.DAT']
+          ['TRAFK%d.DAT' % k for k in range(3)] + FIN + TRAF + BO + COLBK + ['SALIDA.DAT', 'CHRPAR.DAT', 'VISO.DAT'] + INFARTO + C2CHUD + CAMP + [BK_ULTIMA]
     for f in nec:
         if not hay(D, f): informe('FALTA %s' % f); ok = False
+    if not glob.glob(os.path.join(D, 'HAM[0-9]*.DAT')): informe('FALTA HAMpqq.DAT'); ok = False
+    if remipado(D, 'SEG00.DAT') is not True or remipado(D, 'BK00.DAT') is not True: informe('SIN los mipmaps de remip.py'); ok = False
     ls = sorted(os.listdir(D))
     nseg = sum(1 for f in ls if f.startswith('SEG') and f[3:-4].isdigit() and f.endswith('.DAT'))
     nbk = sum(1 for f in ls if f.startswith('BK') and f[2:-4].isdigit() and f.endswith('.DAT'))
@@ -536,6 +611,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None):
     b = sum(x[1] for x in grupos.values())
     informe('== %d ficheros, %d bytes (%.1f MiB); SEG %d, BK %d; %s' % (len(ls), b, b / 1048576, nseg, nbk, hms(time.time() - t0)))
     if not ok: raise SystemExit('datos incompletos')
+    with open(os.path.join(W, 'revision.txt'), 'w') as f: f.write(REVISION + '\n')
     return True
 
 def limpia(W):
