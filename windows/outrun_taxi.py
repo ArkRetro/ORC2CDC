@@ -28,8 +28,10 @@ import outrun2dc as o2                                          # dialogos, info
 SUB = 'OutRunMod_Taxi'
 NO_COPIA = {'1ST_READ.BIN', '0.0'}                              # el programa (va el del paquete) y el relleno del disco
 # los ficheros del Mod que no salen de la ISO (o salen distintos): los de tu disco se quedan aunque regenera.py rehaga
-# su paso (COCHE15 el taxi, MUS67 ALL I WANT; MENU / SPFE con sus tarjetas, C2C / PARAM / SALON con el taxi)
-MOD_PROPIOS = ['COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT', 'C2C.DAT', 'PARAM.DAT', 'SALON.DAT']
+# su paso (COCHE07 el taxi de la ficha 7: nunca desde la ISO, el F50 de Mod 2.5.1..2.5.9; COCHE15 el taxi en esos
+# discos; MUS67 ALL I WANT; MENU / SPFE con sus tarjetas, C2C / PARAM / SALON con el taxi)
+MOD_SIN = ['COCHE07L.DAT']                                     # (el ligero de la ficha 7 seria el del F50: fuera)
+MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT', 'C2C.DAT', 'PARAM.DAT', 'SALON.DAT']
 
 def elige_gdi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
@@ -160,6 +162,10 @@ def main():
     for x in ('CURSO.DAT', 'COCHE07.DAT', 'EFECTOS.DAT'):
         if not os.path.isfile(os.path.join(D, x)): raise SystemExit('el GD-ROM no es de OutRun para Dreamcast (falta %s)' % x)
     if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))   # (Mod 2.3: sin reflejo)
+    if os.path.isfile(os.path.join(D, 'COCHE15.DAT')):              # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el
+        shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
+        informe('  el taxi de COCHE15.DAT vuelve a la ficha 7 (COCHE07.DAT)')
+    if os.path.isfile(os.path.join(D, 'COCHE07L.DAT')): os.remove(os.path.join(D, 'COCHE07L.DAT'))   # (el ligero era del F50)
     if os.path.isdir(os.path.join(AQUI, 'nativo')): os.environ.setdefault('OR2_NATIVO', os.path.join(AQUI, 'nativo'))
     os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
     import subprocess
@@ -181,7 +187,7 @@ def main():
         jobs = int(op.get('jobs') or max(1, min(cpus, int(o2.ram_gb() // 1.5), 16)))
         informe('== datos desde la ISO (tools/regenera.py, %d pasos a la vez; las uniones nuevas y los mipmaps son lo mas largo)' % jobs)
         regenera.regenera(iso, D, W, jobs, informe=informe, extras=op.get('extras') or os.path.join(car, 'extras'),
-                          conserva=MOD_PROPIOS)
+                          conserva=MOD_PROPIOS, sin=MOD_SIN)
         regenera.limpia(W)
     else:
         informe('== version lejana lowpoly de lo grande (tools/lod_grande.py, Mod 2.5.2.d; lo ya hecho no cambia; unos minutos)')

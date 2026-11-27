@@ -353,9 +353,10 @@ def extras_hechos(D, fs):
     if os.path.isfile(os.path.join(D, 'SPFE.DAT')) and not fsp_musica.tiene(os.path.join(D, 'SPFE.DAT')): return False
     return min(os.path.getmtime(f) for f in sal) >= max(os.path.getmtime(f) for f in fs)
 
-def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=()):
+def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=()):
     """rehace lo que falta en D; devuelve True si los datos estan completos. conserva: ficheros de D que los pasos no
-    cambian si ya estan (los propios del Mod, windows/outrun_taxi.py)"""
+    cambian si ya estan (los propios del Mod, windows/outrun_taxi.py: el taxi en COCHE07.DAT); sin: ficheros que no
+    deben quedar en D ni se piden en la comprobacion (el Mod: COCHE07L.DAT, el ligero del F50)"""
     CONSERVA.clear(); CONSERVA.update(conserva)
     iso = os.path.abspath(iso)
     if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
@@ -407,6 +408,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=()):
             for f in ('COCHE%02d.DAT' % k, 'COCHE%02dL.DAT' % k):
                 if os.path.isfile(os.path.join(W, 'coche', f)): os.remove(os.path.join(W, 'coche', f))
     for k in range(15):
+        if 'COCHE%02d.DAT' % k in CONSERVA and hay(D, 'COCHE%02d.DAT' % k): continue   # (el Mod: la ficha 7 es el taxi)
         if (viejos or not hay(D, 'COCHES.DAT')) and not hay(os.path.join(W, 'coche'), 'COCHE%02d.DAT' % k, 'COCHE%02dL.DAT' % k):
             falta.append('coche%d' % k)
     for f, n in (('MENU.DAT', 'menu'), ('HUD.DAT', 'hud'), ('VMU.DAT', 'vmu'), ('MODOV.DAT', 'modov')):
@@ -537,7 +539,10 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=()):
     # (Rev 2.7: sin REFLEJO.DAT: el reflejo del entorno se quito, daba tirones de noche; tools/conv_reflejo.py lo sigue
     #  haciendo a mano para -DCON_REFLEJO)
     # (los coches nuevos de los pasos cocheN; antes solo sin COCHES.DAT: con unos de antes, se quedaban los viejos)
-    for f in glob.glob(os.path.join(W, 'coche', 'COCHE[0-9]*.DAT')): os.replace(f, os.path.join(D, os.path.basename(f)))
+    for f in glob.glob(os.path.join(W, 'coche', 'COCHE[0-9]*.DAT')):
+        n = os.path.basename(f)
+        if (n in CONSERVA and hay(D, n)) or n in sin: os.remove(f)
+        else: os.replace(f, os.path.join(D, n))
     if not hay(D, 'COCHES.DAT'):
         post('coches', py(os.path.join(TOOLS, 'conv_coche.py'), iso, '--todos', D, '--fichas', '99'), 0)   # solo COCHES.DAT
 
@@ -590,8 +595,10 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=()):
           'COCHES.DAT COLBK.DAT COLLR.DAT CURSO.DAT EFECTOS.DAT FAROS.DAT FIN.DAT GOVER.DAT HAHUD.DAT HUD.DAT INFARTO.DAT MENU.DAT META.DAT MODOV.DAT MVATTR.VQV MVTS.VQV PARAM.DAT SFX.DAT SEGS.PAK SOL.DAT TAPD.DAT TRAFC.DAT UNIONES.PAK VMU.DAT VOCES.DAT VOCESH.DAT VOCESC.DAT MISION.DAT C2CHUD.DAT C2C.DAT CAMP.DAT CAMPHUD.DAT VOCESM.DAT SALON.DAT TABLERO.DAT CURSOTA.DAT UNIONESTA.PAK UNIONESR.PAK'.split() + ['RC%02d.DAT' % k for k in range(30)] + \
           ['COCHE%02d.DAT' % k for k in range(15)] + ['COCHE%02dL.DAT' % k for k in range(15)] + ['MUS%d.ADP' % k for k in MUSICA] + SP + FINAL + \
           ['TRAFK%d.DAT' % k for k in range(3)] + FIN + TRAF + BO + COLBK + ['SALIDA.DAT', 'CHRPAR.DAT', 'VISO.DAT'] + INFARTO + C2CHUD + CAMP + [BK_ULTIMA]
+    for f in sin:
+        if os.path.isfile(os.path.join(D, f)): os.remove(os.path.join(D, f))
     for f in nec:
-        if not hay(D, f): informe('FALTA %s' % f); ok = False
+        if f not in sin and not hay(D, f): informe('FALTA %s' % f); ok = False
     if not glob.glob(os.path.join(D, 'HAM[0-9]*.DAT')): informe('FALTA HAMpqq.DAT'); ok = False
     if remipado(D, 'SEG00.DAT') is not True or remipado(D, 'BK00.DAT') is not True: informe('SIN los mipmaps de remip.py'); ok = False
     ls = sorted(os.listdir(D))
