@@ -404,6 +404,49 @@ static int pila_cmp(const void *a, const void *b)
    de planta < 2,5 m y 5-16 m de alto con esa textura) una de cada DECOR_FAROLA (5 %) por otros bits de la posicion, y
    con cada arbol quitado su tronco si va en otro nodo (opaco, de planta < 2,5 m, bajo la copa: no queda un palo solo).
    -DSIN_DECOR_REDUCE: como antes */
+/* FPS en las bifurcaciones (docs/PARIDAD.md): el punto de la ruta mas cercano en xz, para decor_reduce y tapas_busca
+   en el hilo de carga. Antes, la ruta entera por cada unidad o malla (O(mallas x nruta): en SEG04 tapas_busca eran
+   1172 ms de CPU del hilo y decor_reduce 617, medidos en Flycast, en mitad de la union). Ahora por bloques de
+   RUTA_BLOQ puntos con su caja en xz: se salta el bloque cuya distancia minima posible a la caja ya no mejora la
+   mejor (o pasa de lim). Mismo resultado que el recorrido entero: los bloques en orden, la misma cuenta en float por
+   punto (la cota de la caja nunca pasa de la del punto: el redondeo es monotono) y el primero de los de distancia
+   minima. Con st 2 solo los puntos pares (como el marco de decor_reduce). Sin RAM para las cajas: el recorrido
+   entero */
+#define RUTA_BLOQ 32
+typedef struct { float x0, z0, x1, z1; } ruta_caja_t;
+FRIO static ruta_caja_t *ruta_cajas(const modelo_t *m, uint32_t st, uint32_t *nb)
+{
+    uint32_t nr = m->nruta, pr = m->paso_ruta, n = (nr + st * RUTA_BLOQ - 1) / (st * RUTA_BLOQ), b, k;
+    ruta_caja_t *c = n ? malloc(n * sizeof *c) : NULL;
+    *nb = c ? n : 0;
+    for (b = 0; c && b < n; b++) {
+        c[b].x0 = c[b].z0 = 1e30f; c[b].x1 = c[b].z1 = -1e30f;
+        for (k = b * st * RUTA_BLOQ; k < nr && k < (b + 1) * st * RUTA_BLOQ; k += st) {
+            const float *p = m->ruta + pr * k;
+            c[b].x0 = fminf(c[b].x0, p[0]); c[b].x1 = fmaxf(c[b].x1, p[0]); c[b].z0 = fminf(c[b].z0, p[2]); c[b].z1 = fmaxf(c[b].z1, p[2]);
+        }
+    }
+    return c;
+}
+/* el indice del mas cercano a (cx, cz) y su distancia al cuadrado en *mejor (1e30 si ninguno a lim o menos) */
+FRIO static uint32_t ruta_cercano(const modelo_t *m, uint32_t st, const ruta_caja_t *c, uint32_t nb, float cx, float cz, float lim, float *mejor)
+{
+    uint32_t nr = m->nruta, pr = m->paso_ruta, b, k, kb = 0, k0, k1; float mj = 1e30f;
+    for (b = 0; b < (c ? nb : 1); b++) {
+        if (c) {
+            float dx = cx < c[b].x0 ? c[b].x0 - cx : cx > c[b].x1 ? cx - c[b].x1 : 0.0f;
+            float dz = cz < c[b].z0 ? c[b].z0 - cz : cz > c[b].z1 ? cz - c[b].z1 : 0.0f, lb = (dx * dx + dz * dz) * 0.9999f;   /* (margen: fmac / redondeo) */
+            if (lb >= mj || lb > lim) continue;
+            k0 = b * st * RUTA_BLOQ; k1 = (b + 1) * st * RUTA_BLOQ; if (k1 > nr) k1 = nr;
+        } else k0 = 0, k1 = nr;
+        for (k = k0; k < k1; k += st) {
+            const float *p = m->ruta + pr * k; float d = (p[0] - cx) * (p[0] - cx) + (p[2] - cz) * (p[2] - cz);
+            if (d < mj) { mj = d; kb = k; }
+        }
+    }
+    *mejor = mj;
+    return kb;
+}
 #include "decor_tabla.h"
 #define DECOR_VEG 20
 #define DECOR_VEG_N 6                                           /* Rev 2.9.2.a (pedido: "10 palmeras -> 7"): 30 %; antes 3 (15 %) */
@@ -447,6 +490,7 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
         float cx, cz; int32_t g = -1; uint32_t h;
         if (cl[i] != 1 && cl[i] != 5 && cl[i] != 6) continue;
         if (cl[i] == 1) nveg++;
+        gd_cede();                                              /* (hilo de carga: turno al bucle) */
         cx = (bb[i][0] + bb[i][3]) * 0.5f; cz = (bb[i][2] + bb[i][5]) * 0.5f;
         if (cl[i] == 6) {                                       /* farola: una de cada DECOR_FAROLA */
             h = ((uint32_t)(int32_t)floorf(cx) * 73856093u) ^ ((uint32_t)(int32_t)floorf(cz) * 19349663u);
@@ -514,13 +558,14 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
                 if (ma->nodo >= 0 && (uint32_t)ma->nodo < nn && ma->n >= 3) ut[uni[ma->nodo]] += (uint32_t)(ma->tex + 1) * 2654435761u; }
             free(bb); bb = NULL;                                /* (de aqui en adelante, ub) */
             if (!(fr = malloc(nn * sizeof *fr))) goto sin_fr;
+            {   uint32_t ncj; ruta_caja_t *cj = ruta_cajas(m, 2, &ncj);   /* (por bloques: ruta_cercano) */
             for (u = 0; u < nn; u++) {                          /* marco de la ruta: lado, lateral, tramo, alto, ancho */
-                float cx = (ub[u][0] + ub[u][3]) * 0.5f, cz = (ub[u][2] + ub[u][5]) * 0.5f, mejor = 1e30f, tx, tz, l;
-                uint32_t k, kb = 0;
+                float cx = (ub[u][0] + ub[u][3]) * 0.5f, cz = (ub[u][2] + ub[u][5]) * 0.5f, mejor, tx, tz, l;
+                uint32_t kb;
                 fr[u][0] = 0;
                 if (!uv[u] || uni[u] != (int32_t)u || (uk[u] & 2)) continue;
-                for (k = 0; k < nr; k += 2) { const float *p = m->ruta + pr * k; float d = (p[0] - cx) * (p[0] - cx) + (p[2] - cz) * (p[2] - cz);
-                                              if (d < mejor) { mejor = d; kb = k; } }
+                if (!(u & 63)) gd_cede();                       /* (hilo de carga: turno al bucle) */
+                kb = ruta_cercano(m, 2, cj, ncj, cx, cz, 3e38f, &mejor); (void)mejor;
                 {   const float *p = m->ruta + pr * kb, *q = m->ruta + pr * (kb + 1 < nr ? kb + 1 : kb - 1);
                     float dx = q[0] - p[0], dz = q[2] - p[2], n = sqrtf(dx * dx + dz * dz) + 1e-6f, e0 = 1e30f, e1 = -1e30f; int c;
                     if (kb + 1 >= nr) { dx = -dx; dz = -dz; }
@@ -531,11 +576,13 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
                     fr[u][4] = fmaxf(l < 0 ? p[3] : p[4], 3.0f);  /* (el asfalto de ese lado) */
                 }
             }
+            free(cj); }
             for (u = 0; u < nn; u++) {                          /* repetidos */
                 float ax = ub[u][3] - ub[u][0], az = ub[u][5] - ub[u][2], ay = ub[u][4] - ub[u][1], lado = fmaxf(ax, az), dmin = 1e30f;
                 uint32_t v, igual = 0; int encima = 0;
                 if (uni[u] != (int32_t)u || !uv[u] || uk[u] != 1 || lado < 1.5f || lado > 15.0f || ay < 1.5f || ay > 15.0f) continue;
                 if (fabsf(fr[u][0]) < fr[u][4] + 3.0f) continue;
+                gd_cede();
                 for (v = 0; v < nn; v++) {
                     float bx, bz, by;
                     if (v == u || uni[v] != (int32_t)v || !uv[v]) continue;
@@ -559,6 +606,7 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
                 float lado = fmaxf(ub[u][3] - ub[u][0], ub[u][5] - ub[u][2]); uint32_t v; int tapado = 0;
                 if (uni[u] != (int32_t)u || !uv[u] || !(uk[u] & 1) || (uk[u] & (2 | 8 | 16)) || fr[u][3] < 8.0f || lado < 10.0f || lado > 90.0f) continue;
                 if (fabsf(fr[u][0]) < 20.0f) continue;
+                gd_cede();
                 for (v = 0; v < nn && !tapado; v++) {
                     float ov;
                     if (v == u || uni[v] != (int32_t)v || !uv[v] || !(uk[v] & 1) || (uk[v] & (2 | 8)) || (fr[v][0] < 0) != (fr[u][0] < 0)) continue;
@@ -607,12 +655,14 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
 static float ojo[3];                                             /* (la camara: mas abajo) */
 FRIO static void tapas_busca(modelo_t *m)
 {
-    uint32_t k, i, j, b; const float *R = m->ruta; uint32_t pr = m->paso_ruta;
+    uint32_t k, j, b; const float *R = m->ruta; uint32_t pr = m->paso_ruta;
     m->ntapas = 0;
 #ifdef SIN_TAPAS
     return;
 #endif
+    uint32_t ncj; ruta_caja_t *cj;
     if (!R || pr < 5 || m->nruta < 4 || !m->nodos) return;
+    cj = ruta_cajas(m, 1, &ncj);                               /* (el punto mas cercano por bloques: ruta_cercano) */
     for (k = m->inicio[0]; k < m->inicio[3] && m->ntapas < 8; k++) {
         const malla_t *ma = m->mallas + k; const vert_t *v = m->verts + ma->v0; float n[3], l, c[3] = { 0, 0, 0 }, mejor = 1e30f;
         float t[3], dr[3], la0 = 1e30f, la1 = -1e30f, h0 = 1e30f, h1 = -1e30f, ft;
@@ -630,10 +680,8 @@ FRIO static void tapas_busca(modelo_t *m)
             c[0] += v[j].x / ma->n; c[1] += v[j].y / ma->n; c[2] += v[j].z / ma->n;
         }
         if (j < ma->n) continue;                                /* (plana) */
-        for (i = 0, b = 0; i < m->nruta; i++) {
-            float dx = R[i * pr] - c[0], dz = R[i * pr + 2] - c[2], d = dx * dx + dz * dz;
-            if (d < mejor) { mejor = d; b = i; }
-        }
+        if (!(k & 63)) gd_cede();                               /* (hilo de carga: turno al bucle) */
+        b = ruta_cercano(m, 1, cj, ncj, c[0], c[2], 400.0f, &mejor);
         if (mejor > 400.0f || b < 2 || b + 1 >= m->nruta) continue;   /* (a mas de 20 m de la ruta; s > 8 m) */
         for (j = 0; j < 3; j++) t[j] = R[(b + 1) * pr + j] - R[(b - 1) * pr + j];
         l = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]); if (l < 1e-3f) continue;
@@ -649,6 +697,7 @@ FRIO static void tapas_busca(modelo_t *m)
             dbglog(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, de una cara\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(b * 4));
         }
     }
+    free(cj);
 }
 /* cada cuadro: las tapas solo con la camara delante de su plano (la cara de la primera de su tira) */
 static void tapas_paso(modelo_t *m)
@@ -736,6 +785,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
             const malla_t *ma = m->mallas + i; const nodo_t *nd; uint32_t j;
             if (ma->nodo < 0 || (uint32_t)ma->nodo >= m->nnodos || ma->n < 3 || ma->v0 + ma->n > m->nvert) continue;
             nd = m->nodos + ma->nodo; if (nd->cartel >= 0) continue;
+            if (!(i & 255)) gd_cede();                          /* (hilo de carga: turno al bucle) */
             for (j = 0; j < ma->n; j++) {
                 const vert_t *v = m->verts + ma->v0 + j; float dx = v->x - nd->cx, dy = v->y - nd->cy, dz = v->z - nd->cz, d = dx * dx + dy * dy + dz * dz;
                 if (d > r2[ma->nodo]) r2[ma->nodo] = d;
@@ -782,6 +832,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
             for (q_ = 0; q_ < m->inicio[3] && !hay_; q_++) {
                 const malla_t *a_ = m->mallas + q_; float y0_ = 1e30f;
                 if (a_->n < 3 || a_->v0 + a_->n > m->nvert) continue;
+                if (!(q_ & 255)) gd_cede();                     /* (hilo de carga: turno al bucle) */
                 for (k_ = 0; k_ < a_->n; k_++) if (m->verts[a_->v0 + k_].y < y0_) y0_ = m->verts[a_->v0 + k_].y;
                 hay_ = y0_ > ytop + SIG_NUBES;
             }
@@ -1543,6 +1594,24 @@ FRIO static void *carga_hilo(void *p)
     c->estado = 2;
     return NULL;
 }
+/* FPS en las bifurcaciones (docs/PARIDAD.md): los hilos de carga de la carrera (la etapa siguiente, la union, sus
+   objetos, la meta) con una prioridad por debajo del bucle (PRIO_DEFAULT + 1; en KOS, mas alto es menos). Con la
+   misma, en cada tic de 10 ms el reparto por turnos le quitaba al bucle un turno entero mientras el hilo hacia el
+   posproceso de lee_modelo_en, en cualquier fase del cuadro (medido en Flycast: bo_dibuja en grupos de +10/+20/+30 ms).
+   Asi solo corre cuando el bucle espera (vblank, pvr_wait_ready, carga_espera) y, con gd_cede en sus bucles largos,
+   le devuelve la CPU en 2 ms como mucho. El envejecimiento de KOS (la prioridad a la mitad cada ~128 ms sin correr)
+   evita que se quede sin CPU con el bucle sin tiempo libre. -DCARGA_MISMA_PRIO: como antes */
+#define CARGA_URGE 600.0f                                       /* m (ver curso_paso) */
+static kthread_t *carga_th;                                     /* el hilo de carga_pide (para subirle la prioridad) */
+static kthread_t *hilo_carga(void *(*f)(void *), void *p)
+{
+#ifdef CARGA_MISMA_PRIO
+    return thd_create(1, f, p);
+#else
+    kthread_attr_t a = { true, 0, NULL, PRIO_DEFAULT + 1, NULL, false };
+    return thd_create_ex(&a, f, p);
+#endif
+}
 /* marco: colocacion del fichero (x, y, z, giro y; modelo_coloca) o NULL */
 static void carga_pide(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t cap, const float *marco)
 {
@@ -1552,7 +1621,8 @@ static void carga_pide(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t c
     /* la colision que va con este modelo (carga_col, justo antes) o ninguna */
     memcpy(carga.col_nombre, carga_col_nombre, sizeof carga.col_nombre); carga.col_buf = carga_col_buf; carga.col_cap = carga_col_cap;
     carga_col_nombre[0] = 0; carga_col_buf = NULL; carga_col_cap = 0;
-    if (!thd_create(1, carga_hilo, &carga)) carga_hilo(&carga);   /* sin hilo: aqui mismo */
+    carga_th = hilo_carga(carga_hilo, &carga);
+    if (!carga_th) carga_hilo(&carga);                          /* sin hilo: aqui mismo */
 }
 static void carga_espera(void) { while (carga.estado == 1) thd_sleep(5); }
 
@@ -8047,6 +8117,16 @@ static int curso_paso(void)
 #ifdef DIAG_PICO
     pk_t = timer_us_gettime64();
 #endif
+#ifndef CARGA_MISMA_PRIO
+    /* salvaguarda (auditoria del arreglo de fps): con el hilo por debajo del bucle y el GD de la consola mas lento que
+       el de Flycast, si a CARGA_URGE m del final aun no ha acabado, vuelve a la prioridad del bucle (y se reparte la
+       CPU como antes) para no acabar parado en carga_espera */
+    {   static int urge;
+        if (carga.estado != 1) urge = 0;
+        else if (!urge && carga_th && yo.s > longitud - CARGA_URGE) { thd_set_prio(carga_th, PRIO_DEFAULT); urge = 1;
+            dbglog(DBG_INFO, "CARGA: %s sin acabar a %.0f m del final: prioridad del bucle\n", carga.nombre ? carga.nombre : "?", (double)(longitud - yo.s)); }
+    }
+#endif
     if (carga.estado == 1 && yo.s > longitud - 60.0f) carga_espera();   /* GD lento: la carretera aun no esta */
     /* leido (2): las texturas de la union o de la etapa a la VRAM, un trozo por cuadro (3; de golpe si la carretera
        se acaba), y despues (4) lo demas. Lo que no lleva texturas del curso (BKD, objetos) o no se leyo: directo */
@@ -8080,7 +8160,7 @@ static int curso_paso(void)
                 s_meta = s_union + e->meta;                     /* la meta: la pancarta GOAL */
                 /* su escena (META.DAT, 113 KB): ya sin la etapa anterior ni la siguiente; se suelta en el menu. La lee
                    un hilo (antes el bucle: la carrera parada lo que tardase el GD, ~0,3 s en la consola) */
-                if (!meta_lista() && !meta_hilo) { meta_hilo = 1; if (!thd_create(1, meta_lee, NULL)) meta_lee(NULL); }
+                if (!meta_lista() && !meta_hilo) { meta_hilo = 1; if (!hilo_carga(meta_lee, NULL)) meta_lee(NULL); }
             }
         } else if (m == &uni_der) {
             uint32_t k = j_union;                              /* la separacion: donde los centros se apartan */
@@ -8911,7 +8991,7 @@ static int piloto_rama(float s) { return cur_rama < 0 && s_decide >= 0 && s > s_
      (0x448854) y la fraccion f - k, que 0x110700 guarda con cada tira en la cola (+0x14) junto al paquete del cuadro
      k % cuadros de la tira (0x1030a8); el PC (40ECC0 / 404700) mezcla los cuadros k y k + 1 (0 tras el ultimo) con
      pesos 1 - fraccion y fraccion (vsc 7). Aqui la mezcla se hace en la CPU con los vertices de las dos mallas
-     (bo_dibuja_malla). La mezcla en el PS2 (el VU1 con la fraccion de +0x14) es PROBABLE: no se ha seguido el microcodigo.
+     (bo_malla_prepara). La mezcla en el PS2 (el VU1 con la fraccion de +0x14) es PROBABLE: no se ha seguido el microcodigo.
    PENDIENTE: sus sonidos (las funciones +0x18 / +0x1C: 0x83..0x91 de los bancos 0x30a..0x316) y que la acompanante los
    senale (race_robots_runtime). */
 #define BO_N 14
@@ -9147,14 +9227,16 @@ static void bo_vertice(const malla_t *ma, int g, uint32_t off, int f, uint32_t i
         x[0] = q[0] * bo_esc; x[1] = q[1] * bo_esc; x[2] = q[2] * bo_esc;
         *c = ((const uint32_t *)(const void *)(b + bo_n0[g] * 8))[off + i]; }
 }
-static void bo_dibuja_malla(const malla_t *ma, int g, uint32_t off, int k0, int k1, int w)
+/* la malla ma del grupo g en la mezcla de k0 y k1 (bo_vertice): en *mo y *ms lo que hay que mandar (la del modelo tal
+   cual con el cuadro 0, o la interpolada en t); 0 si no se manda */
+static int bo_malla_prepara(const malla_t *ma, int g, uint32_t off, int k0, int k1, int w, const modelo_t **mo, malla_t *ms)
 {
     static vert_t t[256] __attribute__((aligned(32)));
-    static modelo_t mt; malla_t m = *ma;
+    static modelo_t mt;
     const vert_t *a = bo_mod.verts + ma->v0;
     float fb = (float)w * (1.0f / 256.0f), fa = 1.0f - fb, pa[3], pb[3]; uint32_t i, n = ma->n > 256 ? 256 : ma->n, wa = 256 - (uint32_t)w, ca, cb;
-    if (k0 == 0 && w <= 0) { dibuja_malla(&bo_mod, ma); return; }
-    if (off + n > bo_n0[g] && bo_cola[g]) return;
+    if (k0 == 0 && w <= 0) { *mo = &bo_mod; *ms = *ma; return 1; }
+    if (off + n > bo_n0[g] && bo_cola[g]) return 0;
     for (i = 0; i < n; i++) {
         bo_vertice(ma, g, off, k0, i, pa, &ca);
         if (w > 0) {
@@ -9165,8 +9247,8 @@ static void bo_dibuja_malla(const malla_t *ma, int g, uint32_t off, int k0, int 
         } else { t[i].x = pa[0]; t[i].y = pa[1]; t[i].z = pa[2]; t[i].c = ca; }
         t[i].u = a[i].u; t[i].v = a[i].v;
     }
-    mt.verts = t; mt.ofs = NULL; m.v0 = 0; m.n = n;
-    dibuja_malla(&mt, &m);
+    mt.verts = t; mt.ofs = NULL; *ms = *ma; ms->v0 = 0; ms->n = n; *mo = &mt;
+    return 1;
 }
 /* INFARTO: los objetos de las peticiones (comun/haobj.c) con los modelos de HAOBJ.DAT (registros del banco 0x57, como
    BOnn.DAT); como mucho HA_OBJ_MAX a la vez, los mas cercanos dentro de HAOBJ_LEJOS, y con el tope de los objetos de la
@@ -9307,11 +9389,51 @@ static void ha_obj_dibuja(int l)
     }
     mat_load(&vista);
 }
-/* 4A9DF0: cada nodo de los registros de cada objeto con su matriz (umbral de LOD 8 de 4044E0, 7 con la bandera 0x40) */
+/* 4A9DF0: cada nodo de los registros de cada objeto con su matriz (umbral de LOD 8 de 4044E0, 7 con la bandera 0x40).
+   FPS en las bifurcaciones (docs/PARIDAD.md; -DBO_POR_NODO: como antes): la animacion por vertice (bo_vertice dos
+   veces y la mezcla) se hacia en cada nodo, y los nodos de un objeto comparten malla y animacion: BO13 (halcones) son
+   12 nodos del grupo 0 (812 vertices) con 2 animaciones, 9744 vertices interpolados por cuadro (medido en Flycast:
+   17,7 ms de bo_dibuja sin la carga, 35-37 ms con ella). Ahora primero los nodos que se dibujan, con su matriz
+   (vista x objeto x nodo, mat_store) y su clave (grupo, k0, k1, w); luego, por cada clave, cada malla del grupo se
+   interpola UNA vez y se manda a todos sus nodos (mat_load de la matriz de cada uno). Los mismos vertices con las
+   mismas matrices: la misma imagen; solo cambia el orden de las tiras dentro de la lista (opaca y de recorte con z;
+   la translucida con autosort) y una cabecera por cambio de textura en vez de una por nodo. El objeto entero o nada
+   (ta_bo_tope), como antes, con lo que suman los nodos ya aceptados en el cuadro */
+#define BO_ENT 48                                               /* nodos por tanda (BO12: 43 nodos; si hay mas, otra tanda) */
+static matrix_t bo_em[BO_ENT] __attribute__((aligned(32)));
+static struct { int16_t g, k0, k1, w; } bo_ek[BO_ENT];
+static void bo_tanda(int l, uint32_t ne)
+{
+    uint8_t hecho[BO_ENT]; uint32_t e, e2; int ult = -2;
+    memset(hecho, 0, ne);
+    for (e = 0; e < ne; e++) {
+        int g = bo_ek[e].g, k0 = bo_ek[e].k0, k1 = bo_ek[e].k1, w = bo_ek[e].w, q = g * 4, j; uint32_t off = 0;
+        if (hecho[e]) continue;
+        for (e2 = e; e2 < ne; e2++) hecho[e2] |= (bo_ek[e2].g == g && bo_ek[e2].k0 == k0 && bo_ek[e2].k1 == k1 && bo_ek[e2].w == w) << 1;
+        for (j = bo_ini[q]; j < bo_ini[q + 1]; j++) {
+            const malla_t *m = bo_mod.mallas + bo_idx[j], *mm; uint32_t mk = bo_idx[j], o = off; const modelo_t *mo; malla_t ms;
+            off += m->n;                                        /* vertices del grupo antes de la siguiente malla */
+            if (m->n < 3 || mk < bo_mod.inicio[l] || mk >= bo_mod.inicio[l + 1]) continue;
+            if (!bo_malla_prepara(m, g, o, k0, k1, w, &mo, &ms)) continue;
+            mm = mo == &bo_mod ? m : &ms;
+            for (e2 = e; e2 < ne; e2++) {
+                if (!(hecho[e2] & 2)) continue;
+                if (m->tex != ult) {
+                    ult = m->tex;
+                    if (m->tex >= 0) pvr_prim(&bo_mod.cabs[0][m->tex], sizeof(pvr_poly_hdr_t));
+                    else pvr_prim(&cab_col[0][l], sizeof(pvr_poly_hdr_t));
+                }
+                mat_load(&bo_em[e2]);
+                dibuja_malla(mo, mm);
+            }
+        }
+        for (e2 = e; e2 < ne; e2++) if (hecho[e2] & 2) hecho[e2] = 1;
+    }
+}
 static void bo_dibuja(int l)
 {
     static matrix_t W __attribute__((aligned(32)));
-    const bo_conj_t *c; int i; uint32_t k;
+    const bo_conj_t *c; int i; uint32_t k, ne = 0, acum = 0;
 #ifdef DIAG_SIN_BO
     return;
 #endif
@@ -9321,8 +9443,7 @@ static void bo_dibuja(int l)
         const float (*M)[4] = (const float (*)[4])bo_obj[i].M;
         for (k = 0; k < bo_mod.nnodos; k++) {
             const nodo_t *nd = bo_mod.nodos + k;
-            int g = nd->relleno[0] & 0xffff, an = nd->relleno[0] >> 16, fl = nd->fl >> 16, q, j, ult = -2, k0, k1, w;
-            uint32_t off = 0;
+            int g = nd->relleno[0] & 0xffff, an = nd->relleno[0] >> 16, fl = nd->fl >> 16, q, j, k0, k1, w;
             float wx, wy, wz, dx, dy, dz, zv, xv, yv;
             if ((int)(nd->fl & 0xffff) != c->o[i].reg || g >= bo_ncod) continue;
             wx = nd->cx * M[0][0] + nd->cy * M[1][0] + nd->cz * M[2][0] + M[3][0];
@@ -9351,23 +9472,23 @@ static void bo_dibuja(int l)
                     if (m->n >= 3 && bo_idx[j] >= bo_mod.inicio[l] && bo_idx[j] < bo_mod.inicio[l + 1])
                         cst += (m->n <= 256 ? ta_teo_tab[ta_ofs != 0][m->n] : ta_teo(m->n, ta_ofs)) * ta_f >> 8;
                 }
-                if (ta_bo + cst > ta_bo_tope || ta_vb + cst > ta_lim) { ta_bo_pide += cst; continue; }
+#ifdef BO_POR_NODO
+                acum = 0;                                       /* (cada nodo se manda en seguida: ta_bo ya lo cuenta) */
+#endif
+                if (ta_bo + acum + cst > ta_bo_tope || ta_vb + acum + cst > ta_lim) { ta_bo_pide += cst; continue; }
+                acum += cst;
             }
             memcpy(W, bo_mod.carteles[nd->cartel], sizeof W);
-            mat_load(&vista); mat_apply(&bo_obj[i].M); mat_apply(&W);
-            for (j = bo_ini[q]; j < bo_ini[q + 1]; j++) {
-                const malla_t *m = bo_mod.mallas + bo_idx[j]; uint32_t mk = bo_idx[j], o = off;
-                off += m->n;                                    /* vertices del grupo antes de la siguiente malla */
-                if (m->n < 3 || mk < bo_mod.inicio[l] || mk >= bo_mod.inicio[l + 1]) continue;
-                if (m->tex != ult) {
-                    ult = m->tex;
-                    if (m->tex >= 0) pvr_prim(&bo_mod.cabs[0][m->tex], sizeof(pvr_poly_hdr_t));
-                    else pvr_prim(&cab_col[0][l], sizeof(pvr_poly_hdr_t));
-                }
-                bo_dibuja_malla(m, g, o, k0, k1, w);
-            }
+            mat_load(&vista); mat_apply(&bo_obj[i].M); mat_apply(&W); mat_store(&bo_em[ne]);
+            bo_ek[ne].g = (int16_t)g; bo_ek[ne].k0 = (int16_t)k0; bo_ek[ne].k1 = (int16_t)k1; bo_ek[ne].w = (int16_t)w;
+#ifdef BO_POR_NODO
+            bo_tanda(l, 1);                                     /* (como antes: nodo a nodo, cada uno con su mezcla) */
+#else
+            if (++ne == BO_ENT) { bo_tanda(l, ne); ne = 0; acum = 0; }   /* (lo enviado ya esta en ta_bo y ta_vb) */
+#endif
         }
     }
+    if (ne) bo_tanda(l, ne);
     mat_load(&vista);
 }
 /* ---------------------------------------------------------------- nodos visibles (como el original)
