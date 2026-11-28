@@ -8898,7 +8898,7 @@ static int piloto_rama(float s) { return cur_rama < 0 && s_decide >= 0 && s > s_
      (0x448854) y la fraccion f - k, que 0x110700 guarda con cada tira en la cola (+0x14) junto al paquete del cuadro
      k % cuadros de la tira (0x1030a8); el PC (40ECC0 / 404700) mezcla los cuadros k y k + 1 (0 tras el ultimo) con
      pesos 1 - fraccion y fraccion (vsc 7). Aqui la mezcla se hace en la CPU con los vertices de las dos mallas
-     (bo_dibuja_malla). La mezcla en el PS2 (el VU1 con la fraccion de +0x14) es PROBABLE: no se ha seguido el microcodigo.
+     (bo_malla_prepara). La mezcla en el PS2 (el VU1 con la fraccion de +0x14) es PROBABLE: no se ha seguido el microcodigo.
    PENDIENTE: sus sonidos (las funciones +0x18 / +0x1C: 0x83..0x91 de los bancos 0x30a..0x316) y que la acompanante los
    senale (race_robots_runtime). */
 #define BO_N 14
@@ -9134,14 +9134,16 @@ static void bo_vertice(const malla_t *ma, int g, uint32_t off, int f, uint32_t i
         x[0] = q[0] * bo_esc; x[1] = q[1] * bo_esc; x[2] = q[2] * bo_esc;
         *c = ((const uint32_t *)(const void *)(b + bo_n0[g] * 8))[off + i]; }
 }
-static void bo_dibuja_malla(const malla_t *ma, int g, uint32_t off, int k0, int k1, int w)
+/* la malla ma del grupo g en la mezcla de k0 y k1 (bo_vertice): en *mo y *ms lo que hay que mandar (la del modelo tal
+   cual con el cuadro 0, o la interpolada en t); 0 si no se manda */
+static int bo_malla_prepara(const malla_t *ma, int g, uint32_t off, int k0, int k1, int w, const modelo_t **mo, malla_t *ms)
 {
     static vert_t t[256] __attribute__((aligned(32)));
-    static modelo_t mt; malla_t m = *ma;
+    static modelo_t mt;
     const vert_t *a = bo_mod.verts + ma->v0;
     float fb = (float)w * (1.0f / 256.0f), fa = 1.0f - fb, pa[3], pb[3]; uint32_t i, n = ma->n > 256 ? 256 : ma->n, wa = 256 - (uint32_t)w, ca, cb;
-    if (k0 == 0 && w <= 0) { dibuja_malla(&bo_mod, ma); return; }
-    if (off + n > bo_n0[g] && bo_cola[g]) return;
+    if (k0 == 0 && w <= 0) { *mo = &bo_mod; *ms = *ma; return 1; }
+    if (off + n > bo_n0[g] && bo_cola[g]) return 0;
     for (i = 0; i < n; i++) {
         bo_vertice(ma, g, off, k0, i, pa, &ca);
         if (w > 0) {
@@ -9152,8 +9154,8 @@ static void bo_dibuja_malla(const malla_t *ma, int g, uint32_t off, int k0, int 
         } else { t[i].x = pa[0]; t[i].y = pa[1]; t[i].z = pa[2]; t[i].c = ca; }
         t[i].u = a[i].u; t[i].v = a[i].v;
     }
-    mt.verts = t; mt.ofs = NULL; m.v0 = 0; m.n = n;
-    dibuja_malla(&mt, &m);
+    mt.verts = t; mt.ofs = NULL; *ms = *ma; ms->v0 = 0; ms->n = n; *mo = &mt;
+    return 1;
 }
 /* INFARTO: los objetos de las peticiones (comun/haobj.c) con los modelos de HAOBJ.DAT (registros del banco 0x57, como
    BOnn.DAT); como mucho HA_OBJ_MAX a la vez, los mas cercanos dentro de HAOBJ_LEJOS, y con el tope de los objetos de la
@@ -9294,11 +9296,51 @@ static void ha_obj_dibuja(int l)
     }
     mat_load(&vista);
 }
-/* 4A9DF0: cada nodo de los registros de cada objeto con su matriz (umbral de LOD 8 de 4044E0, 7 con la bandera 0x40) */
+/* 4A9DF0: cada nodo de los registros de cada objeto con su matriz (umbral de LOD 8 de 4044E0, 7 con la bandera 0x40).
+   FPS en las bifurcaciones (docs/PARIDAD.md; -DBO_POR_NODO: como antes): la animacion por vertice (bo_vertice dos
+   veces y la mezcla) se hacia en cada nodo, y los nodos de un objeto comparten malla y animacion: BO13 (halcones) son
+   12 nodos del grupo 0 (812 vertices) con 2 animaciones, 9744 vertices interpolados por cuadro (medido en Flycast:
+   17,7 ms de bo_dibuja sin la carga, 35-37 ms con ella). Ahora primero los nodos que se dibujan, con su matriz
+   (vista x objeto x nodo, mat_store) y su clave (grupo, k0, k1, w); luego, por cada clave, cada malla del grupo se
+   interpola UNA vez y se manda a todos sus nodos (mat_load de la matriz de cada uno). Los mismos vertices con las
+   mismas matrices: la misma imagen; solo cambia el orden de las tiras dentro de la lista (opaca y de recorte con z;
+   la translucida con autosort) y una cabecera por cambio de textura en vez de una por nodo. El objeto entero o nada
+   (ta_bo_tope), como antes, con lo que suman los nodos ya aceptados en el cuadro */
+#define BO_ENT 48                                               /* nodos por tanda (BO12: 43 nodos; si hay mas, otra tanda) */
+static matrix_t bo_em[BO_ENT] __attribute__((aligned(32)));
+static struct { int16_t g, k0, k1, w; } bo_ek[BO_ENT];
+static void bo_tanda(int l, uint32_t ne)
+{
+    uint8_t hecho[BO_ENT]; uint32_t e, e2; int ult = -2;
+    memset(hecho, 0, ne);
+    for (e = 0; e < ne; e++) {
+        int g = bo_ek[e].g, k0 = bo_ek[e].k0, k1 = bo_ek[e].k1, w = bo_ek[e].w, q = g * 4, j; uint32_t off = 0;
+        if (hecho[e]) continue;
+        for (e2 = e; e2 < ne; e2++) hecho[e2] |= (bo_ek[e2].g == g && bo_ek[e2].k0 == k0 && bo_ek[e2].k1 == k1 && bo_ek[e2].w == w) << 1;
+        for (j = bo_ini[q]; j < bo_ini[q + 1]; j++) {
+            const malla_t *m = bo_mod.mallas + bo_idx[j], *mm; uint32_t mk = bo_idx[j], o = off; const modelo_t *mo; malla_t ms;
+            off += m->n;                                        /* vertices del grupo antes de la siguiente malla */
+            if (m->n < 3 || mk < bo_mod.inicio[l] || mk >= bo_mod.inicio[l + 1]) continue;
+            if (!bo_malla_prepara(m, g, o, k0, k1, w, &mo, &ms)) continue;
+            mm = mo == &bo_mod ? m : &ms;
+            for (e2 = e; e2 < ne; e2++) {
+                if (!(hecho[e2] & 2)) continue;
+                if (m->tex != ult) {
+                    ult = m->tex;
+                    if (m->tex >= 0) pvr_prim(&bo_mod.cabs[0][m->tex], sizeof(pvr_poly_hdr_t));
+                    else pvr_prim(&cab_col[0][l], sizeof(pvr_poly_hdr_t));
+                }
+                mat_load(&bo_em[e2]);
+                dibuja_malla(mo, mm);
+            }
+        }
+        for (e2 = e; e2 < ne; e2++) if (hecho[e2] & 2) hecho[e2] = 1;
+    }
+}
 static void bo_dibuja(int l)
 {
     static matrix_t W __attribute__((aligned(32)));
-    const bo_conj_t *c; int i; uint32_t k;
+    const bo_conj_t *c; int i; uint32_t k, ne = 0, acum = 0;
 #ifdef DIAG_SIN_BO
     return;
 #endif
@@ -9308,8 +9350,7 @@ static void bo_dibuja(int l)
         const float (*M)[4] = (const float (*)[4])bo_obj[i].M;
         for (k = 0; k < bo_mod.nnodos; k++) {
             const nodo_t *nd = bo_mod.nodos + k;
-            int g = nd->relleno[0] & 0xffff, an = nd->relleno[0] >> 16, fl = nd->fl >> 16, q, j, ult = -2, k0, k1, w;
-            uint32_t off = 0;
+            int g = nd->relleno[0] & 0xffff, an = nd->relleno[0] >> 16, fl = nd->fl >> 16, q, j, k0, k1, w;
             float wx, wy, wz, dx, dy, dz, zv, xv, yv;
             if ((int)(nd->fl & 0xffff) != c->o[i].reg || g >= bo_ncod) continue;
             wx = nd->cx * M[0][0] + nd->cy * M[1][0] + nd->cz * M[2][0] + M[3][0];
@@ -9338,23 +9379,23 @@ static void bo_dibuja(int l)
                     if (m->n >= 3 && bo_idx[j] >= bo_mod.inicio[l] && bo_idx[j] < bo_mod.inicio[l + 1])
                         cst += (m->n <= 256 ? ta_teo_tab[ta_ofs != 0][m->n] : ta_teo(m->n, ta_ofs)) * ta_f >> 8;
                 }
-                if (ta_bo + cst > ta_bo_tope || ta_vb + cst > ta_lim) { ta_bo_pide += cst; continue; }
+#ifdef BO_POR_NODO
+                acum = 0;                                       /* (cada nodo se manda en seguida: ta_bo ya lo cuenta) */
+#endif
+                if (ta_bo + acum + cst > ta_bo_tope || ta_vb + acum + cst > ta_lim) { ta_bo_pide += cst; continue; }
+                acum += cst;
             }
             memcpy(W, bo_mod.carteles[nd->cartel], sizeof W);
-            mat_load(&vista); mat_apply(&bo_obj[i].M); mat_apply(&W);
-            for (j = bo_ini[q]; j < bo_ini[q + 1]; j++) {
-                const malla_t *m = bo_mod.mallas + bo_idx[j]; uint32_t mk = bo_idx[j], o = off;
-                off += m->n;                                    /* vertices del grupo antes de la siguiente malla */
-                if (m->n < 3 || mk < bo_mod.inicio[l] || mk >= bo_mod.inicio[l + 1]) continue;
-                if (m->tex != ult) {
-                    ult = m->tex;
-                    if (m->tex >= 0) pvr_prim(&bo_mod.cabs[0][m->tex], sizeof(pvr_poly_hdr_t));
-                    else pvr_prim(&cab_col[0][l], sizeof(pvr_poly_hdr_t));
-                }
-                bo_dibuja_malla(m, g, o, k0, k1, w);
-            }
+            mat_load(&vista); mat_apply(&bo_obj[i].M); mat_apply(&W); mat_store(&bo_em[ne]);
+            bo_ek[ne].g = (int16_t)g; bo_ek[ne].k0 = (int16_t)k0; bo_ek[ne].k1 = (int16_t)k1; bo_ek[ne].w = (int16_t)w;
+#ifdef BO_POR_NODO
+            bo_tanda(l, 1);                                     /* (como antes: nodo a nodo, cada uno con su mezcla) */
+#else
+            if (++ne == BO_ENT) { bo_tanda(l, ne); ne = 0; }
+#endif
         }
     }
+    if (ne) bo_tanda(l, ne);
     mat_load(&vista);
 }
 /* ---------------------------------------------------------------- nodos visibles (como el original)
