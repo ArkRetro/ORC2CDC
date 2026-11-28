@@ -9404,7 +9404,7 @@ static void bo_dibuja(int l)
 #ifdef BO_POR_NODO
             bo_tanda(l, 1);                                     /* (como antes: nodo a nodo, cada uno con su mezcla) */
 #else
-            if (++ne == BO_ENT) { bo_tanda(l, ne); ne = 0; }
+            if (++ne == BO_ENT) { bo_tanda(l, ne); ne = 0; acum = 0; }   /* (lo enviado ya esta en ta_bo y ta_vb) */
 #endif
         }
     }
