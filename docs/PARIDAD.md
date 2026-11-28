@@ -8990,3 +8990,55 @@ posicion, como la decoracion).
 - En el Mod, las uniones de las misiones C2C (BK498..BK508) eran descriptores PAKD que apuntaban al UNIONES.PAK de la
   clasica, y con el del Mod leian datos que no eran suyos. Ahora van enteras (ORD7 sueltas, con los recortes y los
   cielos nuevos).
+
+## FPS en las bifurcaciones (2026-11-28)
+Pedido: "solucionar la bajada de FPS que se produce en todas las bifurcaciones". No cambia nada de lo que se ve (no
+hay DESVIACION nueva): los mismos nodos, las mismas mallas y la misma decoracion; solo el orden de las tiras de los
+objetos de la union dentro de su lista.
+
+Causas medidas (Flycast, -DDIAG_CUADRO, registros de la rama de medida): (1) el hilo que lee la etapa siguiente
+(SEGnn, tras "etapa liberada") tenia la misma prioridad que el bucle y su posproceso no cedia el turno: en cada tic de
+10 ms el reparto por turnos le quitaba al bucle un turno entero, en cualquier fase del cuadro. De su CPU, tapas_busca
+(1172 ms en SEG04) y decor_reduce (617 ms) eran casi todo: recorrian la ruta entera por cada malla o unidad. (2)
+bo_dibuja con BO13 (halcones): 12 nodos de 812 vertices con 2 animaciones, 9744 vertices interpolados por cuadro.
+
+Cambios (demo/main.c):
+- hilo_carga: los hilos de carga de la carrera (carga_pide y meta_lee) con PRIO_DEFAULT + 1. Solo corren cuando el
+  bucle espera; el envejecimiento de KOS evita que se queden sin CPU. -DCARGA_MISMA_PRIO: como antes.
+- ruta_cercano / ruta_cajas: el punto de ruta mas cercano por bloques de 32 puntos con su caja en xz (se salta el
+  bloque que no puede mejorar). Mismo resultado que el recorrido entero: comprobado en el PC con 1,2 millones de
+  consultas al azar (0 distintas), y las lineas "DECOR:" de SEG00/SEG08/SEG04 iguales antes y despues. Las tapas
+  (SEG23/26/52/58) no se han arrancado aqui: el resultado sale de la misma funcion comprobada.
+- gd_cede en los bucles largos del posproceso (decor_reduce, tapas_busca, radios, nubes).
+- bo_dibuja: primero los nodos que se dibujan con su matriz (mat_store) y su clave (grupo, k0, k1, w); luego cada malla
+  se interpola una vez por clave y se manda a todos sus nodos. +3,4 KB de bss (48 matrices). -DBO_POR_NODO: como antes.
+
+MEDIDO en Flycast, clasica, -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_S0=3300, mismas 6 bifurcaciones. "Pico" es el
+segundo de peor media entre la entrada en la union y soltarla (incluye los primeros segundos de la etapa nueva):
+
+| bifurcacion | antes: pico ms (fps), peor cuadro | despues: pico ms (fps), peor cuadro |
+|---|---|---|
+| PALM -> LAKE (BK00) | 37,8 (26,5), 57,8 | 25,7 (38,9), 46,9 |
+| LAKE -> CAST (BK01) | 49,0 (20,4), 57,3 | 29,9 (33,5), 47,1 |
+| ALPI -> FORE (BK02) | 34,1 (29,3), 47,9 | 30,8 (32,5), 46,7 |
+| CAST -> INDU (BK03) | 74,5 (13,4), 79,9 | 26,3 (38,0), 48,4 |
+| BEAC -> SANF (BK15) | 76,1 (13,1), 81,0 | 30,5 (32,8), 65,2 |
+| SANF -> NIAG (BK16) | 28,7 (34,8), 48,0 | 26,4 (37,9), 49,3 |
+
+- Tramo de la lectura de la etapa siguiente: 31-38 fps antes, 39,8-39,9 despues en las 6.
+- bo_dibuja con 9744 vertices (BO13): 26,6 ms de media (21,6 en BK15), 48,6 de maximo, antes; 8,3-8,5 ms despues
+  (ya con la lectura a la vez). BO12 (BK16, 5304 vertices): 8,6 -> 4,5 ms.
+- CPU del hilo de carga de SEGnn: SEG04 2370 -> 1396 ms (tapas_busca 1172 -> 223), SEG25 2313 -> 1303, SEG21 966 ->
+  495. decor_reduce sigue en 373-582 ms (sus bucles de repetidos y edificios); ya no quita CPU al bucle.
+- La lectura dura algo mas en la pared (SEG04 9,2 -> 10,8 s), pero en las 6 acaba al menos 221 cuadros (unos 5,5 s)
+  antes de entrar en la etapa siguiente (antes 276); no hay espera de carga_espera.
+- Lo que queda en BK01, BK02 y BK15 es la propia etapa nueva (CAST, FORE, SANF: fase etapa 9-12 ms, CPU del juego
+  94-98 %), que ya daba lo mismo antes (37,2-37,5 fps en FORE/CAST, 34 en SANF), no la union.
+- 0 "Out of memory" y "VOZ: VOCES.DAT, 35 muestras" en las 6. Compilacion de entregar (nav3.sh, clasica): "RAM: al
+  arrancar ... libre 508K", 0 "Out of memory".
+
+ESTIMACION, no medido: en la consola el GD es mas lento que en Flycast y la lectura durara mas; el margen de 5,5 s
+podria bajar. Con el bucle sin tiempo libre (nunca espera), el hilo de carga solo avanza por el envejecimiento (~2 ms
+cada ~128 ms) y si no llega se para en carga_espera (un paron en vez de una bajada); vigilar "CURSO: SEGnn en X s".
+Flycast no emula el relleno de la PowerVR: la parte de GPU no esta medida (los cambios son de CPU). Sin capturas de
+los halcones: los vertices y las matrices son los mismos, solo cambia el orden de envio.
