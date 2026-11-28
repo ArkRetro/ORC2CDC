@@ -1600,6 +1600,8 @@ FRIO static void *carga_hilo(void *p)
    Asi solo corre cuando el bucle espera (vblank, pvr_wait_ready, carga_espera) y, con gd_cede en sus bucles largos,
    le devuelve la CPU en 2 ms como mucho. El envejecimiento de KOS (la prioridad a la mitad cada ~128 ms sin correr)
    evita que se quede sin CPU con el bucle sin tiempo libre. -DCARGA_MISMA_PRIO: como antes */
+#define CARGA_URGE 600.0f                                       /* m (ver curso_paso) */
+static kthread_t *carga_th;                                     /* el hilo de carga_pide (para subirle la prioridad) */
 static kthread_t *hilo_carga(void *(*f)(void *), void *p)
 {
 #ifdef CARGA_MISMA_PRIO
@@ -1618,7 +1620,8 @@ static void carga_pide(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t c
     /* la colision que va con este modelo (carga_col, justo antes) o ninguna */
     memcpy(carga.col_nombre, carga_col_nombre, sizeof carga.col_nombre); carga.col_buf = carga_col_buf; carga.col_cap = carga_col_cap;
     carga_col_nombre[0] = 0; carga_col_buf = NULL; carga_col_cap = 0;
-    if (!hilo_carga(carga_hilo, &carga)) carga_hilo(&carga);    /* sin hilo: aqui mismo */
+    carga_th = hilo_carga(carga_hilo, &carga);
+    if (!carga_th) carga_hilo(&carga);                          /* sin hilo: aqui mismo */
 }
 static void carga_espera(void) { while (carga.estado == 1) thd_sleep(5); }
 
@@ -8033,6 +8036,16 @@ static int curso_paso(void)
     int ev = 0; const etapa_t *e = curso + cur_nodo;
 #ifdef DIAG_PICO
     pk_t = timer_us_gettime64();
+#endif
+#ifndef CARGA_MISMA_PRIO
+    /* salvaguarda (auditoria del arreglo de fps): con el hilo por debajo del bucle y el GD de la consola mas lento que
+       el de Flycast, si a CARGA_URGE m del final aun no ha acabado, vuelve a la prioridad del bucle (y se reparte la
+       CPU como antes) para no acabar parado en carga_espera */
+    {   static int urge;
+        if (carga.estado != 1) urge = 0;
+        else if (!urge && carga_th && yo.s > longitud - CARGA_URGE) { thd_set_prio(carga_th, PRIO_DEFAULT); urge = 1;
+            dbglog(DBG_INFO, "CARGA: %s sin acabar a %.0f m del final: prioridad del bucle\n", carga.nombre ? carga.nombre : "?", (double)(longitud - yo.s)); }
+    }
 #endif
     if (carga.estado == 1 && yo.s > longitud - 60.0f) carga_espera();   /* GD lento: la carretera aun no esta */
     /* leido (2): las texturas de la union o de la etapa a la VRAM, un trozo por cuadro (3; de golpe si la carretera
