@@ -1542,6 +1542,22 @@ FRIO static void *carga_hilo(void *p)
     c->estado = 2;
     return NULL;
 }
+/* FPS en las bifurcaciones (docs/PARIDAD.md): los hilos de carga de la carrera (la etapa siguiente, la union, sus
+   objetos, la meta) con una prioridad por debajo del bucle (PRIO_DEFAULT + 1; en KOS, mas alto es menos). Con la
+   misma, en cada tic de 10 ms el reparto por turnos le quitaba al bucle un turno entero mientras el hilo hacia el
+   posproceso de lee_modelo_en, en cualquier fase del cuadro (medido en Flycast: bo_dibuja en grupos de +10/+20/+30 ms).
+   Asi solo corre cuando el bucle espera (vblank, pvr_wait_ready, carga_espera) y, con gd_cede en sus bucles largos,
+   le devuelve la CPU en 2 ms como mucho. El envejecimiento de KOS (la prioridad a la mitad cada ~128 ms sin correr)
+   evita que se quede sin CPU con el bucle sin tiempo libre. -DCARGA_MISMA_PRIO: como antes */
+static kthread_t *hilo_carga(void *(*f)(void *), void *p)
+{
+#ifdef CARGA_MISMA_PRIO
+    return thd_create(1, f, p);
+#else
+    kthread_attr_t a = { true, 0, NULL, PRIO_DEFAULT + 1, NULL, false };
+    return thd_create_ex(&a, f, p);
+#endif
+}
 /* marco: colocacion del fichero (x, y, z, giro y; modelo_coloca) o NULL */
 static void carga_pide(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t cap, const float *marco)
 {
@@ -1551,7 +1567,7 @@ static void carga_pide(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t c
     /* la colision que va con este modelo (carga_col, justo antes) o ninguna */
     memcpy(carga.col_nombre, carga_col_nombre, sizeof carga.col_nombre); carga.col_buf = carga_col_buf; carga.col_cap = carga_col_cap;
     carga_col_nombre[0] = 0; carga_col_buf = NULL; carga_col_cap = 0;
-    if (!thd_create(1, carga_hilo, &carga)) carga_hilo(&carga);   /* sin hilo: aqui mismo */
+    if (!hilo_carga(carga_hilo, &carga)) carga_hilo(&carga);    /* sin hilo: aqui mismo */
 }
 static void carga_espera(void) { while (carga.estado == 1) thd_sleep(5); }
 
@@ -8000,7 +8016,7 @@ static int curso_paso(void)
                 s_meta = s_union + e->meta;                     /* la meta: la pancarta GOAL */
                 /* su escena (META.DAT, 113 KB): ya sin la etapa anterior ni la siguiente; se suelta en el menu. La lee
                    un hilo (antes el bucle: la carrera parada lo que tardase el GD, ~0,3 s en la consola) */
-                if (!meta_lista() && !meta_hilo) { meta_hilo = 1; if (!thd_create(1, meta_lee, NULL)) meta_lee(NULL); }
+                if (!meta_lista() && !meta_hilo) { meta_hilo = 1; if (!hilo_carga(meta_lee, NULL)) meta_lee(NULL); }
             }
         } else if (m == &uni_der) {
             uint32_t k = j_union;                              /* la separacion: donde los centros se apartan */
