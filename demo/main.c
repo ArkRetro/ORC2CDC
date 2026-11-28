@@ -403,6 +403,49 @@ static int pila_cmp(const void *a, const void *b)
    de planta < 2,5 m y 5-16 m de alto con esa textura) una de cada DECOR_FAROLA (5 %) por otros bits de la posicion, y
    con cada arbol quitado su tronco si va en otro nodo (opaco, de planta < 2,5 m, bajo la copa: no queda un palo solo).
    -DSIN_DECOR_REDUCE: como antes */
+/* FPS en las bifurcaciones (docs/PARIDAD.md): el punto de la ruta mas cercano en xz, para decor_reduce y tapas_busca
+   en el hilo de carga. Antes, la ruta entera por cada unidad o malla (O(mallas x nruta): en SEG04 tapas_busca eran
+   1172 ms de CPU del hilo y decor_reduce 617, medidos en Flycast, en mitad de la union). Ahora por bloques de
+   RUTA_BLOQ puntos con su caja en xz: se salta el bloque cuya distancia minima posible a la caja ya no mejora la
+   mejor (o pasa de lim). Mismo resultado que el recorrido entero: los bloques en orden, la misma cuenta en float por
+   punto (la cota de la caja nunca pasa de la del punto: el redondeo es monotono) y el primero de los de distancia
+   minima. Con st 2 solo los puntos pares (como el marco de decor_reduce). Sin RAM para las cajas: el recorrido
+   entero */
+#define RUTA_BLOQ 32
+typedef struct { float x0, z0, x1, z1; } ruta_caja_t;
+FRIO static ruta_caja_t *ruta_cajas(const modelo_t *m, uint32_t st, uint32_t *nb)
+{
+    uint32_t nr = m->nruta, pr = m->paso_ruta, n = (nr + st * RUTA_BLOQ - 1) / (st * RUTA_BLOQ), b, k;
+    ruta_caja_t *c = n ? malloc(n * sizeof *c) : NULL;
+    *nb = c ? n : 0;
+    for (b = 0; c && b < n; b++) {
+        c[b].x0 = c[b].z0 = 1e30f; c[b].x1 = c[b].z1 = -1e30f;
+        for (k = b * st * RUTA_BLOQ; k < nr && k < (b + 1) * st * RUTA_BLOQ; k += st) {
+            const float *p = m->ruta + pr * k;
+            c[b].x0 = fminf(c[b].x0, p[0]); c[b].x1 = fmaxf(c[b].x1, p[0]); c[b].z0 = fminf(c[b].z0, p[2]); c[b].z1 = fmaxf(c[b].z1, p[2]);
+        }
+    }
+    return c;
+}
+/* el indice del mas cercano a (cx, cz) y su distancia al cuadrado en *mejor (1e30 si ninguno a lim o menos) */
+FRIO static uint32_t ruta_cercano(const modelo_t *m, uint32_t st, const ruta_caja_t *c, uint32_t nb, float cx, float cz, float lim, float *mejor)
+{
+    uint32_t nr = m->nruta, pr = m->paso_ruta, b, k, kb = 0, k0, k1; float mj = 1e30f;
+    for (b = 0; b < (c ? nb : 1); b++) {
+        if (c) {
+            float dx = cx < c[b].x0 ? c[b].x0 - cx : cx > c[b].x1 ? cx - c[b].x1 : 0.0f;
+            float dz = cz < c[b].z0 ? c[b].z0 - cz : cz > c[b].z1 ? cz - c[b].z1 : 0.0f, lb = (dx * dx + dz * dz) * 0.9999f;   /* (margen: fmac / redondeo) */
+            if (lb >= mj || lb > lim) continue;
+            k0 = b * st * RUTA_BLOQ; k1 = (b + 1) * st * RUTA_BLOQ; if (k1 > nr) k1 = nr;
+        } else k0 = 0, k1 = nr;
+        for (k = k0; k < k1; k += st) {
+            const float *p = m->ruta + pr * k; float d = (p[0] - cx) * (p[0] - cx) + (p[2] - cz) * (p[2] - cz);
+            if (d < mj) { mj = d; kb = k; }
+        }
+    }
+    *mejor = mj;
+    return kb;
+}
 #include "decor_tabla.h"
 #define DECOR_VEG 20
 #define DECOR_VEG_N 6                                           /* Rev 2.9.2.a (pedido: "10 palmeras -> 7"): 30 %; antes 3 (15 %) */
@@ -446,6 +489,7 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
         float cx, cz; int32_t g = -1; uint32_t h;
         if (cl[i] != 1 && cl[i] != 5 && cl[i] != 6) continue;
         if (cl[i] == 1) nveg++;
+        gd_cede();                                              /* (hilo de carga: turno al bucle) */
         cx = (bb[i][0] + bb[i][3]) * 0.5f; cz = (bb[i][2] + bb[i][5]) * 0.5f;
         if (cl[i] == 6) {                                       /* farola: una de cada DECOR_FAROLA */
             h = ((uint32_t)(int32_t)floorf(cx) * 73856093u) ^ ((uint32_t)(int32_t)floorf(cz) * 19349663u);
@@ -513,13 +557,14 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
                 if (ma->nodo >= 0 && (uint32_t)ma->nodo < nn && ma->n >= 3) ut[uni[ma->nodo]] += (uint32_t)(ma->tex + 1) * 2654435761u; }
             free(bb); bb = NULL;                                /* (de aqui en adelante, ub) */
             if (!(fr = malloc(nn * sizeof *fr))) goto sin_fr;
+            {   uint32_t ncj; ruta_caja_t *cj = ruta_cajas(m, 2, &ncj);   /* (por bloques: ruta_cercano) */
             for (u = 0; u < nn; u++) {                          /* marco de la ruta: lado, lateral, tramo, alto, ancho */
-                float cx = (ub[u][0] + ub[u][3]) * 0.5f, cz = (ub[u][2] + ub[u][5]) * 0.5f, mejor = 1e30f, tx, tz, l;
-                uint32_t k, kb = 0;
+                float cx = (ub[u][0] + ub[u][3]) * 0.5f, cz = (ub[u][2] + ub[u][5]) * 0.5f, mejor, tx, tz, l;
+                uint32_t kb;
                 fr[u][0] = 0;
                 if (!uv[u] || uni[u] != (int32_t)u || (uk[u] & 2)) continue;
-                for (k = 0; k < nr; k += 2) { const float *p = m->ruta + pr * k; float d = (p[0] - cx) * (p[0] - cx) + (p[2] - cz) * (p[2] - cz);
-                                              if (d < mejor) { mejor = d; kb = k; } }
+                if (!(u & 63)) gd_cede();                       /* (hilo de carga: turno al bucle) */
+                kb = ruta_cercano(m, 2, cj, ncj, cx, cz, 3e38f, &mejor); (void)mejor;
                 {   const float *p = m->ruta + pr * kb, *q = m->ruta + pr * (kb + 1 < nr ? kb + 1 : kb - 1);
                     float dx = q[0] - p[0], dz = q[2] - p[2], n = sqrtf(dx * dx + dz * dz) + 1e-6f, e0 = 1e30f, e1 = -1e30f; int c;
                     if (kb + 1 >= nr) { dx = -dx; dz = -dz; }
@@ -530,11 +575,13 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
                     fr[u][4] = fmaxf(l < 0 ? p[3] : p[4], 3.0f);  /* (el asfalto de ese lado) */
                 }
             }
+            free(cj); }
             for (u = 0; u < nn; u++) {                          /* repetidos */
                 float ax = ub[u][3] - ub[u][0], az = ub[u][5] - ub[u][2], ay = ub[u][4] - ub[u][1], lado = fmaxf(ax, az), dmin = 1e30f;
                 uint32_t v, igual = 0; int encima = 0;
                 if (uni[u] != (int32_t)u || !uv[u] || uk[u] != 1 || lado < 1.5f || lado > 15.0f || ay < 1.5f || ay > 15.0f) continue;
                 if (fabsf(fr[u][0]) < fr[u][4] + 3.0f) continue;
+                gd_cede();
                 for (v = 0; v < nn; v++) {
                     float bx, bz, by;
                     if (v == u || uni[v] != (int32_t)v || !uv[v]) continue;
@@ -558,6 +605,7 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
                 float lado = fmaxf(ub[u][3] - ub[u][0], ub[u][5] - ub[u][2]); uint32_t v; int tapado = 0;
                 if (uni[u] != (int32_t)u || !uv[u] || !(uk[u] & 1) || (uk[u] & (2 | 8 | 16)) || fr[u][3] < 8.0f || lado < 10.0f || lado > 90.0f) continue;
                 if (fabsf(fr[u][0]) < 20.0f) continue;
+                gd_cede();
                 for (v = 0; v < nn && !tapado; v++) {
                     float ov;
                     if (v == u || uni[v] != (int32_t)v || !uv[v] || !(uk[v] & 1) || (uk[v] & (2 | 8)) || (fr[v][0] < 0) != (fr[u][0] < 0)) continue;
@@ -606,12 +654,14 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
 static float ojo[3];                                             /* (la camara: mas abajo) */
 FRIO static void tapas_busca(modelo_t *m)
 {
-    uint32_t k, i, j, b; const float *R = m->ruta; uint32_t pr = m->paso_ruta;
+    uint32_t k, j, b; const float *R = m->ruta; uint32_t pr = m->paso_ruta;
     m->ntapas = 0;
 #ifdef SIN_TAPAS
     return;
 #endif
+    uint32_t ncj; ruta_caja_t *cj;
     if (!R || pr < 5 || m->nruta < 4 || !m->nodos) return;
+    cj = ruta_cajas(m, 1, &ncj);                               /* (el punto mas cercano por bloques: ruta_cercano) */
     for (k = m->inicio[0]; k < m->inicio[3] && m->ntapas < 8; k++) {
         const malla_t *ma = m->mallas + k; const vert_t *v = m->verts + ma->v0; float n[3], l, c[3] = { 0, 0, 0 }, mejor = 1e30f;
         float t[3], dr[3], la0 = 1e30f, la1 = -1e30f, h0 = 1e30f, h1 = -1e30f, ft;
@@ -629,10 +679,8 @@ FRIO static void tapas_busca(modelo_t *m)
             c[0] += v[j].x / ma->n; c[1] += v[j].y / ma->n; c[2] += v[j].z / ma->n;
         }
         if (j < ma->n) continue;                                /* (plana) */
-        for (i = 0, b = 0; i < m->nruta; i++) {
-            float dx = R[i * pr] - c[0], dz = R[i * pr + 2] - c[2], d = dx * dx + dz * dz;
-            if (d < mejor) { mejor = d; b = i; }
-        }
+        if (!(k & 63)) gd_cede();                               /* (hilo de carga: turno al bucle) */
+        b = ruta_cercano(m, 1, cj, ncj, c[0], c[2], 400.0f, &mejor);
         if (mejor > 400.0f || b < 2 || b + 1 >= m->nruta) continue;   /* (a mas de 20 m de la ruta; s > 8 m) */
         for (j = 0; j < 3; j++) t[j] = R[(b + 1) * pr + j] - R[(b - 1) * pr + j];
         l = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]); if (l < 1e-3f) continue;
@@ -648,6 +696,7 @@ FRIO static void tapas_busca(modelo_t *m)
             dbglog(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, de una cara\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(b * 4));
         }
     }
+    free(cj);
 }
 /* cada cuadro: las tapas solo con la camara delante de su plano (la cara de la primera de su tira) */
 static void tapas_paso(modelo_t *m)
@@ -735,6 +784,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
             const malla_t *ma = m->mallas + i; const nodo_t *nd; uint32_t j;
             if (ma->nodo < 0 || (uint32_t)ma->nodo >= m->nnodos || ma->n < 3 || ma->v0 + ma->n > m->nvert) continue;
             nd = m->nodos + ma->nodo; if (nd->cartel >= 0) continue;
+            if (!(i & 255)) gd_cede();                          /* (hilo de carga: turno al bucle) */
             for (j = 0; j < ma->n; j++) {
                 const vert_t *v = m->verts + ma->v0 + j; float dx = v->x - nd->cx, dy = v->y - nd->cy, dz = v->z - nd->cz, d = dx * dx + dy * dy + dz * dz;
                 if (d > r2[ma->nodo]) r2[ma->nodo] = d;
@@ -781,6 +831,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
             for (q_ = 0; q_ < m->inicio[3] && !hay_; q_++) {
                 const malla_t *a_ = m->mallas + q_; float y0_ = 1e30f;
                 if (a_->n < 3 || a_->v0 + a_->n > m->nvert) continue;
+                if (!(q_ & 255)) gd_cede();                     /* (hilo de carga: turno al bucle) */
                 for (k_ = 0; k_ < a_->n; k_++) if (m->verts[a_->v0 + k_].y < y0_) y0_ = m->verts[a_->v0 + k_].y;
                 hay_ = y0_ > ytop + SIG_NUBES;
             }
