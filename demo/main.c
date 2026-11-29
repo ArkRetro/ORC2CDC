@@ -4893,7 +4893,7 @@ static void traf_choques(void)
      en +0xCC, y tambien en +0xD4 y +0xD0), asi que VIB_ESCALA 1,0 es la del original recien arrancado.
    Dreamcast: un solo motor (Puru Puru, MAPLE_FUNC_PURUPURU en el puerto del mando): intensidad = el motor grande en 7
    escalones (1..7) o 1 si solo va el pequeno; se manda solo al cambiar, continua (cont) a VIB_FREC (SUPUESTO). */
-#define VIB_ESCALA 1.0f
+#define VIB_ESCALA (menu_vibracion() / 10.0f)                   /* licencia +CC / 10 (0x1d0420); CONTROLES de la pausa */
 #define VIB_FREC 26                                             /* frecuencia del Puru Puru (4..59) */
 static struct { float grande, peque; int espera, quieto, cuenta, vivo, pwm; } vib;
 static int vib_toca_ant, vib_muro_ant, vib_marcha_ant = -1;
@@ -16280,7 +16280,14 @@ int main(int argc, char **argv)
                             if (hudd_sube_uso(ha_hud, hudd_uso(ha_hud, C[i]))) dbglog(DBG_ERROR, "HAHUD: sin VRAM para %s\n", C[i]);
                     }
                 }
-                if (cam_ok) { cam_inicia(&cam, &cam_tab); cam_t_choque = 0; }   /* 484EE0 */
+                if (cam_ok) {
+                    /* la CAMARA de OPCIONES (licencia +D8: 0 parachoques, 1 interior, 2 exterior; el mismo orden que
+                       cam.vista) es la vista de salida; si no se toca, sigue valiendo la ultima de la carrera (7C24B8).
+                       Antes se guardaba y la carrera no la usaba (revision de menus, 2026-11-29) */
+                    static int vista_opc = -1; int vo = menu_vista();
+                    if (vo >= 0 && vo <= 2 && vo != vista_opc) { vista_opc = vo; cam.elegida = (int8_t)vo; }
+                    cam_inicia(&cam, &cam_tab); cam_t_choque = 0;
+                }   /* 484EE0 */
                 if (chr_ok == 1) robot_carrera(modelo_jug);          /* 4884D0 / 4885A0 */
                 ram_mapa(variante == 2 ? "carrera INFARTO" : variante == 0 || variante == 7 ? "carrera CONTRARRELOJ" : variante == 6 ? "carrera COAST 2 COAST" : "carrera OutRun");
                 ram_vuelta = 1;
