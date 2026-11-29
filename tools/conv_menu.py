@@ -606,13 +606,15 @@ def convierte(iso, salida, previas):
     assert [t[i] for i in (8, 7, 6, 10, 11, 14)] == [(0x2c00ee, f, f) for f in (9, 8, 7, 0, 1, 4)], 'filas de la pausa'
     assert t[1] == (0x2c00ed, 10, 10) and t[2] == (0x2c00ed, 12, 12), 'barra de la lista'
     assert t[26] == (0x2c00fb, 12, 12) and t[27] == (0x2c00fb, 13, 13), 'filas de audio'
+    # CONFIGURACION (0x248030) y CONTROLES (0x248b20): filas 16..25 = 0x2C00FB cuadros 0..5 y 8..11 (rama config)
+    assert [t[i] for i in range(16, 26)] == [(0x2c00fb, f, f) for f in (0, 1, 2, 3, 4, 5, 8, 9, 10, 11)], 'filas de config'
     assert D.elf32(0x418988, 33)[0::3] == tuple([0x2c00ef] * 11), 'medidor de volumen'
-    usados_p = set(b"AB<>")                                # letras de los botones (A ELEGIR, B ATRAS) y flechas
+    usados_p = set(b"AB<>0123456789-")                     # letras de los botones (A ELEGIR, B ATRAS), flechas y cifras
     for i in TEXTOS_PAUSA: usados_p |= set(cad[i])
     glifos_p = [F.piezas(bytes([F.pri + k]), 0, 0, 1) if (F.pri + k) in usados_p else [] for k in range(F.n)]
     pantalla('PAUSA', [('PAUSA_FILA', 0x2c00ee, R(0, 14), 10, (-13, -72), [], False),
                        ('PAUSA_BARRA', 0x2c00ed, [10, 12], 9, (-13, -72), [], False),
-                       ('PAUSA_OPC', 0x2c00fb, [12, 13], 10, (-13, -72), [], False),
+                       ('PAUSA_OPC', 0x2c00fb, PAUSA_OPC_CUADROS, 10, (-13, -72), [], False),
                        ('PAUSA_VOL', 0x2c00ef, R(0, 10), 10, (-13, -72), [], False),
                        dict(g='FUENTE_PAUSA', lst=glifos_p, capa=11, xy=(0, 0), tr=[])], texto=True)
     os.makedirs(salida, exist_ok=True)
@@ -630,7 +632,14 @@ TEXTOS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0x2a, 0x2b, 0x218, 0x219, 0x233, 0x23
 # (la primera frase de 0x30D, el aviso de sin sitio del PSP: los de la memory card hablan de la ranura del PS2)
 TEXTOS_GUARDAR = [0x206, 0x202, 0x31d, 0x30d]
 TEXTOS_PAUSA = [0x3a6, 0x294, 0x295]   # pausa: "Estas seguro?" (PS2 0x249d40, sin partida en red) y ELEGIR / ATRAS
-TEXTOS += TEXTOS_PAUSA + TEXTOS_GUARDAR
+# CONFIGURACION y CONTROLES de la pausa (0x248030 / 0x248b20): Normal (4:3) / Pantalla ancha (16:9), Km/h / Mph, Si / No,
+# Config A..K y Baja / Normal / Alta
+TEXTOS_CONFIG = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0x12, 0x13] + list(range(0x14, 0x22))   # (+ camara y dificultad)
+TEXTOS_PAUSA += [i for i in TEXTOS_CONFIG if i not in TEXTOS_PAUSA]
+# cuadros de 0x2C00FB en PAUSA_OPC: 12 y 13 (audio) los primeros (cuadro 0 y 1 del grupo, como antes) y detras los
+# rotulos de CONFIGURACION y CONTROLES (cuadro del grupo 2 + k para el cuadro PAUSA_OPC_CUADROS[2 + k] de la escena)
+PAUSA_OPC_CUADROS = [12, 13, 0, 1, 2, 3, 4, 5, 8, 9, 10, 11]
+TEXTOS += [i for i in TEXTOS_PAUSA + TEXTOS_GUARDAR if i not in TEXTOS]
 TECLADO = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ:%<>-'   # teclado de 468D40 (mayusculas) y signos de las cifras
 TARJETA = "0123456789.%?()'+-ABCDEF "  # datos de la tarjeta (PS2 0x275080): "%5.2f%%", rango "%s (%d)", "%2d''%02d'%02d"
 
