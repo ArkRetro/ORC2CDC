@@ -655,7 +655,7 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
    primera cara a menos de ~37 grados del sentido de la ruta, a mas de 8 m de su principio (lo de s = 0 es del inicio
    de la etapa y no se ha podido comprobar) y no carteles ni versiones lejanas. Cada cuadro (tapas_paso) solo se
    dibujan con la camara delante de su plano: el descarte de la cara de atras, para esas mallas. En las 62 etapas y 498
-   uniones: SEG23 (esta), SEG26, SEG52 y SEG58. -DSIN_TAPAS: como antes */
+   uniones: SEG23 (esta), SEG26, SEG52 y SEG58; y, mirando hacia atras y opaca, SEG54 (Rev 3.7). -DSIN_TAPAS: como antes */
 static float ojo[3];                                             /* (la camara: mas abajo) */
 FRIO static void tapas_busca(modelo_t *m)
 {
@@ -696,8 +696,11 @@ FRIO static void tapas_busca(modelo_t *m)
             la0 = fminf(la0, la); la1 = fmaxf(la1, la); h0 = fminf(h0, dy); h1 = fmaxf(h1, dy);
         }
         ft = n[0] * t[0] + n[1] * t[1] + n[2] * t[2];
-        if (la0 < -2.0f && la1 > 2.0f && h0 < 1.0f && h1 > 3.0f && ft > 0.8f) {
-            m->tapa_k[m->ntapas] = k; m->tapa_n[m->ntapas] = ma->n; m->ntapas++;
+        /* ft < -0,8 (Rev 3.7): la placa mira hacia atras. Solo las opacas (lista 0): el telon de las luces de la ciudad
+           de LASV al reves (SEG54, malla 2727, 79 x 93 m en s 2112) cruzaba la calzada en el tunel ("texturas que tapan
+           el camino como si fueran muros", GDEMU). Se ve solo con la camara pasada (al otro lado de su cara) */
+        if (la0 < -2.0f && la1 > 2.0f && h0 < 1.0f && h1 > 3.0f && (ft > 0.8f || (ft < -0.8f && k < m->inicio[1]))) {
+            m->tapa_k[m->ntapas] = k; m->tapa_n[m->ntapas] = ma->n | (ft < 0 ? 0x80000000u : 0); m->ntapas++;
             dbglog(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, de una cara\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(b * 4));
         }
     }
@@ -713,7 +716,7 @@ static void tapas_paso(modelo_t *m)
         float n1 = (v[1].z - v[0].z) * (v[2].x - v[0].x) - (v[1].x - v[0].x) * (v[2].z - v[0].z);
         float n2 = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
         float d = (ojo[0] - v[0].x) * n0 + (ojo[1] - v[0].y) * n1 + (ojo[2] - v[0].z) * n2;
-        ma->n = d > 0 ? m->tapa_n[i] : 0;
+        ma->n = ((m->tapa_n[i] & 0x80000000u) ? d < 0 : d > 0) ? (m->tapa_n[i] & 0x7FFFFFFFu) : 0;
     }
 }
 /* (INFARTO 2) por tamano: es carga (al cambiar de etapa o de menu, la manda el GD), no codigo de cada cuadro */
