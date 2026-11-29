@@ -9,7 +9,7 @@ la ISO lo que falta o es de antes (como en el programa de la version clasica, wi
 pasos): los campeonatos de COAST 2 COAST (CAMP*, VOCESM, MISION, RCnn, C2CHUD / C2CHn), el INFARTO (HAOBJ, HAOSO,
 INFARTOX, CHRH, HAHUD, HAMpqq, VOCESH / VOCESHC), los recorridos de OUTRUN2SP (RUTASP), las 11 uniones del campeonato
 de Holly (BK498..508 en UNIONES.PAK y CURSO.DAT: solo esas, las demas se sacan de tu disco), el agua de las ruedas
-(EFECTOS.DAT), los coches, los mipmaps en lo lejano (tools/remip.py), y despues los pasos de la entrega de la
+(EFECTOS.DAT), los coches (el Mod va SIN los mipmaps de tools/remip.py: solo los llevan las 11 uniones nuevas), y despues los pasos de la entrega de la
 Rev 2.10 (regenera.entrega: decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros de las
 bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA) y lo de antes; los propios del Mod (MOD_PROPIOS:
 el taxi, ALL I WANT, MENU / SPFE / C2C / PARAM / SALON del Mod) se quedan los de tu disco. Opcional, como en la
@@ -189,7 +189,7 @@ def main():
         jobs = int(op.get('jobs') or max(1, min(cpus, int(o2.ram_gb() // 1.5), 16)))
         informe('== datos desde la ISO (tools/regenera.py, %d pasos a la vez; las uniones nuevas y los mipmaps son lo mas largo)' % jobs)
         regenera.regenera(iso, D, W, jobs, informe=informe, extras=op.get('extras') or os.path.join(car, 'extras'),
-                          conserva=MOD_PROPIOS, sin=MOD_SIN)
+                          conserva=MOD_PROPIOS, sin=MOD_SIN, mipmaps=False)   # (el Mod va sin mipmaps)
         regenera.limpia(W)
     else:
         informe('== version lejana lowpoly de lo grande (tools/lod_grande.py, Mod 2.5.2.d; lo ya hecho no cambia; unos minutos)')

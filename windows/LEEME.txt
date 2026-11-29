@@ -32,7 +32,8 @@ Hay dos paquetes de este programa. Los dos tienen los mismos pasos de conversion
   anterior, solo rehace lo que falta o lo que ha cambiado (minutos, no horas).
 - Mod Taxi, Rev 2.10 (OutRunMod_Taxi.zip, OutRunTaxi.bat): parte de TU GD-ROM de OutRun para
   Dreamcast con el taxi (el taxi, Axel y sus canciones no estan en la ISO) y, con tu ISO,
-  hace los mismos pasos que la clasica sobre sus ficheros. Lo propio del Mod se queda el de
+  hace los mismos pasos que la clasica sobre sus ficheros, salvo los mipmaps de lo lejano (el
+  Mod va sin ellos; solo los llevan las 11 uniones nuevas). Lo propio del Mod se queda el de
   tu disco: el taxi en la ficha 7 (COCHE07.DAT, nunca se rehace; no hay COCHE07L.DAT),
   ALL I WANT y los MENU / SPFE / C2C / PARAM / SALON del Mod. Las uniones de las misiones de
   COAST 2 COAST (BK498..BK508) van dentro de los paquetes del propio Mod (si tu disco las
