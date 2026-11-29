@@ -6111,7 +6111,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         e.manual = manual_ && !auto_piloto; e.cambio_pide = pide_cambio; pide_cambio = 0;
         e.nivel = mando.nivel;
         if (mando.usa) {                                        /* el mando como el original (zona muerta, filtro) */
-            e.volumen = or2_volante(&fis, mando.eje, mando.izq, mando.der, VEL_DIRECCION, 1, 0); e.volumen_ok = 1;
+            e.volumen = or2_volante(&fis, mando.eje, mando.izq, mando.der, menu_sensibilidad(), 1, 0); e.volumen_ok = 1;
         }
         if (suelo_g_ok && COL_CUERPO) {                         /* calc_ground_coli_face del ultimo coche_coloca */
             memcpy(e.sup, suelo_cl, sizeof e.sup); e.sup_centro = suelo_cl_cen;   /* wheel+0x14 y event+0x248 */

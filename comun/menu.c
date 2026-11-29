@@ -1111,10 +1111,19 @@ int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) == 1 :
 /* CONFIGURACION y CONTROLES (rama config, PS2 0x248030 / 0x248b20): bytes de la licencia. +E8 formato (0 4:3, 1 16:9),
    +E9 coches fantasma (0 Si, 1 No: textos 0x12 / 0x13), +EA disposicion de botones (Config A..K = 0..10). Fuera de
    rango, lo de una licencia nueva (0) */
-static int lic_b(int off, int n) { const uint8_t *p = activa(); int v = p ? p[off] : 0; return v < n ? v : 0; }
+static int lic_b(int off, int n)
+{
+    const uint8_t *p = activa(); int v = p ? p[off] : 0;
+#ifdef PRUEBA_CFG                                           /* prueba: sin licencia (el piloto), la de fabrica de PRUEBA_CFG */
+    if (!p) { static uint8_t f[LIC_BYTES]; static int h; if (!h) { lic_reinicia(f); h = 1; } v = f[off]; }
+#endif
+    return v < n ? v : 0;
+}
 int menu_formato(void) { return lic_b(0xe8, 2); }
 int menu_fantasmas(void) { return !lic_b(0xe9, 2); }
 int menu_disposicion(void) { return lic_b(0xea, 11); }
+/* +EB: la fila de la velocidad de la direccion (0x1b4154: 0x3F8800 + 0x18 x +EB en la carrera); 4 de fabrica */
+int menu_sensibilidad(void) { const uint8_t *p = activa(); int v = p ? p[0xeb] : 4; return v < 8 ? v : 4; }
 /* dificultad de la licencia (+E0, "OUTRUN2SP DIF.": textos 8..0xC, 0 Muy facil .. 4 Muy dificil; el widget del original,
    0x2383b0(8, 0xc), no deja salir de ahi). Fuera de 0..4 (una VMU estropeada o de otra version) la tabla de tiempos se
    leeria fuera de su fila: 0, como una licencia nueva */
@@ -3318,8 +3327,9 @@ static const pz_fila_t PZ_CFG[6] = {
     { 6, 2, 0xdc, 6, 0 },       /* VELOCIMETRO (4): Km/h / Mph */
     { 7, 5, 0xe0, 8, 0 },       /* OUTRUN2SP DIF. (5) */
     { 8, 2, 0xe9, 0x12, 1 } };  /* COCHES FANTASMAS (8): Si / No */
-static const pz_fila_t PZ_CTL[2] = {
-    { 10, 11, 0xea, 0x14, 1 },  /* disposicion de los botones (cuadro 10): Config A..K */
+static const pz_fila_t PZ_CTL[3] = {
+    { 9, 11, 0xea, 0x14, 1 },   /* disposicion de los botones (cuadro 9; 0x238558, lista): Config A..K */
+    { 10, 8, 0xeb, 0, 1 },      /* SENSIBILIDAD (10; 0x238be8, barra): 0..7, 4 de fabrica (fila de 0x3F8800) */
     { 11, 11, 0xcc, 0, 0 } };   /* VIBRACION (11): 0..10 con el medidor */
 static int pz_filas[6], pz_nf, pz_cf, pz_carrera = 1;
 static int pz_val(const pz_fila_t *f)
@@ -3541,11 +3551,11 @@ int menu_pausa_paso(unsigned n)
             p[0xee] = (uint8_t)dx; p[0xef] = (uint8_t)dy; p[0x3f4] |= 2; aplica_pantalla(); sfx_menu(SFX_CURSOR);
         } else if (ok || atras) { pz_estado = PZ_CONFIG; sfx_menu(atras ? SFX_CANCELA : SFX_ACEPTA); }
         break; }
-    case PZ_VIBRA:                                          /* CONTROLES: disposicion y vibracion */
-        if (ar || ab) { pz_cf ^= 1; sfx_menu(SFX_CURSOR); }
-        else if ((iz || de) && pz_cf == 0) {
-            int v = pz_val(&PZ_CTL[0]) + (de ? 1 : -1);
-            if (v >= 0 && v <= 10 && activa()) { pz_pon(&PZ_CTL[0], v); sfx_menu(SFX_CURSOR); }
+    case PZ_VIBRA:                                          /* CONTROLES: disposicion, sensibilidad y vibracion */
+        if (ar || ab) { pz_cf = (pz_cf + (ab ? 1 : 2)) % 3; sfx_menu(SFX_CURSOR); }
+        else if ((iz || de) && pz_cf < 2) {
+            const pz_fila_t *f = &PZ_CTL[pz_cf]; int v = (pz_cf ? menu_sensibilidad() : pz_val(f)) + (de ? 1 : -1);
+            if (v >= 0 && v < f->n && activa()) { pz_pon(f, v); sfx_menu(SFX_CURSOR); }
         } else if (iz || de) {
             int v = pz_vib + (de ? 1 : -1);
             if (v >= 0 && v <= 10) { pz_vib = v; sfx_menu(SFX_CURSOR); }
@@ -3578,9 +3588,9 @@ int menu_pausa_paso(unsigned n)
 /* el valor de una fila: el texto centrado en el sitio del medidor de AUDIO y las flechas de 4463A0 */
 static void pz_valor(int i, int id, int fi, int fd, float z)
 {
-    texto_id(id, 321 + 0x97 / 2 - 6, 161 + 16 * i + 3, 4, 1, z + 3, 0x202020);
-    if (fi) texto_c("<", 321 - 12, 161 + 16 * i + 3, 1, 1, z + 3, 0x3f474a);
-    if (fd) texto_c(">", 321 + 0x97 - 12, 161 + 16 * i + 3, 1, 1, z + 3, 0x3f474a);
+    texto_id(id, 321 + 0x97 / 2 - 2, 161 + 16 * i - 2, 4, 1, z + 3, 0x202020);
+    if (fi) texto_c("<", 321 - 24, 161 + 16 * i - 2, 1, 1, z + 3, 0x3f474a);
+    if (fd) texto_c(">", 321 + 0x97 + 4, 161 + 16 * i - 2, 1, 1, z + 3, 0x3f474a);
 }
 /* OPCIONES del frontal (rama config): las filas CONFIGURACION y CONTROLES abren las mismas ventanas (fuera de la
    carrera, con todas las filas, como el original con 0x1b49e0 != 0x10). La pantalla PAUSA va con OPCIONES (MASCARA) */
@@ -3620,18 +3630,24 @@ void menu_pausa_dibuja(void)
             if (pz_vol[i] < 10) texto_c(">", 321 + 0x97 - 12, 161 + 16 * i + 3, 1, 1, z + 3, 0x3f474a);
         }
     }
-    if (pz_estado == PZ_VIBRA) {                            /* CONTROLES: disposicion (Config A..K) y vibracion */
-        int v = pz_val(&PZ_CTL[0]);
-        pz_ventana(120, 110, 380, 2 * 16 + 104, z);
-        pz_botones(120, 110, 380, 2 * 16 + 104, z + 3, 0);
-        for (i = 0; i < 2; i++) {
+    if (pz_estado == PZ_VIBRA) {                            /* CONTROLES: disposicion (Config A..K), sensibilidad y
+                                                               vibracion. SIMPLIFICADO: la sensibilidad con el medidor
+                                                               de AUDIO (0..7 -> 0..10), sin los textos Baja / Normal /
+                                                               Alta (0x1F..0x21) */
+        int v = pz_val(&PZ_CTL[0]), se = menu_sensibilidad();
+        pz_ventana(120, 110, 380, 3 * 16 + 104, z);
+        pz_botones(120, 110, 380, 3 * 16 + 104, z + 3, 0);
+        for (i = 0; i < 3; i++) {
             hudd_dibuja(md, us[U_P_BARRA], i == pz_cf ? 1 : 0, 0, 16 * i, 1, z + 1, 0);
             hudd_dibuja(md, us[U_P_OPC], PZ_CTL[i].grupo, 0, 16 * i, 1, z + 2, 0);
         }
         pz_valor(0, 0x14 + v, v > 0, v < 10, z);
-        hudd_dibuja(md, us[U_P_VOL], pz_vib, 0, 16, 1, z + 2, 0);
-        if (pz_vib > 0) texto_c("<", 321 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
-        if (pz_vib < 10) texto_c(">", 321 + 0x97 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
+        hudd_dibuja(md, us[U_P_VOL], (se * 10 + 3) / 7, 0, 16, 1, z + 2, 0);
+        if (se > 0) texto_c("<", 321 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
+        if (se < 7) texto_c(">", 321 + 0x97 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
+        hudd_dibuja(md, us[U_P_VOL], pz_vib, 0, 32, 1, z + 2, 0);
+        if (pz_vib > 0) texto_c("<", 321 - 12, 161 + 32 + 3, 1, 1, z + 3, 0x3f474a);
+        if (pz_vib < 10) texto_c(">", 321 + 0x97 - 12, 161 + 32 + 3, 1, 1, z + 3, 0x3f474a);
     }
     if (pz_estado == PZ_CONFIG || pz_estado == PZ_POSICION) {   /* CONFIGURACION (0x248030) */
         float h = pz_nf * 16 + 104;
@@ -3645,7 +3661,7 @@ void menu_pausa_dibuja(void)
             else if (pz_estado == PZ_POSICION) {             /* el desplazamiento y las flechas de la cruceta */
                 const uint8_t *p = activa(); char b[24];
                 snprintf(b, sizeof b, "%d  %d", p ? (int8_t)p[0xee] : 0, p ? (int8_t)p[0xef] : 0);
-                texto_c(b, 321 + 0x97 / 2 - 6, 161 + 16 * i + 3, 4, 1, z + 3, 0xC08000);
+                texto_c(b, 321 + 0x97 / 2 - 2, 161 + 16 * i - 2, 4, 1, z + 3, 0xC08000);
             }
         }
     }

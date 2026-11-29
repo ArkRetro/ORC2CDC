@@ -600,7 +600,7 @@ def convierte(iso, salida, previas):
     # CONFIGURACION (0x248030) y CONTROLES (0x248b20): filas 16..25 = 0x2C00FB cuadros 0..5 y 8..11 (rama config)
     assert [t[i] for i in range(16, 26)] == [(0x2c00fb, f, f) for f in (0, 1, 2, 3, 4, 5, 8, 9, 10, 11)], 'filas de config'
     assert D.elf32(0x418988, 33)[0::3] == tuple([0x2c00ef] * 11), 'medidor de volumen'
-    usados_p = set(b"AB<>")                                # letras de los botones (A ELEGIR, B ATRAS) y flechas
+    usados_p = set(b"AB<>0123456789-")                     # letras de los botones (A ELEGIR, B ATRAS), flechas y cifras
     for i in TEXTOS_PAUSA: usados_p |= set(cad[i])
     glifos_p = [F.piezas(bytes([F.pri + k]), 0, 0, 1) if (F.pri + k) in usados_p else [] for k in range(F.n)]
     pantalla('PAUSA', [('PAUSA_FILA', 0x2c00ee, R(0, 14), 10, (-13, -72), [], False),
@@ -625,7 +625,7 @@ TEXTOS_GUARDAR = [0x206, 0x202, 0x31d, 0x30d]
 TEXTOS_PAUSA = [0x3a6, 0x294, 0x295]   # pausa: "Estas seguro?" (PS2 0x249d40, sin partida en red) y ELEGIR / ATRAS
 # CONFIGURACION y CONTROLES de la pausa (0x248030 / 0x248b20): Normal (4:3) / Pantalla ancha (16:9), Km/h / Mph, Si / No,
 # Config A..K y Baja / Normal / Alta
-TEXTOS_CONFIG = [1, 2, 6, 7, 0x12, 0x13] + list(range(0x14, 0x22))
+TEXTOS_CONFIG = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0x12, 0x13] + list(range(0x14, 0x22))   # (+ camara y dificultad)
 TEXTOS_PAUSA += [i for i in TEXTOS_CONFIG if i not in TEXTOS_PAUSA]
 # cuadros de 0x2C00FB en PAUSA_OPC: 12 y 13 (audio) los primeros (cuadro 0 y 1 del grupo, como antes) y detras los
 # rotulos de CONFIGURACION y CONTROLES (cuadro del grupo 2 + k para el cuadro PAUSA_OPC_CUADROS[2 + k] de la escena)
