@@ -1604,7 +1604,14 @@ FRIO static void *carga_hilo(void *p)
    posproceso de lee_modelo_en, en cualquier fase del cuadro (medido en Flycast: bo_dibuja en grupos de +10/+20/+30 ms).
    Asi solo corre cuando el bucle espera (vblank, pvr_wait_ready, carga_espera) y, con gd_cede en sus bucles largos,
    le devuelve la CPU en 2 ms como mucho. El envejecimiento de KOS (la prioridad a la mitad cada ~128 ms sin correr)
-   evita que se quede sin CPU con el bucle sin tiempo libre. -DCARGA_MISMA_PRIO: como antes */
+   evita que se quede sin CPU con el bucle sin tiempo libre. -DCARGA_MISMA_PRIO: como antes.
+   Rev 3.5b (cuelgue en la consola, docs/PARIDAD.md "Cuelgue en LASV"): de nuevo LA MISMA prioridad que el bucle por
+   defecto. Con el bucle sin tiempo libre (LASV con una peticion) el hilo solo avanza ~2 ms cada ~128 ms y se queda con
+   el mutex del GD (pak_lee lo tiene durante toda la etapa): cualquier lectura del bucle o de otro hilo espera a que
+   acabe la etapa entera. gd_cede y lo demas del arreglo se quedan. -DCARGA_BAJA_PRIO: PRIO_DEFAULT + 1 (la Rev 3.4) */
+#if !defined(CARGA_BAJA_PRIO) && !defined(CARGA_MISMA_PRIO)
+#define CARGA_MISMA_PRIO
+#endif
 #define CARGA_URGE 600.0f                                       /* m (ver curso_paso) */
 static kthread_t *carga_th;                                     /* el hilo de carga_pide (para subirle la prioridad) */
 static kthread_t *hilo_carga(void *(*f)(void *), void *p)
