@@ -2507,6 +2507,9 @@ static uint32_t traf_luces = 3;                                 /* grupos de luc
 static modelo_t etapa, uni, sig;                                /* (mas abajo) */
 static float sol_rd[3]; static int sol_rayo_on, sol_rayo_res;   /* el rayo hacia el sol del cuadro (sol_prepara) */
 static int sol_rayo_malla(const modelo_t *mo, const malla_t *m, int cart);
+#ifdef DIAG_RAYO
+static void diag_rayo_malla(const modelo_t *mo, const malla_t *m, int cart, int l);
+#endif
 /* fundido de entrada (fe_paso): color del que sale lo que aparece (niebla_pon) y cabecera de lo que se funde */
 #ifdef CON_FUNDIDO_ENTRADA
 static uint32_t fe_col = 0x8CB3EB;
@@ -2651,6 +2654,9 @@ static void dibuja_rango(const modelo_t *mo, int l, uint32_t k0, uint32_t k1, in
         }
         if (sol_rayo_on && !sol_rayo_res && recorta && l < 2 && (mo == &etapa || mo == &uni || mo == &sig))
             sol_rayo_res = sol_rayo_malla(mo, m, cartel);       /* lo que tapa el sol (sol_prepara) */
+#ifdef DIAG_RAYO
+        if (mo == &etapa || mo == &uni || mo == &sig) diag_rayo_malla(mo, m, cartel, l);
+#endif
 #ifdef DIAG_MS
         if (recorta && seguro) { dg_dir++; dg_vdir += m->n; } else if (recorta) { dg_mal++; dg_vmal += m->n; }
 #endif
@@ -2965,6 +2971,9 @@ static void dibuja_etapa(const modelo_t *mo, int l)
             if (sol_p) { sol_rayo_res = sol_rayo_malla(mo, m, cart); sol_p = !sol_rayo_res; }   /* (sol_prepara) */
 #else
             if (sol && sol_rayo_on && !sol_rayo_res) sol_rayo_res = sol_rayo_malla(mo, m, cart);   /* (sol_prepara) */
+#endif
+#ifdef DIAG_RAYO
+            if (mo == &etapa || mo == &uni || mo == &sig) diag_rayo_malla(mo, m, cart, l);
 #endif
 #ifdef DIAG_MS
             if (seguro) { dg_dir++; dg_vdir += m->n; } else { dg_mal++; dg_vmal += m->n; }
@@ -12027,6 +12036,40 @@ static void cartel_mundo(const float (*W)[4], float (*RW)[4])
 }
 /* la malla m de mo (una que se dibuja en este cuadro: la llama dibuja_rango) contra el rayo del sol del cuadro
    (esfera y despues sus triangulos); 1 si choca antes de lejos */
+#ifdef DIAG_RAYO
+/* diagnostico: el rayo del centro de la pantalla (ojo + t ade) contra lo que se dibuja de verdad; cada 0,5 s la malla
+   mas cercana que toca (modelo 0 etapa / 1 union / 2 siguiente, malla, nodo, textura, lista, distancia) */
+static float dr_t = 1e30f; static int dr_mo = -1, dr_k = -1, dr_nd = -1, dr_tex = -1, dr_l = -1; static uint64_t dr_ms;
+static void diag_rayo_malla(const modelo_t *mo, const malla_t *m, int cart, int l)
+{
+    const vert_t *v = mo->verts + m->v0; float RW[4][4], p[3][3]; uint32_t j; uint64_t ms = timer_ms_gettime64();
+    if (ms - dr_ms > 500) {
+        if (dr_k >= 0) printf("RAYO: modelo %d malla %d nodo %d textura %d lista %d a %.1f m\n", dr_mo, dr_k, dr_nd, dr_tex, dr_l, (double)dr_t);
+        dr_ms = ms; dr_t = 1e30f; dr_k = -1;
+    }
+    if (cart) cartel_mundo((const float (*)[4])mo->carteles[mo->nodos[m->nodo].cartel], RW);
+    for (j = 0; j < m->n; j++) {
+        float *q = p[j % 3];
+        if (cart) {
+            q[0] = v[j].x * RW[0][0] + v[j].y * RW[1][0] + v[j].z * RW[2][0] + RW[3][0];
+            q[1] = v[j].x * RW[0][1] + v[j].y * RW[1][1] + v[j].z * RW[2][1] + RW[3][1];
+            q[2] = v[j].x * RW[0][2] + v[j].y * RW[1][2] + v[j].z * RW[2][2] + RW[3][2];
+        } else { q[0] = v[j].x; q[1] = v[j].y; q[2] = v[j].z; }
+        if (j >= 2) {
+            float e1[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] }, e2[3] = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
+            float pv[3] = { ade[1] * e2[2] - ade[2] * e2[1], ade[2] * e2[0] - ade[0] * e2[2], ade[0] * e2[1] - ade[1] * e2[0] };
+            float det = e1[0] * pv[0] + e1[1] * pv[1] + e1[2] * pv[2], inv, tv[3], u, vv, qv[3], t;
+            if (fabsf(det) < 1e-9f) continue;
+            inv = 1.0f / det; tv[0] = ojo[0] - p[0][0]; tv[1] = ojo[1] - p[0][1]; tv[2] = ojo[2] - p[0][2];
+            u = (tv[0] * pv[0] + tv[1] * pv[1] + tv[2] * pv[2]) * inv; if (u < 0 || u > 1) continue;
+            qv[0] = tv[1] * e1[2] - tv[2] * e1[1]; qv[1] = tv[2] * e1[0] - tv[0] * e1[2]; qv[2] = tv[0] * e1[1] - tv[1] * e1[0];
+            vv = (ade[0] * qv[0] + ade[1] * qv[1] + ade[2] * qv[2]) * inv; if (vv < 0 || u + vv > 1) continue;
+            t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) * inv;
+            if (t > 1.0f && t < dr_t) { dr_t = t; dr_mo = mo == &etapa ? 0 : mo == &uni ? 1 : 2; dr_k = (int)(m - mo->mallas); dr_nd = m->nodo; dr_tex = m->tex; dr_l = l; }
+        }
+    }
+}
+#endif
 static int sol_rayo_malla(const modelo_t *mo, const malla_t *m, int cart)
 {
     const vert_t *v = mo->verts + m->v0; const float *d = sol_rd; float tmax = lejos;
