@@ -9191,3 +9191,9 @@ Prueba (solo en Flycast): `-DPRUEBA_DIF=n` pone esa dificultad en la licencia nu
 demas opciones); sp.sh con dificultad 0 y 4: el registro dice `MODO: ... dificultad n ... juego OUTRUN2SP` y
 `TIEMPO: inicial` / `TIEMPO: punto de control` con los cuadros de cada una. Con `-DPRUEBA_PILOTO_MENU -DPRUEBA_FIN=300`
 y SP_FILA=3 (preset 3) el primer punto de control llega en segundos y su ampliacion cambia con la dificultad.
+Resultado (Flycast, 2026-11-29): sp.sh (preset 1) con dificultad 0 y 4: `MODO: ... dificultad 0 / 4 ... OUTRUN2SP,
+preset 1` y `TIEMPO: inicial 5999 cuadros` en las dos (el nivel 0 no cambia con la dificultad, como TIM1). Con el piloto
+y SP_FILA=3 (preset 3): `TIEMPO: punto de control +3420 cuadros (dificultad 0, etapa 1)` contra `+3120 cuadros
+(dificultad 4, etapa 1)`: 5 s menos con Muy dificil, lo de la tabla (55,8 / 50,8 s + 60 cuadros del coche de serie).
+RAM al arrancar 532K libres, `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". La rama se fusiona sin conflictos con
+mod-integra.
