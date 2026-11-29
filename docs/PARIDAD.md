@@ -9247,3 +9247,76 @@ conserva / sin para la ficha 7 del Mod).
   translucidas de SEG20 y SEG52 (destellos) y las de recorte de SEG26 y SEG58 no cambian. Solo se dibuja con la camara
   ya pasada: comprobado con la misma cuenta en la ruta de SEG54 (oculta hasta s 2108, se ve desde s 2116). No se ha
   podido correr SEG54 en Flycast: solo sale dentro de una mision C2C.
+
+## Menus de opciones y de pausa: inventario contra el original (agente menus, 2026-11-29)
+
+Pedido del usuario: revisar si las opciones (dificultad) y el menu de pausa funcionan y habilitar lo que falte.
+Evidencia nueva del SLES-53998 (desensamblado con capstone del ELF de la ISO; nada del ELF en el repositorio):
+
+- **Lectores de la dificultad de la licencia (+E0)** (todas las llamadas a 0x1201d0 = licencia activa seguidas de
+  `lw 0xe0`): 0x1cdcbc (tiempo inicial, 44DC70), 0x1cee80 (ampliacion del punto de control, 450CC0), 0x1ba33c (modo 15
+  RESTART: la continuacion de recreativa, sin mirar 43F860), 0x1c7b60 / 0x1c7c80 (ajustes de la partida en red) y
+  0x2482b0 (la pantalla de configuracion). Los dos del tiempo ponen 0 si 0x1b4878 (= 43F860, el juego de la consola)
+  no es 0, y 2 en la variante 4. Nada mas lee +E0: ni el trafico, ni los rivales de C2C, ni INFARTO, ni CONTRARRELOJ
+  (CONFIRMADO). La tabla {0, 10, 20, 30, 50} de los corazones del INFARTO (0x3741e0, en 0x22e7b4) se indexa con el
+  byte +0xC de [gp-0x6fb8] (la peticion), no con la licencia.
+- **El rotulo de la fila es "OUTRUN2SP DIF."** (escena 0x2C00FB cuadro 5, fila 21 de la tabla 0x4187F8): el propio
+  juego la presenta como la dificultad de OUTRUN2SP. Los nombres de los modos (0x3f8b00..): 15 RESTART, 16 GAME,
+  18 SMPAUSEMENU, 19 GOAL, 20 TIMEUP, 23 CONTINUE, 32 SUMO_FE, 34 OUTRUNMILES (tabla 0x3f8e50).
+- **La dificultad solo cambia los tiempos de los niveles 2..4** con los presets 0 / 1 (TIM1: nivel 0 99,7 s y nivel 1
+  56,8 s en las cinco; nivel 2 57,8 / 54,8 / 52,8 / 50,8 / 48,8 s, nivel 4 44,9 .. 35,9 s en la fila 0) y desde el
+  nivel 1 con los presets 2 / 3 (los 15 recorridos: 55,8 con Muy facil, 50,8 con las demas).
+- **Pantalla de configuracion del original** (0x248030 crea, 0x248418 control, 0x248a30 guarda; la abre la pausa,
+  estado de 0x247700): filas 0x11..0x16 y 0x16 de 0x4187F8 = POSICION DE LA PANTALLA (accion), FORMATO PANTALLA (+E8,
+  byte: textos 1..2, 4:3 / 16:9), CAMARA (+D8, textos 3..5), VELOCIMETRO (+DC, 6..7), OUTRUN2SP DIF. (+E0, 8..0xC) y
+  COCHES FANTASMAS (+E9, byte: 0x12..0x13 Si / No). En carrera (0x1b49e0 = 0x10, modo GAME) faltan CAMARA y OUTRUN2SP
+  DIF. (0x2481a8: se saltan las filas 0x13 y 0x15; 0x248444 rehace el indice). Al salir escribe los cinco en la
+  licencia con +3F4 |= 2. CONTROLES (0x248b20 / 0x248d50): +EA (textos 0x14..0x1E, Config A..K) y +EB (PROBABLE:
+  sensibilidad o vibracion, sin desensamblar del todo).
+
+Tabla de opciones (menu OPCIONES del frontal, comun/menu.c P_OPCIONES):
+
+| Opcion | Original (SLES-53998 / PC) | Port antes | Port ahora | Funciona |
+|---|---|---|---|---|
+| Dificultad (+E0, 5 valores) | tiempos de inicio y de punto de control en OUTRUN2SP (y la continuacion RESTART); 0 en los modos de la consola (OUTRUN, C2C, INFARTO, CONTRARRELOJ); nada mas | se elige y se guarda; tiempos de OUTRUN2SP con `tim_dif` | igual, con el valor limitado a 0..4 al leerlo (una VMU con otro valor leeria fuera de la fila de TIM1) y lineas `TIEMPO:` en el registro | SI en OUTRUN2SP (Flycast); en la consola no cuenta, como el original |
+| Camara (+D8) | vista inicial de la carrera (0x178d28 / 0x178e14) | se guarda; la carrera no la lee | vista de salida de la carrera (commit b46c61f, cam.elegida antes de cam_inicia) | SI (sin prueba en carrera propia) |
+| Unidades (+DC) | velocimetro Km/h / Mph (0x1bd0e4, 0x1bde2c, 0x2146c0...) | se guarda; el HUD siempre Km/h | sin cambio | NO (PENDIENTE: falta el sprite de Mph en HUD.DAT) |
+| Formato de pantalla (+E8) | 4:3 / 16:9 | no esta | no esta | NO (PENDIENTE; la DC sale en 4:3) |
+| Coches fantasmas (+E9) | Si / No (CONTRARRELOJ) | no esta | no esta | NO (PENDIENTE) |
+| Posicion de la pantalla | accion: mueve la imagen | no esta | no esta | NO |
+| Sonido / musica (+D4 / +D0) | en AUDIO de la pausa | AUDIO de la pausa | sin cambio | SI |
+| Guardado | al salir (4D76F0) en la tarjeta | VMU al salir con B si +3F4 & 2; se lee al arrancar (vmu.sh) | sin cambio | SI |
+
+Tabla del menu de pausa (V_PAUSA):
+
+| Fila | Original | Port | Funciona |
+|---|---|---|---|
+| VOLVER A LA PARTIDA | cierra | igual | SI |
+| REINTENTAR | "Estas seguro?" -> salida (modo 34 con 450230(6)) | igual (OUTRUN, OUTRUN2SP, C2C, INFARTO, CONTRARRELOJ y Mod Taxi usan el mismo comun/menu.c) | SI |
+| ABANDONAR | "Estas seguro?" -> millas / frontal | igual | SI |
+| CONFIGURACION | ventana de configuracion de carrera (POSICION, FORMATO, VELOCIMETRO, COCHES FANTASMAS) | suena bloqueada | NO (PENDIENTE) |
+| CONTROLES | +EA disposicion Config A..K, +EB; la vibracion de la licencia +CC (0..10, 0x1d0420 la divide entre 10) | ventana de una fila con el medidor de 0..10 de AUDIO: izquierda / derecha, A / B la guardan en +CC (+3F4 \|= 2, a la VMU al cerrar la pausa); la vibracion del coche (VIB_ESCALA) es +CC / 10. DESVIACION: sin rotulo (el sprite VIBRACION, 0x2C00FB cuadro 11, no esta en MENU.DAT) y sin la disposicion de botones | SI (vibracion) |
+| AUDIO | volumen de sonido y de musica | igual | SI |
+
+Por que CONFIGURACION y CONTROLES siguen bloqueadas: sus rotulos son los cuadros 1..5, 8, 10, 11 de la escena 0x2C00FB
+y los valores son textos de TEXT.PS2 (1, 2, 6, 7, 0x12, 0x13, 0x14..0x21) que no estan en MENU.DAT (PAUSA_OPC lleva
+solo los cuadros 12 y 13 y FUENTE_PAUSA solo los glifos de 0x3A6, 0x294, 0x295); habria que rehacer MENU.DAT
+(tools/conv_menu.py: PAUSA_OPC con esos cuadros y los textos en TEXTOS_PAUSA) y el MENU.DAT de los datos de prueba es
+el de otra rama (modos/musica). Y casi nada de lo que ajustan existe en la DC (16:9, Mph, coches fantasmas, posicion):
+habilitarlas sin efecto seria una fila que no hace nada. Siguiente paso: MENU.DAT con esos cuadros y glifos, la
+ventana de 0x248030 en la pausa, y despues Mph (sprite del HUD) y la camara inicial (+D8).
+
+Prueba (solo en Flycast): `-DPRUEBA_DIF=n` pone esa dificultad en la licencia nueva (se guarda en la VMU como las
+demas opciones); sp.sh con dificultad 0 y 4: el registro dice `MODO: ... dificultad n ... juego OUTRUN2SP` y
+`TIEMPO: inicial` / `TIEMPO: punto de control` con los cuadros de cada una. Con `-DPRUEBA_PILOTO_MENU -DPRUEBA_FIN=300`
+y SP_FILA=3 (preset 3) el primer punto de control llega en segundos y su ampliacion cambia con la dificultad.
+Resultado (Flycast, 2026-11-29): sp.sh (preset 1) con dificultad 0 y 4: `MODO: ... dificultad 0 / 4 ... OUTRUN2SP,
+preset 1` y `TIEMPO: inicial 5999 cuadros` en las dos (el nivel 0 no cambia con la dificultad, como TIM1). Con el piloto
+y SP_FILA=3 (preset 3): `TIEMPO: punto de control +3420 cuadros (dificultad 0, etapa 1)` contra `+3120 cuadros
+(dificultad 4, etapa 1)`: 5 s menos con Muy dificil, lo de la tabla (55,8 / 50,8 s + 60 cuadros del coche de serie).
+RAM al arrancar 532K libres, `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". La rama se fusiona sin conflictos con
+mod-integra.
+Ampliacion (pedido del coordinador, 2026-11-29): CONTROLES de la pausa habilitada (vibracion +CC, ver la tabla) y la
+CAMARA de opciones como vista de salida. CONFIGURACION sigue bloqueada (rotulos y glifos fuera de MENU.DAT, y 16:9, Mph,
+fantasmas y posicion sin hacer en la DC). Prueba en Flycast: pausa_vib.sh (vb/tools/prueba, del scratchpad): pausa,
+CONTROLES, 3 a la izquierda (10 -> 7), B, CONFIGURACION (suena bloqueada), antes (integra) y despues.

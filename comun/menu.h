@@ -56,6 +56,7 @@ void menu_libera_vram(void);                /* echa las pantallas guardadas que 
 /* opciones de la licencia activa (las del original: +D8 vista, +DC unidades, +E0 dificultad) */
 int menu_vista(void);                       /* 0 parachoques, 1 interior, 2 exterior */
 int menu_mph(void);                         /* 0 km/h, 1 mph */
+int menu_vibracion(void);                   /* 0..10 (licencia +CC): escala de la vibracion */
 int menu_dificultad(void);                  /* 0 muy facil .. 4 muy dificil (licencia +E0, TIM_DIF) */
 const uint8_t *menu_licencia(void);         /* la licencia activa (registro de 0x40C) o NULL */
 int menu_taxi_comprado(void);               /* 1 si el taxi esta disponible: bit 0xd0 o nombre ENTIRETY */
