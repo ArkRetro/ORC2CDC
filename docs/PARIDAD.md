@@ -9320,3 +9320,20 @@ Ampliacion (pedido del coordinador, 2026-11-29): CONTROLES de la pausa habilitad
 CAMARA de opciones como vista de salida. CONFIGURACION sigue bloqueada (rotulos y glifos fuera de MENU.DAT, y 16:9, Mph,
 fantasmas y posicion sin hacer en la DC). Prueba en Flycast: pausa_vib.sh (vb/tools/prueba, del scratchpad): pausa,
 CONTROLES, 3 a la izquierda (10 -> 7), B, CONFIGURACION (suena bloqueada), antes (integra) y despues.
+
+## El muro de la salida del tunel de LASV al reves (Rev 3.9 / Mod 2.15, 2026-11-29)
+- Queja del usuario (Flycast y GDEMU, primera mision de la tercera acompanante, "memoriza la secuencia"): al entrar en
+  el tunel de LASV al reves (SEG54) un muro tapa la carretera. Reproducido con -DPRUEBA_MISION=44 (INDU_R -> BK135 ->
+  LASV_R): desde dentro del tunel, a unos 150 m, la salida salia tapada por un bloque oscuro-beige.
+- Descartado con una pasada por prueba (mismo recorrido): sin translucidos, sin la union, sin la etapa siguiente, sin
+  el color de cielo del fondo (el bloque no cambia: es geometria), sin el tope del TA, sin el crecimiento de la etapa
+  siguiente, sin la niebla del limite y sin la PVS. Sin la etapa (DIAG_SIN_TRAMO=0) no sale: es de SEG54.
+- Localizado con -DDIAG_RAYO (nuevo: el rayo del centro de la pantalla contra lo que se dibuja de verdad; cada 0,5 s
+  la malla mas cercana que toca): la malla 2708 del nodo 127 (textura 27, las luces de la ciudad, 110 x 93 m, opaca,
+  en s 2036, 124 m despues de la boca), la otra pieza del telon de la Rev 3.7. Mira hacia atras y cruza la calzada,
+  pero con el centro a 35 m de la ruta, y tapas_busca solo miraba hasta 20 m.
+- Arreglo: las placas que miran hacia atras y opacas se buscan hasta 60 m de la ruta (las de cara hacia delante,
+  como antes, 20 m). En las 62 etapas solo entran 2708 y 2727 de SEG54 (comprobado con la misma cuenta). En Flycast la
+  salida se ve abierta desde dentro del tunel.
+- Probado y deshecho por el camino: ocultar el nodo entero del portal (178), la imagen del tunel pintada (177) y sus
+  lowpoly: no era la causa y abria un agujero en el techo del tunel.
