@@ -9160,7 +9160,7 @@ Tabla de opciones (menu OPCIONES del frontal, comun/menu.c P_OPCIONES):
 | Opcion | Original (SLES-53998 / PC) | Port antes | Port ahora | Funciona |
 |---|---|---|---|---|
 | Dificultad (+E0, 5 valores) | tiempos de inicio y de punto de control en OUTRUN2SP (y la continuacion RESTART); 0 en los modos de la consola (OUTRUN, C2C, INFARTO, CONTRARRELOJ); nada mas | se elige y se guarda; tiempos de OUTRUN2SP con `tim_dif` | igual, con el valor limitado a 0..4 al leerlo (una VMU con otro valor leeria fuera de la fila de TIM1) y lineas `TIEMPO:` en el registro | SI en OUTRUN2SP (Flycast); en la consola no cuenta, como el original |
-| Camara (+D8) | vista inicial de la carrera (0x178d28 / 0x178e14) | se guarda; la carrera no la lee | sin cambio | NO (PENDIENTE) |
+| Camara (+D8) | vista inicial de la carrera (0x178d28 / 0x178e14) | se guarda; la carrera no la lee | vista de salida de la carrera (commit b46c61f, cam.elegida antes de cam_inicia) | SI (sin prueba en carrera propia) |
 | Unidades (+DC) | velocimetro Km/h / Mph (0x1bd0e4, 0x1bde2c, 0x2146c0...) | se guarda; el HUD siempre Km/h | sin cambio | NO (PENDIENTE: falta el sprite de Mph en HUD.DAT) |
 | Formato de pantalla (+E8) | 4:3 / 16:9 | no esta | no esta | NO (PENDIENTE; la DC sale en 4:3) |
 | Coches fantasmas (+E9) | Si / No (CONTRARRELOJ) | no esta | no esta | NO (PENDIENTE) |
@@ -9176,7 +9176,7 @@ Tabla del menu de pausa (V_PAUSA):
 | REINTENTAR | "Estas seguro?" -> salida (modo 34 con 450230(6)) | igual (OUTRUN, OUTRUN2SP, C2C, INFARTO, CONTRARRELOJ y Mod Taxi usan el mismo comun/menu.c) | SI |
 | ABANDONAR | "Estas seguro?" -> millas / frontal | igual | SI |
 | CONFIGURACION | ventana de configuracion de carrera (POSICION, FORMATO, VELOCIMETRO, COCHES FANTASMAS) | suena bloqueada | NO (PENDIENTE) |
-| CONTROLES | +EA disposicion Config A..K, +EB | suena bloqueada | NO (PENDIENTE) |
+| CONTROLES | +EA disposicion Config A..K, +EB; la vibracion de la licencia +CC (0..10, 0x1d0420 la divide entre 10) | ventana de una fila con el medidor de 0..10 de AUDIO: izquierda / derecha, A / B la guardan en +CC (+3F4 \|= 2, a la VMU al cerrar la pausa); la vibracion del coche (VIB_ESCALA) es +CC / 10. DESVIACION: sin rotulo (el sprite VIBRACION, 0x2C00FB cuadro 11, no esta en MENU.DAT) y sin la disposicion de botones | SI (vibracion) |
 | AUDIO | volumen de sonido y de musica | igual | SI |
 
 Por que CONFIGURACION y CONTROLES siguen bloqueadas: sus rotulos son los cuadros 1..5, 8, 10, 11 de la escena 0x2C00FB
@@ -9197,3 +9197,7 @@ y SP_FILA=3 (preset 3): `TIEMPO: punto de control +3420 cuadros (dificultad 0, e
 (dificultad 4, etapa 1)`: 5 s menos con Muy dificil, lo de la tabla (55,8 / 50,8 s + 60 cuadros del coche de serie).
 RAM al arrancar 532K libres, `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". La rama se fusiona sin conflictos con
 mod-integra.
+Ampliacion (pedido del coordinador, 2026-11-29): CONTROLES de la pausa habilitada (vibracion +CC, ver la tabla) y la
+CAMARA de opciones como vista de salida. CONFIGURACION sigue bloqueada (rotulos y glifos fuera de MENU.DAT, y 16:9, Mph,
+fantasmas y posicion sin hacer en la DC). Prueba en Flycast: pausa_vib.sh (vb/tools/prueba, del scratchpad): pausa,
+CONTROLES, 3 a la izquierda (10 -> 7), B, CONFIGURACION (suena bloqueada), antes (integra) y despues.
