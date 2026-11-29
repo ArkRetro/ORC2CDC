@@ -9263,8 +9263,7 @@ Todas las pruebas son en Flycast (no en una consola).
 Evidencia nueva del ELF (desensamblado con capstone; nada del ELF en el repositorio):
 - **Fila de 0x4187F8 16..25** = 0x2C00FB cuadros 0..5 y 8..11 (conv_menu.py lo comprueba). Rotulos vistos en Flycast:
   1 POSICION DE LA PANTALLA, 2 FORMATO PANTALLA, 3 CAMARA, 4 VELOCIMETRO, 5 OUTRUN2SP DIF., 8 COCHES FANTASMAS,
-  10 SENSIBILIDAD, 11 VIBRACION; el 9 es la fila de +EA (la disposicion de botones; PROBABLE: su rotulo no se ha mirado
-  aparte) y el 0 no lo usa el port.
+  9 CONFIGURACION (la fila de +EA en CONTROLES), 10 SENSIBILIDAD, 11 VIBRACION; el 0 no lo usa el port.
 - **CONTROLES** (0x248b20 crea, 0x249208 guarda): +EA con la lista 0x238558 (Config A..K, textos 0x14..0x1E), +EB con
   la barra 0x238be8 y +CC (vibracion). +EB es la fila de la velocidad de la direccion: 0x1b4154 la usa en la carrera
   (0x3F8800 + 0x18 x +EB; fuera de la carrera la fila 8, 0x3F88C0) = `fila_vol` de comun/or2_fisica.c.
@@ -9290,9 +9289,9 @@ Evidencia nueva del ELF (desensamblado con capstone; nada del ELF en el reposito
 | CAMARA (+D8) | fila de CONFIGURACION (no en carrera) | la misma de OPCIONES, tambien en la ventana | SI (cf_config2) |
 | VELOCIMETRO (+DC) | Km/h / Mph | HUD con MPH y la velocidad x 0,6215 | SI: cf_carrera (110 mph) |
 | OUTRUN2SP DIF. (+E0) | fila de CONFIGURACION (no en carrera) | la misma de OPCIONES, tambien en la ventana | SI (cf_config2) |
-| COCHES FANTASMAS (+E9) | Si / No | No: la CONTRARRELOJ no dibuja el fantasma (sigue grabando y guardando el record); `FANTASMA: oculto (...)` en el registro | ver la prueba gh_b.sh mas abajo |
+| COCHES FANTASMAS (+E9) | Si / No | No: la CONTRARRELOJ no dibuja el fantasma (sigue grabando y guardando el record); `FANTASMA: oculto (...)` en el registro | SI: gh.sh (A graba ORGH0100) y gh_b.sh (B lo lee de la VMU, `coche de la grabacion ficha 0` y `FANTASMA: oculto`, ninguna linea `dibujado`; captura gB1 sin el fantasma, que con Si va 15 pasos por delante) |
 | Filas en carrera | sin CAMARA ni DIF. (0x2481a8) | igual (4 filas) | SI: cf_pausa_config |
-| CONTROLES: disposicion (+EA) | Config A..K (tabla 0x3F88D8) | DESVIACION (botones de la DC): fuentes 1 / 2 / 3 = A / X / B, 0xD / 0xC = gatillos R / L, 0x17 / 0x18 = la palanca arriba / abajo (la DC no tiene la derecha); marchas 0x2000 / 0x1000 y 0x1000000 / 0x800000 = cruceta arriba / abajo, 2 / 4 / 8 = A / X / B (SUPUESTO: el papel de cada bit del PS2 no se ha seguido hasta el libpad). Config A (de fabrica) deja ademas los gatillos como antes. Sin bocina (X) si la disposicion usa X | menu SI (cf_ctl2: Config C); en carrera solo Config A (el gas con A) |
+| CONTROLES: disposicion (+EA) | Config A..K (tabla 0x3F88D8) | DESVIACION (botones de la DC): fuentes 1 / 2 / 3 = A / X / B, 0xD / 0xC = gatillos R / L, 0x17 / 0x18 = la palanca arriba / abajo (la DC no tiene la derecha); marchas 0x2000 / 0x1000 y 0x1000000 / 0x800000 = cruceta arriba / abajo, 2 / 4 / 8 = A / X / B (SUPUESTO: el papel de cada bit del PS2 no se ha seguido hasta el libpad). Config A (de fabrica) deja ademas los gatillos como antes. Sin bocina (X) si la disposicion usa X | menu SI (cf_ctl2: Config C); carrera con Config A (A) y con Config E (ctl.sh, -DPRUEBA_CFG=0x40: con A 0 km/h, con el gatillo R 167 km/h); las demas filas no se han conducido |
 | CONTROLES: sensibilidad (+EB) | barra; fila de la direccion 0x3F8800 | 0..7 (4 de fabrica) a or2_volante (antes VEL_DIRECCION = 4 fijo). SIMPLIFICADO: con el medidor de AUDIO (0..7 -> 0..10) y sin los textos Baja / Normal / Alta | menu SI; la direccion con otra fila no se ha medido |
 | CONTROLES: vibracion (+CC) | barra 0..10 | igual que antes | SI |
 | OPCIONES del frontal | (las ventanas las abre la pausa) | dos filas mas, CONFIGURACION y CONTROLES (rotulos 0x2C00EE cuadros 0 y 1), que abren las mismas ventanas con todas las filas. DESVIACION: el sitio | SI: cf_opc_fila3, cf_config, cf_ctl |
@@ -9309,4 +9308,13 @@ Pruebas (solo Flycast; scripts en el scratchpad, modos/config/herr): cfg.sh (fro
 16:9, fantasmas No y la posicion, CONTROLES; despues CONTRARRELOJ con el gas y la pausa) y gh.sh / gh_b.sh (CONTRARRELOJ
 con el piloto, -DPRUEBA_CFG=2: licencia de fabrica con fantasmas No; sin licencia, el piloto lee la de fabrica). Nuevo:
 -DPRUEBA_CFG=bits (1 16:9, 2 fantasmas No, 4 Mph, 0xF0 disposicion, 0xFF00 x, 0xFF0000 y) en la licencia nueva.
-
+Resultados (Flycast, 2026-11-29): clasica (cfg.sh) y Mod Taxi (el mismo cfg.sh con el arbol fusionado config +
+mod-integra y los datos del Mod con su MENU.DAT de modos/config/dat_mod): las ventanas, las filas de la carrera, Mph y
+16:9 en la carrera, la imagen desplazada; RAM al arrancar 521K libres (clasica; 519K el Mod; con -DPRUEBA_CFG y el
+piloto 550K), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory"; la licencia se guarda en la VMU al salir de OPCIONES
+y de la pausa, y en un segundo arranque con la misma VMU (arranque2.sh) sale `PANTALLA: posicion 12 8` al elegirla. La
+rama se fusiona sin conflictos con mod-integra (git merge-tree).
+Queda: la sensibilidad con los textos del original (Baja / Normal / Alta: no se sabe como los pone 0x238be8) y medir la
+direccion con otras filas; las disposiciones B..D y F..K no se han conducido; el 16:9 solo se ha mirado en una
+carrera corta (el recorte de los bordes, el sol y los rotulos 3D con FXH sin recorrer); el papel exacto de los bits de
+marcha del PS2 (SUPUESTO).
