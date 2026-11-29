@@ -9162,6 +9162,40 @@ cada ~128 ms) y si no llega se para en carga_espera (un paron en vez de una baja
 Flycast no emula el relleno de la PowerVR: la parte de GPU no esta medida (los cambios son de CPU). Sin capturas de
 los halcones: los vertices y las matrices son los mismos, solo cambia el orden de envio.
 
+## Cuelgue en la peticion MEMORY de LASV y muros en el tunel de LASV (Rev 3.5b, 2026-11-29)
+
+Quejas (consola real con GDEMU, Rev 3.5): "se queda colgada ... en la fase de memoriza la secuencia en las vegas despues
+del tunel" y "tunel que no se ve correctamente, hay texturas que tapan el camino en el tunel como si fueran muros".
+Pruebas SOLO en Flycast (su GD es mas rapido que el de la consola; el cuelgue no se ha podido reproducir).
+
+Cuelgue (causa PROBABLE, no medida en la consola):
+- No hay espera activa nueva: las esperas del bucle sobre la carga (carga_espera, meta_hilo) duermen (thd_sleep), las
+  de vozmis.c usan thd_join, y los bucles de minijuego.c (prepara0 de la memoria, otros, prepara4) terminan con los
+  datos del disco (CAMP.DAT: todas las peticiones 16/0 tienen avisos de 1-3 frutas; con 0 prepara0 no acabaria). El
+  planificador de KallistiOS envejece la prioridad (thd_calc_prio), asi que un hilo de PRIO_DEFAULT + 1 no se queda
+  sin CPU para siempre.
+- Lo que si cambio en la Rev 3.4 (cdba801): con el bucle sin tiempo libre (LASV, la etapa mas justa, con una peticion
+  y sus objetos) el hilo de carga solo corre ~2 ms cada ~128 ms (envejecimiento + gd_cede), y pak_lee (comun/gd.c)
+  tiene el mutex del GD durante TODA la lectura de la etapa o la union. Cualquier lectura de otro hilo o del bucle
+  (la musica, las voces de la peticion, VOCESM.DAT, los objetos) se queda esperando a que acabe; con el GD de la
+  consola y el hilo casi sin CPU eso son muchos segundos con la imagen parada: un "cuelgue" para el jugador. Con la
+  misma prioridad (Rev 3.3) el hilo tenia la mitad de la CPU y soltaba el mutex mucho antes.
+- Arreglo: los hilos de carga vuelven por defecto a LA MISMA prioridad que el bucle (CARGA_MISMA_PRIO por defecto;
+  `-DCARGA_BAJA_PRIO` es lo de la Rev 3.4). Se quedan gd_cede (devuelve el turno cada 2 ms), ruta_cercano, el envio
+  por clave de bo_dibuja y la salvaguarda de CARGA_URGE (solo con CARGA_BAJA_PRIO). Perdida de fps: NO MEDIDA (sin
+  tiempo); la causa (1) de "FPS en las bifurcaciones" vuelve en parte, pero con gd_cede el hilo ya no se queda turnos
+  enteros de 10 ms: se espera algo entre las dos columnas de aquella tabla en el tramo de la lectura.
+- Descartados: KOS_INIT_FLAGS (342135e: 552K libres al arrancar en Flycast, mas que antes), la guarda de la
+  acompanante, los recortes de datos (no tocan la logica).
+
+Muros en el tunel de LASV:
+- Las tapas NO son: SEG22 (LASV) no tiene tapas ni antes ni ahora (ninguna linea "TAPA: malla" al leer SEG22 en
+  Flycast con la rama lasv; en los registros de la Rev 3.3 con SEG22 tampoco). ruta_cercano con lim 400 da el mismo
+  indice que el recorrido entero (los bloques en orden, la cota de la caja nunca pasa de la del punto).
+- PENDIENTE: el A/B de capturas del tunel entre c515c1b y la rama (tools: modos/lasv/tun.sh del espacio de pruebas) no se llego a
+  correr en el tiempo de la tarea; sin captura no se sabe aun si es del codigo (bo_dibuja por clave, 773774c) o de
+  los datos recortados de la entrega. Si el muro sale tambien con -DBO_POR_NODO, no es bo_dibuja.
+
 ## Programa de Windows de la Rev 3.4 y del Mod Taxi Rev 2.10 (agente win2, 2026-11-29)
 
 Ramas `win2` (integra 08b5ca7 + win a4ea5f8) y `mod-win2` (mod-integra fe04f97 + mod-win 8bd7c0a), sin push. Conflictos
