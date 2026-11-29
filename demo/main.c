@@ -11,7 +11,7 @@
    el GD-ROM (cdrom + iso9660 para /cd), el VFS (fs_null; /dev/urandom no: costaba 10 KB y el juego no lo usa), mandos, VMU y vibracion. Fuera la red
    (BBA, modem, TCP/IP), teclado, raton, pistola, microfono, Dreameye, MIE, romdisk, ramdisk y pty: unos 50 KB menos de
    RAM fija (_end 0x8c2bfa84 -> 0x8c2b3360). dcload se queda (consola de depuracion por cable, 0,4 KB). */
-KOS_INIT_FLAGS(INIT_IRQ | INIT_FS_ALL | INIT_CDROM | INIT_CONTROLLER | INIT_VMU | INIT_PURUPURU);
+KOS_INIT_FLAGS(INIT_IRQ | INIT_FS_NULL | INIT_FS_PTY | INIT_CDROM | INIT_CONTROLLER | INIT_VMU | INIT_PURUPURU);
 #include <kos/genwait.h>
 #include <arch/exec.h>                                          /* OutRunners: arch_exec (KOS cambia de programa) */
 #include "pvr_internal.h"                                       /* pvr_state (KallistiOS): la presentacion a FPS_OBJETIVO */
