@@ -653,9 +653,6 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
    de la tercera acompanante). Todas sus mallas son tapas: solo se dibujan con la camara ya pasada (el plano
    perpendicular a la carretera por el centro de cada malla) */
 static const struct { const char *seg; int nodo; } TAPA_NODO[] = { { "SEG54.DAT", 178 },
-    /* el nodo 177: la imagen pintada del interior del tunel (textura 26), que en SEG22 finge su fondo y aqui tapaba la
-       salida vista desde dentro: el "muro" que quedaba */
-    { "SEG54.DAT", 177 },
     /* y los lowpoly lejanos (tools/lod_grande.py) del grupo del tunel con caras en el hueco de la salida */
     { "SEG54.DAT", 2475 }, { "SEG54.DAT", 2485 }, { "SEG54.DAT", 2486 }, { "SEG54.DAT", 2533 } };
 /* Placas de una sola cara que cruzan la calzada (queja del usuario: "un muro al final del tunel de la etapa de nieve
