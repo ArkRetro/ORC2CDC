@@ -12,7 +12,7 @@
    (BBA, modem, TCP/IP), teclado, raton, pistola, microfono, Dreameye, MIE, romdisk, ramdisk y pty: unos 50 KB menos de
    RAM fija (_end 0x8c2bfa84 -> 0x8c2b3360). dcload se queda (consola de depuracion por cable, 0,4 KB). */
 KOS_INIT_FLAGS(INIT_IRQ | INIT_FS_NULL | INIT_FS_PTY | INIT_CDROM | INIT_CONTROLLER | INIT_VMU | INIT_PURUPURU);
-#define TAPAS_MAX 24                                            /* placas de una cara por modelo (tapas_busca) */
+#define TAPAS_MAX 96                                            /* placas de una cara por modelo (tapas_busca) */
 #include <kos/genwait.h>
 #include <arch/exec.h>                                          /* OutRunners: arch_exec (KOS cambia de programa) */
 #include "pvr_internal.h"                                       /* pvr_state (KallistiOS): la presentacion a FPS_OBJETIVO */
@@ -652,7 +652,9 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
    por ella desde dentro y la parte de atras tapaba la salida: "un muro que tapa la carretera", Flycast y GDEMU, mision
    de la tercera acompanante). Todas sus mallas son tapas: solo se dibujan con la camara ya pasada (el plano
    perpendicular a la carretera por el centro de cada malla) */
-static const struct { const char *seg; int nodo; } TAPA_NODO[] = { { "SEG54.DAT", 178 } };
+static const struct { const char *seg; int nodo; } TAPA_NODO[] = { { "SEG54.DAT", 178 },
+    /* y los lowpoly lejanos (tools/lod_grande.py) del grupo del tunel con caras en el hueco de la salida */
+    { "SEG54.DAT", 2475 }, { "SEG54.DAT", 2485 }, { "SEG54.DAT", 2486 }, { "SEG54.DAT", 2533 } };
 /* Placas de una sola cara que cruzan la calzada (queja del usuario: "un muro al final del tunel de la etapa de nieve
    de OutRun2SP": ALAS, SEG23, malla 8147 del nodo 227, 24 x 8 m desde el asfalto en la salida del tunel, s 1100). La
    demo dibuja todo sin descartar caras (PVR_CULLING_NONE: el sentido de las tiras del PS2 no dice cual es la cara buena
