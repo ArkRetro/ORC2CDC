@@ -10,6 +10,35 @@ orc2cdc, programa\dc\1ST_READ.BIN), los conversores y lo que necesitan (Python,
 numpy, scipy, Pillow, ffmpeg). Todo lo del juego sale de tu ISO, en tu PC.
 No hace falta nada de la version de PC del juego (ni la decompilacion ni el recomp).
 
+Que hace cada version
+---------------------
+Hay dos paquetes de este programa. Los dos tienen los mismos pasos de conversion
+(tools/regenera.py) y se diferencian en de donde sale cada fichero:
+
+- Clasica, Rev 3.4 (OutRun2DC.zip, OutRun2DC.bat): TODO sale de tu ISO de PS2. Despues de
+  convertir (etapas, uniones, coches, menus, musica, peliculas, COAST 2 COAST, INFARTO,
+  OUTRUN2SP) y de los mipmaps en lo lejano (tools/remip.py), hace en este orden los pasos de
+  la entrega de la Rev 3.4:
+   1. tools/aligera.py: decoracion -15 % en todas las etapas, fachadas de los edificios de
+      PALM nitidas (a su tamano, VQ de 256 entradas, sin mipmaps), y el recorte: carteles de
+      la carretera y farolas de las bifurcaciones -50 %, muros de las bifurcaciones a 32x32.
+   2. tools/cielos_bk.py: los cielos de las uniones de mas de 64 de lado a 64x32 en VQ.
+   3. tools/pvs_nodo_entero.py en MAYA (SEG29): la piramide entera, sin trozos en el cielo.
+   4. (con extras\, opcional) tools/menu_musica.py: SPLASH WAVE REMASTER con el nivel nuevo
+      (+5 dB, el de los temas del original).
+   5. Los campeonatos de COAST 2 COAST (CAMP.DAT, CAMPHUD, CAMPOBJ, VOCESM y MJHUD de los
+      minijuegos), como en la entrega.
+  Los Ferrari van con la conversion original (sin aligerar). Con una carpeta de una version
+  anterior, solo rehace lo que falta o lo que ha cambiado (minutos, no horas).
+- Mod Taxi, Rev 2.10 (OutRunMod_Taxi.zip, OutRunTaxi.bat): parte de TU GD-ROM de OutRun para
+  Dreamcast con el taxi (el taxi, Axel y sus canciones no estan en la ISO) y, con tu ISO,
+  hace los mismos pasos que la clasica sobre sus ficheros. Lo propio del Mod se queda el de
+  tu disco: el taxi en la ficha 7 (COCHE07.DAT, nunca se rehace; no hay COCHE07L.DAT),
+  ALL I WANT y los MENU / SPFE / C2C / PARAM / SALON del Mod. Las uniones de las misiones de
+  COAST 2 COAST (BK498..BK508) van dentro de los paquetes del propio Mod (si tu disco las
+  traia rotas, apuntando al UNIONES.PAK de la clasica, se rehacen). Sin la ISO solo hace los
+  pasos que no la necesitan (1, 2 y 3 de arriba) sobre los ficheros de tu disco.
+
 Requisitos
 ----------
 - Windows 10 u 11 de 64 bits. No hay que instalar nada.
