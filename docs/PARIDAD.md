@@ -9337,3 +9337,39 @@ CONTROLES, 3 a la izquierda (10 -> 7), B, CONFIGURACION (suena bloqueada), antes
   salida se ve abierta desde dentro del tunel.
 - Probado y deshecho por el camino: ocultar el nodo entero del portal (178), la imagen del tunel pintada (177) y sus
   lowpoly: no era la causa y abria un agujero en el techo del tunel.
+
+## Arbusto plano en el checkpoint de NIAG (Rev 3.9.1, 2026-11-29)
+- Queja del usuario (Rev 3.8 / 3.9, Flycast, OUTRUN2SP con el Enzo, 2'02"325): "un fragmento de arbol o arbusto en
+  medio de la carretera, es la segunda etapa"; en la captura, bajo la pancarta CHECK POINT, un panel oscuro y plano en
+  diagonal con un borde claro a la derecha de la calzada.
+- Donde: el final de la segunda etapa de OUTRUN2SP por la izquierda, BEAC -> SANF -> BK16 -> NIAG (arbol 1, nodo 1, rama
+  0): el CHECK POINT de la entrada de NIAG (la torre del agua y la ciudad al fondo, pinos a la izquierda). Reproducido
+  en Flycast con `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1 -DPRUEBA_RAMA_FIJA=0
+  -DPRUEBA_RAMA_COLOCA -DPRUEBA_FIN=800` y capturas cada 0,3 s: antes de la pancarta un arbusto verde en mitad de las
+  dos calzadas, y al pasar a su lado un cuadrilatero verde plano que tapa media pantalla (el panel de la captura del
+  usuario, que lo vio desde otro carril y con otro giro de la camara). Las otras ramas (SANF por BK15, YOSE por BK16 ->
+  SEQU, SANF -> SEQU) no lo tienen.
+- Localizado con -DDIAG_RAYO y la rejilla nueva -DDIAG_RAYO_N=12 (12 rayos: el centro y puntos a la derecha de la
+  pantalla, 120 a 300 pixeles, y 60 / 120 arriba o abajo; -DDIAG_RAYO_MS=200 una linea cada 0,2 s con la s de la
+  ruta): de s 7309 a 7409 los rayos tocan el modelo 2 (NIAG, SEG21.DAT) mallas 13966 y 14002, `nodo -1`, textura 117
+  (el atlas de las versiones lejanas de tools/lod_veg.py), lista 1 (recorte), a 97 -> 12 m.
+- Causa (datos): en SEG21 hay 4 mallas del impostor de lod_veg (13966, 13968, 13970, 14002) con nodo -1 que son copia
+  exacta (los 4 vertices) de la malla anterior, la de un nodo lejano (NODO_CARTEL | NODO_LEJ: 1042, 1043, 1044, 1075);
+  los carteles 8, 10, 12 y 44 no los usa ningun nodo. El impostor esta en el marco de su nodo (centro en 0,0,0): sin
+  nodo la demo lo dibuja siempre y sin la matriz del cartel, en el origen del modelo, que en NIAG cae en la calzada a la
+  entrada de la etapa: un arbusto de 17 x 11 m plano y sin girar hacia la camara. Ya estaba en datos de hace muchas
+  revisiones (rev13/datos: las mismas 4); que paso de la regeneracion deja esas copias sin nodo no se ha encontrado
+  (lod_veg.py pone a cada malla su nodo nuevo; ni lod_grande.py ni pvs.quita_nunca quitan nodos).
+- Cuenta en todos los modelos (escanea.py del scratchpad, modos/arbol: SEG y BK de SEGS.PAK, UNIONES*.PAK y sueltos,
+  762 ficheros): 11 copias sin nodo, iguales en la clasica y en la Mod: SEG09 (19435), SEG21 (4), SEG26 (27346), SEG53
+  (12033, 12035, 12037, 12069) y SEG58 (29464); ninguna union. Ademas en SEG29 un cuadrilatero sin nodo en el origen que
+  no es copia de un impostor (malla 32294, textura 102): no se toca.
+- Arreglo (demo/main.c lee_modelo_en, -DCON_IMPOSTOR_HUERFANO: como antes): al leer una etapa, la malla con nodo -1, 4
+  vertices y centro (0,0,0) que es copia byte a byte de la vecina de un nodo lejano se apaga (n = 0, como las pilas de
+  la Rev 1.4b) con la linea `IMPOSTOR: SEGnn.DAT malla k sin nodo (copia de la j, nodo lejano n): apagada`. El impostor
+  bueno sigue con su nodo. Sin datos nuevos.
+- Prueba (solo en Flycast, clasica): mismo recorrido; salen las 4 lineas IMPOSTOR de SEG21, el arbusto del centro de
+  la calzada y el panel ya no estan y el resto de la entrada de NIAG sale igual; RAM al arrancar 560K libres, `VOZ:
+  VOCES.DAT, 35 muestras`, sin "Out of memory". SEG09, SEG26, SEG53 y SEG58 no se han recorrido (la regla es la misma).
+- Pruebas: `-DPRUEBA_RAMA_COLOCA` con `-DPRUEBA_RAMA_FIJA=r` pone el coche en un carril de esa rama al decidirla (lo de
+  `PRUEBA_SALTO` sin el salto al final de la etapa nueva; con PRUEBA_RAMA=1 el piloto se salia en BK15 contra el muro).
