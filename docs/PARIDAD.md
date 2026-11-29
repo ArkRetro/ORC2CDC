@@ -9235,3 +9235,15 @@ conserva / sin para la ficha 7 del Mod).
   dentro del UNIONES.PAK del Mod.
 - No probado: el .exe en Windows (sin Wine), el GD-ROM (--solo-datos), una conversion entera desde la ISO vacia (15 h),
   outrun_taxi.py sin la ISO y con un disco con descriptores rotos. Nada en Flycast ni en la consola real.
+
+## Telon de LASV al reves en el tunel (Rev 3.7 / Mod 2.13, 2026-11-29)
+- Queja del usuario (GDEMU, misiones C2C): "en el tunel de las vegas hay texturas que tapan el camino como si fueran
+  muros", y aclara que se ve haciendo la etapa al reves. LASV al reves es SEG54 (114 texturas en comun con SEG22).
+- Causa: la malla 2727 (nodo 127, textura 27: las luces de la ciudad, 79 x 93 m, opaca) cruza la calzada en s 2112.
+  En SEG22 es el telon del fondo; en SEG54, de una sola cara, mira hacia atras y la demo (sin descarte de caras) la
+  dibujaba de frente al acercarse por el tunel.
+- Arreglo (demo/main.c, tapas_busca / tapas_paso): las placas que cruzan la calzada y miran hacia atras
+  (ft < -0,8) tambien son tapas, pero solo las opacas (lista 0). En las 62 etapas, la unica es esa. Las
+  translucidas de SEG20 y SEG52 (destellos) y las de recorte de SEG26 y SEG58 no cambian. Solo se dibuja con la camara
+  ya pasada: comprobado con la misma cuenta en la ruta de SEG54 (oculta hasta s 2108, se ve desde s 2116). No se ha
+  podido correr SEG54 en Flycast: solo sale dentro de una mision C2C.
