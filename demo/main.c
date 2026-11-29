@@ -4940,7 +4940,7 @@ static void traf_choques(void)
      en +0xCC, y tambien en +0xD4 y +0xD0), asi que VIB_ESCALA 1,0 es la del original recien arrancado.
    Dreamcast: un solo motor (Puru Puru, MAPLE_FUNC_PURUPURU en el puerto del mando): intensidad = el motor grande en 7
    escalones (1..7) o 1 si solo va el pequeno; se manda solo al cambiar, continua (cont) a VIB_FREC (SUPUESTO). */
-#define VIB_ESCALA 1.0f
+#define VIB_ESCALA (menu_vibracion() / 10.0f)                   /* licencia +CC / 10 (0x1d0420); CONTROLES de la pausa */
 #define VIB_FREC 26                                             /* frecuencia del Puru Puru (4..59) */
 static struct { float grande, peque; int espera, quieto, cuenta, vivo, pwm; } vib;
 static int vib_toca_ant, vib_muro_ant, vib_marcha_ant = -1;
@@ -16380,7 +16380,7 @@ int main(int argc, char **argv)
                        curso[cur_nodo].zona, (double)yo.s, (double)yo.x, (double)yo.a, (double)yo.pos[0], (double)yo.pos[1],
                        (double)yo.pos[2], reintenta ? " (REINTENTAR)" : "");
                 lejos = LEJOS_MAX; entorno_reinicia(); niebla_paso(); niebla_pon();   /* la distancia del original */
-                tim_cuadros = tim_zona(cur_nodo, etapa_n); tiempo = tim_cuadros / TIM_HZ; estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
+                tim_cuadros = tim_zona(cur_nodo, etapa_n); tiempo = tim_cuadros / TIM_HZ; dbglog(DBG_INFO, "TIEMPO: inicial %d cuadros (dificultad %d, etapa %d)\n", tim_cuadros, TIM_DIF, cur_nodo); estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
                 reintenta = 0;
                 if (voz_ok) voces_carrera();
                 jug_escala = 1.0f; c2c_susp = c2c_falla = 0;
@@ -16419,7 +16419,14 @@ int main(int argc, char **argv)
                             if (hudd_sube_uso(ha_hud, hudd_uso(ha_hud, C[i]))) dbglog(DBG_ERROR, "HAHUD: sin VRAM para %s\n", C[i]);
                     }
                 }
-                if (cam_ok) { cam_inicia(&cam, &cam_tab); cam_t_choque = 0; }   /* 484EE0 */
+                if (cam_ok) {
+                    /* la CAMARA de OPCIONES (licencia +D8: 0 parachoques, 1 interior, 2 exterior; el mismo orden que
+                       cam.vista) es la vista de salida; si no se toca, sigue valiendo la ultima de la carrera (7C24B8).
+                       Antes se guardaba y la carrera no la usaba (revision de menus, 2026-11-29) */
+                    static int vista_opc = -1; int vo = menu_vista();
+                    if (vo >= 0 && vo <= 2 && vo != vista_opc) { vista_opc = vo; cam.elegida = (int8_t)vo; }
+                    cam_inicia(&cam, &cam_tab); cam_t_choque = 0;
+                }   /* 484EE0 */
                 if (chr_ok == 1) robot_carrera(modelo_jug);          /* 4884D0 / 4885A0 */
                 ram_mapa(variante == 2 ? "carrera INFARTO" : variante == 0 || variante == 7 ? "carrera CONTRARRELOJ" : variante == 6 ? "carrera COAST 2 COAST" : "carrera OutRun");
                 ram_vuelta = 1;
@@ -16729,6 +16736,7 @@ int main(int argc, char **argv)
                         int amp = tim_zona(cur_nodo, curso[cur_nodo].nivel);
                         etapa_acaba(curso[cur_nodo].nivel - 1); etapa_entra(cur_nodo);   /* 44FF20: stage clear */
                         pt_bonus_etapa(); tim_cuadros += amp; tiempo = tim_cuadros / TIM_HZ; t_ext = 0;
+                        dbglog(DBG_INFO, "TIEMPO: punto de control +%d cuadros (dificultad %d, etapa %d)\n", amp, TIM_DIF, cur_nodo);
                         if (voz_ok) voces_checkpoint();         /* EXTEND TIME: efecto 0x4d y voz 0x16c */
                         if (variante == 2) { infarto_etapa(cur_nodo, curso[cur_nodo].nivel); ha_meta_carga(); }   /* stage clear */
                         if (variante == 5) { camp_fin_etapa(); camp_etapa(camp_tipo_nodo(cur_nodo)); }   /* 0x1cec50, 0x22ac00 */
