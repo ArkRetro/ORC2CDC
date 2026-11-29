@@ -685,8 +685,8 @@ FRIO static void tapas_busca(modelo_t *m)
         }
         if (j < ma->n) continue;                                /* (plana) */
         if (!(k & 63)) gd_cede();                               /* (hilo de carga: turno al bucle) */
-        b = ruta_cercano(m, 1, cj, ncj, c[0], c[2], 400.0f, &mejor);
-        if (mejor > 400.0f || b < 2 || b + 1 >= m->nruta) continue;   /* (a mas de 20 m de la ruta; s > 8 m) */
+        b = ruta_cercano(m, 1, cj, ncj, c[0], c[2], 3600.0f, &mejor);
+        if (mejor > 3600.0f || b < 2 || b + 1 >= m->nruta) continue;  /* (a mas de 60 m de la ruta; s > 8 m) */
         for (j = 0; j < 3; j++) t[j] = R[(b + 1) * pr + j] - R[(b - 1) * pr + j];
         l = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]); if (l < 1e-3f) continue;
         for (j = 0; j < 3; j++) t[j] /= l;
@@ -699,7 +699,10 @@ FRIO static void tapas_busca(modelo_t *m)
         /* ft < -0,8 (Rev 3.7): la placa mira hacia atras. Solo las opacas (lista 0): el telon de las luces de la ciudad
            de LASV al reves (SEG54, malla 2727, 79 x 93 m en s 2112) cruzaba la calzada en el tunel ("texturas que tapan
            el camino como si fueran muros", GDEMU). Se ve solo con la camara pasada (al otro lado de su cara) */
-        if (la0 < -2.0f && la1 > 2.0f && h0 < 1.0f && h1 > 3.0f && (ft > 0.8f || (ft < -0.8f && k < m->inicio[1]))) {
+        /* (las de cara hacia delante, como antes, con el centro a 20 m de la ruta como mucho; las que miran hacia atras y
+           opacas, a 60 m: la pieza 2708 del telon de LASV al reves tiene el centro a 35 m. En las 62 etapas solo entran
+           2708 y 2727 de SEG54: comprobado con la misma cuenta) */
+        if (la0 < -2.0f && la1 > 2.0f && h0 < 1.0f && h1 > 3.0f && ((ft > 0.8f && mejor <= 400.0f) || (ft < -0.8f && k < m->inicio[1]))) {
             m->tapa_k[m->ntapas] = k; m->tapa_n[m->ntapas] = ma->n | (ft < 0 ? 0x80000000u : 0); m->ntapas++;
             dbglog(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, de una cara\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(b * 4));
         }
