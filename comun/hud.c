@@ -855,7 +855,7 @@ void hud_dibuja(const hud_estado_t *e)
     if (e->manual) { dibuja("REV_TEXTO", 0, 0, 1); dibuja("REV_LUZ", 0, 0, 1); if (e->rev_on && (e->cuadro & 8)) dibuja("REV_ON", 0, 0, 1); }
     zcapa = 50.0f;
     /* capa 5: unidades y rebufo */
-    dibuja("KMH", e->rebufo, 0, 1);
+    dibuja(e->mph && busca_uso("MPH") >= 0 ? "MPH" : "KMH", e->rebufo, 0, 1);   /* 0x1bd0e4 */
     if (e->rebufo && (e->cuadro % 30) <= 20) dibuja("REBUFO", 0, 0, 1);
     zcapa = 80.0f;
     dibuja("CAJA", e->seis, 0, 1);
@@ -871,7 +871,8 @@ void hud_dibuja(const hud_estado_t *e)
     t = e->infarto || e->mision ? -1 : busca_uso("PUNTOS");                  /* 4BD480: "%07d", 9999999 como mucho */
     if (t >= 0) { sprintf(b, "%07d", e->puntos > 9999999 ? 9999999 : e->puntos < 0 ? 0 : e->puntos);
                   cifras(t, grupo_puntos(t, e->puntos_estilo), b, H->uso[t].x, H->uso[t].y, 1); }
-    t = e->kmh < 0 ? 0 : e->kmh > 999 ? 999 : e->kmh;
+    t = e->mph ? (int)(e->kmh * 0.6215f) : e->kmh;         /* 0x1bd114: 0x3F1F1AA0 con millas, 1,0 con km/h */
+    t = t < 0 ? 0 : t > 999 ? 999 : t;
     sprintf(b, "%03d", t); numero("VELOCIDAD", e->rebufo, b, -9999);
 }
 
