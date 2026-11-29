@@ -54,6 +54,7 @@ INFARTO = ['INFARTO.DAT', 'INFARTOP.DAT', 'INFARTOX.DAT', 'CHRH.DAT', 'HAOSO.DAT
 # (y los HAMpqq.DAT, los carriles pintados de las misiones de los tipos 8 / 23: su numero sale del ELF, conv_infarto.metas)
 C2CHUD = ['C2CHUD.DAT', 'C2CH1.DAT', 'C2CH23.DAT', 'C2CH6.DAT']   # (conv_hud.py --c2c: el HUD y lo de cada tipo, aparte)
 CAMP = ['CAMP.DAT', 'CAMPHUD.DAT', 'CAMPOBJ.DAT', 'VOCESM.DAT', 'MJHUD.DAT']   # (conv_camp.py; MJHUD: los minijuegos, c2c16)
+BK_REQ = 498                                                     # la primera del arbol 302 (conv_union.BK_REQ)
 BK_ULTIMA = 'BK508.DAT'                                          # la ultima de UNIONES.PAK (el arbol 302, AL_FINAL de pak_union.py)
 # Rev 2.9.9.d (agente win): la revision de los datos (trabajo/revision.txt al acabar bien). Con datos de antes (sin la
 # marca, o los de un GD-ROM: windows/outrun_taxi.py) se rehacen los pasos cuyos ficheros cambiaron sin que se note en
@@ -427,10 +428,13 @@ def extras_hechos(D, fs):
     if os.path.isfile(os.path.join(D, 'SPFE.DAT')) and not fsp_musica.tiene(os.path.join(D, 'SPFE.DAT')): return False
     return min(os.path.getmtime(f) for f in sal) >= max(os.path.getmtime(f) for f in fs)
 
-def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=()):
+def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(), mipmaps=True):
     """rehace lo que falta en D; devuelve True si los datos estan completos. conserva: ficheros de D que los pasos no
     cambian si ya estan (los propios del Mod, windows/outrun_taxi.py: el taxi en COCHE07.DAT); sin: ficheros que no
-    deben quedar en D ni se piden en la comprobacion (el Mod: COCHE07L.DAT, el ligero del F50)"""
+    deben quedar en D ni se piden en la comprobacion (el Mod: COCHE07L.DAT, el ligero del F50). mipmaps=False (el Mod,
+    que va sin los mipmaps de remip.py en sus etapas y uniones, docs/PARIDAD.md "Mod taxi con todo lo de la clasica"):
+    remip.py solo sobre las uniones nuevas del arbol 302 (BK498..508) que no los lleven, como en la entrega (alli son
+    las de la clasica)"""
     CONSERVA.clear(); CONSERVA.update(conserva)
     iso = os.path.abspath(iso)
     if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
@@ -633,7 +637,13 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=())
     # ficheros (remipado de SEG00 y BK00), no con una marca en trabajo/ (con etapas o uniones rehechas despues, o los
     # datos de un GD-ROM de antes, la marca mentia); si solo falta una clase, --solo con esa
     rs, rb = remipado(D, 'SEG00.DAT'), remipado(D, 'BK00.DAT')
-    if not (rs and rb):
+    if not mipmaps:
+        nuevas = ['BK%d' % k for k in range(BK_REQ, NBK) if remipado(D, 'BK%d.DAT' % k) is False]
+        if nuevas:
+            informe('== mipmaps en las uniones nuevas del arbol 302 (tools/remip.py --solo %s..%s; el resto sin mipmaps)' % (nuevas[0], nuevas[-1]))
+            post('remip', py(os.path.join(TOOLS, 'remip.py'), '--datos', D, D, os.path.join(W, 'remip'), '--solo', ','.join(nuevas)))
+            borra(os.path.join(W, 'remip'))
+    elif not (rs and rb):
         informe('== mipmaps en lo lejano (tools/remip.py)')
         solo = []
         if rs or rb:
@@ -676,7 +686,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=())
     for f in nec:
         if f not in sin and not hay(D, f): informe('FALTA %s' % f); ok = False
     if not glob.glob(os.path.join(D, 'HAM[0-9]*.DAT')): informe('FALTA HAMpqq.DAT'); ok = False
-    if remipado(D, 'SEG00.DAT') is not True or remipado(D, 'BK00.DAT') is not True: informe('SIN los mipmaps de remip.py'); ok = False
+    if mipmaps and (remipado(D, 'SEG00.DAT') is not True or remipado(D, 'BK00.DAT') is not True): informe('SIN los mipmaps de remip.py'); ok = False
     ls = sorted(os.listdir(D))
     nseg = sum(1 for f in ls if f.startswith('SEG') and f[3:-4].isdigit() and f.endswith('.DAT'))
     nbk = sum(1 for f in ls if f.startswith('BK') and f[2:-4].isdigit() and f.endswith('.DAT'))
