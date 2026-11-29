@@ -266,7 +266,7 @@ typedef struct { float cx, cy, cz, r; uint32_t fl; int32_t cartel; uint32_t rell
 typedef struct {
     tex_t *texs; malla_t *mallas; vert_t *verts; float *ruta;
     uint32_t nmallas, nvert, nruta, paso_ruta, ntex, inicio[5];
-    uint8_t ntapas; uint32_t tapa_k[TAPAS_MAX], tapa_n[TAPAS_MAX];               /* placas de una cara (tapas_busca): malla y su cuenta */
+    uint8_t ntapas; uint32_t tapa_k[TAPAS_MAX], tapa_n[TAPAS_MAX]; float tapa_p[TAPAS_MAX][4];               /* placas de una cara (tapas_busca): malla y su cuenta */
     nodo_t *nodos; float (*carteles)[4][4];                      /* ORD7: nodos y matrices de los carteles (filas) */
     uint32_t nnodos, ncarteles, nsec;                             /* secciones de la tabla de visibilidad del original */
     const uint32_t *sec_ini; const uint16_t *sec_lista, *sec_mapa;   /* lista de nodos por seccion; seccion por punto */
@@ -650,7 +650,8 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
 /* Nodos enteros que son una fachada de una cara vista desde la carretera por detras (Rev 3.9): el portal del tunel de
    LASV al reves (SEG54, nodo 178, s 1912: en SEG22 es la boca del tunel vista desde fuera; al reves el coche sale
    por ella desde dentro y la parte de atras tapaba la salida: "un muro que tapa la carretera", Flycast y GDEMU, mision
-   de la tercera acompanante). Sus placas verticales (|ft| > 0,8) son tapas: solo se dibujan vistas por su cara */
+   de la tercera acompanante). Todas sus mallas son tapas: solo se dibujan con la camara ya pasada (el plano
+   perpendicular a la carretera por el centro de cada malla) */
 static const struct { const char *seg; int nodo; } TAPA_NODO[] = { { "SEG54.DAT", 178 } };
 /* Placas de una sola cara que cruzan la calzada (queja del usuario: "un muro al final del tunel de la etapa de nieve
    de OutRun2SP": ALAS, SEG23, malla 8147 del nodo 227, 24 x 8 m desde el asfalto en la salida del tunel, s 1100). La
@@ -678,7 +679,22 @@ FRIO static void tapas_busca(modelo_t *m, const char *nombre)
         float t[3], dr[3], la0 = 1e30f, la1 = -1e30f, h0 = 1e30f, h1 = -1e30f, ft; int esp = 0;
         for (j = 0; nombre && ma->nodo >= 0 && j < sizeof TAPA_NODO / sizeof TAPA_NODO[0]; j++)
             if (ma->nodo == TAPA_NODO[j].nodo && strstr(nombre, TAPA_NODO[j].seg)) esp = 1;
-        if (ma->n < (esp ? 3u : 4u) || ma->n > 8 || ma->v0 + ma->n > m->nvert) continue;
+        if (esp) {                                              /* (todo el nodo: el plano de la carretera en su centro) */
+            float cc[3] = { 0, 0, 0 }, mj = 1e30f; uint32_t bb;
+            if (ma->n < 3 || ma->v0 + ma->n > m->nvert) continue;
+            for (j = 0; j < ma->n; j++) { cc[0] += v[j].x / ma->n; cc[1] += v[j].y / ma->n; cc[2] += v[j].z / ma->n; }
+            bb = ruta_cercano(m, 1, cj, ncj, cc[0], cc[2], 10000.0f, &mj);
+            if (mj > 10000.0f || bb < 2 || bb + 1 >= m->nruta) continue;
+            for (j = 0; j < 3; j++) t[j] = R[(bb + 1) * pr + j] - R[(bb - 1) * pr + j];
+            l = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]); if (l < 1e-3f) continue;
+            m->tapa_k[m->ntapas] = k; m->tapa_n[m->ntapas] = ma->n | 0x40000000u;
+            for (j = 0; j < 3; j++) m->tapa_p[m->ntapas][j] = t[j] / l;
+            m->tapa_p[m->ntapas][3] = -(cc[0] * t[0] + cc[1] * t[1] + cc[2] * t[2]) / l;
+            m->ntapas++;
+            dbglog(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, del nodo entero\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(bb * 4));
+            continue;
+        }
+        if (ma->n < 4 || ma->n > 8 || ma->v0 + ma->n > m->nvert) continue;
         if (ma->nodo >= 0 && (uint32_t)ma->nodo < m->nnodos && (m->nodos[ma->nodo].cartel >= 0 || (m->nodos[ma->nodo].fl & NODO_LEJ))) continue;
         n[0] = (v[1].y - v[0].y) * (v[2].z - v[0].z) - (v[1].z - v[0].z) * (v[2].y - v[0].y);
         n[1] = (v[1].z - v[0].z) * (v[2].x - v[0].x) - (v[1].x - v[0].x) * (v[2].z - v[0].z);
@@ -693,8 +709,8 @@ FRIO static void tapas_busca(modelo_t *m, const char *nombre)
         }
         if (j < ma->n) continue;                                /* (plana) */
         if (!(k & 63)) gd_cede();                               /* (hilo de carga: turno al bucle) */
-        b = ruta_cercano(m, 1, cj, ncj, c[0], c[2], esp ? 10000.0f : 400.0f, &mejor);
-        if (mejor > (esp ? 10000.0f : 400.0f) || b < 2 || b + 1 >= m->nruta) continue;   /* (a mas de 20 m de la ruta, 100 m las de TAPA_NODO; s > 8 m) */
+        b = ruta_cercano(m, 1, cj, ncj, c[0], c[2], 400.0f, &mejor);
+        if (mejor > 400.0f || b < 2 || b + 1 >= m->nruta) continue;   /* (a mas de 20 m de la ruta; s > 8 m) */
         for (j = 0; j < 3; j++) t[j] = R[(b + 1) * pr + j] - R[(b - 1) * pr + j];
         l = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]); if (l < 1e-3f) continue;
         for (j = 0; j < 3; j++) t[j] /= l;
@@ -707,7 +723,7 @@ FRIO static void tapas_busca(modelo_t *m, const char *nombre)
         /* ft < -0,8 (Rev 3.7): la placa mira hacia atras. Solo las opacas (lista 0): el telon de las luces de la ciudad
            de LASV al reves (SEG54, malla 2727, 79 x 93 m en s 2112) cruzaba la calzada en el tunel ("texturas que tapan
            el camino como si fueran muros", GDEMU). Se ve solo con la camara pasada (al otro lado de su cara) */
-        if (esp ? fabsf(ft) > 0.8f : (la0 < -2.0f && la1 > 2.0f && h0 < 1.0f && h1 > 3.0f && (ft > 0.8f || (ft < -0.8f && k < m->inicio[1])))) {
+        if (la0 < -2.0f && la1 > 2.0f && h0 < 1.0f && h1 > 3.0f && (ft > 0.8f || (ft < -0.8f && k < m->inicio[1]))) {
             m->tapa_k[m->ntapas] = k; m->tapa_n[m->ntapas] = ma->n | (ft < 0 ? 0x80000000u : 0); m->ntapas++;
             dbglog(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, de una cara\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(b * 4));
         }
@@ -720,6 +736,11 @@ static void tapas_paso(modelo_t *m)
     uint32_t i;
     for (i = 0; i < m->ntapas; i++) {
         malla_t *ma = m->mallas + m->tapa_k[i]; const vert_t *v = m->verts + ma->v0;
+        if (m->tapa_n[i] & 0x40000000u) {                       /* (TAPA_NODO: solo con la camara pasada en la carretera) */
+            const float *q = m->tapa_p[i];
+            ma->n = ojo[0] * q[0] + ojo[1] * q[1] + ojo[2] * q[2] + q[3] > 0 ? (m->tapa_n[i] & 0x3FFFFFFFu) : 0;
+            continue;
+        }
         float n0 = (v[1].y - v[0].y) * (v[2].z - v[0].z) - (v[1].z - v[0].z) * (v[2].y - v[0].y);
         float n1 = (v[1].z - v[0].z) * (v[2].x - v[0].x) - (v[1].x - v[0].x) * (v[2].z - v[0].z);
         float n2 = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
