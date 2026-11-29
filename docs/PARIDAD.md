@@ -9161,3 +9161,43 @@ podria bajar. Con el bucle sin tiempo libre (nunca espera), el hilo de carga sol
 cada ~128 ms) y si no llega se para en carga_espera (un paron en vez de una bajada); vigilar "CURSO: SEGnn en X s".
 Flycast no emula el relleno de la PowerVR: la parte de GPU no esta medida (los cambios son de CPU). Sin capturas de
 los halcones: los vertices y las matrices son los mismos, solo cambia el orden de envio.
+
+## Programa de Windows de la Rev 3.4 y del Mod Taxi Rev 2.10 (agente win2, 2026-11-29)
+
+Ramas `win2` (integra 08b5ca7 + win a4ea5f8) y `mod-win2` (mod-integra fe04f97 + mod-win 8bd7c0a), sin push. Conflictos
+(tools/regenera.py, windows/outrun_taxi.py) resueltos a favor de integra / mod-integra, con lo util de win / mod-win
+(HAMpqq, C2CH1/23/6, CAMPHUD/CAMPOBJ, uniones del arbol 302 sobre datos de antes, remip mirado en los ficheros,
+conserva / sin para la ficha 7 del Mod).
+- tools/regenera.py, `entrega()`: despues de remip.py, los pasos de la entrega en su orden: aligera.py (decoracion
+  -15 %, fachadas de PALM nitidas, recorte de carteles, farolas y muros), cielos_bk.py y pvs_nodo_entero.py sobre SEG29
+  (queda suelto, ORD7, como en la entrega; su trozo de SEGS.PAK se queda sin usar). Cada paso mira su marca en los
+  ficheros (sin marcas en trabajo/): pasados otra vez, no cambian nada (comprobado sobre $S/dmip: "nada que hacer",
+  "0 uniones", "ya estaba"). Despues la tarjeta SPLASH WAVE REMASTER (menu_musica.py, ganancia de c2c10) y la
+  comprobacion; CAMP.DAT / CAMPHUD / CAMPOBJ / VOCESM / MJHUD en el paso camp.
+- REVISION 3.4: con datos de antes se rehacen sp, mision, rivales, c2chud, camp e infarto, y la tarjeta de musica.
+- `descriptores_rotos()`: los BKnn.DAT PAKD que no caben en su paquete (el Mod de antes, BK498..508 con los del
+  UNIONES.PAK de la clasica) se quitan y se rehacen.
+- `mipmaps=False` (outrun_taxi.py): el Mod va sin los mipmaps de remip.py; solo las 11 uniones nuevas del arbol 302
+  (BK498..508) los llevan (remip.py --solo), como en la entrega. Con ellos la primera prueba del Mod salia con las etapas
+  y uniones de la clasica (los 485 BK y 53 SEG de la clasica, no los del Mod).
+- outrun_taxi.py: sin la ISO, ademas de lod_grande, `entrega()` sobre los ficheros del disco (no necesita la ISO).
+
+### Prueba en Linux (sin Wine; los mismos pasos que el programa)
+- Clasica: `regenera.py` sobre una copia de $S/regen/clasica (los datos que el programa de la Rev 2.9.9.d saco de la
+  ISO, 15 h) con la ISO $S/ps2/or2.iso: 13 min 47 s. Contra $S/cie/datos (cmp3.py: descriptores recompuestos con
+  pak_union.recompone): 336 iguales, 611 distintos, TODOS heredados (la entrada desde la ISO ya era distinta de $S/dmip,
+  la base de la entrega, en ese fichero); ningun fichero en el que entrada y base coinciden sale distinto. Iguales:
+  CAMP, CAMPHUD, CAMPOBJ, VOCESM, MJHUD, MUS70/71 (ganancia nueva), BK498..508, los 30 coches (conversion original).
+  Los cielos dan lo mismo que la entrega (509 uniones, 605 texturas, 36 distintas, -18168 KB) y el recorte las
+  mismas farolas (53994 / 27486); carteles 1668 / 841 (entrega 1647 / 831: otras etapas, las de la ISO).
+  Heredados: 498 BK y 62 SEG (conversion desde la ISO frente a lgdat2), CHR (28), BO05/BO08, FINE1, STAFF, TABLERO,
+  SALON, MENU (MENU del disco frente al de lgdat2 con la tarjeta), SPFE, NOM5A-E, RANKSP, RUTASP, RC12/RC27, REPSEC,
+  VISO; los .PAK por tamano. Faltan los 30 que no hace el programa (FING*/FINH*, FINALG y los del CORE de la entrega).
+- Mod: `outrun_taxi.py <carpeta> --iso --solo-datos` sobre una copia de $S/lgmod2 (un GD-ROM del Mod sin BK498..508):
+  20 min. Contra $S/cie/datos_mod: 957 iguales, 21 distintos: BK498..508 (convertidas ahora desde la ISO, con el
+  pvs.py de ahora y el presupuesto de remip.py con las etapas del Mod; la entrega lleva las de la clasica), y NOM5A-E,
+  RANKSP, RUTASP, RC12, RC27 (los de la entrega son de modos/sp y modos/c2c; los del programa salen iguales en las dos
+  pruebas y en la de la Rev 2.9.9.d: deterministas). COCHE07.DAT = el taxi del disco; sin COCHE07L.DAT; BK498..508
+  dentro del UNIONES.PAK del Mod.
+- No probado: el .exe en Windows (sin Wine), el GD-ROM (--solo-datos), una conversion entera desde la ISO vacia (15 h),
+  outrun_taxi.py sin la ISO y con un disco con descriptores rotos. Nada en Flycast ni en la consola real.
