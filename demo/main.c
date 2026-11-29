@@ -10330,18 +10330,6 @@ static void nodos_visibles(modelo_t *mo)
             }
         }
     }
-    /* TAPA_NODO (Rev 3.9): los nodos de fachada que la camara aun no ha pasado salen tambien de la visibilidad, no
-       solo de lo que se dibuja: si no, su coste seguia en el reparto del TA y lo lejano que se ve por la salida del
-       tunel (los edificios de fuera) se recortaba, y por la salida asomaba el fondo como un muro */
-    {   uint32_t t_;
-        for (t_ = 0; t_ < mo->ntapas; t_++) {
-            const float *q = mo->tapa_p[t_]; int nd_;
-            if (!(mo->tapa_n[t_] & 0x40000000u)) continue;
-            nd_ = mo->mallas[mo->tapa_k[t_]].nodo;
-            if (nd_ >= 0 && (uint32_t)nd_ < mo->nnodos && ojo[0] * q[0] + ojo[1] * q[1] + ojo[2] * q[2] + q[3] <= 0)
-                mo->vis[nd_ >> 5] &= ~(1u << (nd_ & 31));
-        }
-    }
 #ifdef DIAG_OCULTA_A                                             /* medida: nodos [A, B) de la etapa sin dibujar (Rev 2.9.9.e) */
     if (mo == &etapa) { uint32_t i_; for (i_ = DIAG_OCULTA_A; i_ < DIAG_OCULTA_B && i_ < mo->nnodos; i_++) mo->vis[i_ >> 5] &= ~(1u << (i_ & 31)); }
 #endif
