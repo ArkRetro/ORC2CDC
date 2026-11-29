@@ -3,13 +3,24 @@ con el Python del paquete; tambien funciona en Linux con python3).
 
 El taxi, Axel y sus canciones no estan en la ISO de PS2 (salen de Crazy Taxi de Dreamcast): este programa no los hace,
 los toma de TU GD-ROM de OutRun para Dreamcast que ya los lleva (el disc.gdi con sus pistas). Hace un GD-ROM nuevo con
-los ficheros de ese disco y el programa de la Dreamcast de este paquete (programa/dc: 1ST_READ.BIN de la rama rev-1.0,
-con los arreglos, e IP.BIN "OUTRUN MOD REV 1.0"). Si le das tambien tu ISO de PS2 (SLES-53998), rehace EFECTOS.DAT con
-la textura del agua de las ruedas (tools/conv_efectos.py, segundos); sin ella se queda el EFECTOS.DAT del disco
-(todo igual, sin el agua en el asfalto mojado). Despues pasa tools/libros.py (libros VQ reducidos, Rev 2.2 / Mod 1.8:
-mas VRAM libre) con el pvrtex.exe del paquete. El REFLEJO.DAT de tu disco se quita (Mod 2.3: sin el reflejo del entorno).
-Uso: outrun_taxi.py [disc.gdi] [carpeta] [--iso tu.iso | --sin-iso] [--bin 1ST_READ.BIN --ip IP.BIN] [--sin-dialogos]
-Sin el disc.gdi o la carpeta, los pide con los dialogos de Windows (PowerShell) o, si no hay, por teclado."""
+los ficheros de ese disco y el programa de la Dreamcast de este paquete (programa/dc: 1ST_READ.BIN e IP.BIN).
+Con tu ISO de PS2 (SLES-53998; Rev 2.9.9.d, agente win): sobre los ficheros de tu disco, tools/regenera.py rehace desde
+la ISO lo que falta o es de antes (como en el programa de la version clasica, windows/outrun2dc.py, con los mismos
+pasos): los campeonatos de COAST 2 COAST (CAMP*, VOCESM, MISION, RCnn, C2CHUD / C2CHn), el INFARTO (HAOBJ, HAOSO,
+INFARTOX, CHRH, HAHUD, HAMpqq, VOCESH / VOCESHC), los recorridos de OUTRUN2SP (RUTASP), las 11 uniones del campeonato
+de Holly (BK498..508 en UNIONES.PAK y CURSO.DAT: solo esas, las demas se sacan de tu disco), el agua de las ruedas
+(EFECTOS.DAT), los coches, los mipmaps en lo lejano (tools/remip.py), y despues los pasos de la entrega de la
+Rev 2.10 (regenera.entrega: decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros de las
+bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA) y lo de antes; los propios del Mod (MOD_PROPIOS:
+el taxi, ALL I WANT, MENU / SPFE / C2C / PARAM / SALON del Mod) se quedan los de tu disco. Opcional, como en la
+clasica: con <carpeta>/OutRunMod_Taxi/extras/splash_wave_remaster.mp3 y supneo.jpg, la tarjeta SPLASH WAVE REMASTER
+detras de ALL I WANT (tools/menu_musica.py y tools/fsp_musica.py, desde regenera.py; MUS70 / MUS71).
+Sin la ISO: solo los libros VQ reducidos (tools/libros.py), la version lejana de lo grande (tools/lod_grande.py) y los
+pasos de regenera.entrega sobre los ficheros de tu disco; los datos nuevos no se hacen (AVISO). El REFLEJO.DAT de tu disco se quita (Mod 2.3).
+Uso: outrun_taxi.py [disc.gdi] [carpeta] [--iso tu.iso | --sin-iso] [--jobs N] [--extras DIR] [--bin 1ST_READ.BIN
+     --ip IP.BIN] [--sin-dialogos] [--solo-datos]
+En vez del disc.gdi, una carpeta con los ficheros del GD-ROM (pruebas en Linux). Sin el disc.gdi o la carpeta, los pide con los dialogos de Windows (PowerShell) o, si no hay, por teclado.
+--solo-datos: deja los datos en <carpeta>/OutRunMod_Taxi/trabajo/datos sin hacer el GD-ROM (para comprobarlos)."""
 import os, shutil, struct, sys, time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -18,6 +29,11 @@ import outrun2dc as o2                                          # dialogos, info
 
 SUB = 'OutRunMod_Taxi'
 NO_COPIA = {'1ST_READ.BIN', '0.0'}                              # el programa (va el del paquete) y el relleno del disco
+# los ficheros del Mod que no salen de la ISO (o salen distintos): los de tu disco se quedan aunque regenera.py rehaga
+# su paso (COCHE07 el taxi de la ficha 7: nunca desde la ISO, el F50 de Mod 2.5.1..2.5.9; COCHE15 el taxi en esos
+# discos; MUS67 ALL I WANT; MENU / SPFE con sus tarjetas, C2C / PARAM / SALON con el taxi)
+MOD_SIN = ['COCHE07L.DAT']                                     # (el ligero de la ficha 7 seria el del F50: fuera)
+MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT', 'C2C.DAT', 'PARAM.DAT', 'SALON.DAT']
 
 def elige_gdi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
@@ -28,11 +44,11 @@ if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
 
 def elige_iso_opcional():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
-$d.Title = 'OPCIONAL: tu ISO de PS2 (SLES-53998) para el agua de las ruedas. Cancelar = sin agua'
+$d.Title = 'Tu ISO de PS2 (SLES-53998) para los datos nuevos (campeonatos, INFARTO, OUTRUN2SP). Cancelar = sin ellos'
 $d.Filter = 'Imagen ISO (*.iso)|*.iso|Todos los ficheros (*.*)|*.*'
 if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
     if r or o2.WIN: return r
-    try: r = input('Ruta de tu ISO de PS2 para el agua (Intro: sin agua): ').strip().strip('"')
+    try: r = input('Ruta de tu ISO de PS2 para los datos nuevos (Intro: sin ella): ').strip().strip('"')
     except EOFError: r = ''
     return r or None
 
@@ -97,95 +113,100 @@ def extrae(pista, base, tam, salida, informe):
 def main():
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
-        if a[k] in ('--iso', '--bin', '--ip'): op[a[k][2:]] = a[k + 1]; k += 2
+        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras'): op[a[k][2:]] = a[k + 1]; k += 2
         elif a[k] == '--sin-iso': op['sin_iso'] = True; k += 1
+        elif a[k] == '--solo-datos': op['solo_datos'] = True; k += 1
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
         else: pos.append(a[k]); k += 1
     informe = o2.informe
-    informe('OutRun Mod Rev 1.0 (con el taxi) para Dreamcast: GD-ROM nuevo desde tu GD-ROM con el taxi (orc2cdc)')
+    informe('OutRun Mod Rev 2.10 (con el taxi) para Dreamcast: GD-ROM nuevo desde tu GD-ROM con el taxi (orc2cdc)')
     informe('')
     g = pos[0] if pos else (o2.pregunta('Ruta de tu disc.gdi con el taxi: ') if op.get('sin') else elige_gdi())
     g = os.path.abspath(g)
-    if not os.path.isfile(g): raise SystemExit('no esta el GD-ROM: %s' % g)
-    pista, base, tam = pista_datos(g)
-    informe('GD-ROM: %s (%s, sectores de %d)' % (g, os.path.basename(pista), tam))
+    carpeta_gd = os.path.isdir(g)                       # (pruebas: una carpeta con los ficheros del GD-ROM en vez del disc.gdi)
+    if not carpeta_gd and not os.path.isfile(g): raise SystemExit('no esta el GD-ROM: %s' % g)
+    if carpeta_gd: informe('Ficheros del GD-ROM: %s' % g)
+    else:
+        pista, base, tam = pista_datos(g)
+        informe('GD-ROM: %s (%s, sectores de %d)' % (g, os.path.basename(pista), tam))
     iso = None
     if not op.get('sin_iso'):
         iso = op.get('iso') or (None if op.get('sin') else elige_iso_opcional())
     if iso:
         iso = os.path.abspath(iso)
         if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
-        o2.comprueba_iso(iso); informe('ISO de PS2 (para el agua): %s' % iso)
+        o2.comprueba_iso(iso); informe('ISO de PS2 (para los datos nuevos): %s' % iso)
     else:
-        informe('Sin ISO de PS2: sin el agua de las ruedas (lo demas, igual)')
+        informe('AVISO: sin ISO de PS2 no se hacen los datos nuevos (campeonatos de COAST 2 COAST, INFARTO, recorridos de')
+        informe('OUTRUN2SP, mipmaps, el agua de las ruedas): se quedan los ficheros de tu disco tal cual')
     car = pos[1] if len(pos) > 1 else (o2.pregunta('Carpeta de salida: ') if op.get('sin') else elige_carpeta())
     car = os.path.abspath(car)
     if os.path.basename(car) != SUB: car = os.path.join(car, SUB)
-    if os.path.abspath(os.path.dirname(g)) == car: raise SystemExit('la carpeta de salida no puede ser la del GD-ROM de entrada')
+    if os.path.abspath(g if carpeta_gd else os.path.dirname(g)) == car: raise SystemExit('la carpeta de salida no puede ser la del GD-ROM de entrada')
     W = os.path.join(car, 'trabajo'); D = os.path.join(W, 'datos')
     if os.path.isdir(D): shutil.rmtree(D)
     os.makedirs(D); os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     o2._log[0] = os.path.join(W, 'registro', 'programa.txt')
     informe('Carpeta: %s' % car)
-    if shutil.disk_usage(car).free / o2.GB < 2.2: informe('AVISO: hacen falta unos 2,2 GB libres en %s' % car)
+    if shutil.disk_usage(car).free / o2.GB < (3 if iso else 2.2):
+        informe('AVISO: hacen falta unos %s GB libres en %s' % ('3' if iso else '2,2', car))
     primero = op.get('bin') or os.path.join(AQUI, 'dc', '1ST_READ.BIN')
     ip = op.get('ip') or os.path.join(AQUI, 'dc', 'IP.BIN')
     for f in (primero, ip):
         if not os.path.isfile(f): raise SystemExit('falta %s (paquete incompleto)' % f)
     t0 = time.time()
     informe('== ficheros de tu GD-ROM')
-    extrae(pista, base, tam, D, informe)
+    if carpeta_gd:                                      # (copias: los pasos cambian ficheros en su sitio)
+        for f in sorted(os.listdir(g)):
+            if os.path.isfile(os.path.join(g, f)) and f.upper() not in NO_COPIA: shutil.copyfile(os.path.join(g, f), os.path.join(D, f))
+        informe('  %d ficheros' % len(os.listdir(D)))
+    else: extrae(pista, base, tam, D, informe)
     for x in ('CURSO.DAT', 'COCHE07.DAT', 'EFECTOS.DAT'):
         if not os.path.isfile(os.path.join(D, x)): raise SystemExit('el GD-ROM no es de OutRun para Dreamcast (falta %s)' % x)
+    if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))   # (Mod 2.3: sin reflejo)
     if os.path.isfile(os.path.join(D, 'COCHE15.DAT')):              # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el
         shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
         informe('  el taxi de COCHE15.DAT vuelve a la ficha 7 (COCHE07.DAT)')
     if os.path.isfile(os.path.join(D, 'COCHE07L.DAT')): os.remove(os.path.join(D, 'COCHE07L.DAT'))   # (el ligero era del F50)
-    if iso:
-        informe('== EFECTOS.DAT desde la ISO (con la textura del agua)')
-        import subprocess
-        os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
-        nuevo = os.path.join(W, 'EFECTOS.DAT')
-        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'conv_efectos.py'), iso, nuevo],
-                           capture_output=True, text=True, encoding='utf-8', errors='replace')
-        if r.returncode or not os.path.isfile(nuevo):
-            informe('AVISO: no se pudo rehacer EFECTOS.DAT (se queda el del disco, sin agua):\n' + (r.stderr or r.stdout)[-2000:])
-        else:
-            shutil.move(nuevo, os.path.join(D, 'EFECTOS.DAT')); informe('  hecho')
-        # Mod 2.5.1: los coches del menu con el habitaculo de la vista interior y GOALT.DAT (la tabla de tiempos de la
-        # meta), desde la ISO. La ficha 7 NO: en el Mod su COCHE07.DAT es el taxi de Crazy Taxi (sale de tu GD-ROM con el
-        # taxi); rehacerla desde la ISO lo cambiaba por el F50 (fallo de Mod 2.5.1 a 2.5.9). COCHES.DAT, el del disco
-        informe('== COCHE00..14.DAT (con el habitaculo) y GOALT.DAT desde la ISO (unos minutos)')
-        tmp = os.path.join(W, 'nuevos'); os.makedirs(tmp, exist_ok=True)
-        FICHAS_ISO = [i for i in range(15) if i != 7]                 # (la 7 es el taxi)
-        for args in (['conv_coche.py', iso, '--todos', tmp, '--fichas', ','.join(str(i) for i in FICHAS_ISO), '--visible'],   # (Mod 2.5.6; 2.5.7: y el ligero de carrera COCHEnnL)
-                     ['conv_fin.py', iso, tmp]):
-            r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, args[0])] + args[1:], capture_output=True, text=True, encoding='utf-8', errors='replace')
-            if r.returncode: informe('AVISO: fallo %s (se quedan los del disco):\n%s' % (args[0], (r.stderr or r.stdout)[-2000:]))
-        for f in ['COCHE%02d.DAT' % i for i in FICHAS_ISO] + ['COCHE%02dL.DAT' % i for i in FICHAS_ISO] + ['GOALT.DAT']:
-            if os.path.isfile(os.path.join(tmp, f)): shutil.move(os.path.join(tmp, f), os.path.join(D, f))
-        shutil.rmtree(tmp, ignore_errors=True); informe('  hecho')
-    informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')
     if os.path.isdir(os.path.join(AQUI, 'nativo')): os.environ.setdefault('OR2_NATIVO', os.path.join(AQUI, 'nativo'))
+    os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
     import subprocess
+    informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')
     for args in (['--datos', D, os.path.join(W, 'libros')],
                  [os.path.join(D, p) for p in ('TRAF*.DAT', 'CHR[0-9]*.DAT', 'BAND*.DAT', 'BO[0-9]*.DAT')]):
         r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'libros.py')] + args, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if r.returncode: raise SystemExit('fallo tools/libros.py:\n' + (r.stderr or r.stdout)[-2000:])
         for l in r.stdout.splitlines()[-4:]: informe('  ' + l)
-    informe('== version lejana lowpoly de lo grande (tools/lod_grande.py, Mod 2.5.2.d; lo ya hecho no cambia; unos minutos)')
-    r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'regenera.py'), '--interno', 'lodgrande', D, os.path.join(W, 'lodgrande')],
-                       capture_output=True, text=True, encoding='utf-8', errors='replace')
-    if r.returncode: raise SystemExit('fallo tools/lod_grande.py:\n' + (r.stderr or r.stdout)[-2000:])
-    informe('  ' + (r.stdout.strip().splitlines() or ['hecho'])[-1])
-    # fps3 (tools/aligera.py, como regenera.py en la clasica): decoracion -15 % en las etapas y fachadas de PALM a la
-    # mitad de lado (128 -> 64, 64 -> 32). Solo SEGS.PAK / SEGnn.DAT: los coches (y la ficha 7, el taxi) no se tocan
-    informe('== fps3: decoracion -15 % y edificios de PALM a la mitad (tools/aligera.py; un par de minutos)')
-    r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'aligera.py'), '--datos', D, D, os.path.join(W, 'aligera')],
-                       capture_output=True, text=True, encoding='utf-8', errors='replace')
-    if r.returncode: informe('AVISO: fallo tools/aligera.py (se quedan las etapas del disco):\n' + (r.stderr or r.stdout)[-2000:])
-    else: informe('  ' + (r.stdout.strip().splitlines() or ['hecho'])[-1])
-    if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))   # (Mod 2.3: sin reflejo)
+    shutil.rmtree(os.path.join(W, 'libros'), ignore_errors=True)
+    if iso:
+        # Rev 2.9.9.d: lo que falta o es de antes, desde la ISO, con los pasos de la clasica (tools/regenera.py); los
+        # ficheros de tu disco no se sabe de que revision son: fuera la marca de la ultima vez (revision.txt) y el
+        # EFECTOS.DAT (el agua de las ruedas, segundos), y los de MOD_PROPIOS se quedan
+        import regenera
+        for f in (os.path.join(W, 'revision.txt'), os.path.join(D, 'EFECTOS.DAT')):
+            if os.path.isfile(f): os.remove(f)
+        cpus = os.cpu_count() or 2
+        jobs = int(op.get('jobs') or max(1, min(cpus, int(o2.ram_gb() // 1.5), 16)))
+        informe('== datos desde la ISO (tools/regenera.py, %d pasos a la vez; las uniones nuevas y los mipmaps son lo mas largo)' % jobs)
+        regenera.regenera(iso, D, W, jobs, informe=informe, extras=op.get('extras') or os.path.join(car, 'extras'),
+                          conserva=MOD_PROPIOS, sin=MOD_SIN)
+        regenera.limpia(W)
+    else:
+        informe('== version lejana lowpoly de lo grande (tools/lod_grande.py, Mod 2.5.2.d; lo ya hecho no cambia; unos minutos)')
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'regenera.py'), '--interno', 'lodgrande', D, os.path.join(W, 'lodgrande')],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if r.returncode: raise SystemExit('fallo tools/lod_grande.py:\n' + (r.stderr or r.stdout)[-2000:])
+        informe('  ' + (r.stdout.strip().splitlines() or ['hecho'])[-1])
+        # Rev 3.4: sin la ISO, los pasos de la entrega que solo miran los datos (aligerado y recorte, cielos de las
+        # uniones, la piramide de MAYA: regenera.entrega; con la ISO los hace regenera.regenera). Las uniones de las
+        # misiones de C2C (BK498..508) no se pueden hacer sin la ISO: si tu disco las tiene rotas (descriptores del
+        # UNIONES.PAK de la clasica), se quitan y esas misiones quedan sin union (AVISO)
+        import regenera
+        regenera.descriptores_rotos(D, informe)
+        try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe)
+        except SystemExit as e: informe('AVISO: %s (se quedan los ficheros de tu disco)' % e)
+    if op.get('solo_datos'):
+        informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
     import gdi
     informe('== GD-ROM en %s' % car)
     ultimo = [-1]
