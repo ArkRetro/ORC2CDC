@@ -3273,8 +3273,11 @@ void menu_aplica_audio(void) { aplica_audio(); }
    bloqueada (PROVISIONAL). La ventana (en el original, imagenes 0x3004x de 48C5F0 de un XST sin localizar) es un
    rectangulo claro con barra oscura (PROVISIONAL); su sitio y tamano son los del original (135, 110, 350 x filas * 16 +
    104; audio 120, 110, 380; confirmacion 120, 110, 380 x 150). */
-enum { PZ_LISTA, PZ_AUDIO, PZ_CONFIRMA };
-static int pz_estado, pz_sel, pz_aud, pz_conf, pz_t, pz_vol[2], pz_ok;
+enum { PZ_LISTA, PZ_AUDIO, PZ_CONFIRMA, PZ_VIBRA };
+static int pz_estado, pz_sel, pz_aud, pz_conf, pz_t, pz_vol[2], pz_ok, pz_vib;
+/* vibracion de la licencia (+0xCC, 0..10; 10 en una licencia nueva: init 0x1a1508). La lee 0x1d0420 por 0x1201d0 y la
+   divide entre 10 (fuera de rango: 0). Sin licencia, 10 */
+int menu_vibracion(void) { const uint8_t *p = activa(); int v = p ? l32(p, 0xcc) : 10; return v < 0 || v > 10 ? 0 : v; }
 static const int PZ_FILA[6] = { 9, 8, 7, 0, 1, 4 };          /* cuadro de 0x2C00EE de cada fila */
 #define PZ_ESPERA 15
 static pvr_poly_hdr_t pz_cab;
@@ -3423,12 +3426,24 @@ int menu_pausa_paso(unsigned n)
             else if (pz_sel == 5) {
                 pz_estado = PZ_AUDIO; pz_aud = 0; pz_vol[0] = vol_lic(0xd4); pz_vol[1] = vol_lic(0xd0);
                 sfx_menu(SFX_ACEPTA);
-            } else sfx_menu(SFX_BLOQUEADO);                 /* CONFIGURACION, CONTROLES: no estan */
+            } else if (pz_sel == 4) {                       /* CONTROLES: la vibracion (+CC), como AUDIO */
+                pz_estado = PZ_VIBRA; pz_vib = menu_vibracion(); sfx_menu(SFX_ACEPTA);
+            } else sfx_menu(SFX_BLOQUEADO);                 /* CONFIGURACION: no esta (PENDIENTE, docs/PARIDAD.md) */
         }
         break;
     case PZ_CONFIRMA:                                       /* 4D7B20 / 4D7C70: A confirma, B vuelve */
         if (ok) { sfx_menu(SFX_ACEPTA); pz_guarda(); return pz_conf == 1 ? PAUSA_REINTENTA : PAUSA_ABANDONA; }
         if (atras) { pz_estado = PZ_LISTA; sfx_menu(SFX_CANCELA); }
+        break;
+    case PZ_VIBRA:                                          /* DESVIACION: solo la fila de la vibracion */
+        if (iz || de) {
+            int v = pz_vib + (de ? 1 : -1);
+            if (v >= 0 && v <= 10) { pz_vib = v; sfx_menu(SFX_CURSOR); }
+        } else if (atras || ok) {
+            uint8_t *p = activa();
+            if (p && l32(p, 0xcc) != pz_vib) { p32(p, 0xcc, pz_vib); p[0x3f4] |= 2; }
+            pz_estado = PZ_LISTA; sfx_menu(atras ? SFX_CANCELA : SFX_ACEPTA);
+        }
         break;
     case PZ_AUDIO:                                          /* 0x249530 */
         if (ar || ab) {                                     /* cambia de fila: vuelve a mandar el de efectos */
@@ -3475,6 +3490,15 @@ void menu_pausa_dibuja(void)
             if (pz_vol[i] > 0) texto_c("<", 321 - 12, 161 + 16 * i + 3, 1, 1, z + 3, 0x3f474a);
             if (pz_vol[i] < 10) texto_c(">", 321 + 0x97 - 12, 161 + 16 * i + 3, 1, 1, z + 3, 0x3f474a);
         }
+    }
+    if (pz_estado == PZ_VIBRA) {                            /* una fila: el medidor de 0..10 (sin rotulo: el sprite
+                                                               "VIBRACION", 0x2C00FB cuadro 11, no esta en MENU.DAT) */
+        pz_ventana(120, 110, 380, 16 + 104, z);
+        pz_botones(120, 110, 380, 16 + 104, z + 3, 0);
+        hudd_dibuja(md, us[U_P_BARRA], 1, 0, 0, 1, z + 1, 0);
+        hudd_dibuja(md, us[U_P_VOL], pz_vib, 0, 0, 1, z + 2, 0);
+        if (pz_vib > 0) texto_c("<", 321 - 12, 161 + 3, 1, 1, z + 3, 0x3f474a);
+        if (pz_vib < 10) texto_c(">", 321 + 0x97 - 12, 161 + 3, 1, 1, z + 3, 0x3f474a);
     }
     if (pz_estado == PZ_CONFIRMA) {
         pz_ventana(120, 110, 380, 150, z);
