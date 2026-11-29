@@ -208,6 +208,9 @@ static void lic_reinicia(uint8_t *p)
     memset(p + 0x1dd, 7, 0xc8); memset(p + 0x2a5, 0, 0xc8); memset(p + 0x1c9, 0, 20); memset(p + 0x36e, 0x77, 0x84);
     p[0x3f4] = (p[0x3f4] & 0xfc) | 2;
     memcpy(p + 0x3fc, "051013153129", 12); p32(p, 0x408, rand());
+#ifdef PRUEBA_DIF
+    p32(p, 0xe0, PRUEBA_DIF);                               /* prueba: la licencia nueva con esa dificultad (0..4) */
+#endif
 #ifdef PRUEBA_NOTAS_C2C
     {   /* prueba de las pantallas de COAST 2 COAST: notas en las categorias 0..5 (Flagman 1 entero y el principio de
            Flagman 2): la 0 con 6 en todas, la 1 con 4 / 5, la 2 con 3 en la 1.a (la 2.a cerrada), las demas sin jugar */
@@ -1101,7 +1104,10 @@ int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_o
 float menu_giro(void) { return giro; }
 int menu_vista(void) { const uint8_t *p = activa(); return p ? l32(p, 0xd8) : 2; }
 int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) : 0; }
-int menu_dificultad(void) { const uint8_t *p = activa(); return p ? l32(p, 0xe0) : 0; }
+/* dificultad de la licencia (+E0, "OUTRUN2SP DIF.": textos 8..0xC, 0 Muy facil .. 4 Muy dificil; el widget del original,
+   0x2383b0(8, 0xc), no deja salir de ahi). Fuera de 0..4 (una VMU estropeada o de otra version) la tabla de tiempos se
+   leeria fuera de su fila: 0, como una licencia nueva */
+int menu_dificultad(void) { const uint8_t *p = activa(); int v = p ? l32(p, 0xe0) : 0; return v < 0 || v > 4 ? 0 : v; }
 int menu_foto(void) { const uint8_t *p = activa(); return p ? l32(p, 0x20) : 0; }
 
 static void sale(int destino, int ok) { fase = F_SALE; t = 0; sig = destino; sale_ok = ok; sfx_menu(ok ? SFX_ACEPTA : SFX_CANCELA); }
