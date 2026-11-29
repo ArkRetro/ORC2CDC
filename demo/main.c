@@ -657,8 +657,7 @@ static const struct { const char *seg; int nodo; } TAPA_NODO[] = { { "SEG54.DAT"
        salida vista desde dentro: el "muro" que quedaba */
     { "SEG54.DAT", 177 },
     /* y los lowpoly lejanos (tools/lod_grande.py) del grupo del tunel con caras en el hueco de la salida */
-    { "SEG54.DAT", 2475 }, { "SEG54.DAT", 2485 }, { "SEG54.DAT", 2486 }, { "SEG54.DAT", 2533 },
-    { "SEG54.DAT", 2487 }, { "SEG54.DAT", 2488 } };   /* (2487 / 2488: los lowpoly de los nodos 175 / 176 del tunel) */
+    { "SEG54.DAT", 2475 }, { "SEG54.DAT", 2485 }, { "SEG54.DAT", 2486 }, { "SEG54.DAT", 2533 } };
 /* Placas de una sola cara que cruzan la calzada (queja del usuario: "un muro al final del tunel de la etapa de nieve
    de OutRun2SP": ALAS, SEG23, malla 8147 del nodo 227, 24 x 8 m desde el asfalto en la salida del tunel, s 1100). La
    demo dibuja todo sin descartar caras (PVR_CULLING_NONE: el sentido de las tiras del PS2 no dice cual es la cara buena
