@@ -1681,6 +1681,38 @@ static void carga_espera(void) { while (carga.estado == 1) thd_sleep(5); }
 #define LEJOS_MAX 3800.0f                                       /* Rev 2.9.4 (pedido): techo del lejano en toda la demo (2.9.2.c: 3200; 2.9.2.b: 3500; el original 4000) */
 #endif
 static float ojo[3], der[3], arr[3], ade[3], fx = 320.0f / 0.75f, cerca = CERCA_PS2, lejos = LEJOS_MAX;
+/* FORMATO PANTALLA 16:9 (rama config; licencia +E8, PS2 0x178554 / 0x17b180): la camara del original pasa la relacion
+   de aspecto de 4/3 (0x3FAAAAAB) a 16/9 (0x3FE38E39) con el mismo FOV vertical: la tangente horizontal x 4/3. Aqui fx
+   sigue siendo la focal vertical y FXH = fx / anch la horizontal (anch = 4/3 en 16:9): la imagen de 640 x 480 lleva
+   un campo mas ancho que la tele panoramica estira (anamorfico). El HUD y los menus no cambian (los estira la tele) */
+static float anch = 1.0f;
+#define FXH (fx / anch)
+/* CONTROLES: disposicion de los botones (rama config; licencia +EA, textos 0x14..0x1E Config A..K; PS2 0x1b3d80 lee
+   la fila +EA de la tabla 0x3F88D8, 11 filas de 7 u32: eje del volante (0xE en todas), fuente del acelerador y del
+   freno (1, 2, 3: botones de presion; 0xD / 0xC; 0x17 / 0x18) y los bits de subir y bajar marcha). Traduccion a la DC
+   (DESVIACION, el PS2 tiene otros botones; lo de cada fila es SUPUESTO por el papel de cada fuente): fuentes 1 / 2 /
+   3 = A / X / B (la cruz, el cuadrado y el circulo en el sitio de los de la DC), 0xD / 0xC = gatillos R / L, 0x17 /
+   0x18 = la palanca hacia arriba / abajo (la DC no tiene la derecha); marchas 0x2000 / 0x1000 = cruceta arriba / abajo,
+   2 / 4 / 8 = A / X / B, 0x1000000 / 0x800000 = cruceta arriba / abajo. El volante: palanca y cruceta en todas */
+#define D_GR 0x100000u                                       /* gatillo R */
+#define D_GL 0x200000u                                       /* gatillo L */
+#define D_PA 0x400000u                                       /* palanca arriba */
+#define D_PB 0x800000u                                       /* palanca abajo */
+typedef struct { uint32_t gas, freno, sube, baja; } disp_t;
+static const disp_t DISP[11] = {
+    { CONT_A, CONT_B, CONT_DPAD_UP, CONT_DPAD_DOWN }, { CONT_A, CONT_X, CONT_DPAD_UP, CONT_DPAD_DOWN },
+    { CONT_X, CONT_A, CONT_DPAD_UP, CONT_DPAD_DOWN }, { CONT_B, CONT_A, CONT_DPAD_UP, CONT_DPAD_DOWN },
+    { D_GR, D_GL, CONT_A, CONT_X }, { D_GR, D_GL, CONT_X, CONT_A }, { D_GR, D_GL, CONT_A, CONT_B },
+    { D_GR, D_GL, CONT_B, CONT_A }, { D_GR, D_GL, CONT_DPAD_UP, CONT_DPAD_DOWN },
+    { D_GR, D_GL, CONT_DPAD_DOWN, CONT_DPAD_UP }, { D_PA, D_PB, CONT_DPAD_UP, CONT_DPAD_DOWN } };
+static float disp_val(uint32_t f, const cont_state_t *st, uint32_t b)
+{
+    float v;
+    if (f == D_GR) return st->rtrig / 255.0f;
+    if (f == D_GL) return st->ltrig / 255.0f;
+    if (f == D_PA || f == D_PB) { v = (f == D_PA ? -st->joyy : st->joyy) / 128.0f; return v < 0.25f ? 0 : v > 1 ? 1 : v; }
+    return (b & f) ? 1.0f : 0.0f;
+}
 /* Rev 2.9.8 P5 (DESVIACION; tecnica tomada de Crazy Taxi: el lejano depende del tramo, docs/PARIDAD.md "Rev 2.9.8:
    lecciones de Crazy Taxi"): lejano por seccion de la PVS, solo hacia abajo. REPSEC.DAT (tools/reparto_sec.py, 'RSC2')
    lleva por seccion la mayor distancia de la ruta de la seccion a la cara de atras de lo que la PVS deja ver desde
@@ -1734,7 +1766,7 @@ static void pon_vista(const float *o, const float *mira, float bal)
         for (j = 0; j < 3; j++) { d = der[j]; der[j] = c * d + sn * arr[j]; arr[j] = c * arr[j] - sn * d; }
     }
     for (j = 0; j < 3; j++) {
-        float X = fx * der[j] + 320.0f * ade[j], Y = -fx * arr[j] + 240.0f * ade[j], W = ade[j];
+        float X = FXH * der[j] + 320.0f * ade[j], Y = -fx * arr[j] + 240.0f * ade[j], W = ade[j];
         vista[j][0] = X; vista[j][1] = Y; vista[j][2] = W; vista[j][3] = W;
     }
     memcpy(vista_cielo, vista, sizeof vista);
@@ -2611,7 +2643,7 @@ static __attribute__((noinline)) void focos_lote(const modelo_t *mo, const malla
 #endif
 static void dibuja_rango(const modelo_t *mo, int l, uint32_t k0, uint32_t k1, int recorta, int sin_niebla, int solo_lista)
 {
-    float tanh = 320.0f / fx, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
+    float tanh = 320.0f / FXH, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
     uint32_t k, vtx_et0 = vtx_env; int ult = -2, seguro = 0, cartel;
     const uint32_t *vis = recorta ? mo->vis : NULL;               /* nodos visibles (nodos_visibles) */
     /* por tramos de un nodo (modelo_t.tr) si es una lista entera: los de nodos no visibles se saltan enteros (antes se
@@ -2797,7 +2829,7 @@ static __attribute__((noinline)) uint32_t etapa_mallas_vistas(const malla_t *M, 
     fuera:
 #ifdef DIAG_CULL_CMP
         {   /* (medida: la prueba de siempre, con el ojo y los ejes, frente a la del ftrv) */
-            static uint32_t nt, nv, nseg; const float tanh = 320.0f / fx, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
+            static uint32_t nt, nv, nseg; const float tanh = 320.0f / FXH, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
             float dx = m->cx - ojo[0], dy = m->cy - ojo[1], dz = m->cz - ojo[2], zv, xv, yv; int vo, so = 0, vn, sn;
             zv = dx * ade[0] + dy * ade[1] + dz * ade[2]; xv = dx * der[0] + dy * der[1] + dz * der[2]; yv = dx * arr[0] + dy * arr[1] + dz * arr[2];
             vo = !(zv + m->r < cer || zv - m->r > lej) && !(fabsf(xv) - zv * tanh > m->r * kh || fabsf(yv) - zv * tanv > m->r * kv);
@@ -2815,7 +2847,7 @@ static __attribute__((noinline)) uint32_t etapa_mallas_vistas(const malla_t *M, 
 #endif
 static void dibuja_etapa(const modelo_t *mo, int l)
 {
-    const float tanh = 320.0f / fx, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
+    const float tanh = 320.0f / FXH, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
     const float o0 = ojo[0], o1 = ojo[1], o2 = ojo[2], e0 = ade[0], e1 = ade[1], e2 = ade[2];
     const float d0 = der[0], d1 = der[1], d2 = der[2], a0 = arr[0], a1 = arr[1], a2 = arr[2];
     const float cer = cerca, lej = lejos < ta_lej_tope ? lejos : ta_lej_tope, cer15 = cerca * 1.5f;
@@ -2855,7 +2887,7 @@ static void dibuja_etapa(const modelo_t *mo, int l)
 #endif
 #if ETAPA_CULL
     const int cull = !es_sig;                                   /* (la vista cargada sin escalar: etapa_mallas_vistas) */
-    const float cu[7] = { cer, lej, kh * fx, kv * fx, fx, GUARDA_PX, cer15 };
+    const float cu[7] = { cer, lej, kh * FXH, kv * fx, fx, GUARDA_PX, cer15 };
 #ifndef DIAG_SIN_TOPE
 #define ET_CABE() ((int32_t)(ve - vtx_et0) <= vres)
 #else
@@ -3714,7 +3746,7 @@ static void ha_spr3d(void)
 #ifdef PRUEBA_C14
             { static int t_; if (++t_ % 30 == 0) dbglog(DBG_INFO, "C14: numero %s a %.0f m\n", d[i].g + 1, (double)zv); }
 #endif
-            if (zv > cerca * 2.0f) hud_cifras("CRONO", d[i].g + 1, 320.0f + (dx * der[0] + dy * der[1] + dz * der[2]) * fx / zv,
+            if (zv > cerca * 2.0f) hud_cifras("CRONO", d[i].g + 1, 320.0f + (dx * der[0] + dy * der[1] + dz * der[2]) * FXH / zv,
                                               240.0f - (dx * arr[0] + dy * arr[1] + dz * arr[2]) * fx / zv, d[i].cuadro ? 0xFF4040 : 0xFFFFFF);
             continue;
         }
@@ -3747,7 +3779,7 @@ static void ha_spr3d(void)
         if (zv < cerca * 2.0f) continue;
         sc = d[i].esc > 0.0f ? d[i].esc * fx / zv * 0.03125f : 1.0f;   /* (esc <= 0: 429530, sin escala) */
         hudd_escala(sc, sc);
-        hudd_dibuja(h, u, d[i].cuadro, (dx * der[0] + dy * der[1] + dz * der[2]) * fx / zv,
+        hudd_dibuja(h, u, d[i].cuadro, (dx * der[0] + dy * der[1] + dz * der[2]) * FXH / zv,
                     -(dx * arr[0] + dy * arr[1] + dz * arr[2]) * fx / zv, 1, 110 + 0.01f * i, 0);
         hudd_escala(1, 1);
     }
@@ -6126,7 +6158,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         e.manual = manual_ && !auto_piloto; e.cambio_pide = pide_cambio; pide_cambio = 0;
         e.nivel = mando.nivel;
         if (mando.usa) {                                        /* el mando como el original (zona muerta, filtro) */
-            e.volumen = or2_volante(&fis, mando.eje, mando.izq, mando.der, VEL_DIRECCION, 1, 0); e.volumen_ok = 1;
+            e.volumen = or2_volante(&fis, mando.eje, mando.izq, mando.der, menu_sensibilidad(), 1, 0); e.volumen_ok = 1;
         }
         if (suelo_g_ok && COL_CUERPO) {                         /* calc_ground_coli_face del ultimo coche_coloca */
             memcpy(e.sup, suelo_cl, sizeof e.sup); e.sup_centro = suelo_cl_cen;   /* wheel+0x14 y event+0x248 */
@@ -8683,7 +8715,7 @@ static void c2c_marca_punto(float *mx, float *my)
         P[0] = q[0] * der[0] + q[1] * der[1] + q[2] * der[2]; P[1] = q[0] * arr[0] + q[1] * arr[1] + q[2] * arr[2];
         P[2] = q[0] * ade[0] + q[1] * ade[1] + q[2] * ade[2];
         if (P[2] < 1e-3f) { mx[f] = my[f] = 0; continue; }
-        mx[f] = fx * P[0] / P[2]; my[f] = -fx * P[1] / P[2];
+        mx[f] = FXH * P[0] / P[2]; my[f] = -fx * P[1] / P[2];
     }
 }
 /* C2CHUD.DAT y el fichero del tipo de la mision: sus tablas (en el monton; las texturas, hudd_sube, despues de la zona) */
@@ -8887,7 +8919,7 @@ static void camp_visor(void)
     while (a > 3.14159265f) a -= 6.28318531f;
     col = fabsf(a) < 0.50265f ? 0xE0FFE040 : 0xC0FFFFFF;
     if (zv < 1.0f) return;
-    x = 320.0f + (dx * der[0] + dy * der[1] + dz * der[2]) * fx / zv; y = 240.0f - (dx * arr[0] + dy * arr[1] + dz * arr[2]) * fx / zv;
+    x = 320.0f + (dx * der[0] + dy * der[1] + dz * der[2]) * FXH / zv; y = 240.0f - (dx * arr[0] + dy * arr[1] + dz * arr[2]) * fx / zv;
     if (x < 0.0f || x > 640.0f || y < 0.0f || y > 480.0f) return;
     caja(x - 12.0f, y - 12.0f, 24.0f, 3.0f, col); caja(x - 12.0f, y + 9.0f, 24.0f, 3.0f, col);
     caja(x - 12.0f, y - 9.0f, 3.0f, 18.0f, col); caja(x + 9.0f, y - 9.0f, 3.0f, 18.0f, col);
@@ -9506,7 +9538,7 @@ static void bo_dibuja(int l)
             zv = dx * ade[0] + dy * ade[1] + dz * ade[2];
             if (zv + nd->r < cerca || zv - nd->r > lejos) continue;
             xv = dx * der[0] + dy * der[1] + dz * der[2]; yv = dx * arr[0] + dy * arr[1] + dz * arr[2];
-            if (fabsf(xv) - zv * (320.0f / fx) > nd->r * 2.0f || fabsf(yv) - zv * (240.0f / fx) > nd->r * 2.0f) continue;
+            if (fabsf(xv) - zv * (320.0f / FXH) > nd->r * 2.0f || fabsf(yv) - zv * (240.0f / fx) > nd->r * 2.0f) continue;
             if (zv > nd->r * (float)(1 << ((fl & 0x40) ? 6 : 5)) * fx / 240.0f) continue;   /* LOD por radio proyectado, como el original: umbral 7 bajo la bandera 0x40 (pc_render_queue.cpp 162) y 6 en la ventana de dibujo de la carrera (race_area.cpp 1138: 4044E0(6); restaurado a 7 al salir, linea 1141). Antes de RAM1B (2026-11-18) era 8 sin fuente y la bandera al reves */
             k0 = 0; k1 = 0; w = 0;
             if ((fl & 0x20) && an != 0xffff) {                  /* 0x103018 y 0x1030a8: cuadro k, k + 1 y la fraccion */
@@ -9751,7 +9783,7 @@ static int pop_en_pantalla(float cx, float cy, float cz, float r, float *px, flo
     *z = zv - r;
     if (zv - r <= cerca * 2.0f) return 0;
     xv = dx * der[0] + dy * der[1] + dz * der[2]; yv = dx * arr[0] + dy * arr[1] + dz * arr[2];
-    if (fabsf(xv) >= zv * 320.0f / fx || fabsf(yv) >= zv * 240.0f / fx) return 0;
+    if (fabsf(xv) >= zv * 320.0f / FXH || fabsf(yv) >= zv * 240.0f / fx) return 0;
     *px = r * fx / zv;
     return 1;
 }
@@ -10153,7 +10185,7 @@ static inline void lq_pon(const modelo_t *mo, uint32_t j)
 }
 static void nodos_visibles(modelo_t *mo)
 {
-    float tanh = 320.0f / fx, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv), lod = fx / 240.0f;
+    float tanh = 320.0f / FXH, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv), lod = fx / 240.0f;
     float z_tapa = niebla_d > 0 ? (niebla_modo == 2 ? 2.04f : 4.16f) / niebla_d : 1e30f;   /* 1 - e^-x >= 63/64 */
     uint32_t j, n; const uint16_t *L = NULL;
     /* (el ojo, los ejes y los planos en variables locales: las escrituras de abajo obligaban a releerlos en cada nodo;
@@ -11085,7 +11117,7 @@ static void nodos_visibles_todos(void)
                 float zv = dx * ade[0] + dy * ade[1] + dz * ade[2], xv, yv, sx, sy; int l, nd = ma->nodo;
                 if (zv < 30.0f || nd < 0 || (uint32_t)nd >= mo->nnodos) continue;
                 xv = dx * der[0] + dy * der[1] + dz * der[2]; yv = dx * arr[0] + dy * arr[1] + dz * arr[2];
-                sx = 320.0f + xv * fx / zv; sy = 240.0f - yv * fx / zv;
+                sx = 320.0f + xv * FXH / zv; sy = 240.0f - yv * fx / zv;
                 if (sx < DIAG_EDIF_X0 || sx > DIAG_EDIF_X1 || sy < DIAG_EDIF_Y0 || sy > DIAG_EDIF_Y1) continue;
                 l = m < mo->inicio[1] ? 0 : m < mo->inicio[2] ? 1 : m < mo->inicio[3] ? 2 : 3;
                 printf("EDIF: s %d t %d m %d nodo %d l %d tex %d c %.0f %.0f %.0f r %.1f z %.0f px %.0f %.0f razon %s pvsm %d pvs_on %d nfl %x ncr %.0f %.0f %.0f %.1f\n",
@@ -11155,13 +11187,13 @@ static void falta_prepara(void)                                 /* al empezar el
 /* esfera en la vista (como nodos_visibles) hasta LEJOS_MAX; z del centro, radio en px y centro en la pantalla */
 static int fa_en_vista(float cx, float cy, float cz, float r, float *zv_, float *px, float *sx, float *sy)
 {
-    float tanh = 320.0f / fx, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
+    float tanh = 320.0f / FXH, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv);
     float dx = cx - ojo[0], dy = cy - ojo[1], dz = cz - ojo[2], zv = dx * ade[0] + dy * ade[1] + dz * ade[2], xv, yv;
     if (zv - r > LEJOS_MAX || zv + r < cerca) return 0;
     xv = dx * der[0] + dy * der[1] + dz * der[2]; yv = dx * arr[0] + dy * arr[1] + dz * arr[2];
     if (fabsf(xv) - zv * tanh > r * kh || fabsf(yv) - zv * tanv > r * kv) return 0;
     *zv_ = zv; *px = zv > r ? r * fx / zv : 999.0f;
-    *sx = zv > 1.0f ? 320.0f + xv * fx / zv : (xv < 0 ? -999.0f : 999.0f); *sy = zv > 1.0f ? 240.0f - yv * fx / zv : (yv < 0 ? 999.0f : -999.0f);
+    *sx = zv > 1.0f ? 320.0f + xv * FXH / zv : (xv < 0 ? -999.0f : 999.0f); *sy = zv > 1.0f ? 240.0f - yv * fx / zv : (yv < 0 ? 999.0f : -999.0f);
     return 1;
 }
 static void falta_mide(int carrera)                             /* (carrera: estado == CARRERA) */
@@ -12086,9 +12118,9 @@ static void sol_objeto(int r, const float *p, float sx, float sy, float sz, floa
     if (a <= 0 || p[2] > -0.05f) return;
     if (a > 255) a = 255;
     memset(M, 0, sizeof M);
-    M[0][0] = sx * fx; M[1][1] = -sy * fx;
+    M[0][0] = sx * FXH; M[1][1] = -sy * fx;
     M[2][0] = -320.0f * sz; M[2][1] = -240.0f * sz; M[2][2] = M[2][3] = -sz;
-    M[3][0] = fx * p[0] - 320.0f * p[2]; M[3][1] = -fx * p[1] - 240.0f * p[2]; M[3][2] = M[3][3] = -p[2];
+    M[3][0] = FXH * p[0] - 320.0f * p[2]; M[3][1] = -fx * p[1] - 240.0f * p[2]; M[3][2] = M[3][3] = -p[2];
     /* 4056D0 (PS2 0x111998 desde 0x10fdc0) pone el valor en el alfa de cada material (+0xC): lo sustituye, no lo
        multiplica (antes se multiplicaba por el alfa del material: 0x30 el destello 4, 0xAE el brillo 6, 0x76 el sol de
        lejos 0x10, que salian 2-5 veces mas flojos) */
@@ -16172,9 +16204,10 @@ int main(int argc, char **argv)
         /* en carrera Y cambia la vista (camara del original); en pausa, o sin las tablas, ensena las cifras; en el
            menu, Y es el tema al azar */
         if (estado != TITULO && (nuevo & CONT_Y) && (!cam_ok || pausa)) ver ^= 1;
-        if (estado != TITULO && manual_) {                      /* cambio manual: cruceta arriba sube, abajo baja */
-            if (nuevo & CONT_DPAD_UP) pide_cambio = 1;
-            if (nuevo & CONT_DPAD_DOWN) pide_cambio = -1;
+        if (estado != TITULO && manual_) {                      /* cambio manual: los botones de la disposicion */
+            const disp_t *dp = &DISP[menu_disposicion()];
+            if (nuevo & dp->sube) pide_cambio = 1;
+            if (nuevo & dp->baja) pide_cambio = -1;
         }
         if (st) {
             /* volante: el eje y la cruceta van a or2_volante en cada paso (zona muerta 0,25, rampa de la cruceta y
@@ -16188,11 +16221,16 @@ int main(int argc, char **argv)
             if (giro < -1) giro = -1;
             /* pedales: volumenes 1 y 2 del original, 0..255 tal cual (el original lee la presion de los botones
                sin curva); A y B/X a fondo */
-            gas = st->rtrig / 255.0f; if (b & CONT_A) gas = 1;
-            freno = st->ltrig / 255.0f; if (b & CONT_B) freno = 1;
-            /* Rev 2.9.3 (pedido: "claxon en X quitando el freno de ese boton"): X es la bocina (DESVIACION: el PS2 no
-               tiene; en el PC es el boton 2). Antes X frenaba como B */
-            bocina_x = (b & CONT_X) != 0;
+            {   /* (rama config) la disposicion de botones de la licencia (+EA, Config A..K) */
+                const disp_t *dp = &DISP[menu_disposicion()];
+                gas = disp_val(dp->gas, st, b); freno = disp_val(dp->freno, st, b);
+                if (dp == DISP) {                               /* Config A: tambien los gatillos, como antes */
+                    gas = fmaxf(gas, st->rtrig / 255.0f); freno = fmaxf(freno, st->ltrig / 255.0f);
+                }
+                /* Rev 2.9.3 (pedido: "claxon en X quitando el freno de ese boton"): X es la bocina (DESVIACION: el PS2
+                   no tiene; en el PC es el boton 2). Con una disposicion que usa X, sin bocina */
+                bocina_x = !((dp->gas | dp->freno | dp->sube | dp->baja) & CONT_X) && (b & CONT_X) != 0;
+            }
         }
         mando.nivel = etapa_n;
         {   /* la bocina: suena mientras X en la carrera (no en pausa ni con el piloto); en el modo OutRun la acompanante
@@ -17126,6 +17164,7 @@ int main(int argc, char **argv)
         pvr_scene_begin();
         /* proyeccion del original (483C10 / 484BD0): pantalla virtual de 640x480 en 4:3, FOV horizontal +A4 de la
            vista y pixeles cuadrados: fx = fy = 320 / tan(FOV / 2) (vertical 2 atan(0,75 tan(FOV / 2))) */
+        anch = menu_formato() ? 4.0f / 3.0f : 1.0f;            /* (rama config) 16:9 anamorfico */
         if (fin24) fx = 320.0f / tanf(final_vista()->fov * 0.5f);   /* 485470: la camara del guion (+A4) */
         else if (estado != TITULO && cam_ok) fx = 320.0f / tanf(cam.fov * 0.5f);
         else fx = 320.0f / (0.75f + 0.07f * fminf(yo.v / 85.0f, 1.0f));
@@ -17277,7 +17316,11 @@ int main(int argc, char **argv)
 #endif
             } else if (estado != TITULO && !mundo_fuera && coche_modo(estado == CARRERA) == 1 && !fin24)
                 coche_dibuja(l, &mod_coche, 1);                 /* la vista interior: el habitaculo (vm = 2) */
-            if (l == 0) gh_ve = estado != TITULO && !mundo_fuera && !fin24 && gh_coloca();   /* el fantasma (Contrarreloj) */
+            if (l == 0) {
+                static int gh_av;                               /* (rama config) +E9 = No: sin el fantasma */
+                gh_ve = estado != TITULO && !mundo_fuera && !fin24 && menu_fantasmas() && gh_coloca();
+                if (gh_nrep && !menu_fantasmas() && !gh_av) { gh_av = 1; dbglog(DBG_INFO, "FANTASMA: oculto (CONFIGURACION: coches fantasma No)\n"); }
+            }   /* el fantasma (Contrarreloj) */
             if (gh_ve) gh_dibuja(l);
             if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }   /* (C2C) la zona del 5, las lineas del 20 */
             POP_CAT(2);
@@ -17298,7 +17341,7 @@ int main(int argc, char **argv)
                 /* (con remolque, 16 m mas: el enganche 1,4..1,8 m detras de la cabeza y el remolque 12 m hacia atras) */
                 float mg = t->carril >= 0 && trem[t->modelo].ok ? 16.0f : 0.0f;
                 if (estado == TITULO || mundo_fuera || t->carril < 0 || traf_oculto[i] || zv < -3.0f - mg || zv > 450.0f ||
-                    fabsf(xv) > zv * (320.0f / fx) + fmaxf(4.0f, largo_traf[t->modelo] + 1.5f) + mg) continue;
+                    fabsf(xv) > zv * (320.0f / FXH) + fmaxf(4.0f, largo_traf[t->modelo] + 1.5f) + mg) continue;
 #ifdef DIAG_TRAF
                 if (l == 0) traf_vistos++;
 #endif
@@ -17341,7 +17384,7 @@ int main(int argc, char **argv)
                 if (hud_ok && estado != TITULO && !fin_on && !mundo_fuera) {       /* en los modos 34 / 35 / 27 nada (428600) */
                     hud_estado_t he;
                     he.tiempo = (int)(tim_cuadros / TIM_HZ + 0.34f); he.crono_ms = cuadros_ms(crono); he.puntos = pt_visible(); he.puntos_estilo = pt_estilo;
-                    he.kmh = fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f); he.marcha = fis_ok ? fis.marcha : 1;
+                    he.mph = menu_mph(); he.kmh = fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f); he.marcha = fis_ok ? fis.marcha : 1;
                     he.etapa = etapa_n; he.cuadro = cuadro; he.rpm = fis_ok ? (float)fis.rpm_suave : 0;
                     he.rebufo = fis_ok && fis.rebufo > 0.18f; he.derrape = yo.t_derrape != 0; he.manual = manual_ && !auto_; he.rev_on = he.manual && fis_ok && fis.rpm_i > 7900 && fis.marcha < fpar.marchas; he.seis = fis_ok && fpar.marchas >= 6;
                     he.infarto = variante == 2 || variante == 5; he.mision = variante == 6;

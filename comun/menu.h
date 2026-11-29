@@ -57,6 +57,11 @@ void menu_libera_vram(void);                /* echa las pantallas guardadas que 
 int menu_vista(void);                       /* 0 parachoques, 1 interior, 2 exterior */
 int menu_mph(void);                         /* 0 km/h, 1 mph */
 int menu_vibracion(void);                   /* 0..10 (licencia +CC): escala de la vibracion */
+int menu_formato(void);                     /* rama config: 0 4:3, 1 16:9 anamorfico (licencia +E8) */
+int menu_fantasmas(void);                   /* 1 con el coche fantasma de CONTRARRELOJ (licencia +E9 = 0, Si) */
+int menu_disposicion(void);                 /* 0..10: Config A..K (licencia +EA) */
+int menu_sensibilidad(void);                /* 0..7: fila de la velocidad de la direccion (licencia +EB; 4) */
+void menu_aplica_pantalla(void);            /* la posicion de la imagen de la licencia (+EE, +EF) */
 int menu_dificultad(void);                  /* 0 muy facil .. 4 muy dificil (licencia +E0, TIM_DIF) */
 const uint8_t *menu_licencia(void);         /* la licencia activa (registro de 0x40C) o NULL */
 int menu_taxi_comprado(void);               /* 1 si el taxi esta disponible: bit 0xd0 o nombre ENTIRETY */

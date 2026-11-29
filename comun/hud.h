@@ -15,6 +15,8 @@ typedef struct {
        ([0x5a3ce8], -1 ninguna) y la de cada nivel ([0x5a3ca8 + 4 n], -1 sin llegar; 0x1bd2a8) */
     int ruta, casilla;
     int8_t casillas[15];
+    int mph;                /* velocimetro en millas (licencia +DC = 1; 0x1bd0e4: KMH 0x2C00A9 / MPH 0x2C00AB y la
+                               velocidad x 0,6215) */
 } hud_estado_t;
 int hud_carga(const char *fich, int modelo);            /* 0 bien; modelo = indice de tacometro (6 = Testarossa) */
 void hud_dibuja(const hud_estado_t *e);                  /* dentro de la lista TR */

@@ -72,7 +72,7 @@ enum { P_TITULO, P_MENU, P_MODO, P_COCHE, P_CAMBIO, P_MUSICA, P_LICENCIA, P_EDIT
 static const int MASCARA[NP] = {
     VB(V_TITULO), VB(V_COMUN) | VB(V_MENU), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_COCHE),
     VB(V_COMUN) | VB(V_COCHE) | VB(V_CAMBIO), VB(V_COMUN) | VB(V_MUSICA), VB(V_COMUN) | VB(V_LICENCIA),
-    VB(V_COMUN) | VB(V_LICENCIA), VB(V_COMUN) | VB(V_OPCIONES), VB(V_COMUN) | VB(V_RANKING), VB(V_COMUN) | VB(V_MULTI),
+    VB(V_COMUN) | VB(V_LICENCIA), VB(V_COMUN) | VB(V_OPCIONES) | VB(V_PAUSA), VB(V_COMUN) | VB(V_RANKING), VB(V_COMUN) | VB(V_MULTI),
     VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) };
 
 enum { U_TFONDO, U_TLOGO, U_TSTART, U_FONDO, U_CABMENU, U_PRINC, U_CABMODO, U_UNJUG, U_CABCOCHE, U_INFO, U_INFO_T,
@@ -218,12 +218,16 @@ static void lic_reinicia(uint8_t *p)
     for (i = 0; i < sizeof cero / sizeof *cero; i++) p32(p, cero[i], 0);
     for (i = 0; i < sizeof diez / sizeof *diez; i++) p32(p, diez[i], 10);
     p32(p, 0xc0, 0x3f000000); p32(p, 0xd8, 2); p32(p, 0xe4, 1); p32(p, 0xf4, 1);
-    p[0xe8] = p[0xe9] = p[0xea] = p[0xed] = p[0xee] = 0; p[0xeb] = 4; p[0xec] = 1; p[0] = 0;
+    p[0xe8] = p[0xe9] = p[0xea] = p[0xed] = p[0xee] = p[0xef] = 0; p[0xeb] = 4; p[0xec] = 1; p[0] = 0;
     memcpy(&x, &a, 4); memcpy(&y, &b, 4); x -= y; memcpy(&a, &x, 4); p32(p, 0x110, (int)a); p32(p, 0x118, 9);
     memset(p + 0x28, 0, 0x96);
     memset(p + 0x125, 7, 0x52); memset(p + 0x177, 7, 0x52);
     memset(p + 0x1dd, 7, 0xc8); memset(p + 0x2a5, 0, 0xc8); memset(p + 0x1c9, 0, 20); memset(p + 0x36e, 0x77, 0x84);
     p[0x3f4] = (p[0x3f4] & 0xfc) | 2;
+#ifdef PRUEBA_CFG                                           /* prueba (rama config): CONFIGURACION y CONTROLES de fabrica */
+    p[0xe8] = PRUEBA_CFG >> 0 & 1; p[0xe9] = PRUEBA_CFG >> 1 & 1; p32(p, 0xdc, PRUEBA_CFG >> 2 & 1);
+    p[0xea] = PRUEBA_CFG >> 4 & 15; p[0xee] = (uint8_t)(PRUEBA_CFG >> 8); p[0xef] = (uint8_t)(PRUEBA_CFG >> 16);
+#endif
     memcpy(p + 0x3fc, "051013153129", 12); p32(p, 0x408, rand());
 #ifdef PRUEBA_DIF
     p32(p, 0xe0, PRUEBA_DIF);                               /* prueba: la licencia nueva con esa dificultad (0..4) */
@@ -1174,7 +1178,23 @@ int menu_coche(void) { return ficha_de(menu_modelo()); }
 int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : colores[c_indice()] + 1; }
 float menu_giro(void) { return giro; }
 int menu_vista(void) { const uint8_t *p = activa(); return p ? l32(p, 0xd8) : 2; }
-int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) : 0; }
+int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) == 1 : 0; }
+/* CONFIGURACION y CONTROLES (rama config, PS2 0x248030 / 0x248b20): bytes de la licencia. +E8 formato (0 4:3, 1 16:9),
+   +E9 coches fantasma (0 Si, 1 No: textos 0x12 / 0x13), +EA disposicion de botones (Config A..K = 0..10). Fuera de
+   rango, lo de una licencia nueva (0) */
+static int lic_b(int off, int n)
+{
+    const uint8_t *p = activa(); int v = p ? p[off] : 0;
+#ifdef PRUEBA_CFG                                           /* prueba: sin licencia (el piloto), la de fabrica de PRUEBA_CFG */
+    if (!p) { static uint8_t f[LIC_BYTES]; static int h; if (!h) { lic_reinicia(f); h = 1; } v = f[off]; }
+#endif
+    return v < n ? v : 0;
+}
+int menu_formato(void) { return lic_b(0xe8, 2); }
+int menu_fantasmas(void) { return !lic_b(0xe9, 2); }
+int menu_disposicion(void) { return lic_b(0xea, 11); }
+/* +EB: la fila de la velocidad de la direccion (0x1b4154: 0x3F8800 + 0x18 x +EB en la carrera); 4 de fabrica */
+int menu_sensibilidad(void) { const uint8_t *p = activa(); int v = p ? p[0xeb] : 4; return v < 8 ? v : 4; }
 /* dificultad de la licencia (+E0, "OUTRUN2SP DIF.": textos 8..0xC, 0 Muy facil .. 4 Muy dificil; el widget del original,
    0x2383b0(8, 0xc), no deja salir de ahi). Fuera de 0..4 (una VMU estropeada o de otra version) la tabla de tiempos se
    leeria fuera de su fila: 0, como una licencia nueva */
@@ -1338,12 +1358,22 @@ static void lic_control(unsigned n)
     } else if (atras) sale(lic_sel >= 0 && l_vuelta != P_TITULO ? l_vuelta : P_TITULO, 0);   /* sin licencia: titulo */
 }
 
+static int pz_frontal;                                      /* rama config: ventana de la pausa abierta en OPCIONES */
+#define OPC_FILA_DX 40                                      /* rotulos de la pausa en las filas 3 y 4 de OPCIONES */
+#define OPC_FILA_DY 113
+static void pz_frontal_abre(int config);
+static void pz_frontal_paso(unsigned n);
 static void opc_control(unsigned n)
 {
     static const int OFF[3] = { 0xd8, 0xdc, 0xe0 }, MAXV[3] = { 3, 2, 5 };
     uint8_t *p = activa(); int v;
+    if (pz_frontal) { pz_frontal_paso(n); return; }
     if (n & CONT_DPAD_UP && e_item > 0) { e_item--; an_tramo(&a_barra, "ENTRA"); sfx_menu(SFX_CURSOR); }
-    else if (n & CONT_DPAD_DOWN && e_item < 2) { e_item++; an_tramo(&a_barra, "ENTRA"); sfx_menu(SFX_CURSOR); }
+    else if (n & CONT_DPAD_DOWN && e_item < 4) { e_item++; an_tramo(&a_barra, "ENTRA"); sfx_menu(SFX_CURSOR); }
+    else if (e_item >= 3 && n & (CONT_A | CONT_START)) {   /* CONFIGURACION / CONTROLES: las ventanas de la pausa */
+        if (!p || !cargada[V_PAUSA]) { bloqueado(); return; }
+        pz_frontal_abre(e_item == 3); sfx_menu(SFX_ACEPTA);
+    } else if (e_item >= 3 && (n & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT))) ;
     else if (n & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) {     /* 446010 / 446050: sin dar la vuelta */
         if (!p) { bloqueado(); return; }
         v = l32(p, OFF[e_item]) + (n & CONT_DPAD_RIGHT ? 1 : -1);
@@ -3303,6 +3333,11 @@ void menu_dibuja(void)
             texto_c("<", 360, y, 12, al, 4, col_tarjeta); texto_c(">", 520, y, 12, al, 4, col_tarjeta);
             texto_id(PRI[i] + v, 440, y, 12, al, 4, i == e_item ? 0x202020 : col_tarjeta);
         }
+        if (cargada[V_PAUSA]) {                             /* (rama config) CONFIGURACION y CONTROLES: los rotulos de
+                                                               la lista de la pausa (0x2C00EE cuadros 0 y 1) */
+            for (i = 0; i < 2; i++) hudd_dibuja(md, us[U_P_FILA], i, OPC_FILA_DX, OPC_FILA_DY + 40 * i, al, 4, 0);
+            if (pz_frontal) menu_pausa_dibuja();
+        }
         break; }
     }
     if (g_est) {                                            /* guardar con Y: aviso en una franja en medio de la pantalla */
@@ -3327,6 +3362,7 @@ void menu_dibuja(void)
    sonido (sfx_master); musica: 0x100210(v / 10) = volumen del flujo de musica, v / 10 * 0x3fff (musica_nivel). Sin
    licencia, los de una licencia nueva (4471A0: 10 y 10). */
 static int ap_se = -1, ap_bgm = -1;
+static void aplica_pantalla(void);
 static int vol_lic(int off) { const uint8_t *p = activa(); int v = p ? l32(p, off) : 10; return v < 0 || v > 10 ? 0 : v; }
 static int master_de(int v) { return (int)((float)v / 10.0f * 144.0f); }
 static void aplica_audio(void)
@@ -3334,6 +3370,7 @@ static void aplica_audio(void)
     int se = vol_lic(0xd4), bgm = vol_lic(0xd0);
     if (se != ap_se) { sfx_master(master_de(se)); ap_se = se; }
     if (bgm != ap_bgm) { musica_nivel((float)bgm / 10.0f); ap_bgm = bgm; }
+    aplica_pantalla();                                      /* (rama config) la posicion de la licencia */
 }
 void menu_aplica_audio(void) { aplica_audio(); }
 
@@ -3351,8 +3388,69 @@ void menu_aplica_audio(void) { aplica_audio(); }
    bloqueada (PROVISIONAL). La ventana (en el original, imagenes 0x3004x de 48C5F0 de un XST sin localizar) es un
    rectangulo claro con barra oscura (PROVISIONAL); su sitio y tamano son los del original (135, 110, 350 x filas * 16 +
    104; audio 120, 110, 380; confirmacion 120, 110, 380 x 150). */
-enum { PZ_LISTA, PZ_AUDIO, PZ_CONFIRMA, PZ_VIBRA };
+enum { PZ_LISTA, PZ_AUDIO, PZ_CONFIRMA, PZ_VIBRA, PZ_CONFIG, PZ_POSICION };
 static int pz_estado, pz_sel, pz_aud, pz_conf, pz_t, pz_vol[2], pz_ok, pz_vib;
+/* CONFIGURACION (PS2 0x248030 crea, 0x248418 control) y CONTROLES (0x248b20 / 0x248d50), rama config. Filas de la
+   tabla 0x4187F8 0x11..0x16: el rotulo es el cuadro de 0x2C00FB (en PAUSA_OPC, el cuadro k del grupo es el
+   PAUSA_OPC_CUADROS[k] de tools/conv_menu.py: 12, 13, 0..5, 8..11), y el valor, el texto de TEXT.PS2 primero + valor.
+   POSICION DE LA PANTALLA es una accion (sin valor). En carrera (0x2481a8) faltan CAMARA y OUTRUN2SP DIF. CONTROLES:
+   la disposicion de botones (+EA, Config A..K) y la vibracion (+CC, el medidor de AUDIO). Los cambios van a la
+   licencia al momento (+3F4 |= 2; a la VMU al cerrar la pausa o al salir de OPCIONES). DESVIACION: el original los
+   escribe al cerrar la ventana; aqui se ven al momento (el formato y la posicion) */
+typedef struct { uint8_t grupo; uint8_t n; uint16_t off; uint16_t texto; uint8_t byte; } pz_fila_t;
+static const pz_fila_t PZ_CFG[6] = {
+    { 3, 0, 0, 0, 0 },          /* POSICION DE LA PANTALLA (cuadro 1): accion */
+    { 4, 2, 0xe8, 1, 1 },       /* FORMATO PANTALLA (2): Normal (4:3) / Pantalla ancha (16:9) */
+    { 5, 3, 0xd8, 3, 0 },       /* CAMARA (3) */
+    { 6, 2, 0xdc, 6, 0 },       /* VELOCIMETRO (4): Km/h / Mph */
+    { 7, 5, 0xe0, 8, 0 },       /* OUTRUN2SP DIF. (5) */
+    { 8, 2, 0xe9, 0x12, 1 } };  /* COCHES FANTASMAS (8): Si / No */
+static const pz_fila_t PZ_CTL[3] = {
+    { 9, 11, 0xea, 0x14, 1 },   /* disposicion de los botones (cuadro 9; 0x238558, lista): Config A..K */
+    { 10, 8, 0xeb, 0, 1 },      /* SENSIBILIDAD (10; 0x238be8, barra): 0..7, 4 de fabrica (fila de 0x3F8800) */
+    { 11, 11, 0xcc, 0, 0 } };   /* VIBRACION (11): 0..10 con el medidor */
+static int pz_filas[6], pz_nf, pz_cf, pz_carrera = 1;
+static int pz_val(const pz_fila_t *f)
+{
+    const uint8_t *p = activa(); int v;
+    if (!p || !f->n) return 0;
+    v = f->byte ? p[f->off] : l32(p, f->off);
+    return v < 0 || v >= f->n ? 0 : v;
+}
+static void pz_pon(const pz_fila_t *f, int v)
+{
+    uint8_t *p = activa();
+    if (!p) return;
+    if (f->byte) p[f->off] = (uint8_t)v; else p32(p, f->off, v);
+    p[0x3f4] |= 2;
+}
+static void pz_config_abre(void)
+{
+    int i; pz_nf = 0;
+    for (i = 0; i < 6; i++) if (!pz_carrera || (i != 2 && i != 4)) pz_filas[pz_nf++] = i;
+    pz_estado = PZ_CONFIG; pz_cf = 0;
+}
+/* POSICION DE LA PANTALLA: el desplazamiento de la imagen en los registros de la salida de video de la DC (VO_STARTX
+   0xA05F80EC y VO_STARTY 0xA05F80F0, los que pone vid_set_mode: los de KallistiOS al arrancar + el desplazamiento),
+   en la licencia +EE (x, pixeles) y +EF (y, lineas), con signo. DESVIACION: el original lo hace con la salida del PS2
+   y no lo guarda en esos bytes (+EE / +EF no los lee ni escribe el SLES-53998: libres) */
+#define POS_MAX_X 24
+#define POS_MAX_Y 16
+static uint32_t pos_bx, pos_by; static int pos_ok, pos_ax = 999, pos_ay = 999;
+static void aplica_pantalla(void)
+{
+    const uint8_t *p = activa(); int dx = p ? (int8_t)p[0xee] : 0, dy = p ? (int8_t)p[0xef] : 0;
+    volatile uint32_t *r = (volatile uint32_t *)0xa05f8000;
+    if (dx < -POS_MAX_X || dx > POS_MAX_X) dx = 0;
+    if (dy < -POS_MAX_Y || dy > POS_MAX_Y) dy = 0;
+    if (dx == pos_ax && dy == pos_ay) return;
+    if (!pos_ok) { pos_bx = r[0xec / 4] & 0x3ff; pos_by = r[0xf0 / 4]; pos_ok = 1; }
+    r[0xec / 4] = (pos_bx + dx) & 0x3ff;
+    r[0xf0 / 4] = ((((pos_by >> 16) & 0x3ff) + dy) & 0x3ff) << 16 | (((pos_by & 0x3ff) + dy) & 0x3ff);
+    pos_ax = dx; pos_ay = dy;
+    dbglog(DBG_INFO, "PANTALLA: posicion %d %d (VO_STARTX 0x%03x)\n", dx, dy, (unsigned)((pos_bx + dx) & 0x3ff));
+}
+void menu_aplica_pantalla(void) { aplica_pantalla(); }
 /* vibracion de la licencia (+0xCC, 0..10; 10 en una licencia nueva: init 0x1a1508). La lee 0x1d0420 por 0x1201d0 y la
    divide entre 10 (fuera de rango: 0). Sin licencia, 10 */
 int menu_vibracion(void) { const uint8_t *p = activa(); int v = p ? l32(p, 0xcc) : 10; return v < 0 || v > 10 ? 0 : v; }
@@ -3476,7 +3574,7 @@ static void pz_botones(float x, float y, float w, float h, float z, int elegir)
 
 int menu_pausa_entra(void)
 {
-    pz_estado = PZ_LISTA; pz_sel = 0; pz_t = 0; pz_ok = 0;
+    pz_estado = PZ_LISTA; pz_sel = 0; pz_t = 0; pz_ok = 0; pz_carrera = 1;
     if (!md || pidx[V_PAUSA] < 0) return -1;
     if (sube_p(V_PAUSA)) { dbglog(DBG_INFO, "menu: pausa sin VRAM (libre %uK)\n", (unsigned)(pvr_mem_available() >> 10)); return -2; }
     pz_ok = 1;
@@ -3504,17 +3602,39 @@ int menu_pausa_paso(unsigned n)
             else if (pz_sel == 5) {
                 pz_estado = PZ_AUDIO; pz_aud = 0; pz_vol[0] = vol_lic(0xd4); pz_vol[1] = vol_lic(0xd0);
                 sfx_menu(SFX_ACEPTA);
-            } else if (pz_sel == 4) {                       /* CONTROLES: la vibracion (+CC), como AUDIO */
-                pz_estado = PZ_VIBRA; pz_vib = menu_vibracion(); sfx_menu(SFX_ACEPTA);
-            } else sfx_menu(SFX_BLOQUEADO);                 /* CONFIGURACION: no esta (PENDIENTE, docs/PARIDAD.md) */
+            } else if (pz_sel == 4) {                       /* CONTROLES: disposicion (+EA) y vibracion (+CC) */
+                pz_estado = PZ_VIBRA; pz_vib = menu_vibracion(); pz_cf = 0; sfx_menu(SFX_ACEPTA);
+            } else { pz_config_abre(); sfx_menu(SFX_ACEPTA); }   /* CONFIGURACION (0x248030) */
         }
         break;
     case PZ_CONFIRMA:                                       /* 4D7B20 / 4D7C70: A confirma, B vuelve */
         if (ok) { sfx_menu(SFX_ACEPTA); pz_guarda(); return pz_conf == 1 ? PAUSA_REINTENTA : PAUSA_ABANDONA; }
         if (atras) { pz_estado = PZ_LISTA; sfx_menu(SFX_CANCELA); }
         break;
-    case PZ_VIBRA:                                          /* DESVIACION: solo la fila de la vibracion */
-        if (iz || de) {
+    case PZ_CONFIG:                                         /* 0x248418: arriba / abajo, izquierda / derecha */
+        if (ar || ab) { pz_cf = (pz_cf + (ab ? 1 : pz_nf - 1)) % pz_nf; sfx_menu(SFX_CURSOR); }
+        else if ((iz || de) && PZ_CFG[pz_filas[pz_cf]].n) {
+            const pz_fila_t *f = &PZ_CFG[pz_filas[pz_cf]]; int v = pz_val(f) + (de ? 1 : -1);
+            if (v >= 0 && v < f->n && activa()) { pz_pon(f, v); sfx_menu(SFX_CURSOR); aplica_pantalla(); }
+        } else if (ok && pz_filas[pz_cf] == 0 && activa()) { pz_estado = PZ_POSICION; sfx_menu(SFX_ACEPTA); }
+        else if (atras || ok) { pz_estado = PZ_LISTA; sfx_menu(atras ? SFX_CANCELA : SFX_ACEPTA); }
+        break;
+    case PZ_POSICION: {                                     /* la imagen con la cruceta; A / B vuelve */
+        uint8_t *p = activa(); int dx = (int8_t)p[0xee], dy = (int8_t)p[0xef];
+        if (iz && dx > -POS_MAX_X) dx--;
+        if (de && dx < POS_MAX_X) dx++;
+        if (ar && dy > -POS_MAX_Y) dy--;
+        if (ab && dy < POS_MAX_Y) dy++;
+        if ((int8_t)p[0xee] != dx || (int8_t)p[0xef] != dy) {
+            p[0xee] = (uint8_t)dx; p[0xef] = (uint8_t)dy; p[0x3f4] |= 2; aplica_pantalla(); sfx_menu(SFX_CURSOR);
+        } else if (ok || atras) { pz_estado = PZ_CONFIG; sfx_menu(atras ? SFX_CANCELA : SFX_ACEPTA); }
+        break; }
+    case PZ_VIBRA:                                          /* CONTROLES: disposicion, sensibilidad y vibracion */
+        if (ar || ab) { pz_cf = (pz_cf + (ab ? 1 : 2)) % 3; sfx_menu(SFX_CURSOR); }
+        else if ((iz || de) && pz_cf < 2) {
+            const pz_fila_t *f = &PZ_CTL[pz_cf]; int v = (pz_cf ? menu_sensibilidad() : pz_val(f)) + (de ? 1 : -1);
+            if (v >= 0 && v < f->n && activa()) { pz_pon(f, v); sfx_menu(SFX_CURSOR); }
+        } else if (iz || de) {
             int v = pz_vib + (de ? 1 : -1);
             if (v >= 0 && v <= 10) { pz_vib = v; sfx_menu(SFX_CURSOR); }
         } else if (atras || ok) {
@@ -3543,6 +3663,25 @@ int menu_pausa_paso(unsigned n)
     return PAUSA_SIGUE;
 }
 
+/* el valor de una fila: el texto centrado en el sitio del medidor de AUDIO y las flechas de 4463A0 */
+static void pz_valor(int i, int id, int fi, int fd, float z)
+{
+    texto_id(id, 321 + 0x97 / 2 - 2, 161 + 16 * i - 2, 4, 1, z + 3, 0x202020);
+    if (fi) texto_c("<", 321 - 24, 161 + 16 * i - 2, 1, 1, z + 3, 0x3f474a);
+    if (fd) texto_c(">", 321 + 0x97 + 4, 161 + 16 * i - 2, 1, 1, z + 3, 0x3f474a);
+}
+/* OPCIONES del frontal (rama config): las filas CONFIGURACION y CONTROLES abren las mismas ventanas (fuera de la
+   carrera, con todas las filas, como el original con 0x1b49e0 != 0x10). La pantalla PAUSA va con OPCIONES (MASCARA) */
+static void pz_frontal_abre(int config)
+{
+    pz_carrera = 0; pz_t = PZ_ESPERA; pz_frontal = 1;
+    if (config) pz_config_abre(); else { pz_estado = PZ_VIBRA; pz_vib = menu_vibracion(); pz_cf = 0; }
+}
+static void pz_frontal_paso(unsigned n)
+{
+    menu_pausa_paso(n);
+    if (pz_estado == PZ_LISTA) pz_frontal = 0;
+}
 void menu_pausa_dibuja(void)
 {
     float z = 200.0f; int i;
@@ -3569,14 +3708,40 @@ void menu_pausa_dibuja(void)
             if (pz_vol[i] < 10) texto_c(">", 321 + 0x97 - 12, 161 + 16 * i + 3, 1, 1, z + 3, 0x3f474a);
         }
     }
-    if (pz_estado == PZ_VIBRA) {                            /* una fila: el medidor de 0..10 (sin rotulo: el sprite
-                                                               "VIBRACION", 0x2C00FB cuadro 11, no esta en MENU.DAT) */
-        pz_ventana(120, 110, 380, 16 + 104, z);
-        pz_botones(120, 110, 380, 16 + 104, z + 3, 0);
-        hudd_dibuja(md, us[U_P_BARRA], 1, 0, 0, 1, z + 1, 0);
-        hudd_dibuja(md, us[U_P_VOL], pz_vib, 0, 0, 1, z + 2, 0);
-        if (pz_vib > 0) texto_c("<", 321 - 12, 161 + 3, 1, 1, z + 3, 0x3f474a);
-        if (pz_vib < 10) texto_c(">", 321 + 0x97 - 12, 161 + 3, 1, 1, z + 3, 0x3f474a);
+    if (pz_estado == PZ_VIBRA) {                            /* CONTROLES: disposicion (Config A..K), sensibilidad y
+                                                               vibracion. SIMPLIFICADO: la sensibilidad con el medidor
+                                                               de AUDIO (0..7 -> 0..10), sin los textos Baja / Normal /
+                                                               Alta (0x1F..0x21) */
+        int v = pz_val(&PZ_CTL[0]), se = menu_sensibilidad();
+        pz_ventana(120, 110, 380, 3 * 16 + 104, z);
+        pz_botones(120, 110, 380, 3 * 16 + 104, z + 3, 0);
+        for (i = 0; i < 3; i++) {
+            hudd_dibuja(md, us[U_P_BARRA], i == pz_cf ? 1 : 0, 0, 16 * i, 1, z + 1, 0);
+            hudd_dibuja(md, us[U_P_OPC], PZ_CTL[i].grupo, 0, 16 * i, 1, z + 2, 0);
+        }
+        pz_valor(0, 0x14 + v, v > 0, v < 10, z);
+        hudd_dibuja(md, us[U_P_VOL], (se * 10 + 3) / 7, 0, 16, 1, z + 2, 0);
+        if (se > 0) texto_c("<", 321 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
+        if (se < 7) texto_c(">", 321 + 0x97 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
+        hudd_dibuja(md, us[U_P_VOL], pz_vib, 0, 32, 1, z + 2, 0);
+        if (pz_vib > 0) texto_c("<", 321 - 12, 161 + 32 + 3, 1, 1, z + 3, 0x3f474a);
+        if (pz_vib < 10) texto_c(">", 321 + 0x97 - 12, 161 + 32 + 3, 1, 1, z + 3, 0x3f474a);
+    }
+    if (pz_estado == PZ_CONFIG || pz_estado == PZ_POSICION) {   /* CONFIGURACION (0x248030) */
+        float h = pz_nf * 16 + 104;
+        pz_ventana(120, 110, 380, h, z);
+        pz_botones(120, 110, 380, h, z + 3, 1);
+        for (i = 0; i < pz_nf; i++) {
+            const pz_fila_t *f = &PZ_CFG[pz_filas[i]]; int v = pz_val(f);
+            hudd_dibuja(md, us[U_P_BARRA], i == pz_cf ? 1 : 0, 0, 16 * i, 1, z + 1, 0);
+            hudd_dibuja(md, us[U_P_OPC], f->grupo, 0, 16 * i, 1, z + 2, 0);
+            if (f->n) pz_valor(i, f->texto + v, v > 0, v < f->n - 1, z);
+            else if (pz_estado == PZ_POSICION) {             /* el desplazamiento y las flechas de la cruceta */
+                const uint8_t *p = activa(); char b[24];
+                snprintf(b, sizeof b, "%d  %d", p ? (int8_t)p[0xee] : 0, p ? (int8_t)p[0xef] : 0);
+                texto_c(b, 321 + 0x97 / 2 - 2, 161 + 16 * i - 2, 4, 1, z + 3, 0xC08000);
+            }
+        }
     }
     if (pz_estado == PZ_CONFIRMA) {
         pz_ventana(120, 110, 380, 150, z);
