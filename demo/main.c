@@ -786,6 +786,32 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
             if (a_->tex >= 0 && (uint32_t)a_->tex < m->ntex && pil[a_->tex] >= 16) a_->n = 0;   /* (n < 3: apagada) */
         }
     }
+    /* Rev 3.9.1 (docs/PARIDAD.md, "Arbusto plano en el checkpoint de NIAG"): impostores de lod_veg sin nodo. En NIAG
+       (SEG21: 13966, 13968, 13970, 14002) y su vuelta (SEG53: 12033, 12035, 12037, 12069) hay cuadrilateros del atlas de
+       las versiones lejanas con nodo -1 que son copia exacta (los 4 vertices) de la malla vecina, la de un nodo lejano
+       (NODO_CARTEL | NODO_LEJ): sus nodos no estan en la tabla y sus carteles (8, 10, 12 y 44) no los usa nadie. Una
+       malla sin nodo se dibuja siempre y sin la matriz del cartel: el impostor (un arbusto de 17 x 11 m, en el marco del
+       nodo) salia en el origen del modelo, en mitad de la calzada a la entrada de NIAG (el CHECK POINT desde BK16 en
+       OUTRUN2SP), plano y sin girar hacia la camara. Se apagan (n = 0): la copia buena sigue con su nodo.
+       -DCON_IMPOSTOR_HUERFANO: como antes */
+#ifndef CON_IMPOSTOR_HUERFANO
+    if (v7 && m != &coche && m != &chr && !m->relleno_propio && m->inicio[3] <= m->nmallas) {
+        for (i = 0; i < m->inicio[3]; i++) {
+            malla_t *a_ = m->mallas + i; int j_;
+            if (a_->nodo >= 0 || a_->n != 4 || a_->cx != 0.0f || a_->cy != 0.0f || a_->cz != 0.0f || a_->v0 + 4 > m->nvert) continue;
+            for (j_ = -1; j_ <= 1; j_ += 2) {
+                const malla_t *b_ = m->mallas + i + j_;
+                if ((j_ < 0 && !i) || i + j_ >= m->nmallas || b_->n != 4 || b_->nodo < 0 || (uint32_t)b_->nodo >= m->nnodos) continue;
+                if ((m->nodos[b_->nodo].fl & (NODO_CARTEL | NODO_LEJ)) != (NODO_CARTEL | NODO_LEJ) || b_->v0 + 4 > m->nvert) continue;
+                if (!memcmp(m->verts + a_->v0, m->verts + b_->v0, 4 * sizeof(vert_t))) {
+                    dbglog(DBG_INFO, "IMPOSTOR: %s malla %u sin nodo (copia de la %u, nodo lejano %d): apagada\n", nombre, (unsigned)i,
+                           (unsigned)(i + j_), (int)b_->nodo);
+                    a_->n = 0; break;
+                }
+            }
+        }
+    }
+#endif
     /* Rev 1.5b: la esfera de cada nodo cubre todos sus vertices. En unos pocos nodos del disco (NIAG: el 984, la
        cascada de la derecha, 85 m corta; LASV 432 m en el 2177) la esfera del original no los contiene y el recorte
        por la vista (nodos_visibles) quitaba el nodo entero con sus tiras aun en la pantalla: la cascada no salia nunca
@@ -8245,7 +8271,7 @@ static int curso_paso(void)
            [rec + rama * 4 + 0x24] es -1 se queda el mismo) y se vuelve a cargar su etapa */
         if (cur_sig < 0) cur_sig = cur_nodo;
         ev |= CUR_RAMA;
-#if defined(PRUEBA_RAMA_FIJA) && defined(PRUEBA_SALTO)
+#if defined(PRUEBA_RAMA_FIJA) && (defined(PRUEBA_SALTO) || defined(PRUEBA_RAMA_COLOCA))
         {   /* prueba (orden.sh): el coche a un carril de la rama fijada (el piloto, que va por los carriles del asfalto mas
                cercanos, seguia por la otra calzada y se quedaba fuera de la ruta): el carril 1 en la izquierda y el 4 en la
                derecha (la izquierda lleva 0..2 y la derecha 3..5, traf_otra_rama) */
@@ -12119,13 +12145,28 @@ static void cartel_mundo(const float (*W)[4], float (*RW)[4])
 #ifdef DIAG_RAYO
 /* diagnostico: el rayo del centro de la pantalla (ojo + t ade) contra lo que se dibuja de verdad; cada 0,5 s la malla
    mas cercana que toca (modelo 0 etapa / 1 union / 2 siguiente, malla, nodo, textura, lista, distancia) */
-static float dr_t = 1e30f; static int dr_mo = -1, dr_k = -1, dr_nd = -1, dr_tex = -1, dr_l = -1; static uint64_t dr_ms;
+#ifndef DIAG_RAYO_N
+#define DIAG_RAYO_N 1
+#endif
+#ifndef DIAG_RAYO_MS
+#define DIAG_RAYO_MS 500                                        /* ms entre lineas RAYO */
+#endif
+/* -DDIAG_RAYO_N=12: una rejilla de rayos (pixeles de 640x480 desde el centro: DIAG_RAYO_X a la derecha, DIAG_RAYO_Y arriba) */
+static const float dr_px[12][2] = { {0,0}, {120,0}, {180,0}, {240,0}, {300,0}, {180,60}, {240,60}, {300,60}, {180,-60}, {240,-60}, {300,-60}, {240,120} };
+static float dr_t[12]; static int dr_mo[12], dr_k[12], dr_nd[12], dr_tex[12], dr_l[12]; static uint64_t dr_ms;
 static void diag_rayo_malla(const modelo_t *mo, const malla_t *m, int cart, int l)
 {
-    const vert_t *v = mo->verts + m->v0; float RW[4][4], p[3][3]; uint32_t j; uint64_t ms = timer_ms_gettime64();
-    if (ms - dr_ms > 500) {
-        if (dr_k >= 0) printf("RAYO: modelo %d malla %d nodo %d textura %d lista %d a %.1f m\n", dr_mo, dr_k, dr_nd, dr_tex, dr_l, (double)dr_t);
-        dr_ms = ms; dr_t = 1e30f; dr_k = -1;
+    const vert_t *v = mo->verts + m->v0; float RW[4][4], p[3][3], D[12][3]; uint32_t j; int r; uint64_t ms = timer_ms_gettime64();
+    if (ms - dr_ms > DIAG_RAYO_MS) {
+        for (r = 0; r < DIAG_RAYO_N; r++) {
+            if (dr_k[r] >= 0 && dr_t[r] > 0 && dr_t[r] < 1e29f) printf("RAYO: s %.0f r%d (%d,%d) modelo %d malla %d nodo %d textura %d lista %d a %.1f m\n", (double)yo.s, r, (int)dr_px[r][0], (int)dr_px[r][1], dr_mo[r], dr_k[r], dr_nd[r], dr_tex[r], dr_l[r], (double)dr_t[r]);
+            dr_t[r] = 1e30f; dr_k[r] = -1;
+        }
+        dr_ms = ms;
+    }
+    for (r = 0; r < DIAG_RAYO_N; r++) {
+        float a = dr_px[r][0] / fx, b = dr_px[r][1] / fx;
+        D[r][0] = ade[0] + der[0] * a + arr[0] * b; D[r][1] = ade[1] + der[1] * a + arr[1] * b; D[r][2] = ade[2] + der[2] * a + arr[2] * b;
     }
     if (cart) cartel_mundo((const float (*)[4])mo->carteles[mo->nodos[m->nodo].cartel], RW);
     for (j = 0; j < m->n; j++) {
@@ -12135,17 +12176,18 @@ static void diag_rayo_malla(const modelo_t *mo, const malla_t *m, int cart, int 
             q[1] = v[j].x * RW[0][1] + v[j].y * RW[1][1] + v[j].z * RW[2][1] + RW[3][1];
             q[2] = v[j].x * RW[0][2] + v[j].y * RW[1][2] + v[j].z * RW[2][2] + RW[3][2];
         } else { q[0] = v[j].x; q[1] = v[j].y; q[2] = v[j].z; }
-        if (j >= 2) {
+        if (j >= 2) for (r = 0; r < DIAG_RAYO_N; r++) {
+            const float *d = D[r];
             float e1[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] }, e2[3] = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
-            float pv[3] = { ade[1] * e2[2] - ade[2] * e2[1], ade[2] * e2[0] - ade[0] * e2[2], ade[0] * e2[1] - ade[1] * e2[0] };
+            float pv[3] = { d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0] };
             float det = e1[0] * pv[0] + e1[1] * pv[1] + e1[2] * pv[2], inv, tv[3], u, vv, qv[3], t;
             if (fabsf(det) < 1e-9f) continue;
             inv = 1.0f / det; tv[0] = ojo[0] - p[0][0]; tv[1] = ojo[1] - p[0][1]; tv[2] = ojo[2] - p[0][2];
             u = (tv[0] * pv[0] + tv[1] * pv[1] + tv[2] * pv[2]) * inv; if (u < 0 || u > 1) continue;
             qv[0] = tv[1] * e1[2] - tv[2] * e1[1]; qv[1] = tv[2] * e1[0] - tv[0] * e1[2]; qv[2] = tv[0] * e1[1] - tv[1] * e1[0];
-            vv = (ade[0] * qv[0] + ade[1] * qv[1] + ade[2] * qv[2]) * inv; if (vv < 0 || u + vv > 1) continue;
+            vv = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) * inv; if (vv < 0 || u + vv > 1) continue;
             t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) * inv;
-            if (t > 1.0f && t < dr_t) { dr_t = t; dr_mo = mo == &etapa ? 0 : mo == &uni ? 1 : 2; dr_k = (int)(m - mo->mallas); dr_nd = m->nodo; dr_tex = m->tex; dr_l = l; }
+            if (t > 1.0f && t < dr_t[r]) { dr_t[r] = t; dr_mo[r] = mo == &etapa ? 0 : mo == &uni ? 1 : 2; dr_k[r] = (int)(m - mo->mallas); dr_nd[r] = m->nodo; dr_tex[r] = m->tex; dr_l[r] = l; }
         }
     }
 }
