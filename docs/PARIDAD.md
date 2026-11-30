@@ -9411,4 +9411,7 @@ SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como 
   etapa, p. ej. SEG00 -23 KB, SEG17 -35 KB).
 - Idempotente: con la misma entrada, la misma salida (VQ sin limite de tiempo, k-means con semilla fija).
 - Probado SOLO en Flycast (ELF de integra 7d55c56 con -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DDIAG_MS; capturas del
-  piloto en PALM y en el arbol de OR2SP): ver el informe de la rama para las rutas de las capturas.
+  piloto en PALM y en LASV, arbol 1 de OR2SP; datos clasicos): el logo se lee al derecho en las vallas de AMD; las
+  de vodafone y Shell de PALM y la de Olympus de LASV ya no salen; las de SEGA siguen. RAM al arrancar 529K libres,
+  `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory" (igual que antes). Mod (Taxi): datos generados, no probados en
+  Flycast. No probado en la consola.
