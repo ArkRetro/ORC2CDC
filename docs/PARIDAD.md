@@ -9392,11 +9392,17 @@ SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como 
   y los modelos lejanos de las vallas van en la misma etapa con la misma textura (salen con ella).
 - Vodafone, Shell, Bridgestone y Olympus: sus mallas a 0 vertices (como aligera.reescribe; la demo no dibuja las de
   menos de 3) y sus texturas, ya sin malla, a 8x8 de 16 bits (128 bytes de VRAM; los indices de las demas no
-  cambian). Cada malla lleva una sola textura: el panel con la marca y su marco pintado se van juntos. La trasera y
-  la estructura de madera de la valla (textura de tablas de 64x64, una por etapa, compartida con las vallas de SEGA y
-  AMD) son otras mallas y SE QUEDAN: queda la estructura de madera sin el panel (el usuario pidio dejarla y decirlo).
-  El informe cuenta como "soportes que quedan" las mallas de otra textura del mismo nodo que tocan la esfera de una
-  quitada (cuenta aproximada, por proximidad).
+  cambian). Cada malla lleva una sola textura: el panel con la marca y su marco pintado se van juntos.
+- Soportes (2026-11-30, despues: el usuario pidio quitarlos tambien): la trasera, el marco y los palos de cada valla
+  quitada son otras mallas (sobre todo la textura de tablas de la etapa, compartida con SEGA y AMD, que se queda; a
+  veces mallas sin textura) y tambien van a 0 vertices. Se asocian por geometria: solo para las vallas grandes (lado
+  >= 6 m: las de pie con palos; los letreros pequenos de 3,6 m van en un muro y el muro se queda), mallas que no son de
+  marca con la caja dentro de la de la valla agrandada (1,5 m en planta, 1,5 m por encima, 15 m por debajo hasta el
+  suelo), a lo largo de la valla dentro de su largo + 0,5 m (no el muro o la valla de al lado), no mayores que la
+  valla + 1 m (no edificios), que la tocan (a 0,3 m) o tocan una pieza suya ya quitada (los palos tocan el marco), y
+  que no estan mas cerca de una valla de SEGA o de AMD. Los modelos lejanos estan en el mismo sitio y salen igual.
+  Clasica: 4271 mallas de soporte fuera (antes de esto se quedaban); en SEG00 y SEG01 sale tambien un espectador
+  (una malla de 2,5 m pegada a la valla).
 - AMD: los texeles pasan a ser el logo con el mismo tamano (128x64, 128x128 o 64x64) y el mismo formato (VQ con su
   libro de n entradas o 16 bits, con o sin mipmaps; banderas y D adjust iguales) y con la orientacion del AMD de la
   textura (las vallas van guardadas del reves en vertical, como las dibuja el juego; se elige el volteo comparando
