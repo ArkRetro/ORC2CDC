@@ -2,11 +2,11 @@
 """vallas.py: las vallas de patrocinadores de los margenes (DESVIACION pedida por el usuario, 2026-11-30; ver
 docs/PARIDAD.md, "Vallas de patrocinadores (DESVIACION pedida por el usuario)").
 
- vallas.py entrada/ salida/ trabajo/ --logo logo.png [--info]
+ vallas.py entrada/ salida/ trabajo/ [--logo logo.png] [--info]
    entrada/ es una carpeta de datos entera (etapas SEGnn.DAT sueltas o en SEGS.PAK con descriptores PAKD, y las
    uniones BKnn.DAT sueltas o en UNIONES*.PAK). En salida/ van solo los ficheros que cambian: los paquetes rehechos
    (pak_union.py) con todos sus descriptores, y los sueltos que cambien. El logo (PNG, cualquier tamano) lo pone el
-   usuario: no va en el repositorio.
+   usuario: no va en el repositorio. Sin --logo solo se quitan las vallas (las de AMD se quedan como estan).
 
 - Se quedan las vallas de SEGA (y los carteles de SEGA / OutRun, que no son de esta lista).
 - Vodafone, Shell, Bridgestone y Olympus: fuera las mallas que usan sus texturas (n = 0 vertices, como aligera.py: la
@@ -26,7 +26,8 @@ todas las texturas distintas de las 62 etapas); en las demas etapas y en las uni
 (sha1 de los texeles: otro indice da igual) o, si no esta, la firma de 16x8 colores mas cercana (aligera.firma, en
 espejo tambien) con RMS < UMBRAL y a la marca de esa firma (SEGA cuenta como marca: lo que se parece a SEGA se queda).
 Determinista (la misma textura da los mismos bytes: los paquetes y la VRAM la siguen compartiendo); idempotente: con la
-misma entrada, la misma salida."""
+misma entrada, la misma salida. Repetible: sobre unos datos ya pasados (las texturas de referencia de las marcas que se
+quitan ya son de LADO_VACIA x LADO_VACIA) no cambia nada."""
 import os, sys, shutil, subprocess, mmap, hashlib, struct
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,8 +74,9 @@ def volteos(a): return [a, a[:, ::-1], a[::-1], a[::-1, ::-1]]
 
 
 def referencias(E):
-    """{sha1 de la imagen: marca}, [(firma, marca)] y la imagen de REF_ORIENTA"""
-    cache = {}; H = {}; F = []; ori = None
+    """{sha1 de la imagen: marca}, [(firma, marca)], la imagen de REF_ORIENTA y si ya estaba hecho (las texturas de
+    referencia de las marcas que se quitan ya son de LADO_VACIA: otra pasada las tomaria todas por iguales)"""
+    cache = {}; H = {}; F = []; ori = None; vacias = [0, 0]
     for m, l in REFS.items():
         for s, t in l:
             f = os.path.join(E, 'SEG%02d.DAT' % s)
@@ -82,10 +84,11 @@ def referencias(E):
             if s not in cache: bb = remip.lee(f); cache[s] = (bb, aligera.parte(bb))
             bb, d = cache[s]
             if t >= len(d['texs']): continue
+            if m in QUITA: vacias[0] += 1; vacias[1] += tuple(d['texs'][t][:2]) == (LADO_VACIA, LADO_VACIA)
             a = aligera.imagen(bb, d, t); H[sha(a)] = m
             F.append((aligera.firma(a), m)); F.append((aligera.firma(a[:, ::-1]), m))
             if (s, t) == REF_ORIENTA: ori = a
-    return H, F, ori
+    return H, F, ori, vacias[0] > 0 and 2 * vacias[1] > vacias[0]
 
 
 def marca_de(a, H, F):
@@ -166,7 +169,7 @@ def trata(b, d, H, F, L, ori, hechas, inf):
                 w, h, fmt = texs[t][:3]
                 nuevas[t] = (LADO_VACIA, LADO_VACIA, (fmt & 0xff) | (fmt & 0xF000),
                              b'\0' * (2 * LADO_VACIA * LADO_VACIA), 0.0)
-        elif m == LOGO and usa.get(t):
+        elif m == LOGO and usa.get(t) and L is not None:
             hu = remip.huella(texs[t], b[d['blob0'] + texs[t][4]:d['blob0'] + texs[t][4] + texs[t][5]])
             if hu not in hechas:
                 w, h = texs[t][:2]; v = orienta(a, ori)
@@ -230,13 +233,15 @@ def trata(b, d, H, F, L, ori, hechas, inf):
 def main():
     a = sys.argv[1:]
     info = '--info' in a; a = [x for x in a if x != '--info']
-    if '--logo' not in a: raise SystemExit(__doc__)
-    i = a.index('--logo'); logo = a[i + 1]; del a[i:i + 2]
+    logo = None
+    if '--logo' in a: i = a.index('--logo'); logo = a[i + 1]; del a[i:i + 2]
     if len(a) != 3: raise SystemExit(__doc__)
     E, D, W = a
-    H, F, ori = referencias(E)
+    H, F, ori, hecho = referencias(E)
+    if hecho:                                    # repetible (tools/regenera.py, entrega): no se toca nada
+        print('vallas: ya estaba (las vallas de referencia ya estan quitadas); no cambia nada'); return
     print('vallas: %d imagenes de referencia (%d marcas), orientacion %s' % (len(H), len(REFS), 'si' if ori is not None else 'NO'))
-    L = prepara_logo(logo); hechas = {}
+    L = prepara_logo(logo) if logo else None; hechas = {}
     if not info: os.makedirs(D, exist_ok=True); os.makedirs(W, exist_ok=True)
     tot = dict(tex={}, mallas={}, aprox=0, logo=0, logo_mallas=0, soportes=0, vram=0, lin=[], detalle=True)
     etapas = {}
