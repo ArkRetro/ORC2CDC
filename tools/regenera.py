@@ -15,7 +15,9 @@ Las partes en C (tools/c: musica, pvs, visible) y ffmpeg: tools/nativo.py (en Wi
  - Paso OPCIONAL (--extras DIR; por defecto la carpeta extras/ al lado de datos/): si alli estan
    splash_wave_remaster.mp3 y supneo.jpg (los de tu disco no: los pones tu), tools/menu_musica.py anade al selector
    de musica la tarjeta SPLASH WAVE REMASTER (MENU.DAT parcheado, MUS70.ADP y MUS71.ADP) y tools/fsp_musica.py la fila
-   de mas en "Elige la musica" de OUTRUN2SP (SPFE.DAT parcheado). Sin ellos no hace nada."""
+   de mas en "Elige la musica" de OUTRUN2SP (SPFE.DAT parcheado). Sin ellos no hace nada.
+ - --logo logo.png (Rev 3.9.7): el logo del usuario en las vallas de AMD (tools/vallas.py; sin el, solo se quitan las
+   vallas de Vodafone, Shell, Bridgestone y Olympus). El logo es del usuario: no va en el repositorio."""
 import struct, glob, os, shutil, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -365,7 +367,9 @@ def interno(a):
     else: raise SystemExit('interno: %s' % a[0])
 
 # ---------------------------------------------------------------- principal
-def entrega(D, W, jobs=4, informe=print, post=None, env=None):
+MATRICULA = 'BL-05-TE'                                            # (tools/matricula.py; DESVIACION pedida)
+
+def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     """Rev 3.4 (agente win2): los pasos de la entrega sobre una carpeta de datos ya hecha (despues de remip.py), en su
     orden (docs/PARIDAD.md, 2026-11-28). No necesitan la ISO (windows/outrun_taxi.py los pasa tambien sin ella). Cada
     uno mira su marca en los propios ficheros (no en trabajo/: con los datos de un GD-ROM o etapas rehechas, una marca en
@@ -373,7 +377,12 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None):
     1. tools/aligera.py: decoracion -15 %, fachadas de PALM nitidas (aligera.PALM_NITIDAS, por defecto), carteles de la
        carretera y farolas de las bifurcaciones -50 % y muros de las bifurcaciones a 32x32.
     2. tools/cielos_bk.py: los cielos de las uniones de mas de 64 a 64x32 VQ (los tres paquetes de uniones).
-    3. tools/pvs_nodo_entero.py sobre SEG29 (MAYA: la piramide entera); SEG29 queda suelto (ORD7), como en la entrega."""
+    3. tools/pvs_nodo_entero.py sobre SEG29 (MAYA: la piramide entera); SEG29 queda suelto (ORD7), como en la entrega.
+    4. tools/vallas.py (Rev 3.9.7): fuera las vallas de Vodafone, Shell, Bridgestone y Olympus con sus soportes y, con
+       logo, el logo del usuario en las de AMD (repetible: con los datos ya hechos sale lo mismo).
+    5. tools/matricula.py --texto MATRICULA (Rev 3.9.7): la matricula en los coches del jugador (en el Mod tambien el
+       taxi, solo sus texeles); un coche que ya la lleva no se toca.
+    (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     if env is None:
         env = dict(os.environ); env.update(PYTHONDONTWRITEBYTECODE='1', OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1',
@@ -417,6 +426,41 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None):
         os.replace(os.path.join(t, 'SEG29N.DAT'), os.path.join(D, 'SEG29.DAT'))
     else: informe('  ya estaba')
     borra(t)
+    # 4. vallas de patrocinadores (tools/vallas.py, DESVIACION pedida por el usuario): solo los ficheros que cambian
+    informe('== vallas: fuera Vodafone, Shell, Bridgestone y Olympus; %s (tools/vallas.py)' %
+            ('el logo del usuario en las de AMD' if logo else 'sin logo: las de AMD se quedan'))
+    t = os.path.join(W, 'vallas'); borra(t)
+    post('vallas', py(os.path.join(TOOLS, 'vallas.py'), D, os.path.join(t, 'sal'), os.path.join(t, 'tmp'),
+                      *(['--logo', os.path.abspath(logo)] if logo else [])), 2)
+    if os.path.isdir(os.path.join(t, 'sal')):
+        for f in os.listdir(os.path.join(t, 'sal')): os.replace(os.path.join(t, 'sal', f), os.path.join(D, f))
+    borra(t)
+    # 5. la matricula en los coches del jugador (tools/matricula.py, DESVIACION pedida por el usuario)
+    informe('== matricula %s en los coches del jugador (tools/matricula.py)' % MATRICULA)
+    t = os.path.join(W, 'matricula'); borra(t)
+    post('matricula', py(os.path.join(TOOLS, 'matricula.py'), D, t, '--texto', MATRICULA), 0)
+    n = 0
+    if os.path.isdir(t):
+        for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f)); n += 1
+    informe('  %d coches cambian' % n)
+    borra(t)
+
+
+def menu_config(iso, D, W, informe=print, post=None):
+    """Rev 3.9.7: la pantalla PAUSA con CONFIGURACION y CONTROLES y sus textos en el MENU.DAT de D (tools/menu_config.py,
+    con un MENU.DAT recien convertido de la ISO por tools/conv_menu.py; lo demas del de D, la tarjeta de la musica
+    incluida, se queda). Repetible: con la PAUSA ya puesta sale el mismo fichero."""
+    if not os.path.isfile(os.path.join(D, 'MENU.DAT')): return
+    informe('== CONFIGURACION y CONTROLES: la PAUSA nueva en MENU.DAT (tools/conv_menu.py y tools/menu_config.py)')
+    t = os.path.join(W, 'config'); borra(t)
+    try: post('config_menu', py(os.path.join(TOOLS, 'conv_menu.py'), iso, os.path.join(t, 'conv')), 0)
+    except SystemExit as e:                              # (el MENU.DAT de los datos se queda como estaba)
+        informe('AVISO: %s; MENU.DAT sin la PAUSA nueva' % e); borra(t); return
+    post('config', py(os.path.join(TOOLS, 'menu_config.py'), os.path.join(D, 'MENU.DAT'),
+                      os.path.join(t, 'conv', 'MENU.DAT'), os.path.join(t, 'MENU.DAT')), 0)
+    if open(os.path.join(t, 'MENU.DAT'), 'rb').read() == open(os.path.join(D, 'MENU.DAT'), 'rb').read(): informe('  ya estaba')
+    else: os.replace(os.path.join(t, 'MENU.DAT'), os.path.join(D, 'MENU.DAT'))
+    borra(t)
 
 
 def extras_hechos(D, fs):
@@ -428,7 +472,7 @@ def extras_hechos(D, fs):
     if os.path.isfile(os.path.join(D, 'SPFE.DAT')) and not fsp_musica.tiene(os.path.join(D, 'SPFE.DAT')): return False
     return min(os.path.getmtime(f) for f in sal) >= max(os.path.getmtime(f) for f in fs)
 
-def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(), mipmaps=True):
+def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(), mipmaps=True, logo=None):
     """rehace lo que falta en D; devuelve True si los datos estan completos. conserva: ficheros de D que los pasos no
     cambian si ya estan (los propios del Mod, windows/outrun_taxi.py: el taxi en COCHE07.DAT); sin: ficheros que no
     deben quedar en D ni se piden en la comprobacion (el Mod: COCHE07L.DAT, el ligero del F50). mipmaps=False (el Mod,
@@ -651,7 +695,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(),
             solo = ['--solo', ','.join(sorted(f[:-4] for f in os.listdir(D) if f.startswith(pre) and f[len(pre):-4].isdigit() and f.endswith('.DAT')))]
         post('remip', py(os.path.join(TOOLS, 'remip.py'), '--datos', D, D, os.path.join(W, 'remip'), *solo))
         borra(os.path.join(W, 'remip'))
-    entrega(D, W, jobs, informe, post, C.env)
+    entrega(D, W, jobs, informe, post, C.env, logo)
 
     # paso opcional: la tarjeta SPLASH WAVE REMASTER del selector de musica, solo con sus ficheros en extras/
     # (tools/menu_musica.py: parche del MENU.DAT de D, que no se puede rehacer desde cero, y MUS70 / MUS71.ADP)
@@ -673,6 +717,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(),
                 os.replace(os.path.join(t, 'SPFE.DAT'), os.path.join(D, 'SPFE.DAT'))
                 borra(t)
     else: informe('== extras: sin %s (paso opcional: no se anade la tarjeta SPLASH WAVE REMASTER)' % ' / '.join(fs))
+    menu_config(iso, D, W, informe, post)
 
     # ------------------------------------------------------------ comprobacion
     informe('== comprobacion de %s' % D)
@@ -716,7 +761,7 @@ def main():
     if a and a[0] == '--interno': return interno(a[1:])
     op = {}; pos = []; i = 0
     while i < len(a):
-        if a[i] in ('--jobs', '--gdi', '--bin', '--ip', '--extras'): op[a[i][2:]] = a[i + 1]; i += 2
+        if a[i] in ('--jobs', '--gdi', '--bin', '--ip', '--extras', '--logo'): op[a[i][2:]] = a[i + 1]; i += 2
         elif a[i] == '--limpia': op['limpia'] = True; i += 1
         else: pos.append(a[i]); i += 1
     if len(pos) < 2: raise SystemExit(__doc__)
@@ -724,7 +769,7 @@ def main():
     W = pos[2] if len(pos) > 2 else ('/dev/shm/or2_regenera' if os.path.isdir('/dev/shm') else
                                       os.path.join(os.path.dirname(os.path.abspath(D)), 'trabajo'))
     jobs = int(op.get('jobs') or os.environ.get('JOBS') or 4)
-    regenera(iso, D, W, jobs, extras=op.get('extras'))
+    regenera(iso, D, W, jobs, extras=op.get('extras'), logo=op.get('logo'))
     if op.get('limpia'): limpia(W)
     if op.get('gdi'):
         import gdi

@@ -40,6 +40,14 @@ def powershell(script):
     s = r.stdout.decode('utf-8', 'replace').strip().lstrip('﻿')
     return s or None
 
+def logo_usuario():
+    """Rev 3.9.7: el logo de las vallas de AMD (tools/vallas.py), el PNG de programa/logo/ (construye.sh LOGO=...);
+    None si no hay"""
+    d = os.path.join(AQUI, 'logo')
+    fs = sorted(f for f in os.listdir(d) if f.lower().endswith('.png')) if os.path.isdir(d) else []
+    return os.path.join(d, fs[0]) if fs else None
+
+
 DIALOGO = """Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}
 """
@@ -129,7 +137,9 @@ def main():
     informe('')
     import regenera, gdi
     t0 = time.time()
-    regenera.regenera(iso, D, W, jobs, informe=informe, extras=os.path.join(car, 'extras'))   # (paso opcional)
+    logo = logo_usuario()
+    informe('Logo de las vallas de AMD: %s' % (logo or 'ninguno (solo se quitan las vallas)'))
+    regenera.regenera(iso, D, W, jobs, informe=informe, extras=os.path.join(car, 'extras'), logo=logo)   # (paso opcional)
     regenera.limpia(W)
     informe('== GD-ROM en %s' % car)
     ultimo = [-1]

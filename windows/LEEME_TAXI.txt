@@ -1,5 +1,5 @@
-OutRun Mod Rev 2.10 (con el taxi de Crazy Taxi) para Dreamcast (orc2cdc) - programa para Windows
-================================================================================================
+OutRun Mod Rev 2.15.7 (con el taxi de Crazy Taxi) para Dreamcast (orc2cdc) - programa para Windows
+==================================================================================================
 
 Que hace
 --------
@@ -21,10 +21,13 @@ Requisitos
 - Tu ISO de PS2 de OutRun 2006 Coast 2 Coast (PAL, SLES-53998, version 1.02): de ella salen
   los datos nuevos de esta revision (campeonatos de COAST 2 COAST, INFARTO, los recorridos de
   OUTRUN2SP, las uniones del campeonato de Holly, los mipmaps y el agua de las ruedas), con
-  los mismos pasos que el programa de la version clasica, y los de la entrega de la Rev 2.10:
+  los mismos pasos que el programa de la version clasica, y los de la entrega de la Rev 2.15.7:
   decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros de las
-  bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ y la piramide de MAYA entera. El
-  taxi (ficha 7) no se toca. Sin la ISO se quedan los ficheros de tu disco con solo esos
+  bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA entera, fuera
+  las vallas de Vodafone, Shell, Bridgestone y Olympus (en las de AMD, el logo de
+  programa\logo\ si el paquete lo lleva), la matricula BL-05-TE en los coches del jugador y en
+  el taxi, y la PAUSA con CONFIGURACION y CONTROLES en MENU.DAT (esta, solo con la ISO). Del
+  taxi (ficha 7) solo cambia la matricula. Sin la ISO se quedan los ficheros de tu disco con solo esos
   ultimos pasos (no necesitan la ISO). Ver LEEME.txt del programa clasico ("Que hace cada
   version").
 - Unos 3 GB libres en la carpeta de salida.

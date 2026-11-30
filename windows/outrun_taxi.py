@@ -11,7 +11,9 @@ INFARTOX, CHRH, HAHUD, HAMpqq, VOCESH / VOCESHC), los recorridos de OUTRUN2SP (R
 de Holly (BK498..508 en UNIONES.PAK y CURSO.DAT: solo esas, las demas se sacan de tu disco), el agua de las ruedas
 (EFECTOS.DAT), los coches (el Mod va SIN los mipmaps de tools/remip.py: solo los llevan las 11 uniones nuevas), y despues los pasos de la entrega de la
 Rev 2.10 (regenera.entrega: decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros de las
-bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA) y lo de antes; los propios del Mod (MOD_PROPIOS:
+bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA; Rev 2.15.7: las vallas con el logo del
+usuario de programa/logo/, la matricula BL-05-TE tambien en el taxi y, con la ISO, la PAUSA de CONFIGURACION y
+CONTROLES en MENU.DAT) y lo de antes; los propios del Mod (MOD_PROPIOS:
 el taxi, ALL I WANT, MENU / SPFE / C2C / PARAM / SALON del Mod) se quedan los de tu disco. Opcional, como en la
 clasica: con <carpeta>/OutRunMod_Taxi/extras/splash_wave_remaster.mp3 y supneo.jpg, la tarjeta SPLASH WAVE REMASTER
 detras de ALL I WANT (tools/menu_musica.py y tools/fsp_musica.py, desde regenera.py; MUS70 / MUS71).
@@ -154,6 +156,8 @@ def main():
     ip = op.get('ip') or os.path.join(AQUI, 'dc', 'IP.BIN')
     for f in (primero, ip):
         if not os.path.isfile(f): raise SystemExit('falta %s (paquete incompleto)' % f)
+    logo = o2.logo_usuario()                                # (Rev 2.15.7: el logo de las vallas de AMD, programa/logo/)
+    informe('Logo de las vallas de AMD: %s' % (logo or 'ninguno (solo se quitan las vallas)'))
     t0 = time.time()
     informe('== ficheros de tu GD-ROM')
     if carpeta_gd:                                      # (copias: los pasos cambian ficheros en su sitio)
@@ -189,7 +193,7 @@ def main():
         jobs = int(op.get('jobs') or max(1, min(cpus, int(o2.ram_gb() // 1.5), 16)))
         informe('== datos desde la ISO (tools/regenera.py, %d pasos a la vez; las uniones nuevas y los mipmaps son lo mas largo)' % jobs)
         regenera.regenera(iso, D, W, jobs, informe=informe, extras=op.get('extras') or os.path.join(car, 'extras'),
-                          conserva=MOD_PROPIOS, sin=MOD_SIN, mipmaps=False)   # (el Mod va sin mipmaps)
+                          conserva=MOD_PROPIOS, sin=MOD_SIN, mipmaps=False, logo=logo)   # (el Mod va sin mipmaps)
         regenera.limpia(W)
     else:
         informe('== version lejana lowpoly de lo grande (tools/lod_grande.py, Mod 2.5.2.d; lo ya hecho no cambia; unos minutos)')
@@ -203,7 +207,7 @@ def main():
         # UNIONES.PAK de la clasica), se quitan y esas misiones quedan sin union (AVISO)
         import regenera
         regenera.descriptores_rotos(D, informe)
-        try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe)
+        try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe, logo=logo)
         except SystemExit as e: informe('AVISO: %s (se quedan los ficheros de tu disco)' % e)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
