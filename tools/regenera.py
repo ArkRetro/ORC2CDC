@@ -453,7 +453,9 @@ def menu_config(iso, D, W, informe=print, post=None):
     if not os.path.isfile(os.path.join(D, 'MENU.DAT')): return
     informe('== CONFIGURACION y CONTROLES: la PAUSA nueva en MENU.DAT (tools/conv_menu.py y tools/menu_config.py)')
     t = os.path.join(W, 'config'); borra(t)
-    post('config_menu', py(os.path.join(TOOLS, 'conv_menu.py'), iso, os.path.join(t, 'conv')), 0)
+    try: post('config_menu', py(os.path.join(TOOLS, 'conv_menu.py'), iso, os.path.join(t, 'conv')), 0)
+    except SystemExit as e:                              # (el MENU.DAT de los datos se queda como estaba)
+        informe('AVISO: %s; MENU.DAT sin la PAUSA nueva' % e); borra(t); return
     post('config', py(os.path.join(TOOLS, 'menu_config.py'), os.path.join(D, 'MENU.DAT'),
                       os.path.join(t, 'conv', 'MENU.DAT'), os.path.join(t, 'MENU.DAT')), 0)
     if open(os.path.join(t, 'MENU.DAT'), 'rb').read() == open(os.path.join(D, 'MENU.DAT'), 'rb').read(): informe('  ya estaba')

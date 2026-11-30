@@ -9446,3 +9446,34 @@ original cada Ferrari lleva la suya en su textura: el Testarossa "MO 512 TR", el
   64x32 (16 bits): la trasera de EE. UU. (texto azul; la linea pequena en rojo de encima se queda, solo se repinta la
   banda del texto grande) y la delantera ("ARK-RETRO", derecha). Solo pixeles: el taxi no se regenera con conv_coche.
 - Probado SOLO en Flycast (clasica, un coche, captura por detras). No probado en la consola.
+
+## Programa de Windows de la Rev 3.9.7 y del Mod Taxi Rev 2.15.7 (agente win4, 2026-11-30)
+
+Pasos de datos que la entrega tenia y el programa no (regenera.entrega de la Rev 3.4 acababa en MAYA):
+- `regenera.entrega`, paso 4: tools/vallas.py (fuera Vodafone, Shell, Bridgestone y Olympus con sus soportes; con
+  `logo`, el del usuario en las de AMD). El logo va en el paquete (construye.sh `LOGO=...` -> programa/logo/*.png;
+  outrun2dc.logo_usuario), nunca en el repositorio; sin el, solo se quitan las vallas (las de AMD se quedan). vallas.py
+  no usa imagenes del juego de referencia: REFS son indices (etapa, textura) que se leen en los datos del usuario.
+- paso 5: tools/matricula.py --texto BL-05-TE (los coches del jugador; en el Mod tambien el taxi COCHE07 y COCHE15,
+  solo sus texeles).
+- `regenera.menu_config` (con la ISO, despues de la tarjeta de la musica): conv_menu.py en trabajo/ y menu_config.py
+  sobre el MENU.DAT de los datos (la PAUSA de CONFIGURACION y CONTROLES y sus textos). Sin la ISO (outrun_taxi.py
+  --sin-iso) no se hace.
+- Repetibles (los pasos de la entrega pueden pasar otra vez sobre datos ya hechos): menu_config.py ya lo era (con la
+  PAUSA nueva sale el mismo fichero). vallas.py NO lo era: otra pasada tomaba las texturas vacias de 8x8 de las
+  referencias por iguales y quitaba 2005 mallas mas (SEG13 1244 de vodafone por firma): ahora, si la mayoria de las
+  texturas de referencia de las marcas que se quitan ya son de 8x8, no cambia nada. matricula.py tampoco: pintar otra
+  vez cambiaba COCHE01/06 (ruido de la VQ) y en el taxi cogia la otra linea; ahora un coche cuya matricula ya lleva el
+  texto (pintarla otra vez cambia < 1 % de los texeles en mas de 40) no se toca. Comprobado sobre $S/matri/datos y
+  datos_mod: "ya estaba" / 30 "ya lleva", ningun fichero escrito.
+- Reproduccion de la entrega: vallas.py sobre la entrada de la entrega (cie + modos) da los 58 ficheros de
+  $S/vallas/out_dat y out_mod byte a byte; matricula.py los 30 de $S/matri/out_dat y out_mod; menu_config.py con el
+  MENU.DAT de conv_menu.py (determinista: el mismo sha1 que $S/modos/config/conv) da el de $S/modos/config/dat.
+
+### Prueba en Linux (sin Wine), como en win3
+- Clasica: regenera.py --jobs 2 --logo sobre una copia de $S/regen/clasica con $S/ps2/or2.iso: 17 min 51 s. Contra
+  $S/matri/datos (cmp3.py, entradas $S/regen/clasica y $S/dmip): 336 iguales, 611 distintos, los MISMOS ficheros que
+  en win3 (607 heredados y los 4 .PAK por tamano). Los 30 coches con la matricula, iguales. Las vallas dan los mismos
+  totales que la entrega (770 mallas fuera, 4271 soportes, 52 texturas AMD con el logo). MENU.DAT heredado (otro de
+  base), pero crece lo mismo que el de la entrega con la PAUSA (+44416 bytes en los dos). SEGS.PAK: 269787302 frente a
+  238991366 (en win3 275977908 frente a 239495558: las etapas heredadas; las vallas le quitan 6,2 MB).
