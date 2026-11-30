@@ -9454,20 +9454,44 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
   saltan las mallas y los triangulos por debajo del origen: el suelo); los carteles girados hacia el rayo. Tope de
   LUZ_TRI_MAX = 320 triangulos por cuadro: si se pasa, ese rayo no cuenta.
 - Sombra: un rayo hacia el sol (la luz 1, como sol_pantalla) desde uno de tres puntos del coche (delante, centro,
-  detras, a 1,05 m; uno por cuadro), hasta 60 m. Factor por zona filtrado (x 0,35 por rayo: 6-9 cuadros de subida y
-  bajada), SOMB_OSCURO = 0,5 en la sombra; interpolado por la z del vertice (eje del coche): la sombra recorre el coche.
-  DIFERENCIA: los arboles de recorte tapan con su rectangulo entero (no por texel), como en el rayo del sol.
-- Tunel: deteccion por rayos (arriba 30 m; izquierda / derecha 25 m, uno por cuadro): techo y una pared = tunel; tun_f
-  sube y baja en ~0,5 s. NO se usa la bandera 0x200 de 4A25F0 (es de toda la etapa: METR y GHOS). Dentro: x
-  TUNEL_OSCURO = 0,6 y una franja por lampara, que con yo.s recorre el coche de delante hacia atras (mas en lo que
-  mira arriba), hasta la luz de antes (1,0; no la supera). Separacion de las lamparas FIJA, TUNEL_SEP = 8 m para todos
-  los tuneles (DIFERENCIA: no se ha sacado de los datos por falta de tiempo).
-- Aplicacion (luz_aplica, tras coche_entorno, cuadros alternos): 32 trozos a lo largo del coche; por vertice de las
+  detras, a 1,05 m; uno por cuadro) y, en vueltas sucesivas, a la izquierda, en medio o a la derecha (SOMB_LADO =
+  0,55 m), hasta 60 m. Factor por zona filtrado (SOMB_K = 0,22 por rayo; Rev 3.9.4: 0,35); con el origen que se mueve
+  de lado, un tronco o una palmera fina dan una sombra parcial (penumbra) y no un si/no que parpadea. Interpolado por
+  la z del vertice (eje del coche): la sombra recorre el coche.
+  Lo oscuro (Rev 3.9.5): somb_osc = ambiente / (ambiente + sol) de la luz 1 de la etapa (luminancia de v[6..8] frente
+  a v[0..2]), entre SOMB_OSCURO = 0,5 (sol fuerte) y SOMB_CLARO = 0,88 (de noche o en etapas oscuras, casi nada),
+  filtrado. Un arbol de recorte (lista 1) solo oscurece SOMB_RECORTE = 0,55 de eso, porque tapa con su rectangulo
+  entero (DIFERENCIA: no por texel, como en el rayo del sol); un edificio (lista 0), todo.
+- Tunel (Rev 3.9.5): deteccion por rayos, uno por cuadro: dos hacia arriba (TUNEL_TECHO = 14 m: techo bajo) desde
+  2,2 m a la izquierda y a la derecha del techo del coche, y uno a una pared (25 m, a un lado y al otro cada 9
+  cuadros). Tunel = techo bajo a los DOS lados y una pared, seguido durante TUNEL_MIN = 22 m de ruta (yo.s); se deja
+  tras 6 cuadros sin ello. Asi un puente o un paso elevado con pared al lado no enciende el tunel (Rev 3.9.4: techo a
+  30 m y una pared, sin mas: en LASV arbol 1 clave 7 daba dos falsos tuneles, tun_f 0,45 y 0,34, antes del de verdad;
+  ahora 0). tun_f sube y baja en ~0,5 s. Dentro del tunel no se tira el rayo del sol (no hay sol; ahorra el rayo). NO
+  se usa la bandera 0x200 de 4A25F0 (es de toda la etapa: METR y GHOS). Dentro: x TUNEL_OSCURO = 0,6 y una franja por
+  lampara, que con yo.s recorre el coche de delante hacia atras (mas en lo que mira arriba): medio ancho TUNEL_ANCHO
+  = 1,9 m (Rev 3.9.4: 1,0), perfil suave (smoothstep), devuelve hasta la luz de antes (TUNEL_FRANJA = 1,0) y ademas
+  SUMA la luz de la lampara (TUNEL_SUMA = 0,42 en el centro, color TUNEL_COLOR = FFE6BE, blanco calido; las lamparas
+  del techo del tunel de LASV se ven blancas) en la pintura, con suma saturada por canal (luz_suma).
+  Separacion de las lamparas FIJA, TUNEL_SEP = 8 m para todos los tuneles. DIFERENCIA: no sale de los datos. Se
+  intento (scripts propios sobre SEG22 y SEG23, python -I): piezas pequenas con texturas muy claras en las listas
+  opaca, de recorte y transparente, y sus vecinas; no aparece ninguna fila de lamparas regular (salen tiras de la
+  calzada, carteles y luces de la ciudad). Las lamparas del techo deben ir pintadas en la textura del techo o en
+  otro modelo (BK / actores); queda PENDIENTE buscarlas ahi y hacer una tabla por etapa.
+- Aplicacion (luz_aplica, tras coche_entorno; la sombra en cuadros alternos, el tunel en TODOS para que la franja
+  no vaya a saltos, Rev 3.9.5): 32 trozos a lo largo del coche; por vertice de las
   mallas de entorno (tipos 2 y 3) el trozo y lo que mira arriba se calculan al cargar el coche (2 bytes por vertice);
   pintura (refl_ofs0 = la de coche_color) y brillo (refl_esp) x el factor, en enteros, solo los trozos que cambian.
   El reflejo (coche_reflejo) esta quitado desde la Rev 2.7 (-DCON_REFLEJO): con el, estos efectos NO se aplican. La
-  pintura sin entorno (tipo 1), ruedas e interior no cambian.
+  pintura sin entorno (tipo 1), ruedas e interior no cambian (PENDIENTE: el tipo 1 lleva el color en el vertice y
+  no hay copia del original; haria falta otra tabla por vertice y no se ha hecho).
 - Medido SOLO en Flycast (-DDIAG_MS, linea LUZMS; medias de ~50 s de piloto): rayos 0,68 ms/cuadro en PALM y 0,40 en
   LASV; luz_aplica 0,17 / 0,10 ms. "dib" (CPU del cuadro) PALM 19,0 -> 20,0 ms, LASV 20,3 -> 20,3 ms (ruido de una
   pasada; sin perdida de fps visible en Flycast, no medido en la consola). RAM al arrancar 529K libres,
   `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory".
+- Rev 3.9.5 (rama luces2), medido SOLO en Flycast (-DDIAG_MS, medias de LUZMS de ~50 s de piloto; antes = Rev 3.9.4,
+  las mismas pruebas): PALM rayos 0,675 -> 0,656 ms, luz_aplica 0,169 -> 0,174 ms (total 0,844 -> 0,830); LASV arbol
+  1 clave 7 rayos 0,394 -> 0,391, luz_aplica 0,102 -> 0,104 (0,496 -> 0,495). "dib" PALM 19,8 -> 19,6 ms, LASV 20,0
+  -> 19,7 ms (ruido de una pasada). En el tunel luz_aplica va en cada cuadro pero el rayo del sol no se tira. RAM al
+  arrancar 529K libres (538K en el GDI congelado), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". No medido en
+  la consola.
