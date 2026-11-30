@@ -9444,3 +9444,30 @@ marcha del PS2 (SUPUESTO).
   las ventanillas: 31 mallas en el 250 GTO) se mezclan por el alfa del vertice, CRISTAL_ALFA = 0,5 (coche_reflejo),
   con MODULATEALPHA: el reflejo y el tinte encima y el habitaculo detras. -DCRISTAL_SUMA: como antes. En Flycast se
   ven el piloto y la acompanante por la luneta (250 GTO, PALM).
+
+## Sombras y luces de tunel sobre el coche (rama luces, 2026-11-30; DESVIACION pedida)
+El original no hace ninguna de las dos. `-DSIN_SOMBRA_COCHE` y `-DSIN_LUZ_TUNEL` vuelven a lo de antes (con las dos,
+el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (demo/main.c).
+- Rayos (luces_rayos, tras nodos_visibles_todos): 2 por cuadro contra las mallas opacas y de recorte (listas 0 y 1)
+  de la etapa, la union y la siguiente, de los nodos visibles cerca del coche. Lista de tramos cercanos que se rehace
+  barriendo 1/32 de los tramos en cada cuadro; esfera del nodo, de la malla y triangulos (Moller sin division; se
+  saltan las mallas y los triangulos por debajo del origen: el suelo); los carteles girados hacia el rayo. Tope de
+  LUZ_TRI_MAX = 320 triangulos por cuadro: si se pasa, ese rayo no cuenta.
+- Sombra: un rayo hacia el sol (la luz 1, como sol_pantalla) desde uno de tres puntos del coche (delante, centro,
+  detras, a 1,05 m; uno por cuadro), hasta 60 m. Factor por zona filtrado (x 0,35 por rayo: 6-9 cuadros de subida y
+  bajada), SOMB_OSCURO = 0,5 en la sombra; interpolado por la z del vertice (eje del coche): la sombra recorre el coche.
+  DIFERENCIA: los arboles de recorte tapan con su rectangulo entero (no por texel), como en el rayo del sol.
+- Tunel: deteccion por rayos (arriba 30 m; izquierda / derecha 25 m, uno por cuadro): techo y una pared = tunel; tun_f
+  sube y baja en ~0,5 s. NO se usa la bandera 0x200 de 4A25F0 (es de toda la etapa: METR y GHOS). Dentro: x
+  TUNEL_OSCURO = 0,6 y una franja por lampara, que con yo.s recorre el coche de delante hacia atras (mas en lo que
+  mira arriba), hasta la luz de antes (1,0; no la supera). Separacion de las lamparas FIJA, TUNEL_SEP = 8 m para todos
+  los tuneles (DIFERENCIA: no se ha sacado de los datos por falta de tiempo).
+- Aplicacion (luz_aplica, tras coche_entorno, cuadros alternos): 32 trozos a lo largo del coche; por vertice de las
+  mallas de entorno (tipos 2 y 3) el trozo y lo que mira arriba se calculan al cargar el coche (2 bytes por vertice);
+  pintura (refl_ofs0 = la de coche_color) y brillo (refl_esp) x el factor, en enteros, solo los trozos que cambian.
+  El reflejo (coche_reflejo) esta quitado desde la Rev 2.7 (-DCON_REFLEJO): con el, estos efectos NO se aplican. La
+  pintura sin entorno (tipo 1), ruedas e interior no cambian.
+- Medido SOLO en Flycast (-DDIAG_MS, linea LUZMS; medias de ~50 s de piloto): rayos 0,68 ms/cuadro en PALM y 0,40 en
+  LASV; luz_aplica 0,17 / 0,10 ms. "dib" (CPU del cuadro) PALM 19,0 -> 20,0 ms, LASV 20,3 -> 20,3 ms (ruido de una
+  pasada; sin perdida de fps visible en Flycast, no medido en la consola). RAM al arrancar 529K libres,
+  `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory".
