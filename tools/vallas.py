@@ -18,7 +18,7 @@ docs/PARIDAD.md, "Vallas de patrocinadores (DESVIACION pedida por el usuario)").
   bits, con mipmaps o sin ellos; las banderas y el D adjust se quedan) y con la misma orientacion que el AMD de la
   textura (las vallas van guardadas del reves, como las dibuja el juego): se compara la textura con la de referencia
   (SEG00 t102, guardada del reves en vertical) en sus cuatro volteos. El logo se recorta al chip y su texto (luz > LOGO_LUZ, sin el halo), se
-  encaja centrado (en las de 128x64, de alto) y lo demas se rellena de su fondo (el color de sus esquinas). El alfa es
+  encaja centrado (en las apaisadas, la franja central con el texto llena la valla) y lo demas se rellena de su fondo (el color de sus esquinas). El alfa es
   el de la textura de antes.
 
 Que textura es de que marca: REFS (etapa, textura) de la conversion de SLES-53998 de este repositorio (la hoja de
@@ -106,6 +106,8 @@ def logo_en(L, w, h):
     """el logo encajado y centrado en w x h (RGB), lo demas de su fondo"""
     from PIL import Image
     c, fondo = L; ch, cw = c.shape[:2]; m = 0.98
+    if w > h:                                     # valla apaisada: la franja central del chip (el texto), que la llene
+        bh = int(round(cw * h / w)); y0 = (ch - bh) // 2; c = c[y0:y0 + bh]; ch = bh; m = 1.0
     s = min(w * m / cw, h * m / ch); nw, nh = max(1, int(round(cw * s))), max(1, int(round(ch * s)))
     r = np.asarray(Image.fromarray(c).resize((nw, nh), Image.LANCZOS))
     o = np.zeros((h, w, 3), np.uint8); o[:] = np.rint(fondo).astype(np.uint8)
