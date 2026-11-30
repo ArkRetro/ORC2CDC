@@ -9318,3 +9318,10 @@ Queda: la sensibilidad con los textos del original (Baja / Normal / Alta: no se 
 direccion con otras filas; las disposiciones B..D y F..K no se han conducido; el 16:9 solo se ha mirado en una
 carrera corta (el recorte de los bordes, el sol y los rotulos 3D con FXH sin recorrer); el papel exacto de los bits de
 marcha del PS2 (SUPUESTO).
+
+## Cristales semitransparentes (Rev 3.9.3 / Mod 2.15.3, 2026-11-30; DESVIACION pedida)
+- "Semitransparentes los parabrisas de los Ferrari": los cristales del coche (CEX2 tipo 3, antes sumados a lo de
+  detras con ONE + ONE, y los de tipo 2 de la lista translucida, que en casi todos los Ferrari son el parabrisas y
+  las ventanillas: 31 mallas en el 250 GTO) se mezclan por el alfa del vertice, CRISTAL_ALFA = 0,5 (coche_reflejo),
+  con MODULATEALPHA: el reflejo y el tinte encima y el habitaculo detras. -DCRISTAL_SUMA: como antes. En Flycast se
+  ven el piloto y la acompanante por la luneta (250 GTO, PALM).
