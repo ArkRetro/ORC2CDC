@@ -13765,26 +13765,36 @@ static void coche_entorno(matrix_t mc)
    octava parte de los tramos de mallas en cada cuadro), por la esfera del nodo, la de la malla y sus triangulos
    (rayo_tri, como el rayo del sol de sol_rayo_malla; los carteles girados hacia el rayo).
    - Sombra: un rayo hacia el sol (la direccion de la luz 1, la de sol_pantalla) desde uno de tres puntos del coche
-     (delante, centro y detras, a 1,05 m; uno por cuadro) hasta SOMB_LARGO. Cada zona lleva un factor filtrado en el
-     tiempo (SOMB_K por rayo: unos 6-9 cuadros de subida y bajada) que luz_aplica interpola por la z del vertice en el
-     modelo (el eje del coche): la sombra recorre el coche de delante hacia atras.
-   - Tunel: un rayo desde el techo del coche (arriba 30 m, izquierda o derecha 14 m; uno por cuadro); con techo y
-     paredes a los dos lados se esta en un tunel (tun_f sube y baja en ~0,5 s). Dentro, la pintura y el brillo x
+     (delante, centro y detras, a 1,05 m; uno por cuadro; y a un lado, en medio o al otro, SOMB_LADO: penumbra) hasta
+     SOMB_LARGO. Cada zona lleva un factor filtrado en el tiempo (SOMB_K por rayo) que luz_aplica interpola por la z
+     del vertice en el modelo (el eje del coche): la sombra recorre el coche de delante hacia atras. Lo oscuro sale de
+     la luz de la etapa (somb_osc: ambiente / (ambiente + sol), entre SOMB_OSCURO y SOMB_CLARO); un arbol de recorte
+     (lista 1, que tapa con su rectangulo entero) solo SOMB_RECORTE de eso.
+   - Tunel: un rayo desde el techo del coche (arriba TUNEL_TECHO m a 2,2 m a la izquierda y a la derecha, o a una
+     pared a 25 m; uno por cuadro); con techo bajo a los dos lados y una pared durante TUNEL_MIN m de ruta se esta en
+     un tunel (tun_f sube y baja en ~0,5 s); dentro no se tira el rayo del sol. Dentro, la pintura y el brillo x
      TUNEL_OSCURO mas una franja (TUNEL_ANCHO) por cada lampara del techo, a TUNEL_SEP m fijos (DIFERENCIA: la
      separacion no sale de los datos), que con la posicion en la ruta (yo.s) recorre el coche de delante hacia atras;
-     mas en lo que mira hacia arriba (la normal).
-   luz_aplica (en cuadros alternos, tras coche_entorno) cambia el desplazamiento (la pintura de coche_color, guardada
+     mas en lo que mira hacia arriba (la normal); y en la franja se suma la luz de la lampara (TUNEL_COLOR, TUNEL_SUMA).
+   luz_aplica (la sombra en cuadros alternos, el tunel en todos; tras coche_entorno) cambia el desplazamiento (la pintura de coche_color, guardada
    en refl_ofs0) y el color del brillo (refl_esp) de las mallas de entorno (tipos 2 y 3: carroceria y cristales); la
    pintura sin entorno (tipo 1), ruedas e interior no cambian. Con -DCON_REFLEJO (coche_reflejo) no se aplica */
 #ifdef LUCES_COCHE
 #define SOMB_N 3
 #ifndef SOMB_OSCURO
-#define SOMB_OSCURO 0.5f                                        /* lo que queda de la luz en la sombra */
+#define SOMB_OSCURO 0.5f                                        /* lo mas oscuro de la sombra (sol fuerte, poco ambiente) */
+#endif
+#ifndef SOMB_CLARO
+#define SOMB_CLARO 0.88f                                        /* lo menos oscuro (de noche, etapas oscuras) */
+#endif
+#ifndef SOMB_RECORTE
+#define SOMB_RECORTE 0.55f                                      /* parte de la sombra de un arbol de recorte (lista 1) */
 #endif
 #ifndef SOMB_LARGO
 #define SOMB_LARGO 60.0f                                        /* hasta donde se busca lo que tapa el sol (m) */
 #endif
-#define SOMB_K 0.35f                                            /* filtro por rayo de la zona (cada 3 cuadros) */
+#define SOMB_K 0.22f                                            /* filtro por rayo de la zona (cada 3 cuadros; Rev 3.9.5: 0,35) */
+#define SOMB_LADO 0.55f                                         /* el origen del rayo, a un lado y a otro (m): penumbra */
 #ifndef TUNEL_SEP
 #define TUNEL_SEP 8.0f                                          /* separacion de las lamparas del techo (m, fija) */
 #endif
@@ -13792,13 +13802,26 @@ static void coche_entorno(matrix_t mc)
 #define TUNEL_OSCURO 0.6f                                       /* el coche dentro del tunel, fuera de la franja */
 #endif
 #ifndef TUNEL_FRANJA
-#define TUNEL_FRANJA 0.9f                                       /* lo que suma la franja en el centro */
+#define TUNEL_FRANJA 1.0f                                       /* lo que devuelve la franja en el centro (hasta la luz de antes) */
+#endif
+#ifndef TUNEL_SUMA
+#define TUNEL_SUMA 0.42f                                        /* la luz de la lampara que se suma en el centro de la franja */
+#endif
+#ifndef TUNEL_COLOR
+#define TUNEL_COLOR 0x00FFE6BEu                                 /* su color: blanco calido (las lamparas del techo de LASV) */
 #endif
 #ifndef TUNEL_ANCHO
-#define TUNEL_ANCHO 1.0f                                        /* medio ancho de la franja (m) */
+#define TUNEL_ANCHO 1.9f                                        /* medio ancho de la franja (m; Rev 3.9.5: 1,0) */
+#endif
+#ifndef TUNEL_TECHO
+#define TUNEL_TECHO 14.0f                                       /* techo bajo: los rayos hacia arriba (m) */
+#endif
+#ifndef TUNEL_MIN
+#define TUNEL_MIN 22.0f                                         /* metros de ruta seguidos con techo y pared (no un puente) */
 #endif
 typedef struct { float o[3], d[3], tmax; int res; } lrayo_t;
-static float somb_f[SOMB_N] = { 1, 1, 1 }, tun_f;               /* factores filtrados */
+static float somb_f[SOMB_N] = { 1, 1, 1 }, tun_f, somb_osc = SOMB_OSCURO;   /* factores filtrados; la sombra de la etapa */
+static float tun_s0; static int tun_cand, tun_si, tun_no;                 /* donde empezo el techo; tunel confirmado; rayos sin el */
 static uint32_t tun_bits, luz_cuadro, luz_tri;                  /* luz_tri: triangulos que quedan en el cuadro */
 static uint16_t luz_lut_ant[LUZ_NB];                            /* el factor aplicado a cada trozo (256 = 1) */
 #ifndef LUZ_TRI_MAX
@@ -13867,7 +13890,7 @@ static void luces_rayos(matrix_t mc, int on)
 {
     lrayo_t R[2]; int nr = 0, ns = 0, i, j; uint64_t t0 = timer_us_gettime64(); uint32_t c, tot = 0, b0, b1;
     const modelo_t *const T[3] = { &etapa, &uni, &sig }; float alc = 0; const int zs = luz_cuadro % 3, zt = (luz_cuadro / 3) % 3;
-    if (!on || cur_nodo < 0) { for (i = 0; i < SOMB_N; i++) somb_f[i] = 1; tun_f = 0; tun_bits = 0; luz_ncand[0] = luz_ncand[1] = 0; luz_barre = 0; return; }
+    if (!on || cur_nodo < 0) { for (i = 0; i < SOMB_N; i++) somb_f[i] = 1; tun_f = 0; tun_bits = 0; tun_cand = tun_si = tun_no = 0; luz_ncand[0] = luz_ncand[1] = 0; luz_barre = 0; return; }
     luz_cuadro++; luz_tri = LUZ_TRI_MAX;
     /* la lista de tramos cercanos: una octava parte de los tramos (listas 0 y 1 de los tres modelos) en cada cuadro */
     for (i = 0; i < 3; i++) if (T[i]->tr && T[i]->nodos) tot += T[i]->tr_ini[2] - T[i]->tr_ini[0];
@@ -13891,19 +13914,26 @@ static void luces_rayos(matrix_t mc, int on)
     luz_barre = b0;
     if (b0 >= tot) { luz_cu = !luz_cu; luz_ncand[!luz_cu] = 0; luz_barre = 0; }
 #ifndef SIN_SOMBRA_COCHE
-    if (sol_ok && sol_int > 0) {
-        float v[16], d[3], lq;
+    if (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f)) {  /* (en el tunel no hay sol: sin el rayo) */
+        float v[16], d[3], lq, sd, sa, so;
         luz_actual(1, v, d); lq = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        /* lo que queda en la sombra: el ambiente de arriba frente al ambiente + el sol (de noche, casi nada) */
+        sd = 0.3f * v[0] + 0.59f * v[1] + 0.11f * v[2]; sa = 0.3f * v[6] + 0.59f * v[7] + 0.11f * v[8];
+        so = sa + sd > 0.01f ? sa / (sa + sd) : SOMB_CLARO; so = so < SOMB_OSCURO ? SOMB_OSCURO : so > SOMB_CLARO ? SOMB_CLARO : so;
+        somb_osc += (so - somb_osc) * 0.05f;
         if (lq > 0 && -d[1] / lq > 0.08f) {                     /* (el sol sobre el horizonte) */
-            float z = luz_z0 + (luz_z1 - luz_z0) * (0.12f + 0.38f * zs);   /* delante (-z), centro, detras */
-            for (j = 0; j < 3; j++) { R[0].o[j] = mc[3][j] + 1.05f * mc[1][j] + z * mc[2][j]; R[0].d[j] = -d[j] / lq; }
+            float z = luz_z0 + (luz_z1 - luz_z0) * (0.12f + 0.38f * zs), x = (float)((int)((luz_cuadro / 3) % 3) - 1) * SOMB_LADO;
+            for (j = 0; j < 3; j++) { R[0].o[j] = mc[3][j] + 1.05f * mc[1][j] + z * mc[2][j] + x * mc[0][j]; R[0].d[j] = -d[j] / lq; }
             R[0].tmax = SOMB_LARGO; R[0].res = 0; nr = ns = 1;
         }
     }
 #endif
 #ifndef SIN_LUZ_TUNEL
-    for (j = 0; j < 3; j++) { R[nr].o[j] = mc[3][j] + 1.3f * mc[1][j]; R[nr].d[j] = zt == 0 ? (j == 1) : (zt == 1 ? -1 : 1) * mc[0][j]; }
-    R[nr].tmax = zt == 0 ? 30.0f : 25.0f; R[nr].res = 0; nr++;
+    {   /* zt 0 y 1: hacia arriba a 2,2 m a la izquierda y a la derecha (techo bajo a los dos lados); 2: una pared */
+        const float sx = zt == 0 ? -2.2f : zt == 1 ? 2.2f : 0.0f, sp = ((luz_cuadro / 9) & 1) ? 1.0f : -1.0f;
+        for (j = 0; j < 3; j++) { R[nr].o[j] = mc[3][j] + 1.3f * mc[1][j] + sx * mc[0][j]; R[nr].d[j] = zt < 2 ? (j == 1) : sp * mc[0][j]; }
+        R[nr].tmax = zt < 2 ? TUNEL_TECHO : 25.0f; R[nr].res = 0; nr++;
+    }
 #endif
     for (i = 0; i < nr; i++) alc = R[i].tmax > alc ? R[i].tmax : alc;
     alc += 3.0f;
@@ -13930,16 +13960,28 @@ static void luces_rayos(matrix_t mc, int on)
                 const malla_t *m = mo->mallas + k;
                 if (m->n >= 3) R[j].res = lrayo_malla(mo, m, cart, R + j);
                 if (R[j].res < 0) goto sin_tri;
+                if (R[j].res && l) R[j].res = 2;                /* (un arbol de recorte: sombra parcial) */
             }
         }
     }
     if (0) { sin_tri: luz_dg_hit[2]++; luz_us += (uint32_t)(timer_us_gettime64() - t0); return; }   /* (el rayo no cuenta) */
-    if (ns) { somb_f[zs] += ((R[0].res ? SOMB_OSCURO : 1.0f) - somb_f[zs]) * SOMB_K; luz_dg_hit[0] += R[0].res; }
+    if (ns) {
+        const float o = !R[0].res ? 1.0f : R[0].res == 1 ? somb_osc : 1.0f - (1.0f - somb_osc) * SOMB_RECORTE;
+        somb_f[zs] += (o - somb_f[zs]) * SOMB_K; luz_dg_hit[0] += R[0].res != 0;
+    }
     else for (i = 0; i < SOMB_N; i++) somb_f[i] += (1.0f - somb_f[i]) * SOMB_K;
 #ifndef SIN_LUZ_TUNEL
-    {   /* (bits 0-2: lo ultimo de arriba, izquierda y derecha; tunel: techo y una pared) */
-        tun_bits = (tun_bits & ~(1u << zt)) | (uint32_t)R[ns].res << zt; luz_dg_hit[1] += R[ns].res;
-        tun_f += (((tun_bits & 1) && (tun_bits & 6) ? 1.0f : 0.0f) - tun_f) * 0.06f;
+    {   /* bits 0-1: techo a la izquierda y a la derecha; 2-3: pared a la izquierda y a la derecha (lo ultimo de cada
+           uno). Tunel: techo bajo a los dos lados y una pared, durante TUNEL_MIN m de ruta seguidos (un puente o un
+           paso elevado con una pared al lado no llega); se deja tras 6 cuadros seguidos sin ello */
+        const int bt = zt < 2 ? zt : 2 + (int)((luz_cuadro / 9) & 1), h = R[ns].res != 0, si = (tun_bits & 3) == 3 && (tun_bits & 12);
+        tun_bits = (tun_bits & ~(1u << bt)) | (uint32_t)h << bt; luz_dg_hit[1] += h;
+        if (si) {
+            tun_no = 0;
+            if (!tun_cand) { tun_cand = 1; tun_s0 = yo.s; }
+            if (fabsf(yo.s - tun_s0) >= TUNEL_MIN) tun_si = 1;
+        } else if (++tun_no >= 6) tun_cand = tun_si = 0;
+        tun_f += ((tun_si ? 1.0f : 0.0f) - tun_f) * 0.06f;
         if (tun_f < 0.002f) tun_f = 0;
     }
 #endif
@@ -13953,28 +13995,36 @@ static inline uint32_t luz_mul(uint32_t q, uint32_t f)          /* f <= 256 */
 {
     return (q & 0xFF000000u) | ((((q & 0x00FF00FFu) * f) >> 8) & 0x00FF00FFu) | ((((q & 0x0000FF00u) * f) >> 8) & 0x0000FF00u);
 }
+static inline uint32_t luz_suma(uint32_t a, uint32_t b)         /* a + b por canal (rgb), saturando; el alfa de a */
+{
+    const uint32_t s = ((a & 0x7F7F7Fu) + (b & 0x7F7F7Fu)) ^ ((a ^ b) & 0x808080u);
+    const uint32_t c = ((a & b) | ((a | b) & ~s)) & 0x808080u;
+    return (a & 0xFF000000u) | ((s | ((c >> 7) * 0xFFu)) & 0xFFFFFFu);
+}
 static void luz_aplica(void)
 {
     const float s0 = somb_f[0], s1 = somb_f[1], s2 = somb_f[2], tf = tun_f, dz = (luz_z1 - luz_z0) * (1.0f / LUZ_NB);
     const float zf = luz_z0 + (luz_z1 - luz_z0) * 0.12f, zc = (luz_z0 + luz_z1) * 0.5f, zt = luz_z0 + (luz_z1 - luz_z0) * 0.88f;
     const float k01 = (s1 - s0) / (zc - zf), k12 = (s2 - s1) / (zt - zc), isep = 1.0f / TUNEL_SEP, sc = yo.s * isep;
     const int lu = s0 < 0.995f || s1 < 0.995f || s2 < 0.995f || tf > 0.0f;
-    uint16_t lb[LUZ_NB], lf[LUZ_NB]; uint8_t cb[LUZ_NB]; uint64_t t0; uint32_t k, i, b, nc = 0; const uint8_t *bn = luz_bin, *up = luz_bin + luz_tot;
+    uint16_t lb[LUZ_NB], lf[LUZ_NB]; uint8_t cb[LUZ_NB]; uint32_t la[LUZ_NB]; uint64_t t0; uint32_t k, i, b, nc = 0; const uint8_t *bn = luz_bin, *up = luz_bin + luz_tot;
     if (!luz_bin || !refl_ofs0 || !refl_pos || !refl_esp || !coche.ofs || (!lu && !luz_sucio)) return;
-    if ((luz_cuadro & 1) && lu && luz_lut_ok) return;           /* (cuadros alternos; al acabar, enseguida) */
+    if ((luz_cuadro & 1) && lu && luz_lut_ok && tf <= 0.0f) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
     t0 = timer_us_gettime64();
     for (b = 0; b < LUZ_NB; b++) {
         const float z = luz_z0 + (b + 0.5f) * dz, zz = z < zf ? zf : z > zt ? zt : z;
-        float fa = zz < zc ? s1 + (zz - zc) * k01 : s1 + (zz - zc) * k12, fb = 0;
+        float fa = zz < zc ? s1 + (zz - zc) * k01 : s1 + (zz - zc) * k12, fb = 0, fs = 0;
         fa += (1.0f - fa) * tf;                                 /* (en el tunel no hay sol) */
         if (tf > 0.0f) {                                        /* la lampara mas cercana a este trozo (en la ruta) */
             float u = sc - z * isep, w;
-            u -= floorf(u); w = 1.0f - fabsf(u - 0.5f) * (TUNEL_SEP / TUNEL_ANCHO); w = w > 0 ? w * w : 0;
-            fb = fa * tf * TUNEL_FRANJA * w;
+            u -= floorf(u); w = 1.0f - fabsf(u - 0.5f) * (TUNEL_SEP / TUNEL_ANCHO); w = w > 0 ? w * w * (3.0f - 2.0f * w) : 0;
+            fb = fa * tf * TUNEL_FRANJA * w; fs = tf * TUNEL_SUMA * w;   /* (fs: la luz de la lampara, sumada) */
             fa *= 1.0f - tf * (1.0f - TUNEL_OSCURO);
         }
-        if (!lu) { fa = 1; fb = 0; }
+        if (!lu) { fa = 1; fb = fs = 0; }
         lb[b] = (uint16_t)(fa * 256.0f + 0.5f); lf[b] = (uint16_t)(fb * 256.0f + 0.5f);
+        la[b] = fs > 0.004f ? luz_mul(TUNEL_COLOR, (uint32_t)(fs * 256.0f)) : 0;
+        if (la[b] && !lf[b]) lf[b] = 1;                         /* (que se rehaga) */
         cb[b] = !luz_lut_ok || lb[b] != luz_lut_ant[b] || lf[b] || (luz_lut_ant[b] & 0x8000); nc += cb[b];
         luz_lut_ant[b] = lb[b] | (lf[b] ? 0x8000 : 0);
     }
@@ -13991,6 +14041,7 @@ static void luz_aplica(void)
             if (!cb[b]) continue;
             f = lb[b] + ((lf[b] * up[p0 + i]) >> 8); f = f > 256 ? 256 : f;
             ofs[i] = luz_mul(o0[i], f); v[i].c = luz_mul(c0, f);
+            if (la[b]) ofs[i] = luz_suma(ofs[i], luz_mul(la[b], up[p0 + i]));   /* la lampara, mas en lo que mira arriba */
         }
     }
     luz_us_ap += (uint32_t)(timer_us_gettime64() - t0);
