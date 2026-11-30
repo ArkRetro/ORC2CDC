@@ -961,7 +961,19 @@ FRIO static void compila_cab(modelo_t *m, uint32_t i, int especular)   /* especu
         cx.gen.fog_type = f ? PVR_FOG_DISABLE : PVR_FOG_TABLE; cx.gen.culling = PVR_CULLING_NONE;
         cx.txr.env = PVR_TXRENV_MODULATE;
         if (especular) cx.gen.specular = PVR_SPECULAR_ENABLE;   /* textura x color + desplazamiento (oargb) */
-        if (especular & 2) { cx.blend.src = PVR_BLEND_ONE; cx.blend.dst = PVR_BLEND_ONE; }   /* sumada a lo de detras */
+#ifndef CRISTAL_SUMA
+        if (especular && t->lista == 2) { cx.gen.alpha = PVR_ALPHA_ENABLE; cx.txr.env = PVR_TXRENV_MODULATEALPHA; }   /* (cristales de tipo 2: el alfa del vertice) */
+#endif
+        if (especular & 2) {                                    /* los cristales del coche (CEX2 tipo 3) */
+#ifdef CRISTAL_SUMA
+            cx.blend.src = PVR_BLEND_ONE; cx.blend.dst = PVR_BLEND_ONE;   /* sumada a lo de detras (antes de la 3.9.3) */
+#else
+            /* DESVIACION (pedido del usuario, 2026-11-30: "semitransparentes los parabrisas"): mezcla por el alfa del
+               vertice (CRISTAL_ALFA, en coche_reflejo): el reflejo y el tinte encima y el habitaculo detras a la vista */
+            cx.blend.src = PVR_BLEND_SRCALPHA; cx.blend.dst = PVR_BLEND_INVSRCALPHA;
+            cx.gen.alpha = PVR_ALPHA_ENABLE; cx.txr.env = PVR_TXRENV_MODULATEALPHA;
+#endif
+        }
         /* sombra del coche (sombra_dibuja): la recibe lo opaco y lo recortado de la escena y del trafico; el coche del
            jugador no (el original lo dibuja despues de oscurecer) */
         if (m != &coche && m != &chr && t->lista != 2) { cx.fmt.modifier = true; cx.gen.modifier_mode = false; }   /* cheap shadow */
@@ -13263,6 +13275,9 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
 /* DESVIACION (pedido del usuario, 2026-11-28: "bajar un 25 % el brillo de la carroceria de los coches"): la pintura y el
    reflejo de las mallas de la carroceria (tipo 2 del CEX2) x 0,75, en carrera y en el menu */
 #define CARRO_BRILLO 0.75f
+#ifndef CRISTAL_ALFA
+#define CRISTAL_ALFA 0.5f                                       /* opacidad de los cristales del coche (Rev 3.9.3) */
+#endif
 static uint32_t cex_mul(uint32_t c, uint32_t luz)
 {
     return 0xFF000000u | ((((c >> 16) & 255) * luz / 255) << 16) | ((((c >> 8) & 255) * luz / 255) << 8) | ((c & 255) * luz / 255);
@@ -13832,7 +13847,15 @@ static void coche_reflejo(matrix_t mc, int mapa)
         const cex_t *e = cex_m + k; const malla_t *m = coche.mallas + e->malla; vert_t *v = coche.verts + m->v0;
         const uint32_t *vd = cex_vd + e->v0; const uint32_t nv = m->n, c0 = refl_esp ? refl_esp[k] : 0xFFFFFFFFu;
         const float br = e->tipo == 2 ? CARRO_BRILLO : 1.0f;    /* (la carroceria: tipo 2; los cristales, 3) */
-        const float er = br * (float)((c0 >> 16) & 255), eg = br * (float)((c0 >> 8) & 255), eb = br * (float)(c0 & 255); const uint32_t ea = c0 & 0xFF000000u;
+        const float er = br * (float)((c0 >> 16) & 255), eg = br * (float)((c0 >> 8) & 255), eb = br * (float)(c0 & 255);
+#ifdef CRISTAL_SUMA
+        const uint32_t ea = c0 & 0xFF000000u;
+#else
+        /* (cristales semitransparentes: los de tipo 3 y los de tipo 2 de la lista translucida, que en casi todos los
+           Ferrari son el parabrisas y las ventanillas) */
+        const int cris = e->tipo == 3 || (e->tipo == 2 && e->malla >= coche.inicio[2] && e->malla < coche.inicio[3]);
+        const uint32_t ea = cris ? (uint32_t)(CRISTAL_ALFA * 255.0f) << 24 : c0 & 0xFF000000u;
+#endif
         const uint32_t *o0 = refl_ofs0 && refl_pos && coche.ofs ? refl_ofs0 + refl_pos[k] : NULL; uint32_t *ofs = coche.ofs ? coche.ofs + m->v0 : NULL;
         if (e->tipo < 2) continue;
         p = m->nodo < 0 ? 0 : (m->nodo >> 8) & 0xFF; if (p >= NPZ) p = 0;
