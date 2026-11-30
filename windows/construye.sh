@@ -4,6 +4,7 @@
 # (compilado aqui con KallistiOS), el IP.BIN de makeip y dependencias libres: Python embebido de python.org, numpy,
 # scipy, Pillow e imageio-ffmpeg (con su ffmpeg.exe) de PyPI, y las partes en C de tools/c compiladas con mingw-w64.
 # Nada del disco (ni de la ROM / BIOS): los datos los hace el programa en el PC del usuario desde su ISO.
+# LOGO=logo.png: el logo del usuario para las vallas de AMD (programa/logo/; no va en el repositorio).
 # Salida: <salida>/OutRun2DC.zip y, si pasa de 29 MB, tambien partido (zip -s 29m: OutRun2DC_partes.zip + .z01...).
 # Necesita: curl, pip (python3 -m pip download), zip/unzip, x86_64-w64-mingw32-gcc (apt install mingw-w64) y
 # KallistiOS (tools/instala_entorno.sh). Los paquetes descargados se guardan en <salida>/descargas (se reutilizan).
@@ -67,6 +68,9 @@ cp "$REPO/demo/decor_tabla.h" "$G/tools/"                       # (tools/aligera
 mkdir -p "$G/tools/c"; cp "$REPO"/tools/c/{pvs,visible,musica,reflejo}.c "$G/tools/c/"
 cp "$REPO/windows/outrun2dc.py" "$G/"
 [ "$PROGRAMA" = taxi ] && cp "$REPO/windows/outrun_taxi.py" "$G/"
+# LOGO=logo.png (Rev 3.9.7): el logo del usuario para las vallas de AMD (tools/vallas.py) en programa/logo/; es del
+# usuario: va en el paquete, nunca en el repositorio. Sin LOGO, el paso de las vallas solo las quita.
+if [ -n "${LOGO:-}" ]; then mkdir -p "$G/logo"; cp "$LOGO" "$G/logo/$(basename "$LOGO")"; echo "   logo: $(basename "$LOGO")"; fi
 for f in $BAT $LEEME; do sed 's/\r*$/\r/' "$REPO/windows/$f" > "$P/$f"; done
 {
     printf 'Componentes de este paquete y sus licencias\r\n\r\n'

@@ -19,7 +19,11 @@ Como:
  4. Mismo formato (VQ con el mismo libro de n entradas, o 16 bits; con mipmaps si los tenia) y mismo tamano: solo se
     cambian los bytes de esa textura en su sitio; el resto del fichero queda igual (vale para el taxi de la Mod, que no
     se regenera con conv_coche). La misma textura de origen da los mismos bytes (cache por contenido; k-means sin tope
-    de tiempo), asi COCHEnn y COCHEnnL siguen iguales entre si."""
+    de tiempo), asi COCHEnn y COCHEnnL siguen iguales entre si.
+ 5. Repetible (tools/regenera.py, entrega): un coche que ya lleva el texto no se toca. La marca esta en la propia
+    textura: si pintarla otra vez apenas la cambia (menos del YA_FRAC de los texeles con mas de YA_DIF de diferencia en
+    algun canal: solo el ruido de la VQ), ya estaba pintada, y el fichero entero se queda como esta (en el taxi, la
+    matricula grande lo marca; pintar otra vez la de dos lineas cogeria la otra linea)."""
 import os, re, sys, hashlib
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -134,6 +138,13 @@ def codifica(a, w, h, fmt, original):
 
 
 CACHE = {}
+YA_DIF, YA_FRAC = 40, 0.01                                       # (pintada otra vez: ~0 %; sin pintar: del 16 al 34 %)
+
+
+def ya_pintada(der, texto):
+    p = pinta(der, texto)
+    if p is None: return False
+    return (np.abs(p[..., :3].astype(int) - der[..., :3].astype(int)).max(-1) > YA_DIF).mean() < YA_FRAC
 
 
 def trata(b, texto, nombre='', info=None):
@@ -149,6 +160,7 @@ def trata(b, texto, nombre='', info=None):
         rev, esp = orientacion(d, mallas)
         der = a[::-1] if rev else a
         der = der[:, ::-1] if esp else der
+        if ya_pintada(np.ascontiguousarray(der), texto): return None, 'ya'
         clave = hashlib.sha1(orig + bytes([rev, esp]) + texto.encode() + str((w, h, fmt)).encode()).digest()
         if clave not in CACHE:
             p = pinta(np.ascontiguousarray(der), texto)
@@ -178,6 +190,7 @@ def main():
         b = open(os.path.join(E, f), 'rb').read()
         if b[:4] != b'ORD7': continue
         nb, hechas = trata(b, texto, f)
+        if hechas == 'ya': print('%s: ya lleva %s' % (f, texto)); continue
         for t, rev, esp, antes, despues, nm in hechas:
             print('%s: textura %d %dx%d, %d malla(s), %s%s' % (f, t, antes.shape[1], antes.shape[0], nm,
                   'del reves' if rev else 'derecha', ', en espejo' if esp else ''))
