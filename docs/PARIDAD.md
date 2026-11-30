@@ -9376,3 +9376,39 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
   -> 19,7 ms (ruido de una pasada). En el tunel luz_aplica va en cada cuadro pero el rayo del sol no se tira. RAM al
   arrancar 529K libres (538K en el GDI congelado), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". No medido en
   la consola.
+
+## Vallas de patrocinadores (DESVIACION pedida por el usuario)
+Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
+SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).
+- Herramienta: tools/vallas.py `entrada/ salida/ trabajo/ --logo logo.png [--info]`, sobre una carpeta de datos ya
+  hecha (como tools/aligera.py y tools/cielos_bk.py: SEGS.PAK con descriptores PAKD, uniones en sus paquetes; en
+  salida/ solo lo que cambia, paquetes rehechos con pak_union.py). El logo lo da el usuario y NO va en el repositorio
+  (tampoco ningun dato del juego). No esta en tools/regenera.py: se pasa a mano al final, despues de cielos_bk.py.
+- Que vallas: las 149 texturas de patrocinadores de la hoja de texturas distintas de las 62 etapas (SEGA 27, AMD 27,
+  Shell 26, Bridgestone 26, Olympus 24, vodafone 19; tabla REFS de (etapa, textura) de la conversion de SLES-53998).
+  En cada etapa y union se buscan por la imagen decodificada (sha1 de los texeles: el indice cambia de una etapa a
+  otra) y, si no esta, por la firma de 16x8 colores (aligera.firma, RMS < 12, en espejo tambien). En los datos de
+  ahora todas salen por la imagen exacta (0 por firma); las uniones (BKnn.DAT, los tres paquetes) no tienen ninguna
+  y los modelos lejanos de las vallas van en la misma etapa con la misma textura (salen con ella).
+- Vodafone, Shell, Bridgestone y Olympus: sus mallas a 0 vertices (como aligera.reescribe; la demo no dibuja las de
+  menos de 3) y sus texturas, ya sin malla, a 8x8 de 16 bits (128 bytes de VRAM; los indices de las demas no
+  cambian). Cada malla lleva una sola textura: el panel con la marca y su marco pintado se van juntos. La trasera y
+  la estructura de madera de la valla (textura de tablas de 64x64, una por etapa, compartida con las vallas de SEGA y
+  AMD) son otras mallas y SE QUEDAN: queda la estructura de madera sin el panel (el usuario pidio dejarla y decirlo).
+  El informe cuenta como "soportes que quedan" las mallas de otra textura del mismo nodo que tocan la esfera de una
+  quitada (cuenta aproximada, por proximidad).
+- AMD: los texeles pasan a ser el logo con el mismo tamano (128x64, 128x128 o 64x64) y el mismo formato (VQ con su
+  libro de n entradas o 16 bits, con o sin mipmaps; banderas y D adjust iguales) y con la orientacion del AMD de la
+  textura (las vallas van guardadas del reves en vertical, como las dibuja el juego; se elige el volteo comparando
+  con la de SEG00 t102 en sus cuatro volteos: todas salen "del reves", flipud). El logo se recorta al chip y su
+  texto (luz > 150, sin el halo), se encaja centrado (las de 128x64, de alto: chip y texto en el centro) y el resto se rellena del color de
+  sus esquinas (negro). El alfa es el de la textura de antes. La misma textura da los mismos bytes (cache por
+  huella): los paquetes deduplican igual.
+- Resultado (clasica, cie/datos; el Mod/Taxi, cie/datos_mod, da lo mismo en mallas): 48 etapas cambian (las 62
+  menos las que no tienen vallas); texturas tratadas por marca (con las copias de las misiones) 52 de cada una;
+  mallas fuera 770 (vodafone 238, Olympus 207, Shell 166, Bridgestone 159); AMD 52 texturas con el logo (27
+  distintas en la clasica, 25 en el Mod), 172 mallas; VRAM de las etapas -821,5 KB en total (Mod -696,4 KB; por
+  etapa, p. ej. SEG00 -23 KB, SEG17 -35 KB).
+- Idempotente: con la misma entrada, la misma salida (VQ sin limite de tiempo, k-means con semilla fija).
+- Probado SOLO en Flycast (ELF de integra 7d55c56 con -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DDIAG_MS; capturas del
+  piloto en PALM y en el arbol de OR2SP): ver el informe de la rama para las rutas de las capturas.
