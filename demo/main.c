@@ -960,6 +960,9 @@ FRIO static void compila_cab(modelo_t *m, uint32_t i, int especular)   /* especu
         cx.gen.fog_type = f ? PVR_FOG_DISABLE : PVR_FOG_TABLE; cx.gen.culling = PVR_CULLING_NONE;
         cx.txr.env = PVR_TXRENV_MODULATE;
         if (especular) cx.gen.specular = PVR_SPECULAR_ENABLE;   /* textura x color + desplazamiento (oargb) */
+#ifndef CRISTAL_SUMA
+        if (especular && t->lista == 2) { cx.gen.alpha = PVR_ALPHA_ENABLE; cx.txr.env = PVR_TXRENV_MODULATEALPHA; }   /* (cristales de tipo 2: el alfa del vertice) */
+#endif
         if (especular & 2) {                                    /* los cristales del coche (CEX2 tipo 3) */
 #ifdef CRISTAL_SUMA
             cx.blend.src = PVR_BLEND_ONE; cx.blend.dst = PVR_BLEND_ONE;   /* sumada a lo de detras (antes de la 3.9.3) */
@@ -13747,7 +13750,10 @@ static void coche_reflejo(matrix_t mc, int mapa)
 #ifdef CRISTAL_SUMA
         const uint32_t ea = c0 & 0xFF000000u;
 #else
-        const uint32_t ea = e->tipo == 3 ? (uint32_t)(CRISTAL_ALFA * 255.0f) << 24 : c0 & 0xFF000000u;   /* (cristales: semitransparentes) */
+        /* (cristales semitransparentes: los de tipo 3 y los de tipo 2 de la lista translucida, que en casi todos los
+           Ferrari son el parabrisas y las ventanillas) */
+        const int cris = e->tipo == 3 || (e->tipo == 2 && e->malla >= coche.inicio[2] && e->malla < coche.inicio[3]);
+        const uint32_t ea = cris ? (uint32_t)(CRISTAL_ALFA * 255.0f) << 24 : c0 & 0xFF000000u;
 #endif
         const uint32_t *o0 = refl_ofs0 && refl_pos && coche.ofs ? refl_ofs0 + refl_pos[k] : NULL; uint32_t *ofs = coche.ofs ? coche.ofs + m->v0 : NULL;
         if (e->tipo < 2) continue;
