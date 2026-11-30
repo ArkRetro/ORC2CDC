@@ -11,8 +11,8 @@ docs/PARIDAD.md, "Vallas de patrocinadores (DESVIACION pedida por el usuario)").
 - Se quedan las vallas de SEGA (y los carteles de SEGA / OutRun, que no son de esta lista).
 - Vodafone, Shell, Bridgestone y Olympus: fuera las mallas que usan sus texturas (n = 0 vertices, como aligera.py: la
   demo no dibuja las mallas de menos de 3). Una malla lleva una sola textura: si el marco o los postes van en la misma
-  malla se van con ella; si son otra malla (otra textura) se quedan y se cuentan ("soportes que quedan": mallas de
-  otra textura en el mismo nodo). Las texturas que se quedan sin ninguna malla pasan a 8x8 de 16 bits (128 bytes en la
+  malla se van con ella; si son otra malla (otra textura: la trasera, el marco y los palos) salen por geometria
+  (trata, "soportes": pequenas, pegadas a una valla grande quitada y no mas cerca de una de SEGA o AMD). Las texturas que se quedan sin ninguna malla pasan a 8x8 de 16 bits (128 bytes en la
   VRAM; los indices de las demas no cambian).
 - AMD: los texeles pasan a ser el logo, del mismo tamano y formato que la textura (VQ con su libro de n entradas o 16
   bits, con mipmaps o sin ellos; las banderas y el D adjust se quedan) y con la misma orientacion que el AMD de la
@@ -56,6 +56,13 @@ LOGO = 'AMD'
 REF_ORIENTA = (0, 102)                           # AMD de SEG00 (128x64): del reves en vertical (flipud del logo)
 UMBRAL = float(os.environ.get('VALLAS_UMBRAL', '12'))
 LADO_VACIA = 8
+SOP_PLANTA = 1.5                                 # soportes: margen en planta (m) alrededor de la valla quitada
+SOP_ARRIBA = 1.5                                 # por encima
+SOP_SUELO = 15.0                                 # por debajo (los palos, hasta el suelo)
+SOP_TOCA = 0.3                                   # y tocan la valla o una pieza suya ya quitada (m)
+SOP_VALLA = 6.0                                  # solo las vallas grandes (de pie, con palos); los letreros pequenos van en un muro
+SOP_LARGO = 0.5                                  # a lo largo de la valla: dentro de su largo mas esto (no el muro de al lado)
+SOP_TAM = 1.0                                    # lado mayor de la caja: como mucho el de la valla mas esto (no edificios)
 LOGO_LUZ = 150                                   # el logo se recorta a lo que pasa de esta luz (sin el halo)
 
 
@@ -169,17 +176,52 @@ def trata(b, d, H, F, L, ori, hechas, inf):
                 assert len(dd) <= remip.A32(texs[t][5]) + 32, (len(dd), texs[t])
                 hechas[hu] = (w, h, texs[t][2], dd, 0.0, v)
             nuevas[t] = hechas[hu][:5]; inf['logo'] += 1; inf['logo_mallas'] += len(usa[t])
-    # soportes: mallas dibujadas de otra textura (no de marca) del mismo nodo que tocan la esfera de una quitada
-    quitadas = set(mallas); sop = []
+    # soportes: las mallas pequenas (de cualquier textura que no sea de marca) que caben en la caja de una valla quitada
+    # agrandada (SOP_PLANTA en planta, SOP_ARRIBA por encima, hasta SOP_SUELO por debajo: los palos) y que no estan mas
+    # cerca de una valla que se queda (SEGA, AMD): fuera tambien (la trasera, el marco y los palos de madera o metal;
+    # los modelos lejanos estan en el mismo sitio y caen igual)
+    sop = []
     if mallas:
-        C = np.asarray(M['c'], float); R = np.asarray(M['r'], float); Q = np.array(sorted(quitadas))
+        V = d['V']['p']; i0 = M['i0'].astype(np.int64); nn = M['n'].astype(np.int64)
+        def caja(k): p = V[i0[k]:i0[k] + nn[k]]; return p.min(0), p.max(0)
+        def eje(k):                                # en planta: centro, direccion larga y media longitud del panel
+            p = V[i0[k]:i0[k] + nn[k]][:, [0, 2]].astype(float); c = p.mean(0)
+            u = np.linalg.svd(p - c, full_matrices=False)[2][0]; return c, u, np.abs((p - c) @ u).max()
+        grandes = [k for k in mallas if (caja(k)[1] - caja(k)[0]).max() >= SOP_VALLA]
+        Q = [caja(k) for k in grandes]; E2 = [eje(k) for k in grandes]
+        Qlo = np.array([q[0] for q in Q]).reshape(-1, 3); Qhi = np.array([q[1] for q in Q]).reshape(-1, 3)
+        ks = [k for k, mm in enumerate(M) if int(mm['ti']) in marca and marca[int(mm['ti'])][0] not in QUITA and nn[k] >= 3]
+        Klo = np.array([caja(k)[0] for k in ks]).reshape(-1, 3); Khi = np.array([caja(k)[1] for k in ks]).reshape(-1, 3)
+        ext = np.array([SOP_PLANTA, SOP_SUELO, SOP_PLANTA]); ext_hi = np.array([SOP_PLANTA, SOP_ARRIBA, SOP_PLANTA])
+        Alo, Ahi = Qlo - ext, Qhi + ext_hi; tam = (Qhi - Qlo).max(1)
+        C = np.asarray(M['c'], float); R = np.asarray(M['r'], float)
+        def dist(c, lo, hi): return np.sqrt((np.maximum(np.maximum(lo - c, c - hi), 0) ** 2).sum(1))
+        def hueco(lo, hi, L, Hh): return np.sqrt((np.maximum(np.maximum(L - hi, lo - Hh), 0) ** 2).sum(1))
+        quitadas = set(mallas); cand = {}
         for k in range(len(M)):
-            if k in quitadas or M[k]['n'] == 0 or int(M[k]['ti']) in marca or int(M[k]['nodo']) not in nodos: continue
-            dd = np.sqrt(((C[Q] - C[k]) ** 2).sum(1))
-            if (dd < np.maximum(R[Q], R[k]) + 0.5).any() and R[k] < 3 * R[Q].max(): sop.append(k)
+            if k in quitadas or nn[k] < 3 or int(M[k]['ti']) in marca: continue
+            c = C[k]
+            if not ((c >= Alo - R[k]) & (c <= Ahi + R[k])).all(1).any(): continue      # descarte rapido
+            lo, hi = caja(k)
+            dentro = ((lo >= Alo) & (hi <= Ahi)).all(1) & ((hi - lo).max() <= tam + SOP_TAM)
+            c2 = ((lo + hi) / 2)[[0, 2]]
+            dentro &= np.array([abs((c2 - c) @ u) <= h + SOP_LARGO for c, u, h in E2], bool)
+            if not dentro.any(): continue
+            cc = (lo + hi) / 2; dq = dist(cc, Qlo, Qhi)[dentro].min()
+            if len(ks) and dist(cc, Klo, Khi).min() <= dq: continue
+            cand[k] = (lo, hi)
+        # pegadas: tocan (a menos de SOP_TOCA) la valla o una pieza ya quitada (el marco toca el panel, los palos el marco)
+        Slo, Shi = list(Qlo), list(Qhi)
+        while True:
+            L, Hh = np.array(Slo), np.array(Shi); nuevas_k = []
+            for k, (lo, hi) in cand.items():
+                if hueco(lo, hi, L, Hh).min() <= SOP_TOCA: nuevas_k.append(k)
+            if not nuevas_k: break
+            for k in nuevas_k: lo, hi = cand.pop(k); Slo.append(lo); Shi.append(hi); sop.append(k)
+    mallas = sorted(set(mallas) | set(sop))
     inf['soportes'] += len(sop)
     if inf.get('detalle') and (mallas or nuevas):
-        inf['lin'].append('   marcas %s; mallas fuera %d; soportes que quedan %d (texturas %s)' % (
+        inf['lin'].append('   marcas %s; mallas fuera %d (soportes %d, texturas %s)' % (
             sorted((t, m[0], 'x' if m[1] else '~') for t, m in marca.items()), len(mallas), len(sop),
             sorted({int(M[k]['ti']) for k in sop})))
     return sorted(mallas), nuevas
@@ -241,7 +283,7 @@ def main():
             for f in os.listdir(s): shutil.copyfile(os.path.join(s, f), os.path.join(D, f))
         if not info: shutil.rmtree(e); shutil.rmtree(s)
     print('total: texturas por marca %s (%d por firma, no exactas); mallas fuera %s (%d); AMD: %d texturas con el logo '
-          '(%d distintas, %d mallas); soportes que quedan %d mallas; VRAM %+.1f KB; ficheros %d'
+          '(%d distintas, %d mallas); soportes fuera %d mallas; VRAM %+.1f KB; ficheros %d'
           % (tot['tex'], tot['aprox'], tot['mallas'], sum(tot['mallas'].values()), tot['logo'], len(hechas),
              tot['logo_mallas'], tot['soportes'], tot['vram'] / 1024, len(etapas)))
     print('volteos del logo (0 derecho, 1 espejo, 2 del reves, 3 los dos): %s' % sorted({x[5] for x in hechas.values()}))
