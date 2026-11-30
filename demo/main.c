@@ -13270,6 +13270,13 @@ static svol_t svol[SVOL_MAX]; static int nsvol;
 static const uint32_t *cex_col, *cex_vd, *cex_grp; static const cex_t *cex_m; static uint32_t cex_nsl, cex_n, cex_ngrp;
 static uint32_t *cex_n0; static int cex_color, cex_luces = -1, cex_taxi, cex_freno_hold;   /* cuenta de vertices de cada malla; grupos encendidos */
 static int refl_activo;                                          /* el reflejo pone la pintura de los vertices de entorno */
+#if !defined(SIN_SOMBRA_COCHE) || !defined(SIN_LUZ_TUNEL)
+#define LUCES_COCHE 1                                           /* sombras y luces de tunel sobre el coche (luces_rayos) */
+static int luz_sucio, luz_lut_ok;                               /* coche.ofs y el brillo oscurecidos; la tabla aplicada (luz_aplica) */
+#define LUZ_NB 32                                               /* trozos del coche a lo largo (luz_aplica) */
+static uint8_t *luz_bin;                                        /* por vertice de entorno: su trozo; detras, lo que mira arriba (0..255) */
+static uint32_t luz_tot; static float luz_z0 = -2.2f, luz_z1 = 2.2f;   /* vertices de entorno; el coche en z */
+#endif
 static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (desplazamiento) de los vertices de entorno y
                                                                    donde empieza cada malla (Rev 2.6: coche_reflejo la mezcla) */
 /* DESVIACION (pedido del usuario, 2026-11-28: "bajar un 25 % el brillo de la carroceria de los coches"): la pintura y el
@@ -13307,6 +13314,9 @@ FRIO static void coche_color(int c)                             /* (c2c9: FRIO, 
             if (e->tipo == 1) coche.verts[m->v0 + i].c = (coche.verts[m->v0 + i].c & 0xFF000000u) | (col & 0xFFFFFF);
             else {
                 if (refl_ofs0 && refl_pos) refl_ofs0[refl_pos[k] + i] = col;
+#ifdef LUCES_COCHE
+                if (luz_sucio && !refl_activo && refl_ofs0 && refl_pos) { luz_lut_ok = 0; continue; }   /* (oscurecida: la pone luz_aplica) */
+#endif
                 if (!refl_activo || !refl_ofs0) coche.ofs[m->v0 + i] = col;   /* (con el reflejo, coche_reflejo) */
             }
         }
@@ -13733,6 +13743,25 @@ FRIO static void coche_cab_cex(void)
         uint32_t tot = 0;
         for (k = 0; k < cex_n; k++) { refl_pos[k] = tot; if (cex_m[k].tipo >= 2) tot += cex_n0[cex_m[k].malla]; }
         refl_ofs0 = tot ? malloc(tot * sizeof(uint32_t)) : NULL;
+#ifdef LUCES_COCHE
+        free(luz_bin); luz_bin = NULL; luz_tot = tot; luz_sucio = 0; luz_lut_ok = 0;
+        if (tot && (luz_bin = malloc(2 * tot))) {               /* (luz_aplica) el trozo y lo que mira arriba de cada vertice */
+            float z0 = 1e9f, z1 = -1e9f;
+            for (k = 0; k < cex_n; k++) if (cex_m[k].tipo >= 2) {
+                const malla_t *m = coche.mallas + cex_m[k].malla; uint32_t q;
+                for (q = 0; q < cex_n0[cex_m[k].malla]; q++) { float z = coche.verts[m->v0 + q].z; z0 = z < z0 ? z : z0; z1 = z > z1 ? z : z1; }
+            }
+            if (z1 > z0 + 1.0f) { luz_z0 = z0; luz_z1 = z1; } else { luz_z0 = -2.2f; luz_z1 = 2.2f; }
+            for (k = 0; k < cex_n; k++) if (cex_m[k].tipo >= 2) {
+                const malla_t *m = coche.mallas + cex_m[k].malla; const uint32_t *vd = cex_vd + cex_m[k].v0; uint32_t q;
+                for (q = 0; q < cex_n0[cex_m[k].malla]; q++) {
+                    int bb = (int)((coche.verts[m->v0 + q].z - luz_z0) * (LUZ_NB / (luz_z1 - luz_z0))), u = -(int)(int8_t)(vd[q] >> 8) * 2;   /* (normal hacia dentro) */
+                    luz_bin[refl_pos[k] + q] = (uint8_t)(bb < 0 ? 0 : bb >= LUZ_NB ? LUZ_NB - 1 : bb);
+                    luz_bin[tot + refl_pos[k] + q] = (uint8_t)(u < 60 ? 60 : u > 255 ? 255 : u);   /* (los lados, algo) */
+                }
+            }
+        }
+#endif
     }
     for (k = 0; refl_esp && k < cex_n; k++) {
         const malla_t *m = coche.mallas + cex_m[k].malla; refl_esp[k] = m->n ? coche.verts[m->v0].c : 0xFFFFFFFFu;
@@ -13830,6 +13859,244 @@ static void coche_entorno(matrix_t mc)
     }
 }
 
+/* Sombras sobre el coche y luces de tunel (DESVIACION pedida, docs/PARIDAD.md "Sombras y luces de tunel sobre el
+   coche"; -DSIN_SOMBRA_COCHE / -DSIN_LUZ_TUNEL: lo de antes). El original no hace ninguna de las dos.
+   Dos rayos por cuadro (luces_rayos, tras nodos_visibles_todos) contra las mallas opacas y de recorte de la etapa, la
+   union y la siguiente: las de los nodos visibles cerca del coche (luz_cand: una lista que se rehace recorriendo una
+   octava parte de los tramos de mallas en cada cuadro), por la esfera del nodo, la de la malla y sus triangulos
+   (rayo_tri, como el rayo del sol de sol_rayo_malla; los carteles girados hacia el rayo).
+   - Sombra: un rayo hacia el sol (la direccion de la luz 1, la de sol_pantalla) desde uno de tres puntos del coche
+     (delante, centro y detras, a 1,05 m; uno por cuadro) hasta SOMB_LARGO. Cada zona lleva un factor filtrado en el
+     tiempo (SOMB_K por rayo: unos 6-9 cuadros de subida y bajada) que luz_aplica interpola por la z del vertice en el
+     modelo (el eje del coche): la sombra recorre el coche de delante hacia atras.
+   - Tunel: un rayo desde el techo del coche (arriba 30 m, izquierda o derecha 14 m; uno por cuadro); con techo y
+     paredes a los dos lados se esta en un tunel (tun_f sube y baja en ~0,5 s). Dentro, la pintura y el brillo x
+     TUNEL_OSCURO mas una franja (TUNEL_ANCHO) por cada lampara del techo, a TUNEL_SEP m fijos (DIFERENCIA: la
+     separacion no sale de los datos), que con la posicion en la ruta (yo.s) recorre el coche de delante hacia atras;
+     mas en lo que mira hacia arriba (la normal).
+   luz_aplica (en cuadros alternos, tras coche_entorno) cambia el desplazamiento (la pintura de coche_color, guardada
+   en refl_ofs0) y el color del brillo (refl_esp) de las mallas de entorno (tipos 2 y 3: carroceria y cristales); la
+   pintura sin entorno (tipo 1), ruedas e interior no cambian. Con -DCON_REFLEJO (coche_reflejo) no se aplica */
+#ifdef LUCES_COCHE
+#define SOMB_N 3
+#ifndef SOMB_OSCURO
+#define SOMB_OSCURO 0.5f                                        /* lo que queda de la luz en la sombra */
+#endif
+#ifndef SOMB_LARGO
+#define SOMB_LARGO 60.0f                                        /* hasta donde se busca lo que tapa el sol (m) */
+#endif
+#define SOMB_K 0.35f                                            /* filtro por rayo de la zona (cada 3 cuadros) */
+#ifndef TUNEL_SEP
+#define TUNEL_SEP 8.0f                                          /* separacion de las lamparas del techo (m, fija) */
+#endif
+#ifndef TUNEL_OSCURO
+#define TUNEL_OSCURO 0.6f                                       /* el coche dentro del tunel, fuera de la franja */
+#endif
+#ifndef TUNEL_FRANJA
+#define TUNEL_FRANJA 0.9f                                       /* lo que suma la franja en el centro */
+#endif
+#ifndef TUNEL_ANCHO
+#define TUNEL_ANCHO 1.0f                                        /* medio ancho de la franja (m) */
+#endif
+typedef struct { float o[3], d[3], tmax; int res; } lrayo_t;
+static float somb_f[SOMB_N] = { 1, 1, 1 }, tun_f;               /* factores filtrados */
+static uint32_t tun_bits, luz_cuadro, luz_tri;                  /* luz_tri: triangulos que quedan en el cuadro */
+static uint16_t luz_lut_ant[LUZ_NB];                            /* el factor aplicado a cada trozo (256 = 1) */
+#ifndef LUZ_TRI_MAX
+#define LUZ_TRI_MAX 320                                         /* triangulos por cuadro como mucho (si no, el rayo no cuenta) */
+#endif
+static uint32_t luz_us, luz_us_ap, luz_dg_tri, luz_dg_mal, luz_dg_cand, luz_dg_hit[3];   /* (DIAG_MS) */
+#define LUZ_CAND 384                                            /* tramos cerca del coche (modelo << 16 | tramo) */
+static uint32_t luz_cand[2][LUZ_CAND], luz_ncand[2], luz_barre;   /* [en uso / haciendose]; por donde va el barrido */
+static int luz_cu;
+#define LUZ_TROZOS 32                                           /* el barrido entero, en cuadros */
+/* rayo_tri sin division (det > 0 o < 0: las cuentas por det); 1 si choca en (0,05, tmax) */
+static inline int lrayo_tri(const float *o, const float *d, const float *a, const float *b, const float *c, float tmax)
+{
+    float e1[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e2[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+    float pv[3] = { d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0] };
+    float det = e1[0] * pv[0] + e1[1] * pv[1] + e1[2] * pv[2], tv[3], u, v, qv[3], t, sg;
+    if (fabsf(det) < 1e-9f) return 0;
+    sg = det < 0 ? -1.0f : 1.0f; det *= sg;
+    tv[0] = o[0] - a[0]; tv[1] = o[1] - a[1]; tv[2] = o[2] - a[2];
+    u = (tv[0] * pv[0] + tv[1] * pv[1] + tv[2] * pv[2]) * sg;
+    if (u < 0.0f || u > det) return 0;
+    qv[0] = tv[1] * e1[2] - tv[2] * e1[1]; qv[1] = tv[2] * e1[0] - tv[0] * e1[2]; qv[2] = tv[0] * e1[1] - tv[1] * e1[0];
+    v = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) * sg;
+    if (v < 0.0f || u + v > det) return 0;
+    t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) * sg;
+    return t > 0.05f * det && t < tmax * det;
+}
+/* el rayo R contra la malla m de mo (como sol_rayo_malla, con su origen); 1 si choca, -1 sin triangulos del cuadro */
+static int lrayo_malla(const modelo_t *mo, const malla_t *m, int cart, const lrayo_t *R)
+{
+    const vert_t *v = mo->verts + m->v0; const float *d = R->d, *o = R->o;
+    float c[3], RW[4][4], p[3][3], t, r; uint32_t j;
+    if (cart) { const nodo_t *nd = mo->nodos + m->nodo; c[0] = nd->cx - o[0]; c[1] = nd->cy - o[1]; c[2] = nd->cz - o[2]; r = nd->r; }
+    else { c[0] = m->cx - o[0]; c[1] = m->cy - o[1]; c[2] = m->cz - o[2]; r = m->r; }
+    t = c[0] * d[0] + c[1] * d[1] + c[2] * d[2];
+    if (t + r < 0.0f || t - r > R->tmax) return 0;
+    if (c[0] * c[0] + c[1] * c[1] + c[2] * c[2] - t * t > r * r) return 0;
+    if (!cart && m->cy + r < o[1]) return 0;                    /* (todo por debajo: los rayos van hacia arriba o en horizontal) */
+    luz_dg_mal++;
+    if (cart) {                                                 /* el cartel de cara al que mira desde el coche */
+        const float (*W)[4] = (const float (*)[4])mo->carteles[mo->nodos[m->nodo].cartel];
+        float to_x = -d[0], to_z = -d[2], l = sqrtf(to_x * to_x + to_z * to_z), dx = W[0][3], dz = W[2][3], cs, sn; int q;
+        if (l > 0.0001f) { to_x /= l; to_z /= l; } else { to_x = -ade[0]; to_z = -ade[2]; }
+        sn = dz * to_x - to_z * dx; cs = to_z * dz + to_x * dx;
+        if (fabsf(sn) < 1.1920929e-7f) { sn = 0; cs = cs < 0 ? -1.0f : 1.0f; }
+        for (q = 0; q < 4; q++) {
+            RW[0][q] = cs * W[0][q] - sn * W[2][q]; RW[1][q] = W[1][q]; RW[2][q] = sn * W[0][q] + cs * W[2][q]; RW[3][q] = W[3][q];
+        }
+    }
+    for (j = 0; j < m->n; j++) {
+        float *q = p[j % 3];
+        if (cart) {
+            q[0] = v[j].x * RW[0][0] + v[j].y * RW[1][0] + v[j].z * RW[2][0] + RW[3][0];
+            q[1] = v[j].x * RW[0][1] + v[j].y * RW[1][1] + v[j].z * RW[2][1] + RW[3][1];
+            q[2] = v[j].x * RW[0][2] + v[j].y * RW[1][2] + v[j].z * RW[2][2] + RW[3][2];
+        } else { q[0] = v[j].x; q[1] = v[j].y; q[2] = v[j].z; }
+        if (j < 2 || (p[0][1] < o[1] && p[1][1] < o[1] && p[2][1] < o[1])) continue;   /* (el suelo, la calzada) */
+        if (!luz_tri) return -1;
+        luz_tri--; luz_dg_tri++;
+        if (lrayo_tri(o, d, p[0], p[1], p[2], R->tmax)) return 1;
+    }
+    return 0;
+}
+/* los rayos del cuadro (tras nodos_visibles_todos) y los factores filtrados que usa luz_aplica */
+static void luces_rayos(matrix_t mc, int on)
+{
+    lrayo_t R[2]; int nr = 0, ns = 0, i, j; uint64_t t0 = timer_us_gettime64(); uint32_t c, tot = 0, b0, b1;
+    const modelo_t *const T[3] = { &etapa, &uni, &sig }; float alc = 0; const int zs = luz_cuadro % 3, zt = (luz_cuadro / 3) % 3;
+    if (!on || cur_nodo < 0) { for (i = 0; i < SOMB_N; i++) somb_f[i] = 1; tun_f = 0; tun_bits = 0; luz_ncand[0] = luz_ncand[1] = 0; luz_barre = 0; return; }
+    luz_cuadro++; luz_tri = LUZ_TRI_MAX;
+    /* la lista de tramos cercanos: una octava parte de los tramos (listas 0 y 1 de los tres modelos) en cada cuadro */
+    for (i = 0; i < 3; i++) if (T[i]->tr && T[i]->nodos) tot += T[i]->tr_ini[2] - T[i]->tr_ini[0];
+    b0 = luz_barre; b1 = b0 + (tot + LUZ_TROZOS - 1) / LUZ_TROZOS; c = 0;
+    for (i = 0; i < 3 && b0 < b1; i++) {
+        const modelo_t *mo = T[i]; uint32_t n, it, ib, ie; const uint32_t *tr = mo->tr; const nodo_t *N = mo->nodos;
+        if (!tr || !N) continue;
+        n = mo->tr_ini[2] - mo->tr_ini[0];
+        if (b0 < c + n) {
+            ib = b0 - c; ie = b1 - c < n ? b1 - c : n;
+            for (it = mo->tr_ini[0] + ib; it < mo->tr_ini[0] + ie; it++) {
+                uint32_t nd = tr[it] >> 16; const nodo_t *q; float dx, dy, dz, rr;
+                if (!nd || nd - 1 >= mo->nnodos) continue;
+                q = N + nd - 1; dx = q->cx - mc[3][0]; dy = q->cy - mc[3][1]; dz = q->cz - mc[3][2]; rr = SOMB_LARGO + 60.0f + q->r;
+                if (dx * dx + dy * dy + dz * dz < rr * rr && luz_ncand[!luz_cu] < LUZ_CAND) luz_cand[!luz_cu][luz_ncand[!luz_cu]++] = (uint32_t)i << 16 | it;
+            }
+            b0 = c + ie;
+        }
+        c += n;
+    }
+    luz_barre = b0;
+    if (b0 >= tot) { luz_cu = !luz_cu; luz_ncand[!luz_cu] = 0; luz_barre = 0; }
+#ifndef SIN_SOMBRA_COCHE
+    if (sol_ok && sol_int > 0) {
+        float v[16], d[3], lq;
+        luz_actual(1, v, d); lq = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (lq > 0 && -d[1] / lq > 0.08f) {                     /* (el sol sobre el horizonte) */
+            float z = luz_z0 + (luz_z1 - luz_z0) * (0.12f + 0.38f * zs);   /* delante (-z), centro, detras */
+            for (j = 0; j < 3; j++) { R[0].o[j] = mc[3][j] + 1.05f * mc[1][j] + z * mc[2][j]; R[0].d[j] = -d[j] / lq; }
+            R[0].tmax = SOMB_LARGO; R[0].res = 0; nr = ns = 1;
+        }
+    }
+#endif
+#ifndef SIN_LUZ_TUNEL
+    for (j = 0; j < 3; j++) { R[nr].o[j] = mc[3][j] + 1.3f * mc[1][j]; R[nr].d[j] = zt == 0 ? (j == 1) : (zt == 1 ? -1 : 1) * mc[0][j]; }
+    R[nr].tmax = zt == 0 ? 30.0f : 25.0f; R[nr].res = 0; nr++;
+#endif
+    for (i = 0; i < nr; i++) alc = R[i].tmax > alc ? R[i].tmax : alc;
+    alc += 3.0f;
+    luz_dg_cand += luz_ncand[luz_cu];
+    for (c = 0; c < luz_ncand[luz_cu]; c++) {
+        const modelo_t *mo = T[luz_cand[luz_cu][c] >> 16]; const uint32_t it = luz_cand[luz_cu][c] & 0xFFFF, *tr = mo->tr, *vis = mo->vis;
+        uint32_t t, nd, ka, kb, k, l; const nodo_t *n; float dx, dy, dz, rr; int cart;
+        if (!tr || !vis || !mo->nodos || it < mo->tr_ini[0] || it >= mo->tr_ini[2]) continue;
+        t = tr[it]; nd = t >> 16;
+        if (!nd || nd - 1 >= mo->nnodos) continue;
+        nd--;
+        if (!(vis[nd >> 5] & (1u << (nd & 31)))) continue;
+        n = mo->nodos + nd; dx = n->cx - mc[3][0]; dy = n->cy - mc[3][1]; dz = n->cz - mc[3][2]; rr = alc + n->r;
+        if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+        l = it >= mo->tr_ini[1];
+        ka = it > mo->tr_ini[l] ? tr[it - 1] & 0xFFFF : mo->inicio[l]; kb = t & 0xFFFF; cart = n->cartel >= 0;
+        for (j = 0; j < nr; j++) {
+            float c0, c1, c2, tt;
+            if (R[j].res) continue;
+            c0 = n->cx - R[j].o[0]; c1 = n->cy - R[j].o[1]; c2 = n->cz - R[j].o[2];
+            tt = c0 * R[j].d[0] + c1 * R[j].d[1] + c2 * R[j].d[2];
+            if (tt + n->r < 0.0f || tt - n->r > R[j].tmax || c0 * c0 + c1 * c1 + c2 * c2 - tt * tt > n->r * n->r) continue;
+            for (k = ka; k < kb && !R[j].res; k++) {
+                const malla_t *m = mo->mallas + k;
+                if (m->n >= 3) R[j].res = lrayo_malla(mo, m, cart, R + j);
+                if (R[j].res < 0) goto sin_tri;
+            }
+        }
+    }
+    if (0) { sin_tri: luz_dg_hit[2]++; luz_us += (uint32_t)(timer_us_gettime64() - t0); return; }   /* (el rayo no cuenta) */
+    if (ns) { somb_f[zs] += ((R[0].res ? SOMB_OSCURO : 1.0f) - somb_f[zs]) * SOMB_K; luz_dg_hit[0] += R[0].res; }
+    else for (i = 0; i < SOMB_N; i++) somb_f[i] += (1.0f - somb_f[i]) * SOMB_K;
+#ifndef SIN_LUZ_TUNEL
+    {   /* (bits 0-2: lo ultimo de arriba, izquierda y derecha; tunel: techo y una pared) */
+        tun_bits = (tun_bits & ~(1u << zt)) | (uint32_t)R[ns].res << zt; luz_dg_hit[1] += R[ns].res;
+        tun_f += (((tun_bits & 1) && (tun_bits & 6) ? 1.0f : 0.0f) - tun_f) * 0.06f;
+        if (tun_f < 0.002f) tun_f = 0;
+    }
+#endif
+    luz_us += (uint32_t)(timer_us_gettime64() - t0);
+}
+/* la sombra y el tunel en las mallas de entorno (tras coche_entorno, en cuadros alternos): el factor de cada uno de
+   los LUZ_NB trozos del coche a lo largo (de las zonas y de la franja; la franja, por lo que mira arriba cada vertice)
+   en el brillo (refl_esp) y la pintura (refl_ofs0, la de coche_color), en enteros (x / 256, dos canales a la vez);
+   solo los vertices de los trozos que cambian. Sin nada que hacer, una vez lo de antes (el factor 256) */
+static inline uint32_t luz_mul(uint32_t q, uint32_t f)          /* f <= 256 */
+{
+    return (q & 0xFF000000u) | ((((q & 0x00FF00FFu) * f) >> 8) & 0x00FF00FFu) | ((((q & 0x0000FF00u) * f) >> 8) & 0x0000FF00u);
+}
+static void luz_aplica(void)
+{
+    const float s0 = somb_f[0], s1 = somb_f[1], s2 = somb_f[2], tf = tun_f, dz = (luz_z1 - luz_z0) * (1.0f / LUZ_NB);
+    const float zf = luz_z0 + (luz_z1 - luz_z0) * 0.12f, zc = (luz_z0 + luz_z1) * 0.5f, zt = luz_z0 + (luz_z1 - luz_z0) * 0.88f;
+    const float k01 = (s1 - s0) / (zc - zf), k12 = (s2 - s1) / (zt - zc), isep = 1.0f / TUNEL_SEP, sc = yo.s * isep;
+    const int lu = s0 < 0.995f || s1 < 0.995f || s2 < 0.995f || tf > 0.0f;
+    uint16_t lb[LUZ_NB], lf[LUZ_NB]; uint8_t cb[LUZ_NB]; uint64_t t0; uint32_t k, i, b, nc = 0; const uint8_t *bn = luz_bin, *up = luz_bin + luz_tot;
+    if (!luz_bin || !refl_ofs0 || !refl_pos || !refl_esp || !coche.ofs || (!lu && !luz_sucio)) return;
+    if ((luz_cuadro & 1) && lu && luz_lut_ok) return;           /* (cuadros alternos; al acabar, enseguida) */
+    t0 = timer_us_gettime64();
+    for (b = 0; b < LUZ_NB; b++) {
+        const float z = luz_z0 + (b + 0.5f) * dz, zz = z < zf ? zf : z > zt ? zt : z;
+        float fa = zz < zc ? s1 + (zz - zc) * k01 : s1 + (zz - zc) * k12, fb = 0;
+        fa += (1.0f - fa) * tf;                                 /* (en el tunel no hay sol) */
+        if (tf > 0.0f) {                                        /* la lampara mas cercana a este trozo (en la ruta) */
+            float u = sc - z * isep, w;
+            u -= floorf(u); w = 1.0f - fabsf(u - 0.5f) * (TUNEL_SEP / TUNEL_ANCHO); w = w > 0 ? w * w : 0;
+            fb = fa * tf * TUNEL_FRANJA * w;
+            fa *= 1.0f - tf * (1.0f - TUNEL_OSCURO);
+        }
+        if (!lu) { fa = 1; fb = 0; }
+        lb[b] = (uint16_t)(fa * 256.0f + 0.5f); lf[b] = (uint16_t)(fb * 256.0f + 0.5f);
+        cb[b] = !luz_lut_ok || lb[b] != luz_lut_ant[b] || lf[b] || (luz_lut_ant[b] & 0x8000); nc += cb[b];
+        luz_lut_ant[b] = lb[b] | (lf[b] ? 0x8000 : 0);
+    }
+    luz_lut_ok = 1; luz_sucio = lu;
+    if (!nc) { luz_us_ap += (uint32_t)(timer_us_gettime64() - t0); return; }
+    for (k = 0; k < cex_n; k++) {
+        const cex_t *e = cex_m + k; const malla_t *m = coche.mallas + e->malla; vert_t *v = coche.verts + m->v0;
+        const uint32_t p0 = refl_pos[k], *o0 = refl_ofs0 + p0, c0 = refl_esp[k], n = cex_n0[e->malla];
+        uint32_t *ofs = coche.ofs + m->v0;
+        if (e->tipo < 2) continue;
+        for (i = 0; i < n; i++) {
+            uint32_t f;
+            b = bn[p0 + i];
+            if (!cb[b]) continue;
+            f = lb[b] + ((lf[b] * up[p0 + i]) >> 8); f = f > 256 ? 256 : f;
+            ofs[i] = luz_mul(o0[i], f); v[i].c = luz_mul(c0, f);
+        }
+    }
+    luz_us_ap += (uint32_t)(timer_us_gettime64() - t0);
+}
+#endif
 /* UV del reflejo (refl_elige) en el marco del mundo y el Fresnel en el especular de cada vertice */
 static void coche_reflejo(matrix_t mc, int mapa)
 {
@@ -17214,7 +17481,11 @@ int main(int argc, char **argv)
 #else
         if (cex_n || cex_taxi) coche_luces(ani.ban, estado != TITULO && (meta_pas ? meta.freno != 0 : fis_ok ? fis.freno_op != 0 : yo.freno_ant > 0.0f), estado != TITULO && ani.caliente);   /* car+38 != 0 (con la fisica del original coche_paso no toca freno_ant: los pilotos del freno no se encendian nunca) */
 #endif
+#ifdef LUCES_COCHE
+        if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) coche_reflejo(mod_coche, r_); else { coche_entorno(mod_coche); luz_aplica(); } }
+#else
         if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) coche_reflejo(mod_coche, r_); else coche_entorno(mod_coche); }
+#endif
         if (cex_n) coche_luz(mod_coche, estado != TITULO);     /* la luz del entorno 2 en la pintura */
         rc_chr.listo = rc_band.listo = 0; chr_vtx_ult = chr_vtx; chr_us_ult = chr_us; chr_vtx = chr_us = 0;
         if (fin24 && chr_ok == 1) robot_matrices(&rc_chr, &mod_coche, 0);   /* la pareja del final */
@@ -17256,6 +17527,9 @@ int main(int argc, char **argv)
 #endif
         PRF(1);
         if (estado != TITULO && !mundo_fuera) sol_prepara();                    /* el rayo hacia el sol de este cuadro */
+#ifdef LUCES_COCHE
+        if (cex_n) luces_rayos(mod_coche, estado != TITULO && !mundo_fuera);   /* sombra y tunel sobre el coche (luz_aplica) */
+#endif
         if (estado != TITULO && !mundo_fuera) traf_parpadea(pausa || estado != CARRERA);   /* 4AE5F0 (sin traf_paso: suspendido) */
         vib_cuadro();                                           /* el Puru Puru (vib_paso lo dejo en el control) */
         /* focos de los faros (4AF630 / 40C550): con la bandera 8 de SCN_EFC (car+4 & 0x100) y sin textura en el choque */
@@ -17632,6 +17906,12 @@ int main(int argc, char **argv)
                        (unsigned)sdma_dg_max, (unsigned)sdma_dg_esp, (unsigned)sdma_dg_n, (unsigned)(sdma_dg_b >> 10), (unsigned)(sdma_dg_sq >> 10));   /* (P4) */
                 sdma_dg_tr = sdma_dg_us = sdma_dg_max = sdma_dg_esp = sdma_dg_n = sdma_dg_b = sdma_dg_sq = 0;
                 if (variante == 5) printf("HAOBJMS: %u objetos, %u tri, %u vtx\n", (unsigned)ha_obj_n, (unsigned)ha_obj_tri, (unsigned)ha_obj_vtx);
+#ifdef LUCES_COCHE
+                printf("LUZMS: crono %d rayos %.3f ms aplica %.3f ms tramos %u mallas %u tri %u choques %u %u sin %u sombra %.2f %.2f %.2f tunel %.2f\n", crono, (double)(luz_us / 30000.0f), (double)(luz_us_ap / 30000.0f),
+                       (unsigned)(luz_dg_cand / 30), (unsigned)(luz_dg_mal / 30), (unsigned)(luz_dg_tri / 30), (unsigned)luz_dg_hit[0], (unsigned)luz_dg_hit[1], (unsigned)luz_dg_hit[2],
+                       (double)somb_f[0], (double)somb_f[1], (double)somb_f[2], (double)tun_f);
+                luz_us = luz_us_ap = luz_dg_mal = luz_dg_tri = luz_dg_cand = luz_dg_hit[0] = luz_dg_hit[1] = luz_dg_hit[2] = 0;
+#endif
                 printf("SALTOMS: nivel %.2f trabajo %.2f ms TA %u lejano %d\n", (double)salto_q, (double)salto_trab, (unsigned)salto_ta, (int)lejos);
                 printf("FAROSMS: us %u puntos sobre la COLI %u de %u\n", faros_dg_us, faros_dg_suelo, FAROS_NL * (2u * FAROS_NC - 1));
                 printf("FOCOSMS: mallas %u vtx %u us %u divisiones %u vtx, de espaldas %u tri, recortados %u tri, vertices de las mallas %u\n", focos_dg_m, focos_dg_v, focos_dg_us, focos_dg_sub, focos_dg_cara, focos_dg_poli, focos_dg_vm);
