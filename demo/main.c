@@ -315,6 +315,8 @@ typedef struct {
     int relleno_propio;                                           /* lo pone quien pide la lectura: relleno[0] de los
                                                                      nodos trae datos del conversor (conv_bo.py) y no se
                                                                      usa para el presupuesto del TA */
+    const uint8_t *casc; uint32_t ncasc; float casc_f;           /* agua que corre (casc_paso): sus vertices en
+                                                                     CASCADAS.DAT, cuantos y el f ya puesto en sus UV */
 } modelo_t;
 
 static modelo_t coche;                                         /* el del jugador (abajo): no recibe su sombra */
@@ -722,10 +724,72 @@ static void tapas_paso(modelo_t *m)
         ma->n = ((m->tapa_n[i] & 0x80000000u) ? d < 0 : d > 0) ? (m->tapa_n[i] & 0x7FFFFFFFu) : 0;
     }
 }
+/* Agua que corre (docs/PARIDAD.md, "Agua que corre: cascadas de NIAG"; tools/conv_cascadas.py). En el original los
+   nodos con la bandera 0x20 mezclan dos cuadros de vertices con f = valores[(base + reloj) % m] (40ECC0; PS2 0x328aa8,
+   reloj +1 por cuadro); los del agua (animacion 48, m = 150: 2,5 s) solo cambian las UV: el cuadro 1 es el 0 con la V
+   (o la U) corrida 1, 2 o 3 repeticiones. CASCADAS.DAT trae por etapa sus vertices de la demo y ese desplazamiento
+   (i16 en 1/4096); casc_paso suma a sus UV en la RAM lo que ha cambiado f desde el cuadro anterior (casc_f del
+   modelo). Las texturas repiten (sin CLAMP). -DSIN_CASCADAS: quietas, como antes */
+static modelo_t etapa, uni, sig;                                /* (mas abajo) */
+static uint8_t *casc_d; static uint32_t casc_sz, casc_m; static const float *casc_val;
+FRIO static void casc_carga(void)
+{
+    uint32_t sz; uint8_t *d;
+#ifdef SIN_CASCADAS
+    return;
+#endif
+    d = gd_carga("CASCADAS.DAT", &sz);
+    if (!d || sz < 12 || memcmp(d, "UVA1", 4) || 12 + 4 * ((uint32_t *)d)[2] + 12 * ((uint32_t *)d)[1] > sz) { free(d); return; }
+    casc_d = d; casc_sz = sz; casc_m = ((uint32_t *)d)[2]; casc_val = (const float *)(d + 12);
+}
+/* (en la lectura de la etapa: los vertices de CASCADAS.DAT de SEGnn.DAT, comprobados contra nvert) */
+static void casc_busca(modelo_t *m, const char *nombre)
+{
+    uint32_t ne, i, k, n, o; const uint8_t *t;
+    m->casc = NULL; m->ncasc = 0; m->casc_f = 0.0f;
+    if (!casc_d || !casc_m || strncmp(nombre, "SEG", 3) || nombre[3] < '0' || nombre[3] > '9' || nombre[4] < '0' || nombre[4] > '9') return;
+    k = (uint32_t)(nombre[3] - '0') * 10 + (uint32_t)(nombre[4] - '0'); ne = ((uint32_t *)casc_d)[1];
+    t = casc_d + 12 + 4 * casc_m;
+    for (i = 0; i < ne; i++, t += 12) {
+        if (*(const uint16_t *)t != k) continue;
+        n = ((const uint32_t *)t)[1]; o = ((const uint32_t *)t)[2];
+        if (o + 8 * n > casc_sz) return;
+        for (i = 0; i < n; i++) if (*(const uint32_t *)(casc_d + o + 8 * i) >= m->nvert) return;
+        m->casc = casc_d + o; m->ncasc = n; return;
+    }
+}
+/* cada cuadro (-O2, como todo main.c): las UV de los vertices del agua de lo que este subido */
+static void casc_paso(void)
+{
+    static modelo_t *const ms[3] = { &etapa, &uni, &sig };
+    uint32_t t, i, n; float f, d; const uint8_t *c; vert_t *v;
+#ifdef DIAG_CASC
+    uint64_t t0 = timer_us_gettime64(); static uint32_t dg_n, dg_us, dg_max, dg_v;
+#endif
+    if (!casc_m) return;
+    f = casc_val[(uint32_t)(timer_ms_gettime64() * 60 / 1000) % casc_m];
+    for (t = 0; t < 3; t++) {
+        modelo_t *mo = ms[t];
+        if (!mo->datos || !mo->casc || (d = f - mo->casc_f) == 0.0f) continue;
+        mo->casc_f = f; d *= 1.0f / 4096.0f; v = mo->verts; c = mo->casc;
+        for (i = 0, n = mo->ncasc; i < n; i++, c += 8) {
+            vert_t *w = v + *(const uint32_t *)c;
+            w->u += d * (float)*(const int16_t *)(c + 4); w->v += d * (float)*(const int16_t *)(c + 6);
+        }
+#ifdef DIAG_CASC
+        dg_v += n;
+#endif
+    }
+#ifdef DIAG_CASC
+    {   uint32_t us = (uint32_t)(timer_us_gettime64() - t0); dg_us += us; if (us > dg_max) dg_max = us;
+        if (++dg_n == 600) { dbglog(DBG_INFO, "CASC: %u us de media, %u maximo, %u vertices por cuadro\n", dg_us / 600, dg_max, dg_v / 600); dg_n = dg_us = dg_max = dg_v = 0; } }
+#endif
+}
 /* (INFARTO 2) por tamano: es carga (al cambiar de etapa o de menu, la manda el GD), no codigo de cada cuadro */
 __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t cap)
 {
     uint32_t sz, h[13], i, v7; uint8_t *b = buf ? (gd_carga_en(nombre, buf, cap, &sz) ? NULL : buf) : gd_carga(nombre, &sz), *p;
+    m->casc = NULL;                                               /* (casc_paso: nada hasta casc_busca) */
     if (!b) return -1;
 #ifdef DIAG_VRAMLOG
     snprintf(m->vl_nom, sizeof m->vl_nom, "%s", nombre); vl_marca("leido %s", nombre);
@@ -923,6 +987,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
         if ((m->pvs_mv = calloc(1, 8 * palabras + 4 * m->nnodos))) m->pvs_cv = (uint16_t *)(m->pvs_mv + 2 * palabras);
 #endif
     }
+    casc_busca(m, nombre);                                       /* agua que corre (CASCADAS.DAT) */
     m->blob = b + ((p - b + 31) & ~31); m->datos = b; m->tam = sz;
     return 0;
 }
@@ -10922,6 +10987,7 @@ static void nodos_visibles_todos(void)
 #ifdef DIAG_SIGV
     dg_sig_r = 0; dg_sig_n = -1; dg_sig_c = 0;
 #endif
+    casc_paso();                                                /* agua que corre: sus UV */
     for (i = 0; i < 3; i++) if (geo_visible(tramos[i])) nodos_visibles(tramos[i]);
 #ifdef DIAG_SIGV
     {   static unsigned dg_f; if (sig.datos && (dg_f++ % 10) == 0) printf("SIGV: crono %d s %.0f pvs %d i %d viso %d nodos %d mayor %d (r/z %.2f) pr %d/%d\n", (int)crono, (double)yo.s, sig.pvs_on, (int)sig.pvs_i, sig.viso != NULL, dg_sig_c, dg_sig_n, (double)dg_sig_r, (int)sig.paso_ruta, (int)ruta_pr); }
@@ -16178,6 +16244,7 @@ int main(int argc, char **argv)
         for (j = 0; j < mtraf[i].nmallas; j++) if (mtraf[i].mallas[j].nodo > 0) traf_con_lod[i] = 1;   /* con LOD */
         traf_ani_lee(i);                                        /* ruedas animadas (TAN1) */
     }
+    casc_carga();                                               /* agua que corre (CASCADAS.DAT) */
     traf_medidas();
     traf_tablas();                                              /* clases y cajas del trafico (TRAFC.DAT) */
     bo_carga_datos();                                           /* objetos animados de las uniones (BO.DAT) */

@@ -645,7 +645,7 @@ Efectos del suelo del original y su estado:
 - Agua: el mar de PALM es opaco con su brillo aditivo (arriba); el lago de LAKE son mallas opacas del registro 0
   (textura 55, a 95-98 m bajo la salida), sin capa 2 ni mezcla, y debajo el agua del descriptor (+0x5C..+0x70: el
   plano que solo escribe el alfa y el reflejo; ver Agua: el reflejo del original, 2026-11-11). Sin animacion de textura en sus nodos
-  (sin la bandera 0x20 de 404D10).
+  (sin la bandera 0x20 de 404D10). El agua que si corre (cascadas de NIAG...): ver Agua que corre.
 - Capas 2 (PENDIENTE, sin portar): la mayoria de las tiras de la escena llevan una segunda capa (tabla 4 +14/+18) y su
   programa del VU1 la dibuja en una segunda pasada: guarda dos ST por vertice y manda el mismo bufer dos veces
   (XGKICK) con los REGS del GIFtag cambiados (0x3F80412F: la ST del hueco 2; 0x3F8041F2: la del hueco 1) y entre medias
@@ -666,6 +666,31 @@ Efectos del suelo del original y su estado:
 Codigo: `tools/modelo.py` (estado_gs, lista_gs, _variante, ajusta_texturas, niveles_mip, datos_mip; formato de textura
 bits 0x200 mipmaps, 0x400 aditiva, 0x800 escena con z GEQUAL), `tools/vq.py` (codifica_mip, elige_mip),
 `demo/main.c` (compila_cab). Verificacion y coste: ver Ultimo cambio verificado y DREAMCAST.md (Suelos).
+
+## Agua que corre: cascadas de NIAG (2026-12-01)
+
+Pregunta: estan animadas las cascadas en la PS2? SI (CONFIRMADO en los datos y en la decompilacion del PC).
+- Codigo: PmtNode +00 bandera 0x20 ("texture animation", pc_pmt_records.hpp) y +18 indice de animacion. 404D10 solo
+  encola el nodo; la animacion la hace el dibujo (405890 -> 40ECC0): mezcla dos cuadros de vertices con la constante
+  7 del VS (1 - f, f), f = valores[(base + reloj) % m] de la morph_var (40ED70). En la PS2 la tabla es la de 0x328aa8
+  (conv_bo.morph) y las tiras de esos nodos traen un paquete del VIF por cuadro en la fila de la tabla 3 (palabras 2..5).
+- Datos (todas las etapas de STAGE.PS2, nodos con la bandera 0x20): dos clases.
+  - Animacion 48, 2 cuadros, solo cambian las UV (m = 150 valores 0, 1/150 .. 149/150: ciclo de 2,5 s a 60 Hz): el
+    cuadro 1 es el 0 con la V (o la U) corrida un numero entero de repeticiones, asi que el ciclo empalma. Es el agua:
+    NIAG SEG21 / SEG53 (4 nodos del bloque 1 registro 7, texturas 107-113 del original: V +1, +2, algunas +1,02..1,12),
+    LASV SEG22 / 54 (V +2..+3), AMAZ SEG26 / 58 (U +1..+4) y SEG30 / 62 (U y V +-1..2).
+  - El resto (indices 0..39, 72..86; 4 cuadros, cientos de nodos en PALM SEG04 / 37, SEG09, SEG12-14, SEG29, SEG31...):
+    mueven posiciones y normales (vegetacion, banderas) y en algunos el alfa del color. NO portado (PENDIENTE).
+- Portado (DESVIACION menor: la mezcla del original es por cuadro dibujado; la demo usa el reloj, 60 pasos por segundo):
+  tools/conv_cascadas.py (paso 6 de regenera.entrega) busca en los SEGnn.DAT ya hechos los vertices de esas tiras por
+  posicion y UV del cuadro 0 y escribe CASCADAS.DAT (u32 vertice, i16 du, dv en 1/4096; 8 etapas, 6 800 vertices,
+  58 KB, en la RAM desde el arranque). La demo (casc_paso, cada cuadro, -O2) suma a las UV en la RAM de las etapas
+  subidas lo que ha cambiado f: como mucho 1 792 vertices (AMAZ), dos multiplicaciones y sumas cada uno (estimado
+  < 0,1 ms del SH4; -DDIAG_CASC lo mide y lo saca por la consola cada 600 cuadros). -DSIN_CASCADAS: quietas.
+- Las texturas de esas mallas repiten en U y V (sin los bits CLAMP 0x1000 / 0x2000 del formato): el corrimiento vale.
+- Sin casar: en SEG21 / 53 4 filas de la tabla 3 cuyos dos cuadros parten las tiras distinto (no casan tira a tira):
+  esas siguen quietas (unas 40 tiras de las ~300 del agua de NIAG).
+- Prueba en Flycast: NO hecha (el disco de la maquina lleno durante la tarea; el ejecutable compila sin avisos).
 
 ## Fisica: auditoria (2026-11-08)
 
