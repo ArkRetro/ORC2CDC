@@ -688,8 +688,26 @@ Pregunta: estan animadas las cascadas en la PS2? SI (CONFIRMADO en los datos y e
   subidas lo que ha cambiado f: como mucho 1 792 vertices (AMAZ), dos multiplicaciones y sumas cada uno (estimado
   < 0,1 ms del SH4; -DDIAG_CASC lo mide y lo saca por la consola cada 600 cuadros). -DSIN_CASCADAS: quietas.
 - Las texturas de esas mallas repiten en U y V (sin los bits CLAMP 0x1000 / 0x2000 del formato): el corrimiento vale.
-- Sin casar: en SEG21 / 53 4 filas de la tabla 3 cuyos dos cuadros parten las tiras distinto (no casan tira a tira):
-  esas siguen quietas (unas 40 tiras de las ~300 del agua de NIAG).
+- Rev 3.9.9 (aviso del usuario en la 3.9.8, video con el coche parado: una catarata corre y la otra no). CAUSA: en
+  SEG21 / 53 el nodo 1 del bloque 1 registro 7 (filas 4..8 de la tabla 3, x -2124..-1353, z -1802..-719) es una de
+  las dos cataratas entera; la fila 4 no cambia las UV y las filas 5..8 (394 vertices del original) se descartaban
+  porque las posiciones de los dos cuadros difieren hasta 0,8 unidades (cuantizacion; conv_cascadas pedia 1e-4). Solo
+  corria la otra (nodo 3, filas 9..12). No era la union BKnn ni la version lejana: todos los nodos con la animacion
+  48 de las 64 entradas de STAGE.PS2 son los 8 SEG de la lista. ARREGLO (tools/conv_cascadas.py): tira a tira si las
+  posiciones casan a menos de CERCA = 1 unidad; si no (en NIAG 1 fila), cada vertice del cuadro 0 toma la UV del
+  vertice mas cercano del cuadro 1 (de los que hay en el mismo punto, el corrimiento mas entero). La posicion del
+  cuadro 1 (hasta 0,8) no se mueve (DESVIACION menor). SEG21 / 53: 285 -> 678 vertices del original, 520 -> 1 044 de
+  la demo; LASV, AMAZ y SEG30 / 62 sin cambios (ya casaban todas). CASCADAS.DAT 66 868 bytes.
+- casc_busca lee solo los sectores de su etapa (gd_lee) en vez de cargar el fichero entero de paso (12 KB en NIAG).
+  etapa = sig se lleva el puntero casc y deja sig a cero (memset): ni se pierde ni se libera dos veces; las uniones
+  (BKnn) no tienen agua (casc_busca solo mira SEGnn).
+- Coste medido en Flycast (Rev 3.9.9, -DDIAG_CASC, NIAG): "CASC: 103-106 us de media, 116-130 maximo, 1 009-1 044
+  vertices por cuadro" (reloj de Flycast). RAM: CASCADAS.DAT no se queda en la RAM (cabecera < 1 KB + 8 KB de la
+  etapa de NIAG); RAMMAPA en la carrera igual que la 3.9.8.
+- Prueba parada (-DPRUEBA_PARADO -DPRUEBA_PARA_S=m -DPRUEBA_PARA_SIG: se para a m metros de la etapa SIGUIENTE a la
+  de salida): con m = 40 y m = 750 el coche quedo antes y despues de las cataratas, fuera de la vista: la animacion de
+  las dos cataratas en pantalla NO esta comprobada en Flycast (PENDIENTE: m entre 200 y 600, ver la captura vieja
+  con Tiempo 71..59 a ~215 km/h).
 - Prueba en Flycast (-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1 -DPRUEBA_RAMA_FIJA=0
   -DPRUEBA_RAMA_COLOCA -DPRUEBA_FIN=800 -DDIAG_CASC; BEAC -> BK16 -> NIAG): las cascadas se dibujan bien (sin UV rotas
   ni costuras) con la V corriendo; "CASC: 44-54 us de media, 64-77 maximo, 420-520 vertices por cuadro" en NIAG

@@ -761,10 +761,12 @@ static void casc_busca(modelo_t *m, const char *nombre)
         if (*(const uint16_t *)t != k) continue;
         n = ((const uint32_t *)t)[1]; o = ((const uint32_t *)t)[2];
         if (!n || o + 8 * n > casc_sz) return;
-        {   uint32_t sz; uint8_t *f = gd_carga("CASCADAS.DAT", &sz), *c = f && sz >= o + 8 * n ? malloc(8 * n) : NULL;
-            if (c) memcpy(c, f + o, 8 * n);
+        {   /* (Rev 3.9.9: solo los sectores de esta etapa, no el fichero entero: 12 KB de paso en NIAG en vez de 67) */
+            uint32_t lba, sz, s0 = o / 2048, ns = (o + 8 * n + 2047) / 2048 - s0, j;
+            uint8_t *f = gd_busca("CASCADAS.DAT", &lba, &sz) ? NULL : memalign(32, ns * 2048), *c = NULL;
+            if (f && !gd_lee(lba + s0, (int)ns, f) && (c = malloc(8 * n))) memcpy(c, f + (o - 2048 * s0), 8 * n);
             free(f); if (!c) return;                          /* (sin RAM: el agua queda quieta) */
-            for (i = 0; i < n; i++) if (*(const uint32_t *)(c + 8 * i) >= m->nvert) { free(c); return; }
+            for (j = 0; j < n; j++) if (*(const uint32_t *)(c + 8 * j) >= m->nvert) { free(c); return; }
             m->casc = c; m->ncasc = n; }
         return;
     }
@@ -16957,6 +16959,9 @@ int main(int argc, char **argv)
                     static int pa_;
 #ifndef PRUEBA_PARA_GIRA
 #define PRUEBA_PARA_GIRA 0.0f
+#endif
+#ifdef PRUEBA_PARA_SIG
+                    if (cur_nodo == PRUEBA_NODO) pa_ = 0; else        /* (-DPRUEBA_PARA_SIG: en la etapa siguiente) */
 #endif
                     if (auto_ && !pa_ && fis_ok && yo.s - s_etapa >= (PRUEBA_PARA_S)) {
                         float p_[3], th_; ruta_en(yo.s, p_, &th_, NULL, NULL); pa_ = 1;
