@@ -9429,15 +9429,23 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
     0,22, que se va en ~1,5 s (x 0,965 por cuadro). DIFERENCIA: inventado, el original no lo hace.
   - Coste: lejos de un tunel (sin candidato, tun_f = 0 y sin techo ni pared en los ultimos rayos) el rayo del tunel
     solo en los cuadros pares; sin rayos en el cuadro no se recorren los candidatos.
-  - Medido SOLO en Flycast (-DDIAG_MS, medias de LUZMS; PALM 50 s de piloto, LASV arbol 1 clave 7 80 s con el tunel):
-    PALM antes (Rev 3.9.5, medido de nuevo) rayos 0,668 + luz_aplica 0,173 = 0,840 ms; despues 0,612 + 0,342 = 0,955
-    ms. LASV antes 0,495 (Rev 3.9.5, sin medir de nuevo); despues 0,373 + 0,259 = 0,631 ms. "dib" PALM 19,8 -> 20,2
-    ms. PASA DEL PRESUPUESTO (0,85 ms en PALM): los rayos bajan (el del tunel en cuadros alternos) pero luz_aplica se
-    dobla: el tipo 1 suma vertices y, en la sombra, cada vez que coche_color rehace la pintura (luz 2 o el lado del
-    sol, en las curvas) se rehace todo el coche. RAM al arrancar 522K libres (antes 528K), sin "Out of memory".
-  - PENDIENTE: bajar luz_aplica (rehacer en coche_color, con la tabla, solo lo que cambia en vez de marcar todo el
-    coche; o aplicar la sombra del tipo 1 en cuadros de 4); la separacion de las lamparas sigue fija (TUNEL_SEP = 8 m);
-    no se ha buscado en BK / actores.
+  - Coste de luz_aplica (Rev 3.9.6, segunda pasada; la primera version pasaba del presupuesto: PALM 0,955 ms):
+    1) coche_color ya no marca todo el coche cuando la pintura esta oscurecida: escribe cada vertice con el factor
+       ya aplicado a su casilla (luz_lut_ant para los tipos 2 y 3, luz_lut1 para el tipo 1); solo en la franja del
+       tunel deja que lo rehaga luz_aplica.
+    2) Solo con sombra (sin tunel ni deslumbre) cada llamada rehace la mitad de los trozos (pares o impares): cada
+       trozo cada 4 cuadros, tambien el tipo 1. Con tunel, al quitar la sombra o tras coche_color sin tabla, todos.
+    3) Una casilla solo cuenta como cambiada si su factor se mueve 3/256 o mas (o vuelve a 256, o hay franja); si
+       no, se queda lo aplicado. Ademas cada malla lleva los trozos que tiene (luz_mk, 4 bytes por malla) y se salta
+       entera si ninguno cambia.
+  - Medido SOLO en Flycast (-DDIAG_MS, LUZMS; PALM 50 s de piloto). Mismo tramo de PALM (crono <= 3000, 69 lineas):
+    antes (Rev 3.9.5) rayos 0,730 + luz_aplica 0,196 = 0,926 ms; primera version 0,903; con 1) y 3) 0,818; final
+    (1, 2 y 3) 0,600 + 0,176 = 0,776 ms. Media de toda la pasada: antes 0,840 (118 lineas), final 0,731 (123).
+    "dib" PALM 19,8 -> 19,6 ms. LASV (arbol 1 clave 7, 80 s con el tunel), medido con 1) y 3) sin 2): rayos 0,318 +
+    luz_aplica 0,160 = 0,477 ms (Rev 3.9.5: 0,495; la primera version 0,631); 2) solo puede bajarlo. RAM al
+    arrancar 519K libres (antes 528K), sin "Out of memory". No medido en la consola.
+  - PENDIENTE: la separacion de las lamparas sigue fija (TUNEL_SEP = 8 m); no se ha buscado en BK / actores. El lado
+    del sol no se ve en el cuadro congelado de PALM (2930): alli el coche esta en la sombra, donde se quita.
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
