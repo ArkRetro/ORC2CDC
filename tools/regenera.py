@@ -382,6 +382,7 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
        logo, el logo del usuario en las de AMD (repetible: con los datos ya hechos sale lo mismo).
     5. tools/matricula.py --texto MATRICULA (Rev 3.9.7): la matricula en los coches del jugador (en el Mod tambien el
        taxi, solo sus texeles); un coche que ya la lleva no se toca.
+    6. tools/conv_cascadas.py: CASCADAS.DAT (agua que corre: las UV de las cascadas de NIAG...), con la ISO de OR2_ISO.
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     if env is None:
@@ -444,6 +445,16 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
         for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f)); n += 1
     informe('  %d coches cambian' % n)
     borra(t)
+    # 6. agua que corre (tools/conv_cascadas.py): CASCADAS.DAT, las UV animadas de las cascadas de NIAG y el agua de
+    #    LASV, AMAZ y SEG30 (animacion 48 del original), sobre las etapas ya hechas de D; necesita la ISO (OR2_ISO)
+    iso = env.get('OR2_ISO') or os.environ.get('OR2_ISO')
+    if iso and os.path.isfile(iso):
+        informe('== agua que corre: CASCADAS.DAT (tools/conv_cascadas.py)')
+        t = os.path.join(W, 'cascadas'); borra(t)
+        post('cascadas', py(os.path.join(TOOLS, 'conv_cascadas.py'), iso, D, t), 1)
+        if os.path.isfile(os.path.join(t, 'CASCADAS.DAT')): os.replace(os.path.join(t, 'CASCADAS.DAT'), os.path.join(D, 'CASCADAS.DAT'))
+        borra(t)
+    else: informe('AVISO: sin la ISO (OR2_ISO) no se hace CASCADAS.DAT: el agua de las etapas queda quieta')
 
 
 def menu_config(iso, D, W, informe=print, post=None):

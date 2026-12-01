@@ -316,6 +316,8 @@ typedef struct {
     int relleno_propio;                                           /* lo pone quien pide la lectura: relleno[0] de los
                                                                      nodos trae datos del conversor (conv_bo.py) y no se
                                                                      usa para el presupuesto del TA */
+    const uint8_t *casc; uint32_t ncasc; float casc_f;           /* agua que corre (casc_paso): sus vertices en
+                                                                     CASCADAS.DAT, cuantos y el f ya puesto en sus UV */
 } modelo_t;
 
 static modelo_t coche;                                         /* el del jugador (abajo): no recibe su sombra */
@@ -723,10 +725,83 @@ static void tapas_paso(modelo_t *m)
         ma->n = ((m->tapa_n[i] & 0x80000000u) ? d < 0 : d > 0) ? (m->tapa_n[i] & 0x7FFFFFFFu) : 0;
     }
 }
+/* Agua que corre (docs/PARIDAD.md, "Agua que corre: cascadas de NIAG"; tools/conv_cascadas.py). En el original los
+   nodos con la bandera 0x20 mezclan dos cuadros de vertices con f = valores[(base + reloj) % m] (40ECC0; PS2 0x328aa8,
+   reloj +1 por cuadro); los del agua (animacion 48, m = 150: 2,5 s) solo cambian las UV: el cuadro 1 es el 0 con la V
+   (o la U) corrida 1, 2 o 3 repeticiones. CASCADAS.DAT trae por etapa sus vertices de la demo y ese desplazamiento
+   (i16 en 1/4096); casc_paso suma a sus UV en la RAM lo que ha cambiado f desde el cuadro anterior (casc_f del
+   modelo). Las texturas repiten (sin CLAMP). -DSIN_CASCADAS: quietas, como antes */
+static modelo_t etapa, uni, sig;                                /* (mas abajo) */
+static uint8_t *casc_d; static uint32_t casc_sz, casc_m; static const float *casc_val;
+FRIO static void casc_carga(void)
+{
+    uint32_t sz; uint8_t *d;
+#ifdef SIN_CASCADAS
+    return;
+#endif
+    d = gd_carga("CASCADAS.DAT", &sz);
+    if (!d || sz < 12 || memcmp(d, "UVA1", 4) || 12 + 4 * ((uint32_t *)d)[2] + 12 * ((uint32_t *)d)[1] > sz) { free(d); return; }
+    {   /* (Rev 3.9.8: solo la cabecera, los valores y la tabla de etapas se quedan en la RAM, menos de 1 KB; los vertices
+           de cada etapa los copia casc_busca al leerla, y se van con libera_modelo: con el fichero entero, 58 KB fijos,
+           la RAM del arranque bajaba de 450K) */
+        uint32_t cab = 12 + 4 * ((uint32_t *)d)[2] + 12 * ((uint32_t *)d)[1]; uint8_t *c = malloc(cab);
+        if (c) memcpy(c, d, cab);
+        free(d); if (!c) return; d = c;
+    }
+    casc_d = d; casc_sz = sz; casc_m = ((uint32_t *)d)[2]; casc_val = (const float *)(d + 12);
+}
+/* (en la lectura de la etapa: los vertices de CASCADAS.DAT de SEGnn.DAT, comprobados contra nvert) */
+static void casc_busca(modelo_t *m, const char *nombre)
+{
+    uint32_t ne, i, k, n, o; const uint8_t *t;
+    m->casc = NULL; m->ncasc = 0; m->casc_f = 0.0f;
+    if (!casc_d || !casc_m || strncmp(nombre, "SEG", 3) || nombre[3] < '0' || nombre[3] > '9' || nombre[4] < '0' || nombre[4] > '9') return;
+    k = (uint32_t)(nombre[3] - '0') * 10 + (uint32_t)(nombre[4] - '0'); ne = ((uint32_t *)casc_d)[1];
+    t = casc_d + 12 + 4 * casc_m;
+    for (i = 0; i < ne; i++, t += 12) {
+        if (*(const uint16_t *)t != k) continue;
+        n = ((const uint32_t *)t)[1]; o = ((const uint32_t *)t)[2];
+        if (!n || o + 8 * n > casc_sz) return;
+        {   uint32_t sz; uint8_t *f = gd_carga("CASCADAS.DAT", &sz), *c = f && sz >= o + 8 * n ? malloc(8 * n) : NULL;
+            if (c) memcpy(c, f + o, 8 * n);
+            free(f); if (!c) return;                          /* (sin RAM: el agua queda quieta) */
+            for (i = 0; i < n; i++) if (*(const uint32_t *)(c + 8 * i) >= m->nvert) { free(c); return; }
+            m->casc = c; m->ncasc = n; }
+        return;
+    }
+}
+/* cada cuadro (-O2, como todo main.c): las UV de los vertices del agua de lo que este subido */
+static void casc_paso(void)
+{
+    static modelo_t *const ms[3] = { &etapa, &uni, &sig };
+    uint32_t t, i, n; float f, d; const uint8_t *c; vert_t *v;
+#ifdef DIAG_CASC
+    uint64_t t0 = timer_us_gettime64(); static uint32_t dg_n, dg_us, dg_max, dg_v;
+#endif
+    if (!casc_m) return;
+    f = casc_val[(uint32_t)(timer_ms_gettime64() * 60 / 1000) % casc_m];
+    for (t = 0; t < 3; t++) {
+        modelo_t *mo = ms[t];
+        if (!mo->datos || !mo->casc || (d = f - mo->casc_f) == 0.0f) continue;
+        mo->casc_f = f; d *= 1.0f / 4096.0f; v = mo->verts; c = mo->casc;
+        for (i = 0, n = mo->ncasc; i < n; i++, c += 8) {
+            vert_t *w = v + *(const uint32_t *)c;
+            w->u += d * (float)*(const int16_t *)(c + 4); w->v += d * (float)*(const int16_t *)(c + 6);
+        }
+#ifdef DIAG_CASC
+        dg_v += n;
+#endif
+    }
+#ifdef DIAG_CASC
+    {   uint32_t us = (uint32_t)(timer_us_gettime64() - t0); dg_us += us; if (us > dg_max) dg_max = us;
+        if (++dg_n == 600) { dbglog(DBG_INFO, "CASC: %u us de media, %u maximo, %u vertices por cuadro\n", (unsigned)(dg_us / 600), (unsigned)dg_max, (unsigned)(dg_v / 600)); dg_n = dg_us = dg_max = dg_v = 0; } }
+#endif
+}
 /* (INFARTO 2) por tamano: es carga (al cambiar de etapa o de menu, la manda el GD), no codigo de cada cuadro */
 __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t cap)
 {
     uint32_t sz, h[13], i, v7; uint8_t *b = buf ? (gd_carga_en(nombre, buf, cap, &sz) ? NULL : buf) : gd_carga(nombre, &sz), *p;
+    m->casc = NULL;                                               /* (casc_paso: nada hasta casc_busca) */
     if (!b) return -1;
 #ifdef DIAG_VRAMLOG
     snprintf(m->vl_nom, sizeof m->vl_nom, "%s", nombre); vl_marca("leido %s", nombre);
@@ -924,6 +999,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
         if ((m->pvs_mv = calloc(1, 8 * palabras + 4 * m->nnodos))) m->pvs_cv = (uint16_t *)(m->pvs_mv + 2 * palabras);
 #endif
     }
+    casc_busca(m, nombre);                                       /* agua que corre (CASCADAS.DAT) */
     m->blob = b + ((p - b + 31) & ~31); m->datos = b; m->tam = sz;
     return 0;
 }
@@ -1198,6 +1274,7 @@ FRIO static void libera_modelo(modelo_t *m)
     tex_suelta(m);
     if (m->datos && m->datos == hueco_etapa) col_et.ok = 0;      /* su colision va detras en el hueco */
     if (!en_coche_bloque(m->ofs)) free(m->ofs);
+    free((void *)m->casc); m->casc = NULL;                        /* (agua que corre: su copia de casc_busca) */
     free(m->vis); free(m->pvs_ent); free(m->nubes); m->nubes = NULL; free(m->pvs_m); free(m->pvs_teo); free(m->pvs_ult); free(m->pvs_mv); m->pvs_mv = NULL; m->pvs_cv = NULL; free(m->tr); free(m->fe_p);
     if (!(hueco_etapa && m->datos >= hueco_etapa && m->datos < hueco_etapa + cap_etapa) &&
         !(hueco_union && m->datos >= hueco_union && m->datos < hueco_union + cap_union) && !en_coche_bloque(m->datos))
@@ -1251,7 +1328,7 @@ static void curso_error(const char *s);
    no subir ("HAHUD: sin VRAM") y su marco salia solo: un rectangulo blanco con bandas oscuras.
    ar_extra: lo que se guarda ademas de la reserva al reservar la zona (curso_reinicia) */
 #define HA_VRAM_RESERVA (92 * 1024)
-#define C2C_VRAM_RESERVA (196 * 1024)                           /* C2CHUD.DAT entero (COAST 2 COAST): 187 KB en VQ */
+#define C2C_VRAM_RESERVA (200 * 1024)                           /* C2CHUD.DAT entero (COAST 2 COAST): 196 KB en VQ */
 static uint32_t ar_extra;
 static pvr_ptr_t tex_gris;                                        /* 8x8 ARGB4444 gris: lo ultimo si nada cabe */
 #ifdef PRUEBA_VRAM_KB
@@ -8730,6 +8807,50 @@ static void c2c_marca_punto(float *mx, float *my)
         mx[f] = FXH * P[0] / P[2]; my[f] = -fx * P[1] / P[2];
     }
 }
+/* 4BAD20 (PS2 0x1c4158): las etiquetas sobre los coches de carreras abiertos de los (hasta) 3 puestos de delante del
+   jugador, a -26..+127 posiciones de carretera y de -500 a +200 m de la camara (z del marco de la camara): el punto
+   (0, 1, 0) del coche proyectado (x desde el centro, y hacia arriba; detras de la camara x reflejada e y = -220), alfa
+   min(1 - z / 200 o 1 + z / 500, 1 - posiciones / 127 o / 26), y >= -220, |x| <= 290; en (x + 320, 240 - y - 32): tipos
+   2 / 3 / 6 la escena 2C00C5 en y - 12; puestos 1..3 2B0046..48 en y - 12; si no cifra (0x404be0) en (x - 0x1a, y - 0x18),
+   sufijo (0x404ae8, el 3 en espanol) en (x - 8 + 2, y - 0x1c + 1) y la flecha 2B0116 en (x - 12, y), con alfa x 224 / 255.
+   SIN PORTAR: la linea de vista 4BA0E0 (la etiqueta no se tapa con el terreno) y el ajuste por cifra 0x404998 (0 de 2 a 6) */
+static void c2c_etiquetas(hud_dat_t *h, int tipo)
+{
+    static const char *const L[3] = { "C2C_L0", "C2C_L1", "C2C_L2" };
+    int k, mio = rival_puesto(), n = rival_n();
+    if (!h || n <= 0) return;
+    for (k = 0; k < n; k++) {
+        const rival_t *r = rival_reg(k); const trafico_t *t; float q[3], P[3], z, px, py, a1, a2, A; int g, dif, u, j, x, y;
+        if (!r || r->coche < 0 || r->coche >= NTRAF || r->d6c) continue;
+        t = traf + r->coche;
+        if (t->carril < 0 || t->rc != k + 1) continue;
+        g = mio - (int)r->puesto;
+        if (g <= 0 || g > 3) continue;                          /* (el propio jugador no esta en la lista) */
+        dif = (int)r->pos_i - rc_j.pos;
+        if (dif > 0x7f || dif < -0x1a) continue;
+        for (j = 0; j < 3; j++) q[j] = t->c.pos[j] + t->c.up[j] - ojo[j];
+        P[0] = q[0] * der[0] + q[1] * der[1] + q[2] * der[2]; P[1] = q[0] * arr[0] + q[1] * arr[1] + q[2] * arr[2];
+        P[2] = q[0] * ade[0] + q[1] * ade[1] + q[2] * ade[2];
+        z = -P[2];
+        if (z > 200.0f || z < -500.0f) continue;
+        if (fabsf(P[2]) < 1.1920929e-07f) px = py = 0;
+        else { px = FXH * P[0] / P[2]; py = fx * P[1] / P[2]; }
+        if (z > 0.0f) { a1 = 1.0f - z * 0.005f; px = -px; py = -220.0f; }
+        else a1 = 1.0f + z * 0.002f;
+        a2 = 1.0f - (dif >= 0 ? (float)dif * 0.007874016f : (float)dif * -0.03846154f);
+        A = a2 >= a1 ? a1 : a2;
+        if (A <= 0.0f) continue;
+        if (py < -220.0f) py = -220.0f;
+        if (px < -290.0f) px = -290.0f; else if (px > 290.0f) px = 290.0f;
+        x = (int)px + 0x140; y = (int)((240.0f - py) - 32.0f);
+        if (tipo == 2 || tipo == 3 || tipo == 6) { if ((u = hudd_uso(h, "C2C_ETQR")) >= 0) hudd_dibuja(h, u, 0, (float)x, (float)(y - 12), A, 20, 0); continue; }
+        if (r->puesto < 3) { if ((u = hudd_uso(h, L[r->puesto])) >= 0) hudd_dibuja(h, u, 0, (float)x, (float)(y - 12), A, 20, 0); continue; }
+        A *= 224.0f / 255.0f;
+        if ((u = hudd_uso(h, "C2C_LD")) >= 0) hudd_dibuja(h, u, (r->puesto + 1) % 10, (float)(x - 0x1a), (float)(y - 0x18), A, 20, 0);
+        if ((u = hudd_uso(h, "C2C_LS")) >= 0) hudd_dibuja(h, u, 3, (float)(x - 8 + 2), (float)(y - 0x1c + 1), A, 20, 0);
+        if ((u = hudd_uso(h, "C2C_LF")) >= 0) hudd_dibuja(h, u, 0, (float)(x - 12), (float)y, A, 20, 0);
+    }
+}
 /* C2CHUD.DAT y el fichero del tipo de la mision: sus tablas (en el monton; las texturas, hudd_sube, despues de la zona) */
 static const char *c2c_abre(void)
 {
@@ -9034,6 +9155,7 @@ FRIO static void c2c_paso(void)
 }
 static void c2c_dibuja(void)
 {
+    c2c_etiquetas(c2c_hud, rival_mis() ? rival_mis()->tipo : 0);   /* 4BAD20 (antes que el panel: debajo) */
     mision_dibuja(c2c_prof(), rc_j.pos, !((sup_jug & 0x9cu) || yo.choque == 1) && !(fis_ok && fis.da4 > 0));
 }
 static void curso_al_menu(void)
@@ -11002,6 +11124,7 @@ static void nodos_visibles_todos(void)
 #ifdef DIAG_SIGV
     dg_sig_r = 0; dg_sig_n = -1; dg_sig_c = 0;
 #endif
+    casc_paso();                                                /* agua que corre: sus UV */
     for (i = 0; i < 3; i++) if (geo_visible(tramos[i])) nodos_visibles(tramos[i]);
 #ifdef DIAG_SIGV
     {   static unsigned dg_f; if (sig.datos && (dg_f++ % 10) == 0) printf("SIGV: crono %d s %.0f pvs %d i %d viso %d nodos %d mayor %d (r/z %.2f) pr %d/%d\n", (int)crono, (double)yo.s, sig.pvs_on, (int)sig.pvs_i, sig.viso != NULL, dg_sig_c, dg_sig_n, (double)dg_sig_r, (int)sig.paso_ruta, (int)ruta_pr); }
@@ -16316,6 +16439,7 @@ int main(int argc, char **argv)
         for (j = 0; j < mtraf[i].nmallas; j++) if (mtraf[i].mallas[j].nodo > 0) traf_con_lod[i] = 1;   /* con LOD */
         traf_ani_lee(i);                                        /* ruedas animadas (TAN1) */
     }
+    casc_carga();                                               /* agua que corre (CASCADAS.DAT) */
     traf_medidas();
     traf_tablas();                                              /* clases y cajas del trafico (TRAFC.DAT) */
     bo_carga_datos();                                           /* objetos animados de las uniones (BO.DAT) */

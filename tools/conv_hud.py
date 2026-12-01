@@ -806,6 +806,13 @@ def c2c(iso, salida):
         a, T, _ = bk(t >> 16); g = grupo_escena(hud, nombre, a, T, t >> 16, t & 0xffff, largo(t) + 1, 'c2c_')
         hud.uso(nombre, g, 0, 0, capa=3); return g
     anim('C2C_MAS', 0x2b000e); anim('C2C_ETQR', 0x2c00c5)
+    # (2026-12-01, rama rival) las etiquetas de los tipos 0 / 1 de 4BAD20 (PS2 0x1c4158): 2B0046..48 los tres primeros
+    # (0x1c46b8 / 0x1c46ec / 0x1c471c), y del cuarto en adelante la cifra (tabla 0x404be0, 0x1c47c0), el sufijo (0x404ae8,
+    # 0x1c48bc) y la flecha 2B0116 (0x1c4904)
+    tcif = D.elf32(0x404be0, 10); tsuf = D.elf32(0x404ae8, 4)
+    assert tcif[0] >> 16 == 0x2b and tsuf[0] >> 16 == 0x2b, 'etiquetas: tablas 0x404be0 / 0x404ae8'
+    for k, t in enumerate((0x2b0046, 0x2b0047, 0x2b0048)): anim('C2C_L%d' % k, t)
+    imagenes('C2C_LD', tcif); imagenes('C2C_LS', tsuf); imagenes('C2C_LF', [0x2b0116])
     hud.vq = lambda i, a, fmt, lista: vq_pequeno(i, a, fmt, lista, 'C2CHUD: ')
     os.makedirs(salida, exist_ok=True)
     # lo de cada tipo, aparte (se abre solo en sus misiones: RAM y VRAM): C2CH23.DAT las notas de 495E90 (de las 0..5
