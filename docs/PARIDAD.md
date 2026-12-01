@@ -9405,6 +9405,31 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
   -> 19,7 ms (ruido de una pasada). En el tunel luz_aplica va en cada cuadro pero el rayo del sol no se tira. RAM al
   arrancar 529K libres (538K en el GDI congelado), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". No medido en
   la consola.
+- Rev 3.9.6 (rama luces3, 2026-12-01; DESVIACION pedida, como lo anterior):
+  - Sombra con mas contraste: SOMB_OSCURO 0,5 -> 0,4 (sol fuerte) y SOMB_RECORTE 0,55 -> 0,7 (arboles y palmeras de
+    recorte: 1 - 0,6 x 0,7 = 0,58 con sol fuerte; antes 0,73).
+  - La pintura sin entorno (tipo 1, el color va en el vertice) tambien se oscurece: refl_pos / refl_ofs0 cubren ahora
+    los tipos 1, 2 y 3 (LUZ_TIPO0 = 1; coche_color guarda tambien el original del tipo 1 en refl_ofs0 y, si esta
+    oscurecido, deja que lo ponga luz_aplica). Coste en RAM: 4 + 3 bytes por vertice del tipo 1 y 1 byte mas por
+    vertice de entorno, solo al cargar el coche. -DSIN_LUZ_TIPO1: como antes.
+  - Luz de lado (SOL_LADO = 0,16): clase de normal por vertice al cargar (1 byte: 0 = arriba / abajo; 8 direcciones
+    de lado x 2 inclinaciones, |n de lado| >= 0,3 / 0,7, la poca con 0,45 del efecto); la direccion del sol (la de
+    la luz 1, la del rayo) en el marco del coche se fija solo si se mueve mas de ~4 grados (sol_lx, sol_lz), asi que
+    en recta no se rehace nada. Por trozo y clase: x (1 + SOL_LADO x fuerza x n.sol x lo que da el sol al trozo); la
+    fuerza sale de somb_osc (0 de noche) y en la sombra o en el tunel no hay lado. Por encima de 1 (lado del sol) la
+    pintura se aclara con suma saturada (luz_por); el brillo (refl_esp) no pasa de 1. La tabla es de LUZ_NB x LUZ_NCL
+    = 32 x 17 casillas. El lado va en la pintura guardada (coche_color lo pone en refl_ofs0 y en el color, con la
+    luz 2, cuando coche_luz la rehace: la direccion del sol se comprueba alli, como mucho cada 4 cuadros); luz_aplica
+    solo lo quita donde no da el sol (x (1 + l x sol) / (1 + l)), asi que con sol y sin sombra ni tunel no hace nada.
+    (Una primera version lo ponia en luz_aplica: coche_color cada 4 cuadros en las curvas obligaba a rehacer todo el
+    coche; luz_aplica 0,17 -> 0,77 ms en PALM. Descartada.)
+  - Tunel: TUNEL_OSCURO 0,6 -> 0,5 y TUNEL_SUMA 0,42 -> 0,6 (franja mas visible). Al entrar y al salir la luz recorre
+    el coche (tun_f por trozo con una rampa de delante a atras, mayor a media transicion); al salir tun_f baja algo
+    mas despacio (0,045 por rayo; entrando 0,06) y hay un deslumbre: x (1 + TUNEL_SALIDA x tun_sal), TUNEL_SALIDA =
+    0,22, que se va en ~1,5 s (x 0,965 por cuadro). DIFERENCIA: inventado, el original no lo hace.
+  - Coste: lejos de un tunel (sin candidato, tun_f = 0 y sin techo ni pared en los ultimos rayos) el rayo del tunel
+    solo en los cuadros pares; sin rayos en el cuadro no se recorren los candidatos.
+  - PENDIENTE: la separacion de las lamparas sigue fija (TUNEL_SEP = 8 m); no se ha buscado en BK / actores.
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
