@@ -16963,7 +16963,11 @@ int main(int argc, char **argv)
 #ifdef PRUEBA_PARA_SIG
                     if (cur_nodo == PRUEBA_NODO) pa_ = 0; else        /* (-DPRUEBA_PARA_SIG: en la etapa siguiente) */
 #endif
+#ifdef PRUEBA_PARA_ABS
+                    if (auto_ && !pa_ && fis_ok && yo.s >= (PRUEBA_PARA_ABS)) {   /* (-DPRUEBA_PARA_ABS=s: en esa s) */
+#else
                     if (auto_ && !pa_ && fis_ok && yo.s - s_etapa >= (PRUEBA_PARA_S)) {
+#endif
                         float p_[3], th_; ruta_en(yo.s, p_, &th_, NULL, NULL); pa_ = 1;
                         or2_coloca(&fis, &fpar, th_ + (PRUEBA_PARA_GIRA), 0.0f);
                         printf("PARA: crono %d s %.1f\n", (int)crono, (double)yo.s);

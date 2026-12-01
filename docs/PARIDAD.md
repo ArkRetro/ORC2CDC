@@ -704,10 +704,16 @@ Pregunta: estan animadas las cascadas en la PS2? SI (CONFIRMADO en los datos y e
 - Coste medido en Flycast (Rev 3.9.9, -DDIAG_CASC, NIAG): "CASC: 103-106 us de media, 116-130 maximo, 1 009-1 044
   vertices por cuadro" (reloj de Flycast). RAM: CASCADAS.DAT no se queda en la RAM (cabecera < 1 KB + 8 KB de la
   etapa de NIAG); RAMMAPA en la carrera igual que la 3.9.8.
-- Prueba parada (-DPRUEBA_PARADO -DPRUEBA_PARA_S=m -DPRUEBA_PARA_SIG: se para a m metros de la etapa SIGUIENTE a la
-  de salida): con m = 40 y m = 750 el coche quedo antes y despues de las cataratas, fuera de la vista: la animacion de
-  las dos cataratas en pantalla NO esta comprobada en Flycast (PENDIENTE: m entre 200 y 600, ver la captura vieja
-  con Tiempo 71..59 a ~215 km/h).
+- Prueba parada en Flycast (Rev 3.9.9; -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1
+  -DPRUEBA_RAMA_FIJA=0 -DPRUEBA_RAMA_COLOCA -DDIAG_CASC -DPRUEBA_PARADO -DPRUEBA_PARA_S=0 -DPRUEBA_PARA_ABS=s; NUEVO
+  -DPRUEBA_PARA_ABS=s: se para en seco cuando yo.s >= s, en metros del curso; -DPRUEBA_PARA_SIG: PRUEBA_PARA_S en la
+  etapa siguiente a la de salida). En este curso BEAC -> BK16 -> NIAG, s_etapa de NIAG es ~7400 (el final de la
+  union): con PRUEBA_PARA_S (40..750 desde ahi) o s = 6150 (aun en la union) no se ven las cataratas. CONFIRMADO con
+  s = 8700 (catarata grande de frente; 4 capturas seguidas a 0,25 s: en la franja de la catarata cambian 9 920 de
+  16 800 pixeles) y s = 9200 (la pequena, a la derecha del puente: 2 860 de 8 000). Las dos corren. Sin DIAG_CONGELA
+  tambien cambian un poco el puente, las rocas y la vegetacion (temblor de la camara / reparto del cuadro), pero el
+  agua es lo que mas cambia. RAM (RAMMAPA): arranque y menu 529K libres; carrera 861K, tras SEG21 868K; sin "Out of
+  memory". Hoja: casc2/hoja.png del scratchpad (no va al repositorio).
 - Prueba en Flycast (-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1 -DPRUEBA_RAMA_FIJA=0
   -DPRUEBA_RAMA_COLOCA -DPRUEBA_FIN=800 -DDIAG_CASC; BEAC -> BK16 -> NIAG): las cascadas se dibujan bien (sin UV rotas
   ni costuras) con la V corriendo; "CASC: 44-54 us de media, 64-77 maximo, 420-520 vertices por cuadro" en NIAG
