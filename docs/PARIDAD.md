@@ -704,8 +704,32 @@ Pregunta: estan animadas las cascadas en la PS2? SI (CONFIRMADO en los datos y e
   subidas lo que ha cambiado f: como mucho 1 792 vertices (AMAZ), dos multiplicaciones y sumas cada uno (estimado
   < 0,1 ms del SH4; -DDIAG_CASC lo mide y lo saca por la consola cada 600 cuadros). -DSIN_CASCADAS: quietas.
 - Las texturas de esas mallas repiten en U y V (sin los bits CLAMP 0x1000 / 0x2000 del formato): el corrimiento vale.
-- Sin casar: en SEG21 / 53 4 filas de la tabla 3 cuyos dos cuadros parten las tiras distinto (no casan tira a tira):
-  esas siguen quietas (unas 40 tiras de las ~300 del agua de NIAG).
+- Rev 3.9.9 (aviso del usuario en la 3.9.8, video con el coche parado: una catarata corre y la otra no). CAUSA: en
+  SEG21 / 53 el nodo 1 del bloque 1 registro 7 (filas 4..8 de la tabla 3, x -2124..-1353, z -1802..-719) es una de
+  las dos cataratas entera; la fila 4 no cambia las UV y las filas 5..8 (394 vertices del original) se descartaban
+  porque las posiciones de los dos cuadros difieren hasta 0,8 unidades (cuantizacion; conv_cascadas pedia 1e-4). Solo
+  corria la otra (nodo 3, filas 9..12). No era la union BKnn ni la version lejana: todos los nodos con la animacion
+  48 de las 64 entradas de STAGE.PS2 son los 8 SEG de la lista. ARREGLO (tools/conv_cascadas.py): tira a tira si las
+  posiciones casan a menos de CERCA = 1 unidad; si no (en NIAG 1 fila), cada vertice del cuadro 0 toma la UV del
+  vertice mas cercano del cuadro 1 (de los que hay en el mismo punto, el corrimiento mas entero). La posicion del
+  cuadro 1 (hasta 0,8) no se mueve (DESVIACION menor). SEG21 / 53: 285 -> 678 vertices del original, 520 -> 1 044 de
+  la demo; LASV, AMAZ y SEG30 / 62 sin cambios (ya casaban todas). CASCADAS.DAT 66 868 bytes.
+- casc_busca lee solo los sectores de su etapa (gd_lee) en vez de cargar el fichero entero de paso (12 KB en NIAG).
+  etapa = sig se lleva el puntero casc y deja sig a cero (memset): ni se pierde ni se libera dos veces; las uniones
+  (BKnn) no tienen agua (casc_busca solo mira SEGnn).
+- Coste medido en Flycast (Rev 3.9.9, -DDIAG_CASC, NIAG): "CASC: 103-106 us de media, 116-130 maximo, 1 009-1 044
+  vertices por cuadro" (reloj de Flycast). RAM: CASCADAS.DAT no se queda en la RAM (cabecera < 1 KB + 8 KB de la
+  etapa de NIAG); RAMMAPA en la carrera igual que la 3.9.8.
+- Prueba parada en Flycast (Rev 3.9.9; -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1
+  -DPRUEBA_RAMA_FIJA=0 -DPRUEBA_RAMA_COLOCA -DDIAG_CASC -DPRUEBA_PARADO -DPRUEBA_PARA_S=0 -DPRUEBA_PARA_ABS=s; NUEVO
+  -DPRUEBA_PARA_ABS=s: se para en seco cuando yo.s >= s, en metros del curso; -DPRUEBA_PARA_SIG: PRUEBA_PARA_S en la
+  etapa siguiente a la de salida). En este curso BEAC -> BK16 -> NIAG, s_etapa de NIAG es ~7400 (el final de la
+  union): con PRUEBA_PARA_S (40..750 desde ahi) o s = 6150 (aun en la union) no se ven las cataratas. CONFIRMADO con
+  s = 8700 (catarata grande de frente; 4 capturas seguidas a 0,25 s: en la franja de la catarata cambian 9 920 de
+  16 800 pixeles) y s = 9200 (la pequena, a la derecha del puente: 2 860 de 8 000). Las dos corren. Sin DIAG_CONGELA
+  tambien cambian un poco el puente, las rocas y la vegetacion (temblor de la camara / reparto del cuadro), pero el
+  agua es lo que mas cambia. RAM (RAMMAPA): arranque y menu 529K libres; carrera 861K, tras SEG21 868K; sin "Out of
+  memory". Hoja: casc2/hoja.png del scratchpad (no va al repositorio).
 - Prueba en Flycast (-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1 -DPRUEBA_RAMA_FIJA=0
   -DPRUEBA_RAMA_COLOCA -DPRUEBA_FIN=800 -DDIAG_CASC; BEAC -> BK16 -> NIAG): las cascadas se dibujan bien (sin UV rotas
   ni costuras) con la V corriendo; "CASC: 44-54 us de media, 64-77 maximo, 420-520 vertices por cuadro" en NIAG
@@ -9524,6 +9548,47 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
   -> 19,7 ms (ruido de una pasada). En el tunel luz_aplica va en cada cuadro pero el rayo del sol no se tira. RAM al
   arrancar 529K libres (538K en el GDI congelado), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". No medido en
   la consola.
+- Rev 3.9.6 (rama luces3, 2026-12-01; DESVIACION pedida, como lo anterior):
+  - Sombra con mas contraste: SOMB_OSCURO 0,5 -> 0,4 (sol fuerte) y SOMB_RECORTE 0,55 -> 0,7 (arboles y palmeras de
+    recorte: 1 - 0,6 x 0,7 = 0,58 con sol fuerte; antes 0,73).
+  - La pintura sin entorno (tipo 1, el color va en el vertice) tambien se oscurece: refl_pos / refl_ofs0 cubren ahora
+    los tipos 1, 2 y 3 (LUZ_TIPO0 = 1; coche_color guarda tambien el original del tipo 1 en refl_ofs0 y, si esta
+    oscurecido, deja que lo ponga luz_aplica). Coste en RAM: 4 + 3 bytes por vertice del tipo 1 y 1 byte mas por
+    vertice de entorno, solo al cargar el coche. -DSIN_LUZ_TIPO1: como antes.
+  - Luz de lado (SOL_LADO = 0,16): clase de normal por vertice al cargar (1 byte: 0 = arriba / abajo; 8 direcciones
+    de lado x 2 inclinaciones, |n de lado| >= 0,3 / 0,7, la poca con 0,45 del efecto); la direccion del sol (la de
+    la luz 1, la del rayo) en el marco del coche se fija solo si se mueve mas de ~4 grados (sol_lx, sol_lz), asi que
+    en recta no se rehace nada. Por trozo y clase: x (1 + SOL_LADO x fuerza x n.sol x lo que da el sol al trozo); la
+    fuerza sale de somb_osc (0 de noche) y en la sombra o en el tunel no hay lado. Por encima de 1 (lado del sol) la
+    pintura se aclara con suma saturada (luz_por); el brillo (refl_esp) no pasa de 1. La tabla es de LUZ_NB x LUZ_NCL
+    = 32 x 17 casillas. El lado va en la pintura guardada (coche_color lo pone en refl_ofs0 y en el color, con la
+    luz 2, cuando coche_luz la rehace: la direccion del sol se comprueba alli, como mucho cada 4 cuadros); luz_aplica
+    solo lo quita donde no da el sol (x (1 + l x sol) / (1 + l)), asi que con sol y sin sombra ni tunel no hace nada.
+    (Una primera version lo ponia en luz_aplica: coche_color cada 4 cuadros en las curvas obligaba a rehacer todo el
+    coche; luz_aplica 0,17 -> 0,77 ms en PALM. Descartada.)
+  - Tunel: TUNEL_OSCURO 0,6 -> 0,5 y TUNEL_SUMA 0,42 -> 0,6 (franja mas visible). Al entrar y al salir la luz recorre
+    el coche (tun_f por trozo con una rampa de delante a atras, mayor a media transicion); al salir tun_f baja algo
+    mas despacio (0,045 por rayo; entrando 0,06) y hay un deslumbre: x (1 + TUNEL_SALIDA x tun_sal), TUNEL_SALIDA =
+    0,22, que se va en ~1,5 s (x 0,965 por cuadro). DIFERENCIA: inventado, el original no lo hace.
+  - Coste: lejos de un tunel (sin candidato, tun_f = 0 y sin techo ni pared en los ultimos rayos) el rayo del tunel
+    solo en los cuadros pares; sin rayos en el cuadro no se recorren los candidatos.
+  - Coste de luz_aplica (Rev 3.9.6, segunda pasada; la primera version pasaba del presupuesto: PALM 0,955 ms):
+    1) coche_color ya no marca todo el coche cuando la pintura esta oscurecida: escribe cada vertice con el factor
+       ya aplicado a su casilla (luz_lut_ant para los tipos 2 y 3, luz_lut1 para el tipo 1); solo en la franja del
+       tunel deja que lo rehaga luz_aplica.
+    2) Solo con sombra (sin tunel ni deslumbre) cada llamada rehace la mitad de los trozos (pares o impares): cada
+       trozo cada 4 cuadros, tambien el tipo 1. Con tunel, al quitar la sombra o tras coche_color sin tabla, todos.
+    3) Una casilla solo cuenta como cambiada si su factor se mueve 3/256 o mas (o vuelve a 256, o hay franja); si
+       no, se queda lo aplicado. Ademas cada malla lleva los trozos que tiene (luz_mk, 4 bytes por malla) y se salta
+       entera si ninguno cambia.
+  - Medido SOLO en Flycast (-DDIAG_MS, LUZMS; PALM 50 s de piloto). Mismo tramo de PALM (crono <= 3000, 69 lineas):
+    antes (Rev 3.9.5) rayos 0,730 + luz_aplica 0,196 = 0,926 ms; primera version 0,903; con 1) y 3) 0,818; final
+    (1, 2 y 3) 0,600 + 0,176 = 0,776 ms. Media de toda la pasada: antes 0,840 (118 lineas), final 0,731 (123).
+    "dib" PALM 19,8 -> 19,6 ms. LASV (arbol 1 clave 7, 80 s con el tunel), medido con 1) y 3) sin 2): rayos 0,318 +
+    luz_aplica 0,160 = 0,477 ms (Rev 3.9.5: 0,495; la primera version 0,631); 2) solo puede bajarlo. RAM al
+    arrancar 519K libres (antes 528K), sin "Out of memory". No medido en la consola.
+  - PENDIENTE: la separacion de las lamparas sigue fija (TUNEL_SEP = 8 m); no se ha buscado en BK / actores. El lado
+    del sol no se ve en el cuadro congelado de PALM (2930): alli el coche esta en la sombra, donde se quita.
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de

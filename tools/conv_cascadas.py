@@ -25,6 +25,7 @@ from ps2 import vif
 import modelo, conv_bo
 
 ANIM_AGUA = 48
+CERCA = 1.0                                                     # (unidades: los cuadros de NIAG difieren hasta 0,8)
 VERT = np.dtype([('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('u', '<f4'), ('v', '<f4'), ('c', '<u4')])
 
 def valores(A, idx):
@@ -58,14 +59,23 @@ def vertices_agua(seg):
                         if not e[3] or (j, id(W)) in hechas: continue
                         hechas.add((j, id(W)))
                         f0, f1 = ([t for pk in vif.datos(m, A + p, A + blq.w[2]) for t in vif.tiras(pk)] for p in e[2:4])
-                        P0 = [t[0x68] for t in f0]; P1 = [t[0x68] for t in f1]
                         U0 = [uv_de(t) for t in f0]; U1 = [uv_de(t) for t in f1]
-                        if (len(f0) != len(f1) or any(u is None for u in U0 + U1) or
-                                any(a.shape != b.shape or np.abs(a - b).max() > 1e-4 for a, b in zip(P0, P1))):
-                            avisos += 1; continue                # los cuadros no casan tira a tira: sin animar
-                        P = np.concatenate(P0).astype(float)
+                        if not f0 or not f1 or any(u is None for u in U0 + U1): avisos += 1; continue
+                        P0 = [t[0x68][:, :3].astype(float) for t in f0]; P1 = [t[0x68][:, :3].astype(float) for t in f1]
+                        if len(f0) == len(f1) and all(a.shape == b.shape and np.abs(a - b).max() < CERCA for a, b in zip(P0, P1)):
+                            d = np.concatenate(U1) - np.concatenate(U0)   # tira a tira, vertice a vertice
+                        else:                                    # parten distinto: el vertice mas cercano del cuadro 1
+                            Q1 = np.concatenate(P1); V1 = np.concatenate(U1); d = []
+                            for p, u in zip(np.concatenate(P0), np.concatenate(U0)):
+                                r = np.linalg.norm(Q1 - p, axis=1); c = np.flatnonzero(r <= r.min() + 1e-3)
+                                if r.min() > CERCA: d.append((0.0, 0.0)); continue
+                                # (en el mismo punto puede haber varios con UV distintas: la que menos se aleja de
+                                # un corrimiento entero, como los que casan)
+                                dd = V1[c] - u; d.append(dd[np.abs(dd - np.round(dd)).sum(1).argmin()])
+                            d = np.array(d); avisos += 1
+                        P = np.concatenate(P0)
                         if W is not None: P = P @ W[:3, :3] + W[3, :3]
-                        u0 = np.concatenate(U0); d = np.concatenate(U1) - u0
+                        u0 = np.concatenate(U0)
                         for q, a, b in zip(P, u0, d):
                             if np.abs(b).max() > 1e-6: res.append((q, a, b))
     return res, avisos
@@ -96,7 +106,7 @@ def main():
         for i, x in enumerate(V):
             b = clave.get((round(float(x['x']), 2), round(float(x['y']), 2), round(float(x['z']), 2), round(float(x['u']), 3), round(float(x['v']), 3)))
             if b is not None: lista.append((i, float(x['u']), float(x['v']), float(b[0]), float(b[1])))
-        print('SEG%02d: %d vertices del agua en el original, %d en la demo animados (%d filas sin casar)' % (n, len(agua), len(lista), avisos))
+        print('SEG%02d: %d vertices del agua en el original, %d en la demo animados (%d filas casadas por el vertice mas cercano)' % (n, len(agua), len(lista), avisos))
         if lista: etapas.append((n, lista))
     os.makedirs(sal, exist_ok=True)
     cab = b'UVA1' + struct.pack('<2I', len(etapas), len(vals)) + vals.astype('<f4').tobytes()
