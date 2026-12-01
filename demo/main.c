@@ -782,7 +782,7 @@ static void casc_paso(void)
     }
 #ifdef DIAG_CASC
     {   uint32_t us = (uint32_t)(timer_us_gettime64() - t0); dg_us += us; if (us > dg_max) dg_max = us;
-        if (++dg_n == 600) { dbglog(DBG_INFO, "CASC: %u us de media, %u maximo, %u vertices por cuadro\n", dg_us / 600, dg_max, dg_v / 600); dg_n = dg_us = dg_max = dg_v = 0; } }
+        if (++dg_n == 600) { dbglog(DBG_INFO, "CASC: %u us de media, %u maximo, %u vertices por cuadro\n", (unsigned)(dg_us / 600), (unsigned)dg_max, (unsigned)(dg_v / 600)); dg_n = dg_us = dg_max = dg_v = 0; } }
 #endif
 }
 /* (INFARTO 2) por tamano: es carga (al cambiar de etapa o de menu, la manda el GD), no codigo de cada cuadro */

@@ -690,7 +690,11 @@ Pregunta: estan animadas las cascadas en la PS2? SI (CONFIRMADO en los datos y e
 - Las texturas de esas mallas repiten en U y V (sin los bits CLAMP 0x1000 / 0x2000 del formato): el corrimiento vale.
 - Sin casar: en SEG21 / 53 4 filas de la tabla 3 cuyos dos cuadros parten las tiras distinto (no casan tira a tira):
   esas siguen quietas (unas 40 tiras de las ~300 del agua de NIAG).
-- Prueba en Flycast: NO hecha (el disco de la maquina lleno durante la tarea; el ejecutable compila sin avisos).
+- Prueba en Flycast (-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1 -DPRUEBA_RAMA_FIJA=0
+  -DPRUEBA_RAMA_COLOCA -DPRUEBA_FIN=800 -DDIAG_CASC; BEAC -> BK16 -> NIAG): las cascadas se dibujan bien (sin UV rotas
+  ni costuras) con la V corriendo; "CASC: 44-54 us de media, 64-77 maximo, 420-520 vertices por cuadro" en NIAG
+  (reloj de Flycast, no el de la consola). Capturas seguidas con el coche en marcha: la camara se mueve entre una y
+  otra, asi que la diferencia de imagen no separa el agua del giro (PROBABLE a simple vista, no medido aislado).
 
 ## Fisica: auditoria (2026-11-08)
 
