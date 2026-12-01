@@ -9511,3 +9511,10 @@ c2c_dibuja, -O2):
 - Datos: C2CHUD.DAT de `tools/conv_hud.py --c2c` con los grupos nuevos C2C_L0..2, C2C_LD, C2C_LS y C2C_LF (+17 KB de
   fichero, texturas de 187 a 196 KB de VQ: C2C_VRAM_RESERVA 196 -> 200 KB). Los C2CH1 / C2CH23 / C2CH6 no cambian.
   Hay que rehacer el paso 'c2chud' de tools/regenera.py.
+- Verificado en Flycast (E, `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DDIAG_MS`, antes = ca0c4fa con los mismos datos):
+  Flagman 1-1 (`-DPRUEBA_MISION=0`, 5 rivales): "5o / 4o / 3o" con flecha y "1o 2o" sobre los coches de delante, que
+  cambian con los adelantamientos (6/6 -> 1/6); 6-1 (`-DPRUEBA_MISION=9`, 1 contra 1): "Rival" sobre el coche de delante.
+  Arranque: "VOZ: VOCES.DAT, 35 muestras", RAM libre al arrancar 529K (igual que antes), sin "Out of memory"; VRAM libre
+  tras el HUD 112K (tipo 0) y 128K (tipo 6). Coste (medias de las lineas MS): 1-1 38,03 -> 37,92 fps (17028 -> 17242
+  triangulos: el piloto no repite la trazada; ultimas medias 40,1 / 40,0 en los dos), 6-1 37,86 -> 37,93 fps: sin cambio
+  medible. Capturas: hoja.png del scratchpad de la sesion (rival/).
