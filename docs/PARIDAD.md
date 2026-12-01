@@ -9612,3 +9612,28 @@ c2c_dibuja, -O2):
   tras el HUD 112K (tipo 0) y 128K (tipo 6). Coste (medias de las lineas MS): 1-1 38,03 -> 37,92 fps (17028 -> 17242
   triangulos: el piloto no repite la trazada; ultimas medias 40,1 / 40,0 en los dos), 6-1 37,86 -> 37,93 fps: sin cambio
   medible. Capturas: hoja.png del scratchpad de la sesion (rival/).
+
+## Popping al empezar SANF (Rev 3.9.9.s, 2026-12-01; DESVIACION)
+
+Queja (Rev 3.9.9): "hay mucho popping al principio de San Francisco" (SEG25, arbol 1 nodo 1).
+- Que aparecia: arboles (veg 866-871), casas y rocas de 50-80 m de radio (nodos 94-110, 738-771, 848-851) que
+  entraban de golpe a 190-440 m con 55-64 px de radio (POPEV "tope"). No era la PVS, ni la carga, ni la VRAM, ni la
+  niebla, ni el aligerado: el reparto del TA (`-DDIAG_POPPING`) se quedaba en d29 / p15 (corte 181 m, clase de LOD 15)
+  y "falta" 120-135 % de pantalla los primeros 250 m (otras etapas: 0-50 %).
+- Por que (`-DDIAG_TOPC`, nuevo: los 16 nodos de la etapa con mas coste teorico, cada 40 cuadros): el puente y el
+  fondo pedian ~1,4 MB teoricos con un tope de etapa de 1072 KB: 763 (el puente, 156 KB), las torres 765 / 775 (64 KB),
+  874 (55 KB, a 2,4 km), 163 (46 KB, a 3 km), 756, 151, 179... Todos grandes en la pantalla (clase de LOD 0, no se
+  quitan): lo que se quitaba era la decoracion cercana. Los grandes del fondo tienen lowpoly (lod_grande.py), pero
+  desde la Rev 2.9.3 el completo va hasta LOD_GRANDE_FR del lejano (3040 m).
+- Arreglo (main.c, LEJ_PRESION_P / LEJ_PRESION_D): con el reparto apretado (prio_p < 24) los grandes con lowpoly cuya
+  parte mas cercana esta a mas de 1300 m van con el lowpoly; la presion se quita solo cuando cabe todo, y el umbral
+  vuelve (o baja a mitad de etapa) 4 m por cuadro, asi que cambian uno a uno; en el precalentamiento, de golpe (aun no
+  se ve). General (todas las etapas); solo actua donde el TA no llega. `-DLEJ_PRESION_P=-1`: lo de antes.
+- Medida (Flycast, SANF primera etapa, `-DDIAG_MS -DDIAG_POPPING`, los primeros 180 m): falta 135 -> 36-40 %, corte de
+  LOD clase 15 -> 23, apariciones de 32 px o mas por "tope" 4 / 4 / 4 / 15 por segundo -> 0; lo que aun entra lo hace a
+  ~900 m con 31 px. fps 39-40 antes y despues (dib 22-23 ms). Hoja: scratchpad sanf/hoja.png (arriba antes, abajo
+  despues, cada 0,2 s desde el GO).
+- Entrando por la bifurcacion (BEAC -> BK15 -> SANF, `-DPRUEBA_RAMA_FIJA=0`) antes: corte 26-45 m, falta 90-105 %,
+  140 desapariciones y 60 apariciones por segundo al tomar SANF el relevo de la union, 27-30 fps.
+  Despues: falta 0,2-4 %, clase de LOD 35-42, apariciones de 32 px o mas por "tope" 42 / 14 / 25 por segundo -> 0, y
+  29-29,5 fps (antes 27,5-30).
