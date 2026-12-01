@@ -9429,6 +9429,47 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
   -> 19,7 ms (ruido de una pasada). En el tunel luz_aplica va en cada cuadro pero el rayo del sol no se tira. RAM al
   arrancar 529K libres (538K en el GDI congelado), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory". No medido en
   la consola.
+- Rev 3.9.6 (rama luces3, 2026-12-01; DESVIACION pedida, como lo anterior):
+  - Sombra con mas contraste: SOMB_OSCURO 0,5 -> 0,4 (sol fuerte) y SOMB_RECORTE 0,55 -> 0,7 (arboles y palmeras de
+    recorte: 1 - 0,6 x 0,7 = 0,58 con sol fuerte; antes 0,73).
+  - La pintura sin entorno (tipo 1, el color va en el vertice) tambien se oscurece: refl_pos / refl_ofs0 cubren ahora
+    los tipos 1, 2 y 3 (LUZ_TIPO0 = 1; coche_color guarda tambien el original del tipo 1 en refl_ofs0 y, si esta
+    oscurecido, deja que lo ponga luz_aplica). Coste en RAM: 4 + 3 bytes por vertice del tipo 1 y 1 byte mas por
+    vertice de entorno, solo al cargar el coche. -DSIN_LUZ_TIPO1: como antes.
+  - Luz de lado (SOL_LADO = 0,16): clase de normal por vertice al cargar (1 byte: 0 = arriba / abajo; 8 direcciones
+    de lado x 2 inclinaciones, |n de lado| >= 0,3 / 0,7, la poca con 0,45 del efecto); la direccion del sol (la de
+    la luz 1, la del rayo) en el marco del coche se fija solo si se mueve mas de ~4 grados (sol_lx, sol_lz), asi que
+    en recta no se rehace nada. Por trozo y clase: x (1 + SOL_LADO x fuerza x n.sol x lo que da el sol al trozo); la
+    fuerza sale de somb_osc (0 de noche) y en la sombra o en el tunel no hay lado. Por encima de 1 (lado del sol) la
+    pintura se aclara con suma saturada (luz_por); el brillo (refl_esp) no pasa de 1. La tabla es de LUZ_NB x LUZ_NCL
+    = 32 x 17 casillas. El lado va en la pintura guardada (coche_color lo pone en refl_ofs0 y en el color, con la
+    luz 2, cuando coche_luz la rehace: la direccion del sol se comprueba alli, como mucho cada 4 cuadros); luz_aplica
+    solo lo quita donde no da el sol (x (1 + l x sol) / (1 + l)), asi que con sol y sin sombra ni tunel no hace nada.
+    (Una primera version lo ponia en luz_aplica: coche_color cada 4 cuadros en las curvas obligaba a rehacer todo el
+    coche; luz_aplica 0,17 -> 0,77 ms en PALM. Descartada.)
+  - Tunel: TUNEL_OSCURO 0,6 -> 0,5 y TUNEL_SUMA 0,42 -> 0,6 (franja mas visible). Al entrar y al salir la luz recorre
+    el coche (tun_f por trozo con una rampa de delante a atras, mayor a media transicion); al salir tun_f baja algo
+    mas despacio (0,045 por rayo; entrando 0,06) y hay un deslumbre: x (1 + TUNEL_SALIDA x tun_sal), TUNEL_SALIDA =
+    0,22, que se va en ~1,5 s (x 0,965 por cuadro). DIFERENCIA: inventado, el original no lo hace.
+  - Coste: lejos de un tunel (sin candidato, tun_f = 0 y sin techo ni pared en los ultimos rayos) el rayo del tunel
+    solo en los cuadros pares; sin rayos en el cuadro no se recorren los candidatos.
+  - Coste de luz_aplica (Rev 3.9.6, segunda pasada; la primera version pasaba del presupuesto: PALM 0,955 ms):
+    1) coche_color ya no marca todo el coche cuando la pintura esta oscurecida: escribe cada vertice con el factor
+       ya aplicado a su casilla (luz_lut_ant para los tipos 2 y 3, luz_lut1 para el tipo 1); solo en la franja del
+       tunel deja que lo rehaga luz_aplica.
+    2) Solo con sombra (sin tunel ni deslumbre) cada llamada rehace la mitad de los trozos (pares o impares): cada
+       trozo cada 4 cuadros, tambien el tipo 1. Con tunel, al quitar la sombra o tras coche_color sin tabla, todos.
+    3) Una casilla solo cuenta como cambiada si su factor se mueve 3/256 o mas (o vuelve a 256, o hay franja); si
+       no, se queda lo aplicado. Ademas cada malla lleva los trozos que tiene (luz_mk, 4 bytes por malla) y se salta
+       entera si ninguno cambia.
+  - Medido SOLO en Flycast (-DDIAG_MS, LUZMS; PALM 50 s de piloto). Mismo tramo de PALM (crono <= 3000, 69 lineas):
+    antes (Rev 3.9.5) rayos 0,730 + luz_aplica 0,196 = 0,926 ms; primera version 0,903; con 1) y 3) 0,818; final
+    (1, 2 y 3) 0,600 + 0,176 = 0,776 ms. Media de toda la pasada: antes 0,840 (118 lineas), final 0,731 (123).
+    "dib" PALM 19,8 -> 19,6 ms. LASV (arbol 1 clave 7, 80 s con el tunel), medido con 1) y 3) sin 2): rayos 0,318 +
+    luz_aplica 0,160 = 0,477 ms (Rev 3.9.5: 0,495; la primera version 0,631); 2) solo puede bajarlo. RAM al
+    arrancar 519K libres (antes 528K), sin "Out of memory". No medido en la consola.
+  - PENDIENTE: la separacion de las lamparas sigue fija (TUNEL_SEP = 8 m); no se ha buscado en BK / actores. El lado
+    del sol no se ve en el cuadro congelado de PALM (2930): alli el coche esta en la sombra, donde se quita.
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
