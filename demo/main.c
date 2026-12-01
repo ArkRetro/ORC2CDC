@@ -741,6 +741,13 @@ FRIO static void casc_carga(void)
 #endif
     d = gd_carga("CASCADAS.DAT", &sz);
     if (!d || sz < 12 || memcmp(d, "UVA1", 4) || 12 + 4 * ((uint32_t *)d)[2] + 12 * ((uint32_t *)d)[1] > sz) { free(d); return; }
+    {   /* (Rev 3.9.8: solo la cabecera, los valores y la tabla de etapas se quedan en la RAM, menos de 1 KB; los vertices
+           de cada etapa los copia casc_busca al leerla, y se van con libera_modelo: con el fichero entero, 58 KB fijos,
+           la RAM del arranque bajaba de 450K) */
+        uint32_t cab = 12 + 4 * ((uint32_t *)d)[2] + 12 * ((uint32_t *)d)[1]; uint8_t *c = malloc(cab);
+        if (c) memcpy(c, d, cab);
+        free(d); if (!c) return; d = c;
+    }
     casc_d = d; casc_sz = sz; casc_m = ((uint32_t *)d)[2]; casc_val = (const float *)(d + 12);
 }
 /* (en la lectura de la etapa: los vertices de CASCADAS.DAT de SEGnn.DAT, comprobados contra nvert) */
@@ -754,9 +761,13 @@ static void casc_busca(modelo_t *m, const char *nombre)
     for (i = 0; i < ne; i++, t += 12) {
         if (*(const uint16_t *)t != k) continue;
         n = ((const uint32_t *)t)[1]; o = ((const uint32_t *)t)[2];
-        if (o + 8 * n > casc_sz) return;
-        for (i = 0; i < n; i++) if (*(const uint32_t *)(casc_d + o + 8 * i) >= m->nvert) return;
-        m->casc = casc_d + o; m->ncasc = n; return;
+        if (!n || o + 8 * n > casc_sz) return;
+        {   uint32_t sz; uint8_t *f = gd_carga("CASCADAS.DAT", &sz), *c = f && sz >= o + 8 * n ? malloc(8 * n) : NULL;
+            if (c) memcpy(c, f + o, 8 * n);
+            free(f); if (!c) return;                          /* (sin RAM: el agua queda quieta) */
+            for (i = 0; i < n; i++) if (*(const uint32_t *)(c + 8 * i) >= m->nvert) { free(c); return; }
+            m->casc = c; m->ncasc = n; }
+        return;
     }
 }
 /* cada cuadro (-O2, como todo main.c): las UV de los vertices del agua de lo que este subido */
@@ -1263,6 +1274,7 @@ FRIO static void libera_modelo(modelo_t *m)
     tex_suelta(m);
     if (m->datos && m->datos == hueco_etapa) col_et.ok = 0;      /* su colision va detras en el hueco */
     if (!en_coche_bloque(m->ofs)) free(m->ofs);
+    free((void *)m->casc); m->casc = NULL;                        /* (agua que corre: su copia de casc_busca) */
     free(m->vis); free(m->pvs_ent); free(m->nubes); m->nubes = NULL; free(m->pvs_m); free(m->pvs_teo); free(m->pvs_ult); free(m->pvs_mv); m->pvs_mv = NULL; m->pvs_cv = NULL; free(m->tr); free(m->fe_p);
     if (!(hueco_etapa && m->datos >= hueco_etapa && m->datos < hueco_etapa + cap_etapa) &&
         !(hueco_union && m->datos >= hueco_union && m->datos < hueco_union + cap_union) && !en_coche_bloque(m->datos))
