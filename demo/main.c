@@ -9825,8 +9825,33 @@ static float dist2_ruta(const modelo_t *m, uint32_t i, const float *p)
 #ifndef LOD_LEJ_HIST
 #define LOD_LEJ_HIST 1.25f
 #endif
-static uint32_t prio_coste[ND_PRIO][NB_PRIO], prio_vtx[ND_PRIO][NB_PRIO];   /* bytes teoricos y vertices por clase */
+static uint32_t prio_coste[ND_PRIO][NB_PRIO], prio_vtx[ND_PRIO][NB_PRIO];
+#ifdef DIAG_TOPC
+static uint32_t dtc_c[16], dtc_i[16], dtc_cl[16], dtc_tot; static float dtc_z[16];
+static void dtc_saca(float s_) { int q_; static int k_; if ((k_++ % 40) || k_ > 40 * 30) goto fin;
+    printf("TOPC: s %.0f total %uK\n", (double)s_, (unsigned)(dtc_tot >> 10));
+    for (q_ = 0; q_ < 16; q_++) if (dtc_c[q_]) printf("TOPC:  nodo %u %uK z %.0f r %.0f cd %u cp %u grupo %u\n", (unsigned)dtc_i[q_], (unsigned)(dtc_c[q_] >> 10), (double)dtc_z[q_], (double)etapa.nodos[dtc_i[q_]].r, (unsigned)(dtc_cl[q_] >> 8), (unsigned)(dtc_cl[q_] & 255), (unsigned)(etapa.nodos[dtc_i[q_]].fl >> 16));
+fin: memset(dtc_c, 0, sizeof dtc_c); dtc_tot = 0; }
+#endif   /* bytes teoricos y vertices por clase */
 static int prio_d = ND_PRIO - 1, prio_p = NB_PRIO - 1, prio_esp_d, prio_esp_p;
+/* Rev 3.9.9.s (DESVIACION, popping al empezar SANF): con el reparto del TA apretado (prio_p por debajo de
+   LEJ_PRESION_P: lo de mas alla del corte de distancia se quita ya por su tamano en la pantalla) los grandes con
+   version lowpoly (lod_grande.py, NODO_LEJ3D) cuya parte mas cercana esta a mas de LEJ_PRESION_D m van con el lowpoly
+   aunque esten dentro de LOD_GRANDE_FR del lejano. La presion se quita solo cuando cabe todo (prio_d al maximo); al
+   quitarse (o al volver a mitad de etapa) ese umbral (lej_pres_dg) se mueve LEJ_PRESION_V m por cuadro: los nodos
+   cambian uno a uno, no todos en el mismo cuadro (en el precalentamiento, de golpe: aun no se ve). En la salida de SANF (SEG25) el
+   puente, las torres y los montes del fondo (nodos 763, 775, 874, 163, 151, 179...) pedian ~1,4 MB teoricos con un
+   tope de ~1,07: el reparto se quedaba en d29 / p15 (corte 181 m) y los arboles y casas de 50-80 m de radio entraban
+   de golpe a 190-440 m (60 px). Se libera lo lejano (a 1,4-3 km, en la niebla del fondo) para lo cercano.
+   -DLEJ_PRESION_P=-1: lo de antes */
+#ifndef LEJ_PRESION_P
+#define LEJ_PRESION_P 24
+#endif
+#ifndef LEJ_PRESION_D
+#define LEJ_PRESION_D 1300.0f
+#endif
+#define LEJ_PRESION_V 4.0f
+static int lej_presion; static float lej_pres_dg = 1e9f;
 static float prio_alfa = 1.0f;
 #ifdef DIAG_POPPING
 /* (Rev 2.9.8 P2: el corte precalculado por seccion, REPARTO_SEC; linea POPSEC por segundo) cuadros, con tabla, en los
@@ -10474,6 +10499,7 @@ static void nodos_visibles(modelo_t *mo)
             int lej3d = (ND[jl].fl & NODO_LEJ3D) != 0;
             float lb_ = lej_base();                                 /* (Rev 2.9.8 P5: el lejano del salto) */
             float dg = (lb_ * LOD_GRANDE_FR > LOD_GRANDE_D ? lb_ * LOD_GRANDE_FR : LOD_GRANDE_D) + (era_lej ? -LOD_GRANDE_H : ya ? LOD_GRANDE_H : 0.0f);
+            if (lej3d && dg > lej_pres_dg) dg = lej_pres_dg;        /* (Rev 3.9.9.s, arriba) */
             if (lej3d ? zv - d->r > dg : (zv > d->r && d->r * fx < umb * zv)) {
 #ifdef DIAG_POPPING
                 if (ya && pop_ra && pop_ra[i] == PR_DIB) pop_lod_lej++;
@@ -10522,6 +10548,10 @@ static void nodos_visibles(modelo_t *mo)
         }
 #endif
         d->relleno[1] = (d->relleno[1] & ~4095u) | (uint32_t)(cd << 6 | cp);
+#ifdef DIAG_TOPC
+        if (mo == &etapa && !precalentando) { int q_, w_ = -1; for (q_ = 0; q_ < 16; q_++) if (w_ < 0 || dtc_c[q_] < dtc_c[w_]) w_ = q_;
+            if (c_teo > dtc_c[w_]) { dtc_c[w_] = c_teo; dtc_i[w_] = i; dtc_z[w_] = zv; dtc_cl[w_] = cd << 8 | cp; } dtc_tot += c_teo; }
+#endif
         if (G && (g = d->fl >> 16) && g <= nnod) {               /* de un grupo: la clase mas alta de los suyos visibles */
             uint32_t o = G[g - 1], od = o >> 8, op = o & 255;
             G[g - 1] = (uint16_t)(((uint32_t)cd > od ? (uint32_t)cd : od) << 8 | ((uint32_t)cp > op ? (uint32_t)cp : op));
@@ -11213,6 +11243,13 @@ static void nodos_visibles_todos(void)
 #ifdef DIAG_POPPING
     if (rs_hay && !precalentando && prio_d == rs_d && prio_p == rs_p) rs_dg_igual++;
 #endif
+    if (prio_d < ND_PRIO - 1 && prio_p < LEJ_PRESION_P) lej_presion = 1;   /* (Rev 3.9.9.s, con histeresis) */
+    else if (prio_d == ND_PRIO - 1) lej_presion = 0;               /* (solo cuando cabe todo) */
+    if (lej_presion) {
+        if (precalentando || lej_pres_dg > LEJOS_MAX) lej_pres_dg = LEJ_PRESION_D;
+        else if ((lej_pres_dg -= LEJ_PRESION_V) < LEJ_PRESION_D) lej_pres_dg = LEJ_PRESION_D;
+    }
+    else if (lej_pres_dg < 1e8f && (lej_pres_dg += LEJ_PRESION_V) > LEJOS_MAX) lej_pres_dg = 1e9f;
     for (prio_est = cerca_c, c = 0; c <= prio_p; c++) prio_est += col_c[c];
     prio_est = prio_est * ta_f >> 8;
 #ifdef DIAG_VTX
@@ -13314,6 +13351,7 @@ FRIO static void etapa_precalienta(void)
         etapa.pvs_s = -1; etapa.pvs_i = 0; etapa.pvs_on = 0;
     }
     prio_d = ND_PRIO - 1; prio_p = NB_PRIO - 1; prio_esp_d = prio_esp_p = 0; prio_alfa = PRECALIENTA_ALFA;
+    lej_presion = 0; lej_pres_dg = 1e9f;                    /* (Rev 3.9.9.s: de cero) */
     /* el primer cuadro de carrera no tiene medida del anterior: el mismo presupuesto que ta_inicia_cuadro dara alli */
     ta_otros_ult = 0; ta_v2d_ult = 0; ta_freno = 0; ta_bo_ult = 0; ta_lej_tope = 1e9f;
     precalentando = 1;
@@ -17806,6 +17844,9 @@ int main(int argc, char **argv)
         falta_prepara();
 #endif
         if (estado != TITULO && !mundo_fuera && !en_cuenta) nodos_visibles_todos();   /* en CUENTA manda el precalentamiento */
+#ifdef DIAG_TOPC
+        if (estado == CARRERA) dtc_saca(yo.s);
+#endif
 #if CORTE_NODO
         cn_cielo_ult = cn_cielo; cn_cielo = 0;
         if (estado != TITULO && !mundo_fuera && !en_cuenta) corte_nodos(); else cn_activo = cn_previo = 0;   /* (Rev 2.9.9) */
