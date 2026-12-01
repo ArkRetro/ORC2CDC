@@ -1250,7 +1250,7 @@ static void curso_error(const char *s);
    no subir ("HAHUD: sin VRAM") y su marco salia solo: un rectangulo blanco con bandas oscuras.
    ar_extra: lo que se guarda ademas de la reserva al reservar la zona (curso_reinicia) */
 #define HA_VRAM_RESERVA (92 * 1024)
-#define C2C_VRAM_RESERVA (196 * 1024)                           /* C2CHUD.DAT entero (COAST 2 COAST): 187 KB en VQ */
+#define C2C_VRAM_RESERVA (200 * 1024)                           /* C2CHUD.DAT entero (COAST 2 COAST): 196 KB en VQ */
 static uint32_t ar_extra;
 static pvr_ptr_t tex_gris;                                        /* 8x8 ARGB4444 gris: lo ultimo si nada cabe */
 #ifdef PRUEBA_VRAM_KB
@@ -8650,6 +8650,50 @@ static void c2c_marca_punto(float *mx, float *my)
         mx[f] = FXH * P[0] / P[2]; my[f] = -fx * P[1] / P[2];
     }
 }
+/* 4BAD20 (PS2 0x1c4158): las etiquetas sobre los coches de carreras abiertos de los (hasta) 3 puestos de delante del
+   jugador, a -26..+127 posiciones de carretera y de -500 a +200 m de la camara (z del marco de la camara): el punto
+   (0, 1, 0) del coche proyectado (x desde el centro, y hacia arriba; detras de la camara x reflejada e y = -220), alfa
+   min(1 - z / 200 o 1 + z / 500, 1 - posiciones / 127 o / 26), y >= -220, |x| <= 290; en (x + 320, 240 - y - 32): tipos
+   2 / 3 / 6 la escena 2C00C5 en y - 12; puestos 1..3 2B0046..48 en y - 12; si no cifra (0x404be0) en (x - 0x1a, y - 0x18),
+   sufijo (0x404ae8, el 3 en espanol) en (x - 8 + 2, y - 0x1c + 1) y la flecha 2B0116 en (x - 12, y), con alfa x 224 / 255.
+   SIN PORTAR: la linea de vista 4BA0E0 (la etiqueta no se tapa con el terreno) y el ajuste por cifra 0x404998 (0 de 2 a 6) */
+static void c2c_etiquetas(hud_dat_t *h, int tipo)
+{
+    static const char *const L[3] = { "C2C_L0", "C2C_L1", "C2C_L2" };
+    int k, mio = rival_puesto(), n = rival_n();
+    if (!h || n <= 0) return;
+    for (k = 0; k < n; k++) {
+        const rival_t *r = rival_reg(k); const trafico_t *t; float q[3], P[3], z, px, py, a1, a2, A; int g, dif, u, j, x, y;
+        if (!r || r->coche < 0 || r->coche >= NTRAF || r->d6c) continue;
+        t = traf + r->coche;
+        if (t->carril < 0 || t->rc != k + 1) continue;
+        g = mio - (int)r->puesto;
+        if (g <= 0 || g > 3) continue;                          /* (el propio jugador no esta en la lista) */
+        dif = (int)r->pos_i - rc_j.pos;
+        if (dif > 0x7f || dif < -0x1a) continue;
+        for (j = 0; j < 3; j++) q[j] = t->c.pos[j] + t->c.up[j] - ojo[j];
+        P[0] = q[0] * der[0] + q[1] * der[1] + q[2] * der[2]; P[1] = q[0] * arr[0] + q[1] * arr[1] + q[2] * arr[2];
+        P[2] = q[0] * ade[0] + q[1] * ade[1] + q[2] * ade[2];
+        z = -P[2];
+        if (z > 200.0f || z < -500.0f) continue;
+        if (fabsf(P[2]) < 1.1920929e-07f) px = py = 0;
+        else { px = FXH * P[0] / P[2]; py = fx * P[1] / P[2]; }
+        if (z > 0.0f) { a1 = 1.0f - z * 0.005f; px = -px; py = -220.0f; }
+        else a1 = 1.0f + z * 0.002f;
+        a2 = 1.0f - (dif >= 0 ? (float)dif * 0.007874016f : (float)dif * -0.03846154f);
+        A = a2 >= a1 ? a1 : a2;
+        if (A <= 0.0f) continue;
+        if (py < -220.0f) py = -220.0f;
+        if (px < -290.0f) px = -290.0f; else if (px > 290.0f) px = 290.0f;
+        x = (int)px + 0x140; y = (int)((240.0f - py) - 32.0f);
+        if (tipo == 2 || tipo == 3 || tipo == 6) { if ((u = hudd_uso(h, "C2C_ETQR")) >= 0) hudd_dibuja(h, u, 0, (float)x, (float)(y - 12), A, 20, 0); continue; }
+        if (r->puesto < 3) { if ((u = hudd_uso(h, L[r->puesto])) >= 0) hudd_dibuja(h, u, 0, (float)x, (float)(y - 12), A, 20, 0); continue; }
+        A *= 224.0f / 255.0f;
+        if ((u = hudd_uso(h, "C2C_LD")) >= 0) hudd_dibuja(h, u, (r->puesto + 1) % 10, (float)(x - 0x1a), (float)(y - 0x18), A, 20, 0);
+        if ((u = hudd_uso(h, "C2C_LS")) >= 0) hudd_dibuja(h, u, 3, (float)(x - 8 + 2), (float)(y - 0x1c + 1), A, 20, 0);
+        if ((u = hudd_uso(h, "C2C_LF")) >= 0) hudd_dibuja(h, u, 0, (float)(x - 12), (float)y, A, 20, 0);
+    }
+}
 /* C2CHUD.DAT y el fichero del tipo de la mision: sus tablas (en el monton; las texturas, hudd_sube, despues de la zona) */
 static const char *c2c_abre(void)
 {
@@ -8954,6 +8998,7 @@ FRIO static void c2c_paso(void)
 }
 static void c2c_dibuja(void)
 {
+    c2c_etiquetas(c2c_hud, rival_mis() ? rival_mis()->tipo : 0);   /* 4BAD20 (antes que el panel: debajo) */
     mision_dibuja(c2c_prof(), rc_j.pos, !((sup_jug & 0x9cu) || yo.choque == 1) && !(fis_ok && fis.da4 > 0));
 }
 static void curso_al_menu(void)

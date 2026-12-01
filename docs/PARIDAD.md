@@ -6954,7 +6954,7 @@ Datos: tools/conv_hud.py --c2c escribe C2CHUD.DAT (lo de todos, 187 KB de VQ) y 
 2B0064, 110 KB), C2CH23.DAT (notas, solo sus cuadros dibujados, 32 KB) y C2CH6.DAT (pillados, 108 KB): solo se abre el
 del tipo de la mision. C2C_VRAM_RESERVA 196 KB + el del tipo. Las texturas se suben de una en una (antes todas: pedian
 ~190 KB seguidos del monton para leer sus sectores).
-- SIN PORTAR: las etiquetas sobre los rivales (4BAD20 = PS2 0x1c4158: 2C00C5 en los tipos 2 / 3 / 6, 2B0046..48 o cifras
+- HECHO (2026-12-01, ver "Rival: etiquetas sobre los coches de carreras" al final): las etiquetas sobre los rivales (4BAD20 = PS2 0x1c4158: 2C00C5 en los tipos 2 / 3 / 6, 2B0046..48 o cifras
   en los 0 / 1; la escena 2C00C5 ya esta en C2CHUD.DAT) y la lista de puestos 4BA8C0 de los tipos 1 / 6.
 
 **Rivales (comun/rival.c).** Vaivenes de los registros sin coche 476CA0 / 476DF0 (PS2 0x1ee8b0 / 0x1eea68: a, b, c de
@@ -9477,3 +9477,37 @@ Pasos de datos que la entrega tenia y el programa no (regenera.entrega de la Rev
   totales que la entrega (770 mallas fuera, 4271 soportes, 52 texturas AMD con el logo). MENU.DAT heredado (otro de
   base), pero crece lo mismo que el de la entrega con la PAUSA (+44416 bytes en los dos). SEGS.PAK: 269787302 frente a
   238991366 (en win3 275977908 frente a 239495558: las etapas heredadas; las vallas le quitan 6,2 MB).
+
+## Rival: etiquetas sobre los coches de carreras (rama rival, 2026-12-01)
+
+Peticion: un video de la version de PC (carrera en NIAG con un Ferrari "Rivale" delante que adelanta, se deja adelantar,
+esquiva el trafico y derrapa). El video es del modo OutRun del PC (crono, "Tempo", puntuacion, "Prossimo livello"): en
+la PS2 el montaje de los coches de carreras 47CF40 solo lo llaman el gestor de misiones de C2C y la variante 9 (ver "Rival
+en las etapas"), asi que aqui el rival sigue solo en las misiones de COAST 2 COAST. Lo que ya estaba (secciones de C2C de
+2026-11-13 y 2026-11-27, CONFIRMADO salvo lo marcado alli): velocidad por su clase x +B78 x ritmo, el perfil +0x10 / +0x14
+con el jugador lento o lejos y los tirones 476480 / 4764D0 (la "goma" del original), vaivenes, curva {radio, km/h}, rebufo
+del jugador y del de delante (474080), no pasar al de delante (472B60 / 472E60), los cambios de carril y los choques del
+trafico (47E110 / 4F9450, los mismos que los coches de calle: no atraviesan coches), el derrape en las zonas de MISION.DAT
+(474990 SIMPLIFICADO). Las cinco clases de mision ya llevaban rivales, con el numero de Races.bin (CONFIRMADO, registro
++0x1C y 47CF40): Flagman 1-1 (tipo 0) 5 coches de carreras; Test Your Drift (tipo 2) y Test Your Slipstream (tipo 3) un
+rival; Avoid the Knockout (tipo 1, 12-1) eliminacion; Don't Lose Your Girlfriend (tipo 6, 6-1) 1 contra 1 ("RIVAL: mision 6-1
+tipo 6, 1 coches de carreras" en Flycast). Los modelos de los rivales ya eran los ligeros: RCmm.DAT (obj_rc del original,
+`--ligero`), dibujados por el camino del trafico (sin el reflejo, la luz ni las sombras / tuneles de luz_aplica, que son
+solo del coche del jugador), no los COCHEnn del jugador.
+
+**Nuevo: las etiquetas de 4BAD20 (PS2 0x1c4158), CONFIRMADO salvo lo marcado.** demo/main.c `c2c_etiquetas` (llamada desde
+c2c_dibuja, -O2):
+- Sobre los coches de carreras abiertos de los puestos 1..3 por delante del jugador, a -26..+127 posiciones de carretera
+  y entre 500 m delante y 200 m detras de la camara; el punto (0, 1, 0) del coche proyectado; detras de la camara x
+  reflejada e y = -220; alfa = min(1 + z / 500 (o 1 - z / 200), 1 - posiciones / 127 (o / 26)); |x| <= 290, y >= -220;
+  en (x + 320, 240 - y - 32).
+- Tipos 2 / 3 / 6: la escena 2C00C5 ("Rival", 0x1c4684) en y - 12. Tipos 0 / 1: puestos 1..3 las escenas 2B0046..48
+  (0x1c46b8 / 0x1c46ec / 0x1c471c) en y - 12; del 4.o en adelante la cifra (tabla 0x404be0) en (x - 0x1a, y - 0x18), el
+  sufijo (tabla 0x404ae8; en espanol el 3) en (x - 6, y - 0x1b) y la flecha 2B0116 (0x1c4904) en (x - 12, y), con alfa x
+  224 / 255. Las posiciones de cifra / sufijo / flecha son las del PC (4BAD20 de la decompilacion; la PS2 usa las mismas
+  tablas): PROBABLE que coincidan al pixel.
+- SIN PORTAR: la linea de vista 4BA0E0 (en el original la etiqueta se oculta si el terreno tapa el coche) y el ajuste por
+  cifra 0x404998 (0 para las cifras 2..6, que son los puestos posibles con 5 rivales).
+- Datos: C2CHUD.DAT de `tools/conv_hud.py --c2c` con los grupos nuevos C2C_L0..2, C2C_LD, C2C_LS y C2C_LF (+17 KB de
+  fichero, texturas de 187 a 196 KB de VQ: C2C_VRAM_RESERVA 196 -> 200 KB). Los C2CH1 / C2CH23 / C2CH6 no cambian.
+  Hay que rehacer el paso 'c2chud' de tools/regenera.py.
