@@ -661,7 +661,7 @@ Efectos del suelo del original y su estado:
 - Agua: el mar de PALM es opaco con su brillo aditivo (arriba); el lago de LAKE son mallas opacas del registro 0
   (textura 55, a 95-98 m bajo la salida), sin capa 2 ni mezcla, y debajo el agua del descriptor (+0x5C..+0x70: el
   plano que solo escribe el alfa y el reflejo; ver Agua: el reflejo del original, 2026-11-11). Sin animacion de textura en sus nodos
-  (sin la bandera 0x20 de 404D10).
+  (sin la bandera 0x20 de 404D10). El agua que si corre (cascadas de NIAG...): ver Agua que corre.
 - Capas 2 (PENDIENTE, sin portar): la mayoria de las tiras de la escena llevan una segunda capa (tabla 4 +14/+18) y su
   programa del VU1 la dibuja en una segunda pasada: guarda dos ST por vertice y manda el mismo bufer dos veces
   (XGKICK) con los REGS del GIFtag cambiados (0x3F80412F: la ST del hueco 2; 0x3F8041F2: la del hueco 1) y entre medias
@@ -682,6 +682,35 @@ Efectos del suelo del original y su estado:
 Codigo: `tools/modelo.py` (estado_gs, lista_gs, _variante, ajusta_texturas, niveles_mip, datos_mip; formato de textura
 bits 0x200 mipmaps, 0x400 aditiva, 0x800 escena con z GEQUAL), `tools/vq.py` (codifica_mip, elige_mip),
 `demo/main.c` (compila_cab). Verificacion y coste: ver Ultimo cambio verificado y DREAMCAST.md (Suelos).
+
+## Agua que corre: cascadas de NIAG (2026-12-01)
+
+Pregunta: estan animadas las cascadas en la PS2? SI (CONFIRMADO en los datos y en la decompilacion del PC).
+- Codigo: PmtNode +00 bandera 0x20 ("texture animation", pc_pmt_records.hpp) y +18 indice de animacion. 404D10 solo
+  encola el nodo; la animacion la hace el dibujo (405890 -> 40ECC0): mezcla dos cuadros de vertices con la constante
+  7 del VS (1 - f, f), f = valores[(base + reloj) % m] de la morph_var (40ED70). En la PS2 la tabla es la de 0x328aa8
+  (conv_bo.morph) y las tiras de esos nodos traen un paquete del VIF por cuadro en la fila de la tabla 3 (palabras 2..5).
+- Datos (todas las etapas de STAGE.PS2, nodos con la bandera 0x20): dos clases.
+  - Animacion 48, 2 cuadros, solo cambian las UV (m = 150 valores 0, 1/150 .. 149/150: ciclo de 2,5 s a 60 Hz): el
+    cuadro 1 es el 0 con la V (o la U) corrida un numero entero de repeticiones, asi que el ciclo empalma. Es el agua:
+    NIAG SEG21 / SEG53 (4 nodos del bloque 1 registro 7, texturas 107-113 del original: V +1, +2, algunas +1,02..1,12),
+    LASV SEG22 / 54 (V +2..+3), AMAZ SEG26 / 58 (U +1..+4) y SEG30 / 62 (U y V +-1..2).
+  - El resto (indices 0..39, 72..86; 4 cuadros, cientos de nodos en PALM SEG04 / 37, SEG09, SEG12-14, SEG29, SEG31...):
+    mueven posiciones y normales (vegetacion, banderas) y en algunos el alfa del color. NO portado (PENDIENTE).
+- Portado (DESVIACION menor: la mezcla del original es por cuadro dibujado; la demo usa el reloj, 60 pasos por segundo):
+  tools/conv_cascadas.py (paso 6 de regenera.entrega) busca en los SEGnn.DAT ya hechos los vertices de esas tiras por
+  posicion y UV del cuadro 0 y escribe CASCADAS.DAT (u32 vertice, i16 du, dv en 1/4096; 8 etapas, 6 800 vertices,
+  58 KB, en la RAM desde el arranque). La demo (casc_paso, cada cuadro, -O2) suma a las UV en la RAM de las etapas
+  subidas lo que ha cambiado f: como mucho 1 792 vertices (AMAZ), dos multiplicaciones y sumas cada uno (estimado
+  < 0,1 ms del SH4; -DDIAG_CASC lo mide y lo saca por la consola cada 600 cuadros). -DSIN_CASCADAS: quietas.
+- Las texturas de esas mallas repiten en U y V (sin los bits CLAMP 0x1000 / 0x2000 del formato): el corrimiento vale.
+- Sin casar: en SEG21 / 53 4 filas de la tabla 3 cuyos dos cuadros parten las tiras distinto (no casan tira a tira):
+  esas siguen quietas (unas 40 tiras de las ~300 del agua de NIAG).
+- Prueba en Flycast (-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=1 -DPRUEBA_RAMA_FIJA=0
+  -DPRUEBA_RAMA_COLOCA -DPRUEBA_FIN=800 -DDIAG_CASC; BEAC -> BK16 -> NIAG): las cascadas se dibujan bien (sin UV rotas
+  ni costuras) con la V corriendo; "CASC: 44-54 us de media, 64-77 maximo, 420-520 vertices por cuadro" en NIAG
+  (reloj de Flycast, no el de la consola). Capturas seguidas con el coche en marcha: la camara se mueve entre una y
+  otra, asi que la diferencia de imagen no separa el agua del giro (PROBABLE a simple vista, no medido aislado).
 
 ## Fisica: auditoria (2026-11-08)
 
@@ -6975,7 +7004,7 @@ Datos: tools/conv_hud.py --c2c escribe C2CHUD.DAT (lo de todos, 187 KB de VQ) y 
 2B0064, 110 KB), C2CH23.DAT (notas, solo sus cuadros dibujados, 32 KB) y C2CH6.DAT (pillados, 108 KB): solo se abre el
 del tipo de la mision. C2C_VRAM_RESERVA 196 KB + el del tipo. Las texturas se suben de una en una (antes todas: pedian
 ~190 KB seguidos del monton para leer sus sectores).
-- SIN PORTAR: las etiquetas sobre los rivales (4BAD20 = PS2 0x1c4158: 2C00C5 en los tipos 2 / 3 / 6, 2B0046..48 o cifras
+- HECHO (2026-12-01, ver "Rival: etiquetas sobre los coches de carreras" al final): las etiquetas sobre los rivales (4BAD20 = PS2 0x1c4158: 2C00C5 en los tipos 2 / 3 / 6, 2B0046..48 o cifras
   en los 0 / 1; la escena 2C00C5 ya esta en C2CHUD.DAT) y la lista de puestos 4BA8C0 de los tipos 1 / 6.
 
 **Rivales (comun/rival.c).** Vaivenes de los registros sin coche 476CA0 / 476DF0 (PS2 0x1ee8b0 / 0x1eea68: a, b, c de
@@ -9596,3 +9625,44 @@ Pasos de datos que la entrega tenia y el programa no (regenera.entrega de la Rev
   totales que la entrega (770 mallas fuera, 4271 soportes, 52 texturas AMD con el logo). MENU.DAT heredado (otro de
   base), pero crece lo mismo que el de la entrega con la PAUSA (+44416 bytes en los dos). SEGS.PAK: 269787302 frente a
   238991366 (en win3 275977908 frente a 239495558: las etapas heredadas; las vallas le quitan 6,2 MB).
+
+## Rival: etiquetas sobre los coches de carreras (rama rival, 2026-12-01)
+
+Peticion: un video de la version de PC (carrera en NIAG con un Ferrari "Rivale" delante que adelanta, se deja adelantar,
+esquiva el trafico y derrapa). El video es del modo OutRun del PC (crono, "Tempo", puntuacion, "Prossimo livello"): en
+la PS2 el montaje de los coches de carreras 47CF40 solo lo llaman el gestor de misiones de C2C y la variante 9 (ver "Rival
+en las etapas"), asi que aqui el rival sigue solo en las misiones de COAST 2 COAST. Lo que ya estaba (secciones de C2C de
+2026-11-13 y 2026-11-27, CONFIRMADO salvo lo marcado alli): velocidad por su clase x +B78 x ritmo, el perfil +0x10 / +0x14
+con el jugador lento o lejos y los tirones 476480 / 4764D0 (la "goma" del original), vaivenes, curva {radio, km/h}, rebufo
+del jugador y del de delante (474080), no pasar al de delante (472B60 / 472E60), los cambios de carril y los choques del
+trafico (47E110 / 4F9450, los mismos que los coches de calle: no atraviesan coches), el derrape en las zonas de MISION.DAT
+(474990 SIMPLIFICADO). Las cinco clases de mision ya llevaban rivales, con el numero de Races.bin (CONFIRMADO, registro
++0x1C y 47CF40): Flagman 1-1 (tipo 0) 5 coches de carreras; Test Your Drift (tipo 2) y Test Your Slipstream (tipo 3) un
+rival; Avoid the Knockout (tipo 1, 12-1) eliminacion; Don't Lose Your Girlfriend (tipo 6, 6-1) 1 contra 1 ("RIVAL: mision 6-1
+tipo 6, 1 coches de carreras" en Flycast). Los modelos de los rivales ya eran los ligeros: RCmm.DAT (obj_rc del original,
+`--ligero`), dibujados por el camino del trafico (sin el reflejo, la luz ni las sombras / tuneles de luz_aplica, que son
+solo del coche del jugador), no los COCHEnn del jugador.
+
+**Nuevo: las etiquetas de 4BAD20 (PS2 0x1c4158), CONFIRMADO salvo lo marcado.** demo/main.c `c2c_etiquetas` (llamada desde
+c2c_dibuja, -O2):
+- Sobre los coches de carreras abiertos de los puestos 1..3 por delante del jugador, a -26..+127 posiciones de carretera
+  y entre 500 m delante y 200 m detras de la camara; el punto (0, 1, 0) del coche proyectado; detras de la camara x
+  reflejada e y = -220; alfa = min(1 + z / 500 (o 1 - z / 200), 1 - posiciones / 127 (o / 26)); |x| <= 290, y >= -220;
+  en (x + 320, 240 - y - 32).
+- Tipos 2 / 3 / 6: la escena 2C00C5 ("Rival", 0x1c4684) en y - 12. Tipos 0 / 1: puestos 1..3 las escenas 2B0046..48
+  (0x1c46b8 / 0x1c46ec / 0x1c471c) en y - 12; del 4.o en adelante la cifra (tabla 0x404be0) en (x - 0x1a, y - 0x18), el
+  sufijo (tabla 0x404ae8; en espanol el 3) en (x - 6, y - 0x1b) y la flecha 2B0116 (0x1c4904) en (x - 12, y), con alfa x
+  224 / 255. Las posiciones de cifra / sufijo / flecha son las del PC (4BAD20 de la decompilacion; la PS2 usa las mismas
+  tablas): PROBABLE que coincidan al pixel.
+- SIN PORTAR: la linea de vista 4BA0E0 (en el original la etiqueta se oculta si el terreno tapa el coche) y el ajuste por
+  cifra 0x404998 (0 para las cifras 2..6, que son los puestos posibles con 5 rivales).
+- Datos: C2CHUD.DAT de `tools/conv_hud.py --c2c` con los grupos nuevos C2C_L0..2, C2C_LD, C2C_LS y C2C_LF (+17 KB de
+  fichero, texturas de 187 a 196 KB de VQ: C2C_VRAM_RESERVA 196 -> 200 KB). Los C2CH1 / C2CH23 / C2CH6 no cambian.
+  Hay que rehacer el paso 'c2chud' de tools/regenera.py.
+- Verificado en Flycast (E, `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DDIAG_MS`, antes = ca0c4fa con los mismos datos):
+  Flagman 1-1 (`-DPRUEBA_MISION=0`, 5 rivales): "5o / 4o / 3o" con flecha y "1o 2o" sobre los coches de delante, que
+  cambian con los adelantamientos (6/6 -> 1/6); 6-1 (`-DPRUEBA_MISION=9`, 1 contra 1): "Rival" sobre el coche de delante.
+  Arranque: "VOZ: VOCES.DAT, 35 muestras", RAM libre al arrancar 529K (igual que antes), sin "Out of memory"; VRAM libre
+  tras el HUD 112K (tipo 0) y 128K (tipo 6). Coste (medias de las lineas MS): 1-1 38,03 -> 37,92 fps (17028 -> 17242
+  triangulos: el piloto no repite la trazada; ultimas medias 40,1 / 40,0 en los dos), 6-1 37,86 -> 37,93 fps: sin cambio
+  medible. Capturas: hoja.png del scratchpad de la sesion (rival/).
