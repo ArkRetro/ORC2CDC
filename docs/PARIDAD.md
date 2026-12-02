@@ -10272,6 +10272,43 @@ entrada (las ruinas de los lados, la piramide del fondo, la escalinata de s 9100
 AVISO: VISO.DAT lo puede tocar tambien el agente de MACH (mach_cielo): las entradas son por segmento
 (viso_escribe solo cambia las de los segmentos que se le pasan), asi que basta con pasar los dos juegos de segmentos
 sobre el mismo VISO.DAT.
+## MAYA: la piramide a trozos desde la entrada, con huecos de cielo (rama maya_piramide, Rev 3.9.14, 2026-12-02)
+
+Queja (Rev 3.9.13): "en la captura de MAYA s 7616 se sigue viendo un hueco de cielo y no la piramide". Desde la union
+con LASV, al entrar en MAYA (s 7500-7800; la etapa empieza en s 7244, asi que es la seccion ~30-70 de SEG29, dentro de
+la etapa: la PVS de SEG29, no VISO.DAT), lo alto de la piramide flotando sobre los arboles con el cielo debajo.
+
+Que es (RAYO, s 7616): r12 nodo 1396 (la base, malla 18124, a 624 m), r13 / r14 nodo 1417 (lo alto, mallas 18200 /
+19012, a 397-476 m), r15 nodo 244 (un trozo del cerro, malla 2890, a 426 m). Debajo no hay nada: el cerro (nodos 238 /
+239, radios 198 / 182 m, x -110, z -846) no se dibuja.
+
+Por que (medido con los datos, la mascara de nodos por seccion del original, cs_CS_MAYA_bin, contra la PVS de SEG29):
+- El original NO dibuja lo alto de la piramide (1417) ni la base (1396) hasta la seccion ~373, ni el cerro (238 / 239)
+  hasta la 381; el 1395 (un remate de 26 m a 128 m de alto) nunca; el 244 solo en 381-385, 418-423 y 611-634. Desde
+  la entrada solo dibuja lo de abajo de las ruinas (435-441, 357-359, 1387-1391, 1261, 419: hasta 60 m de alto).
+- La demo, en las secciones 0-253: 1417 y 1396 enteros (la PVS por mallas ve lo alto por encima de los arboles y
+  pvs_nodo_entero.py, Rev 2.9.9.e, pone el nodo entero), el 1395 a medias y el 244, pero el cerro 238 / 239 no (la
+  PVS lo ve tapado). Son nodos de menos de 200 m: pvs_original.py (Rev 3.9.13) no los tocaba. Resultado: la piramide
+  sin su cerro, flotando, con huecos de cielo debajo. No era VISO.DAT (sus entradas ya son las del original: sin la
+  piramide en la seccion 0) ni un fondo grande que quitara la 3.9.13 (los que quito, 94 / 99 / 188 / 193 / 153, caen a
+  la izquierda, fuera de la piramide).
+- SEG61 (MAYA_R) igual: lo alto (1040), la base (1039), el remate (1026) y el cerro (790 / 791) en 518-566 secciones de
+  la PVS contra 146-197 del original.
+
+Arreglo (datos, herramienta; DESVIACION ninguna: es lo que dibuja el original): `tools/pvs_original.py` recorta a la
+mascara del original (con las 2 secciones de margen) tambien la piramide y su cerro, aunque sean de menos de 200 m
+(GRUPOS: SEG29 238, 239, 244, 1395, 1396, 1417; SEG61 790, 791, 1026, 1039, 1040; con su lowpoly; cada nodo se comprueba
+por radio y numero de mallas y, si no casa, se avisa y no se toca). Mismo paso 7 de `tools/regenera.py entrega()`.
+SEG29 -0,7 % de mallas-seccion (listas 258 KB), SEG61 -0,6 % (213 KB); VISO.DAT igual. Desde la entrada la piramide no
+se ve (como en el original); desde la seccion ~373 se ve entera, con su cerro. Solo quita: los fps no bajan.
+
+Probado (solo Flycast; mismo elf con DIAG_RAYO que la 3.9.13, LASV -> union -> MAYA, datos clasica scratchpad
+maya2/datos, Mod maya2/datos_mod; hoja maya2/hoja.png): s 7564-7717 antes lo alto de la piramide flotando con cielo
+debajo, despues cielo y arboles; RAYO s 7615 sin r12-r15 (antes 1396 / 1417 / 244). RAM de arranque "libre 508K",
+"VOZ: VOCES.DAT, 35 muestras", sin "Out of memory". PENDIENTE: MACH -> MAYA (el piloto se quedo en MACH, como en la
+3.9.13), la piramide entera desde la seccion ~373 y MAYA_R en Flycast; los datos del Mod sin probar en Flycast (misma
+herramienta, mismas cifras).
+
 ## MACH: paneles azules con bordes rectos en el cielo (rama mach_cielo, Rev 3.9.12, 2026-12-02)
 
 Queja (Rev 3.9.12): "la zona de Machu Picchu tiene un fallo en la cupula del cielo". Recorrida MACH en Flycast (arbol 1
