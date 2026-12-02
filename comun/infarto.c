@@ -1167,6 +1167,12 @@ void infarto_paso(const infarto_coche_t *c)         /* 464D20 */
     cara_t--;                                       /* 45FB80 (PS2 0x1acf48): 7F8B28 - 1 */
     efectos_paso();
     rotulo_paso();
+#ifdef DIAG_SND
+    { static int ant; if (contador > 0 && ant <= 0) dbglog(DBG_INFO, "DIAGSND %u ms recuento: contador %d, corazones %d -> %d\n",
+          (unsigned)(timer_us_gettime64() / 1000), contador, (int)(disp / 10000), (int)(score / 10000));
+      if (contador <= 0 && ant > 0) dbglog(DBG_INFO, "DIAGSND %u ms recuento: fin\n", (unsigned)(timer_us_gettime64() / 1000));
+      ant = contador; }
+#endif
     if (contador > 0) { if (contador % 10 == 0) sfx_voz_se(0xd5); contador--; }
     gestor(c);
     /* 4BCD50 (PS2 0x1bdb70..0x1bdc4c): el aviso 2B000E (capa 6, una vez) mientras el contador baja, otra vez al acabar,
