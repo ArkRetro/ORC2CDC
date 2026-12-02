@@ -8046,11 +8046,13 @@ static void col_suelta(void)
     col_un.ok = 0;
     free(hueco_col); free(hueco_col_e); hueco_col = hueco_col_e = NULL;
 }
+static void meta_hueco_fuera(void);                             /* (META.DAT en el hueco de la etapa: mas abajo) */
 /* lee la etapa de la clave k en el hueco (la de salida); 0 bien */
 FRIO static int curso_lee_etapa(int k)
 {
     char n[16]; int r;
     sprintf(n, "SEG%02d.DAT", curso[k].seg);
+    meta_hueco_fuera();
     r = lee_modelo_en(&etapa, n, hueco_etapa, cap_etapa);
     etapa_nodo = r ? -1 : k; etapa_movida = 0;
     refl_lee(r ? -1 : curso[k].seg, 0); refl_pend = 1;
@@ -8080,10 +8082,40 @@ static int ta_codigo = -1;                                      /* CONTRARRELOJ:
 static int ta_opcion_b;                                         /* Rev 2.9.4: la opcion B de la etapa (raiz +0x20c bit 0) */
 FRIO static void etapa_precalienta(void);                            /* (el reparto del TA antes del semaforo: abajo) */
 static volatile int meta_hilo;                                  /* META.DAT leyendose (hilo) */
+static float meta_s0 = -1;                                      /* s del coche en la pancarta GOAL (sin la escena: el tope) */
+#define META_SIN_TOPE 100.0f                                    /* m tras la pancarta (la escena para el coche a ~116 m) */
+#define META_SIN_DECEL 6.0f                                     /* m/s2 como poco (mas si hace falta para pararlo antes del tope) */
+static float meta_dec;                                          /* la frenada de esta meta sin escena */
+/* Sitio de META.DAT (113 KB) en el hueco de la etapa, detras de su SEGnn.DAT y de su COLnn.DAT (como der_sitio): se lee
+   con la union de la meta, que no tiene ramas (ni BKD.DAT ni etapa siguiente) y la ultima etapa sigue en su hueco hasta
+   el fin de la carrera. Del monton no: en el INFARTO de OUTRUN2SP quedaban 84 KB libres al leer BK25.DAT (EAST), malloc
+   fallaba ("Out of memory", "META: sin META.DAT") y la meta se quedaba sin su escena: el coche seguia recto con el freno
+   a 0,6 y se salia de la carretera (al agua en EAST). Si no cabe, NULL (del monton, como antes) */
+static uint8_t *meta_sitio(uint32_t *cap)
+{
+    char n[16]; uint32_t o, t, lba;
+    if (!hueco_etapa || etapa.datos != hueco_etapa || etapa_nodo < 0 || etapa_nodo >= ncurso || sig.datos || uni_der.datos) return NULL;
+    o = TAM_SECT(etapa.tam);
+    sprintf(n, "COL%02d.DAT", curso[etapa_nodo].seg);
+    if (!gd_busca(n, &lba, &t) && o + TAM_SECT(t) <= cap_etapa) o += TAM_SECT(t);
+    o = (o + 31) & ~31u;
+    if (gd_busca("META.DAT", &lba, &t) || o + TAM_SECT(t) > cap_etapa) return NULL;
+    *cap = cap_etapa - o; return hueco_etapa + o;
+}
+/* el hueco de la etapa vuelve a usarse (otra etapa, la siguiente, el final, los resultados): META.DAT fuera si estaba
+   alli (se volvera a leer en la meta siguiente) */
+static void meta_hueco_fuera(void)
+{
+    while (meta_hilo) thd_sleep(5);                             /* (la lectura en marcha escribe en el hueco) */
+    if (meta_prestada()) { meta_termina(); meta_suelta(); dbglog(DBG_INFO, "META: META.DAT fuera del hueco de la etapa\n"); }
+}
 FRIO static void *meta_lee(void *p)
 {
-    unsigned u, l; (void)p;
-    if (meta_carga()) dbglog(DBG_ERROR, "META: sin META.DAT (la meta sin su escena)\n");
+    unsigned u, l; uint32_t cap = 0; uint8_t *b = meta_sitio(&cap); (void)p;
+#ifdef PRUEBA_META_SIN
+    if (1) dbglog(DBG_ERROR, "META: sin META.DAT (prueba: la meta sin su escena)\n"); else   /* prueba: el coche sin la escena */
+#endif
+    if (meta_carga_en(b, cap) && (!b || meta_carga())) dbglog(DBG_ERROR, "META: sin META.DAT (la meta sin su escena)\n");
     ram_kb(&u, &l); dbglog(DBG_INFO, "META: META.DAT leido con la union de la meta, RAM libre %uK\n", l);
     meta_hilo = 0;
     return NULL;
@@ -8091,6 +8123,7 @@ FRIO static void *meta_lee(void *p)
 FRIO static void curso_reinicia(void)
 {
     int k;
+    meta_s0 = -1;                                               /* (el tope de la meta sin escena: de esta carrera) */
     if (curso_pedido != curso_id) {                             /* otro arbol: sus indices son otros */
         if (curso_lee_id(curso_pedido)) { dbglog(DBG_ERROR, "CURSO: sin el arbol %d\n", curso_pedido); curso_pedido = 0; if (curso_lee_id(0)) curso_error("No se pudo leer el curso"); }
         etapa_nodo = -1;
@@ -8343,6 +8376,7 @@ static int curso_paso(void)
     PK("liberada");
     if (cur_rama >= 0 && !etapa.datos && !sig.datos && s_sig < 0 && carga.estado == 0) {
         char cn[16]; sprintf(cn, "COL%02d.DAT", curso[cur_sig].seg);
+        meta_hueco_fuera();
         carga_col(cn, hueco_col_e, cap_col_e);                  /* detras de la etapa en su hueco, o en hueco_col_e */
         carga_pide(&sig, fich_sig, hueco_etapa, cap_etapa, marco_sig);
     }
@@ -16091,6 +16125,7 @@ FRIO static uint8_t *hueco_fin(uint32_t *cap)
 #define A32(q) ((uint8_t *)(((uintptr_t)(q) + 31) & ~(uintptr_t)31))
     uint8_t *a = NULL, *b = NULL, *fa = NULL, *fb = NULL, *q; uint32_t t, lba; char n[16]; int k;
     const modelo_t *const M[2] = { &etapa, &sig };
+    meta_hueco_fuera();                                         /* (su escena ya acabo: meta_sale) */
     if (hueco_union && !(carga.estado == 1 && carga.buf >= hueco_union && carga.buf < hueco_union + cap_union)) {
         a = hueco_union; fa = hueco_union + cap_union - union_fsp;
         if (uni.datos == hueco_union && uni.tv) a = uni.blob ? A32(uni.blob) : fa;   /* (se dibuja: sus texeles no) */
@@ -16183,6 +16218,7 @@ FRIO static int final24_entra(int como)
     sprintf(n, "FINE%d.DAT", c);
     if (gd_busca(n, &lba, &t) || gd_busca("FINAL.DAT", &lba, &t)) { dbglog(DBG_ERROR, "FINAL: sin %s o FINAL.DAT\n", n); return -2; }
     curso_al_menu_ya();                                         /* el curso fuera (espera la lectura en marcha) */
+    meta_hueco_fuera();                                         /* (curso_fuera ya la solto; por si el curso no estaba subido) */
     libera_modelo(&etapa); libera_modelo(&sig); col_et.ok = 0;  /* (sus datos se quedan en el hueco: los pisa el final) */
     mundo_fuera = 1; fin24_como = como;
     hud_baja_tex();                                             /* (49A660 -> 428600: sin HUD; su VRAM para el final) */
@@ -16815,6 +16851,9 @@ int main(int argc, char **argv)
                    iba directo al coche con el juego 0). La demo de atraccion: el curso de OutRun 2 (0x2878a8: preset 1,
                    0x1760c0(1)). El arbol de START (0x1b63a0 -> 0x1760c0 por el preset, arbol_de_preset) */
                 preset_curso = juego_sp ? (auto_ ? 1 : menu_preset()) : auto_ ? 1 : preset_de_juego(menu_juego_cursos());
+#ifdef PRUEBA_PRESET_SP
+                if (auto_ && juego_sp) preset_curso = PRUEBA_PRESET_SP;   /* prueba: el preset del frontal de OUTRUN2SP con el piloto (0: OutRun 2 SP) */
+#endif
 #ifdef PRUEBA_JUEGO
                 if (auto_ && !juego_sp) preset_curso = preset_de_juego(PRUEBA_JUEGO);   /* prueba: el juego de cursos (0..3) con el piloto */
 #endif
@@ -17165,7 +17204,7 @@ int main(int argc, char **argv)
                     if (mision_fin() == 1 && estado == CARRERA) {   /* 450230(1): la meta (19), sin su camara si acabo antes */
                         c2c_susp = mision_suspende();
                         if (cur_nodo >= 0 && cur_nodo < ncurso) etapa_acaba(curso[cur_nodo].nivel);
-                        estado = META; t_estado = 0; texto_centro("GOAL!");
+                        estado = META; t_estado = 0; texto_centro("GOAL!"); meta_s0 = yo.s; meta_dec = -1;
                         if (voz_ok) voces_meta();
                         if (!c2c_susp) meta_entra();
                         dbglog(DBG_INFO, "RIVAL: mision ganada antes de la meta (%s), nota %d\n", mision_rotulo_fin() ? mision_rotulo_fin() : "-", mision_nota());
@@ -17354,7 +17393,7 @@ int main(int argc, char **argv)
                     if (ev & CUR_META) {
                         if (cur_nodo >= 0 && cur_nodo < ncurso) etapa_acaba(curso[cur_nodo].nivel);   /* 4513C0: la ultima */
                         gh_meta(cuadros_ms(crono));             /* 467190 / 467880: el fantasma del curso */
-                        estado = META; t_estado = 0; pt_bonus_etapa(); texto_centro("GOAL!");
+                        estado = META; t_estado = 0; pt_bonus_etapa(); texto_centro("GOAL!"); meta_s0 = yo.s; meta_dec = -1;
                         if (variante == 2) infarto_meta();      /* 44FF10 */
                         if (variante == 5) camp_fin_etapa();
                         if (voz_ok) voces_meta();
@@ -17414,7 +17453,25 @@ int main(int argc, char **argv)
                 if (lejos_obj > lejos_guion) lejos_obj = lejos_guion;
                 else if (lejos_guion >= LEJOS_MAX && lejos_obj < LEJOS_MAX) lejos_obj = lejos = LEJOS_MAX;
                 if (lejos > lejos_obj) lejos = lejos_obj;
-            } else if (estado == META && !c2c_susp) coche_paso(&yo, 0, 0, 0.6f, 1.0f / 60);   /* (suspendida: quieto, 49C9C0) */
+            } else if (estado == META && !c2c_susp) {           /* (suspendida: quieto, 49C9C0) */
+                /* sin la escena (META.DAT no leido): el coche sigue la ruta sin fisica (como PasPlCar 475720 en la
+                   escena) y se para a META_SIN_TOPE m de la pancarta con frenada constante. Antes: coche_paso con el
+                   volante a 0 y el freno a 0,6, recto y fuera del asfalto; con el volante del piloto seguia la ruta pero
+                   paraba a ~430 m (EAST, s 5321 -> 5751), y la ruta de la union de la meta sigue mas alla del asfalto
+                   (al agua) */
+                if (meta_s0 >= 0 && !mundo_fuera) {
+                    float d_ = meta_s0 + META_SIN_TOPE - yo.s;
+                    if (meta_dec < 0) meta_dec = fmaxf(META_SIN_DECEL, d_ > 1.0f ? yo.v * yo.v / (2.0f * d_) : 0.0f);
+                    yo.v = fmaxf(0.0f, yo.v - meta_dec / 60.0f);
+                    if (d_ <= 0) yo.v = 0;
+                    yo.s += yo.v / 60.0f;
+                    if (yo.s > longitud - 1.0f) yo.s = longitud - 1.0f;
+                    coche_paso(&yo, 0, 0, 0, 0);                /* (dt 0: el coche en s, x de la ruta) */
+                } else coche_paso(&yo, 0, 0, 0.6f, 1.0f / 60);
+#ifdef DIAG_META
+                if (t_estado % 30 == 0) dbglog(DBG_INFO, "DIAGMETA sin escena: s %.1f long %.1f x %.2f v %.1f frenada %.1f\n", (double)yo.s, (double)longitud, (double)yo.x, (double)yo.v, (double)meta_dec);
+#endif
+            }
             if (estado != FIN) pt_msg_paso();
             if (!fin_on && FIN_ATRACCION && ((nuevo & CONT_START) || t_estado > (uint32_t)fin_t)) {   /* demo de atraccion: al menu */
                 meta_sale(); lejos_obj = lejos = LEJOS_MAX;

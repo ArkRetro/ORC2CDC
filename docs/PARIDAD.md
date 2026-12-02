@@ -9637,3 +9637,31 @@ Queja (Rev 3.9.9): "hay mucho popping al principio de San Francisco" (SEG25, arb
   140 desapariciones y 60 apariciones por segundo al tomar SANF el relevo de la union, 27-30 fps.
   Despues: falta 0,2-4 %, clase de LOD 35-42, apariciones de 32 px o mas por "tope" 42 / 14 / 25 por segundo -> 0, y
   29-29,5 fps (antes 27,5-30).
+
+## La meta del INFARTO de OUTRUN2SP: el coche seguia y se salia del mapa (rama meta_infarto, 2026-12-02)
+
+Queja: "Modo infarto outrun2sp: llevas a la meta, el coche continua saliendo del mapa" (captura en EAST: META, el
+coche ya sobre el agua). **Causa medida** (Flycast, `-DPRUEBA_AUTO -DPRUEBA_SP -DPRUEBA_PRESET_SP=0
+-DPRUEBA_VARIANTE=2 -DPRUEBA_NODO=10 -DPRUEBA_FIN=1200 -DPRUEBA_SIN_TIEMPO -DDIAG_META`): META.DAT (110 KB, la escena
+de la meta) se pedia al monton al leer la union de la meta y en el INFARTO de OUTRUN2SP solo quedaban 84 KB libres
+(EAST, BK25.DAT; 69 KB en MAYA; 66 KB con el preset 1): `Out of memory ... diff 114688` y `META: sin META.DAT`. Sin
+escena, demo/main.c caia en `coche_paso(&yo, 0, 0, 0.6f)`: volante a 0, sin gas y freno a 0,6, el coche seguia recto
+unos 430 m y la ruta de la union de la meta sigue mas alla del asfalto (al agua en EAST). En OUTRUN / OR2 la RAM
+libre en ese punto es ~790 KB (IMPE) y la escena si se leia: por eso solo fallaba el INFARTO de OUTRUN2SP (HAHUD.DAT,
+INFARTO.DAT, HAMnnn.DAT, voces HC en la RAM).
+
+Arreglo:
+- META.DAT se lee en el hueco de la etapa, detras de su SEGnn.DAT y su COLnn.DAT (`meta_sitio`, como `der_sitio` para
+  BKD.DAT; demo/meta.c `meta_carga_en`): la union de la meta no tiene ramas, asi que ni BKD.DAT ni la etapa siguiente
+  usan ese sitio, y la ultima etapa sigue en su hueco hasta el fin de la carrera. Si no cabe, del monton como antes.
+  `meta_hueco_fuera` lo suelta antes de que nadie vuelva a usar el hueco (otra etapa, la siguiente con su colision,
+  los resultados de hueco_fin, el final 24). En todos los modos (OUTRUN tambien: 110 KB menos de monton en la meta).
+- Sin la escena (META.DAT no leido; `-DPRUEBA_META_SIN` lo simula): el coche sigue la ruta sin fisica (como PasPlCar
+  en la escena) con frenada constante (6 m/s2 o la que haga falta) y se para a 100 m de la pancarta (la escena lo para
+  a ~116 m). DESVIACION (el original siempre tiene la escena); antes recto y fuera del asfalto.
+
+Verificado en Flycast (pruebas solo en Flycast): INFARTO OUTRUN2SP EAST (escena 3: entra, trompo y se para delante del
+publico; `META.DAT 110 KB ... (en el hueco de la etapa)`, sin `Out of memory`), MAYA (escena 33), EAST con los datos
+del Mod, EAST sin escena (parado a 99 m), OUTRUN IMPE (escena 4) sin cambios. RAM de arranque 491K igual (+1,1 KB de
+codigo), "VOZ: VOCES.DAT, 35 muestras". Coste en carrera: 0 (solo la lectura de la union de la meta y el modo META):
+INFARTO SP 38,32 -> 38,30 fps, dib 20,60 -> 20,59 ms (ruido).
