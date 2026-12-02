@@ -98,7 +98,8 @@ o igual; cada entrada suena y ocupa 120 cuadros. Las voces de asustada (0x16d, 0
 dice en Coast 2 Coast (variantes 3 y 4). El id lleva a veces 0x800 o 0x5000 encima (banderas del controlador de sonido
 del IOP, sin estudiar): se usan los 9 bits bajos. No hay voces en los menus principales (Fe.pak y MENU.pak son
 efectos; la voz de ranking 0x158 es de SPRANK.pak).
-SUPUESTO: una voz nueva corta la que suena (un canal para voces y otro para los efectos de carrera). El volumen de las
+SUPUESTO: una voz nueva corta la que suena (un canal para voces y otro para los efectos de carrera; los efectos de
+los bancos de voz, sfx_voz_se, ya no: ver INFARTO: sonido del recuento de corazones). El volumen de las
 voces sale de la tabla SE (0x3fff) por el general como en el IRX (ver Pausa y mezcla). Sin la voz de GAME OVER 0x154
 (no hay modo GAME OVER).
 
@@ -6072,7 +6073,8 @@ la union, coche, pareja, trafico, efectos); "d" es el corte de distancia (prio_d
 - **salon.sh desfasado** (CORREGIDO): tras elegir OUTRUN pulsa A en el tablero 0x24 (espera "TABLERO: clave 0x24"),
   en los dos arranques. Verificado en Flycast (GDI con -DPRUEBA_SALON_MILLAS=20000): las dos compras y sus guardados,
   sa_8 / sa_10 la seleccion de coche en el F50 y sa_9 la musica (MUS33), sin errores (lote1_salon_sa7_8_9_10_despues.png).
-- **EAST antes de la union: la parte de arriba del acantilado flota sobre la carretera** (INVESTIGADO, PENDIENTE). No es
+- **EAST antes de la union: la parte de arriba del acantilado flota sobre la carretera** (CORREGIDO en la Rev 3.9.11: el
+  nodo 168, ver "EAST: losas de cesped y roca sobre la carretera"; lo de antes, INVESTIGADO, PENDIENTE). No es
   el reparto del TA, ni el PVS, ni el LOD: sale igual (EAST desde la salida, `-DPRUEBA_JUEGO=3 -DPRUEBA_NODO=10`, 1'05"
   a 1'09" de la etapa) con 576, sin tope (`-DTA_F_MIN=128`), sin PVS (`-DSIN_PVS`), sin reparto ni tope
   (`-DDIAG_SIN_TOPE`, que ahora tambien quita el reparto, y `-DCPU_MS_CORTA=1000`: lejos 4000) y con el LOD de 404B00
@@ -9589,6 +9591,150 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
     arrancar 519K libres (antes 528K), sin "Out of memory". No medido en la consola.
   - PENDIENTE: la separacion de las lamparas sigue fija (TUNEL_SEP = 8 m); no se ha buscado en BK / actores. El lado
     del sol no se ve en el cuadro congelado de PALM (2930): alli el coche esta en la sombra, donde se quita.
+- Rev 3.9.11 (rama luces4, 2026-12-02; queja del usuario: "las sombras parpadean mucho; en la etapa de los arboles
+  gigantes el cambio sombra / luz no deberia ser tan rapido, deberia acomodarse a si pasa bajo una rama y luego sale").
+  Medido SOLO en Flycast con `-DDIAG_SOMB` (nuevo: una linea SB por cuadro con el reloj, la s, la zona y el resultado del
+  rayo del sol, los factores de zona, lo aplicado a los trozos 4 / 15 / 16 / 17 / 28, tun_f, el rayo del tunel y su
+  resultado; y SA con lo calculado en luz_aplica) y 10 capturas por segundo (ffmpeg) en SEQU (arbol 1, clave 4,
+  `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=4`), PALM (arbol 0, clave 0) y LASV (arbol 1, clave 7).
+  - Causas (medidas, Rev 3.9.10):
+    1) El filtro iba POR RAYO (SOMB_K = 0,22 cada vez que la zona tenia un rayo, cada 3 cuadros): un tronco o una rama
+       movia el factor un 13 % de golpe y cada rayo suelto se veia. SEQU: 1,18 vaivenes de >= 6 % por segundo en lo
+       aplicado al centro del coche, 107 saltos de >= 4 % en un cuadro en 39 s. En PALM las palmeras de recorte (lista
+       1, su rectangulo entero) daban caidas sueltas de 5-20 % (0,47 vaivenes / s).
+    2) Los rayos sin triangulos (tope LUZ_TRI_MAX) se tiraban: en SEQU 369 de 1528 cuadros (en el bosque, s 750-1500, la
+       MITAD de los rayos del sol), y los que se quedan sin triangulos son casi siempre los LIBRES (el que choca acaba
+       antes): la sombra se quedaba quieta y sesgada a oscuro, y al salir saltaba.
+    3) Tunel falso en SEQU (s 800-1450: troncos caidos que cruzan la carretera y un talud con saliente): con los rayos del
+       techo sin triangulos se guardaba el ultimo "techo" (tun_bits) y la copa de los arboles (recorte) contaba como
+       techo y como pared; tun_si 220 de 315 cuadros alli. Se veia la franja de las lamparas: el coche pasa a rosa y
+       vuelve cada 8 m (capturas hoja_SEQU_s1050_tunelfalso_antes.png).
+    4) luz_aplica rehacia en cada llamada la mitad de los trozos (pares o impares, Rev 3.9.6): durante un cambio, escalones
+       de hasta 34/256 entre trozos vecinos (trozo 16 frente a 15 y 17).
+  - Arreglo (codigo: somb_paso, luces_rayos, lrayo_malla, luz_aplica):
+    1) La sombra de cada zona en TIEMPO: la ocupacion (fraccion de rayos tapados; recorte = SOMB_RECORTE 0,6) es una
+       media movil de constante SOMB_VENTANA = 0,4 s; pasa a lo oscuro entre SOMB_BAJO 0,2 y SOMB_ALTO 0,85 (por debajo,
+       nada: una rama fina o una palmera suelta), con histeresis +-SOMB_HIST 0,25 (no se mueve mientras la ocupacion no
+       salga de esa banda) y rampas de SOMB_ENTRA 0,35 s (luz -> sombra entera) y SOMB_SALE 0,55 s (sombra -> luz).
+       somb_osc, tun_f y el deslumbre de la salida tambien van en tiempo (luz_k(dt / T) = x / (1 + x), sin expf).
+       Elegidos repitiendo offline el filtro con los rayos registrados (scripts propios): SEQU 1,42 -> 0,74 vaivenes / s.
+    2) Un rayo sin triangulos SIGUE en el cuadro siguiente desde el candidato, la malla y el triangulo donde se quedo
+       (luz_pend; como mucho LUZ_SIGUE = 3 cuadros; se descarta si la lista de candidatos cambia): mismo tope por cuadro,
+       y cuentan todos los rayos. SEQU: rayos que no cuentan 369 -> 0.
+    3) Tunel: los rayos del techo y de la pared solo miran lo opaco (lista 0; la de recorte, ni se recorre: ahorra
+       triangulos); techo a CADA lado y pared de un lado como media en la ruta (TUNEL_TRAMO = 15 m) por encima de
+       TUNEL_TAPA = 0,85 (se deja por debajo de TUNEL_DEJA = 0,5) durante TUNEL_MIN = 30 m (antes 22). SEQU: tunel 0
+       cuadros (antes 278); LASV: el tunel de verdad s 3116-3400 (antes desde 3077; ~40 m mas tarde al entrar).
+    4) luz_aplica rehace todos los trozos en cada llamada (sigue en cuadros alternos con solo sombra); el umbral de 3/256
+       por casilla se queda: con el factor que ya cambia de forma continua no deja escalones (maximo entre el trozo 16 y
+       sus vecinos 34/256 -> 6/256).
+    Se quito una cache del ultimo objeto que tapo cada rayo (version intermedia sin commit): recorria cada cuadro la
+    malla entera aunque sus triangulos estuvieran por debajo del rayo y costaba +0,45 ms en PALM.
+    La luz de lado del sol no se ha cambiado: la direccion se fija a saltos de ~4 grados (como mucho SOL_LADO x sen 4 =
+    1 %, por debajo de 3/256) y en la sombra se quita con el mismo factor de zona, que ahora es continuo.
+  - Resultado (SOLO Flycast; antes = 82c904f, despues = luces4; graficas por cuadro grafica_SEQU / PALM / LASV.png y
+    hojas de capturas cada 0,1 s hoja_SEQU_s1050 / s1480 / s1960 y hoja_PALM_s3250 / s4200, antes y despues, en la
+    carpeta de pruebas de la rama): SEQU vaivenes 1,18 -> 0,51 / s, variacion total 0,28 -> 0,18 / s, saltos de >= 4 %
+    en un cuadro 107 -> 73 (lo que queda es la rampa de 0,35 s a ~39 cuadros / s de Flycast: ~4,4 % por cuadro);
+    PALM vaivenes 0,47 -> 0,02 / s; LASV (de noche: solo el tunel) igual.
+  - Coste (-DDIAG_MS, LUZMS; PALM 90 s de piloto, crono <= 3000): rayos 0,598 + luz_aplica 0,170 = 0,768 ms -> 0,702 +
+    0,014 = 0,716 ms (luz_aplica casi no trabaja: el factor ya no se mueve por cada rayo); LASV arbol 1 clave 7: 0,538
+    -> 0,533 ms. fps PALM 38,6 -> 38,5, "dib" 20,64 -> 20,80 ms (ruido de una pasada). RAM al arrancar (sin DIAG) 520K
+    libres con los datos clasicos (como antes) y 518K con los del Mod, `VOZ: VOCES.DAT, 35 muestras`, sin "Out of
+    memory". No medido en la consola.
+  - PENDIENTE: en el tunel de LASV la luz entra ~40 m mas tarde que antes (se pide techo en 30 m de ruta); no probado en
+    la consola; los demas tuneles (SNOW, METR) no se han repasado con -DDIAG_SOMB.
+  - Rev 3.9.11, correccion tras la revision del jefe (misma rama). Todo medido SOLO en Flycast (antes = 82c904f; "fa5eb06" =
+    la primera version de esta rama, rechazada; despues = este commit). `-DDIAG_SOMB` anade la linea SH (lo que tapa el
+    sol: modelo, lista, nodo, malla, radio del nodo, distancia, altura) y en SA las zonas sin rayo y somb_oc / somb_oo.
+    1) Zona del rayo del sol: ahora sale de un contador de rayos NUEVOS (somb_turno: zona = turno % 3, lado = (turno / 3)
+       % 3; y tun_turno para el tipo del rayo del tunel), no de luz_cuadro: un rayo que sigue en otros cuadros (luz_pend)
+       ya no puede dejar a las otras zonas sin rayos. Medido en SEQU s 700-1500 (bosque): rayos completos por zona y
+       segundo 10,5 / 10,3 / 11,1 en fa5eb06 (hueco mas largo 0,19 / 0,23 / 0,19 s) y 8,4 / 8,4 / 8,4 despues (0,23 /
+       0,18 / 0,30 s; esa pasada con capturas va a 31 cuadros / s); 0 huecos de mas de 0,3 s en las dos. En fa5eb06 el
+       reparto ya salia parejo (los rayos que siguen tres cuadros eran pocos: 63 de 357 cuadros), asi que la separacion
+       delante / detras de s 700-1100 no venia de ahi: son las zonas viendo cosas distintas (penumbra). Ademas una zona
+       sin rayo en SOMB_SOLA = 0,3 s lleva su ocupacion hacia la de sus vecinas con rayo (o hacia el sol si ninguna):
+       pasa en 3 de 1725 cuadros de SEQU.
+    2) Lo opaco breve: la primera version pedia ocupacion > SOMB_BAJO 0,2 + histeresis 0,25 (~0,36) y se comia lo que
+       tapa ~0,2 s. Ahora hay dos ocupaciones: somb_oc (toda; recorte 0,6) desde SOMB_BAJO 0,2 y somb_oo (solo opaco)
+       desde SOMB_BAJO_OP 0,08; manda la mayor. La histeresis +-SOMB_HIST 0,25 se queda (bajo un dosel quita el ruido de
+       los rayos), salvo al entrar desde el sol (somb_d < 0,05): ahi basta SOMB_HIST_SOL 0,05. Repetido sin el emulador
+       con los rayos registrados (sim3.py; mismo rayo, otro filtro): un tramo opaco de 0,12 s baja el centro al 0,96, uno
+       de ~0,2 s a ~0,82 (calculado), un rayo opaco suelto al 0,93-0,95 durante ~0,5 s; SEQU con los mismos rayos: 0,33
+       vaivenes / s en el bosque con el filtro de fa5eb06 y 0,33 con este (0,54 / 0,54 en otra pasada). Probe tambien
+       a re-seguir hasta lo pedido al salir de la banda y una deriva lenta dentro de ella: 1,0-1,3 vaivenes / s, fuera.
+    3) Que tapa en PALM s ~1050 y s ~2880 (lineas SH): un cartel de recorte (lista 1, mallas de 4-5 triangulos, nodo de
+       radio 38 m y 20 m) a 57-60 m y a 36-38 m del coche, 30 m y 15 m por encima: las copas de las palmeras del lado
+       derecho, por su rectangulo entero. En 82c904f, en s 1042-1052 el rayo daba opaco (5 rayos en 0,12 s; edificios
+       detras de las palmeras): bajaba el coche al 0,77 durante ~0,3 s en plena carretera al sol, sin sombra en el suelo
+       (capturas hoja_PALM_s1050_antes / despues.png, hoja_PALM_s2880_antes / despues.png). INTENCIONADO: una palmera
+       suelta de recorte no oscurece (su rectangulo no es su sombra y daba los parpadeos de 5-20 % de PALM); una fila de
+       ellas o un dosel si (en PALM los tramos de recorte no pasan de ~0,4 s: el coche se queda en 0,96-1,0). La sombra
+       de los edificios (s 4200-4500) entra y sale igual que antes (grafica_PALM_s4100-4600.png).
+    4) Coste (-DDIAG_MS, LUZMS; rayos + luz_aplica por cuadro, medias de bloques de 30 cuadros; mismo piloto):
+       | tramo | antes 82c904f | despues | fps antes / despues |
+       | --- | --- | --- | --- |
+       | SEQU s 700-1500 (bosque) | 0,407 + 2,160 = 2,568 ms | 0,295 + 0,324 = 0,619 ms | 39,8 / 39,9 |
+       | SEQU entera | 0,404 + 1,173 = 1,578 ms | 0,288 + 0,316 = 0,604 ms | 39,3 / 39,4 |
+       | PALM s 0-3000 | 0,598 + 0,112 = 0,710 ms | 0,547 + 0,022 = 0,569 ms | 38,2 / 38,3 |
+       | PALM entera | 0,569 + 0,154 = 0,723 ms | 0,472 + 0,057 = 0,529 ms | 38,9 / 39,1 |
+       | PALM s 4200-4500 (edificios) | 0,654 + 0,574 = 1,228 ms | 0,558 + 0,408 = 0,966 ms | 40,0 / 39,9 |
+       El peor bloque de 30 cuadros: SEQU 2,743 -> 1,087 ms; PALM 1,733 -> 1,312 ms. Lo de antes en SEQU era sobre todo
+       el tunel falso (luz_aplica en todos los cuadros). Para llegar aqui: (a) la esfera de cada malla se prueba en
+       luces_rayos con el rayo en variables locales y lrayo_malla (noinline) solo hace el bucle de los vertices: dentro,
+       con R escrito por los rayos que siguen, cada malla de cada tramo costaba ~0,15 ms mas por cuadro en PALM (0,80 ms
+       parado en la salida, 0,58 despues, 0,64 en 82c904f); (b) luz_aplica no recalcula las 17 clases de un trozo si lo
+       suyo no se ha movido LUZ_EPS = 0,5/256; (c) solo con sombra (sin tunel), cada llamada rehace los vertices pares o
+       los impares de cada malla con lo que cambio en esa llamada y en la anterior: cada vertice cada 4 cuadros como en
+       la Rev 3.9.6, pero mezclados vertice a vertice y no por trozos (sin escalones entre trozos vecinos: maximo trozo 16
+       frente a 15 / 17, 0,012-0,020; en las capturas de la rampa no se ve trama); (d) el rayo del tunel va en todos los cuadros
+       solo con techo visto (tun_bits & 3), no con una pared sola (los edificios de PALM). NO CUMPLE el tope de 0,80 ms en
+       PALM s 4200-4500: 0,966 ms (antes 1,228); ahi los rayos solos ya cuestan 0,56 ms y las rampas de la sombra de los
+       edificios 0,4-0,7 ms en luz_aplica. Los fps no bajan en ningun tramo.
+    5) Graficas por cuadro (antes / fa5eb06 / despues) grafica_SEQU.png, grafica_SEQU_s700-1500.png, grafica_PALM.png,
+       grafica_PALM_s4100-4600.png y grafica_LASV.png; hojas cada 0,1 s hoja_SEQU_s1000-1500_despues.png (delante, centro
+       y detras entran y salen juntos), hoja_PALM_s4200-4550_despues.png (la rampa de los edificios). Vaivenes >= 6 % por
+       segundo en el centro: SEQU 1,19 -> 0,59 (fa5eb06 0,53); PALM 0,39 -> 0,03 (fa5eb06 0,01). Tunel de LASV: s 3111-3400.
+    6) RAM al arrancar, compilado sin DIAG ni PRUEBA (corrige lo de arriba: los 520K eran de una compilacion de prueba):
+       82c904f 491K libres; despues 482K con los datos clasicos y 481K con los del Mod (codigo +2,6K, bss +1,3K), `VOZ:
+       VOCES.DAT, 35 muestras`, sin "Out of memory".
+  - Rev 3.9.11, correccion 2 (segunda revision del jefe, misma rama). SOLO Flycast. Cambios (demo/main.c):
+    1) Sin escalones en el tiempo: fuera los pares / impares de luz_aplica. Con solo sombra la tabla va hacia lo calculado
+       como mucho LUZ_PASO = 4/256 por llamada (una cada 2 cuadros) y se rehacen todos los vertices de las casillas que
+       cambian: ningun vertice se mueve mas de 4/256 en un cuadro (1,6 %), sin trama entre vertices vecinos. Rehacerlos en
+       todos los cuadros (version intermedia) costaba 0,81 ms de luz_aplica en PALM s 4200-4500: por eso cada 2 cuadros.
+       Consecuencia visible: la sombra entera (0,6) entra o sale en ~2 s; la de las ramas de SEQU (0,1-0,2) en 0,3-0,7 s.
+    2) Filtro: SOMB_VENTANA 0,4 -> 0,7 s, SOMB_HIST 0,25 -> 0,3, SOMB_HIST_SOL 0,05 -> 0,1, SOMB_BAJO_OP 0,08 -> 0,15,
+       SOMB_ENTRA 0,35 -> 0,8 s, SOMB_SALE 0,55 -> 1,0 s: un rayo opaco suelto ya no arranca la rampa. Repetido sin el
+       emulador con los rayos registrados de SEQU s 700-1500 (py4/sim4.py, mismo filtro + LUZ_PASO): vaivenes >= 6 % 0,54/s
+       (f2ad549) -> 0,11/s, saltos >= 4 % en un cuadro 15 -> 0; PALM s 4200-4500 la sombra de los edificios sigue (min 0,40).
+    3) Coste: sin tunel cerca el rayo del sol va en los cuadros impares (luz_aplica y el rayo del tunel lejano, en los pares)
+       y, con las 3 zonas quietas en lo pedido (somb_est), en 1 de cada 4 cuadros. El limite LUZ_PASO vale tambien con
+       tunel, salvo en las casillas de la franja de las lamparas (lf) y la primera llamada al salir de ella (0x8000).
+    5) Cifras finales, SOLO Flycast (capturas disparadas por la s del registro, no por segundos; carpeta res3 de pruebas):
+       - SEQU s 700-1500 (antes 82c904f / f2ad549 / despues): vaivenes >= 6 % por segundo en el centro 0,87 / 0,76 / 0,33;
+         saltos >= 4 % en un cuadro 4 / 13 / 0. El salto mas grande por cuadro en los trozos 4/16/28 es 30/256, y solo en
+         s 1107-1156, donde SEQU da un tunel (techo de troncos de mas de 75 m: subir TUNEL_MIN a 75 no lo quita y retrasaba
+         110 m la entrada en el tunel de LASV, asi que se queda en 30) con la franja de las lamparas; fuera de eso, 4/256.
+       - PALM s 4150-4560: vaivenes 0,70 -> 0,14 / s, saltos >= 4 % 15 -> 0, salto maximo por cuadro 4/256.
+       - Coste (rayos + luz_aplica, ms por cuadro): PALM s 0-3000 0,710 (82c904f) / 0,569 (f2ad549) / 0,310; PALM s
+         4200-4500 1,228 / 0,966 / 0,953 (rayos 0,345 + luz_aplica 0,608). NO CUMPLE el tope de 0,80 ms: con el limite de
+         4/256 cada rampa de la sombra de los edificios rehace el coche entero ~39 veces (antes, la mitad del coche 3-4
+         veces). fps PALM 38,9; s 4200-4500 39,8 (antes 40,0).
+       - Tuneles: LASV s 3111-3400 (medido con TUNEL_MIN 30 en f2ad549; con 75, 3222-3399), SNOW s 1377-1656, METR sin
+         tunel hasta s 2509 (de noche: nada sobre el coche). Grafica de SNOW: 0,03 vaivenes / s.
+       - RAM al arrancar sin DIAG ni PRUEBA: 483K libres (datos clasicos), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory".
+    6) Correccion 3 (pedido del jefe): el "tunel" de SEQU s 1107-1156 (techo de troncos caidos bajo los arboles gigantes)
+       encendia la franja de las lamparas: justo la queja del usuario. Ahora el tunel (rayo del techo y de la pared, franja,
+       oscurecido de tunel y deslumbre) solo existe en las etapas con tuneles de verdad, por la zona de CURSO.DAT (tun_zona):
+       LASV y SNOW (medidos), ALAS y MAYA (tuneles de los datos). En las demas, un techo tapa el sol y cuenta como sombra
+       normal, con el filtro y el tope de 4/256; ademas, el rayo del tunel lejano ya no se lanza alli (mas barato).
+       Medido en Flycast: SEQU s 700-1500 salto maximo por cuadro 4/256 (trozos 4/16/28), 0 cuadros de tunel, 0 rayos del
+       tunel, vaivenes >= 6 % 0,22 / s (82c904f 0,87, f2ad549 0,76), 0 saltos >= 4 %; LASV: tunel s 3110-3401 (f2ad549
+       3111-3400). RAM sin DIAG ni PRUEBA 483K libres. PALM s 4200-4500 sigue en 0,953 ms (aceptado por el jefe frente a
+       1,228 de antes). TUNEL_MIN se queda en 30 (probado 75: no quitaba el de SEQU y retrasaba 110 m el de LASV).
+    4) Las palmeras de recorte sueltas de PALM siguen sin oscurecer, a proposito (como en la correccion 1).
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
@@ -9756,3 +9902,135 @@ Queja (Rev 3.9.9): "hay mucho popping al principio de San Francisco" (SEG25, arb
   140 desapariciones y 60 apariciones por segundo al tomar SANF el relevo de la union, 27-30 fps.
   Despues: falta 0,2-4 %, clase de LOD 35-42, apariciones de 32 px o mas por "tope" 42 / 14 / 25 por segundo -> 0, y
   29-29,5 fps (antes 27,5-30).
+
+## La meta del INFARTO de OUTRUN2SP: el coche seguia y se salia del mapa (rama meta_infarto, 2026-12-02)
+
+Queja: "Modo infarto outrun2sp: llevas a la meta, el coche continua saliendo del mapa" (captura en EAST: META, el
+coche ya sobre el agua). **Causa medida** (Flycast, `-DPRUEBA_AUTO -DPRUEBA_SP -DPRUEBA_PRESET_SP=0
+-DPRUEBA_VARIANTE=2 -DPRUEBA_NODO=10 -DPRUEBA_FIN=1200 -DPRUEBA_SIN_TIEMPO -DDIAG_META`): META.DAT (110 KB, la escena
+de la meta) se pedia al monton al leer la union de la meta y en el INFARTO de OUTRUN2SP solo quedaban 84 KB libres
+(EAST, BK25.DAT; 69 KB en MAYA; 66 KB con el preset 1): `Out of memory ... diff 114688` y `META: sin META.DAT`. Sin
+escena, demo/main.c caia en `coche_paso(&yo, 0, 0, 0.6f)`: volante a 0, sin gas y freno a 0,6, el coche seguia recto
+unos 430 m y la ruta de la union de la meta sigue mas alla del asfalto (al agua en EAST). En OUTRUN / OR2 la RAM
+libre en ese punto es ~790 KB (IMPE) y la escena si se leia: por eso solo fallaba el INFARTO de OUTRUN2SP (HAHUD.DAT,
+INFARTO.DAT, HAMnnn.DAT, voces HC en la RAM).
+
+Arreglo:
+- META.DAT se lee en el hueco de la etapa, detras de su SEGnn.DAT y su COLnn.DAT (`meta_sitio`, como `der_sitio` para
+  BKD.DAT; demo/meta.c `meta_carga_en`): la union de la meta no tiene ramas, asi que ni BKD.DAT ni la etapa siguiente
+  usan ese sitio, y la ultima etapa sigue en su hueco hasta el fin de la carrera. Si no cabe, del monton como antes.
+  `meta_hueco_fuera` lo suelta antes de que nadie vuelva a usar el hueco (otra etapa, la siguiente con su colision,
+  los resultados de hueco_fin, el final 24). En todos los modos (OUTRUN tambien: 110 KB menos de monton en la meta).
+- Sin la escena (META.DAT no leido; `-DPRUEBA_META_SIN` lo simula): el coche sigue la ruta sin fisica (como PasPlCar
+  en la escena) con frenada constante (6 m/s2 o la que haga falta) y se para a 100 m de la pancarta (la escena lo para
+  a ~116 m). DESVIACION (el original siempre tiene la escena); antes recto y fuera del asfalto.
+
+Verificado en Flycast (pruebas solo en Flycast): INFARTO OUTRUN2SP EAST (escena 3: entra, trompo y se para delante del
+publico; `META.DAT 110 KB ... (en el hueco de la etapa)`, sin `Out of memory`), MAYA (escena 33), EAST con los datos
+del Mod, EAST sin escena (parado a 99 m), OUTRUN IMPE (escena 4) sin cambios. RAM de arranque 491K igual (+1,1 KB de
+codigo), "VOZ: VOCES.DAT, 35 muestras". Coste en carrera: 0 (solo la lectura de la union de la meta y el modo META):
+INFARTO SP 38,32 -> 38,30 fps, dib 20,60 -> 20,59 ms (ruido).
+## EAST: losas de cesped y roca sobre la carretera (rama east_graf, Rev 3.9.11, 2026-12-02)
+
+Queja (Rev 3.9.10, OUTRUN2SP / INFARTO): "la etapa de las cabezas de la isla de Pascua tiene fallos graficos" (captura en
+la META: una losa de cesped plana con bordes rectos sobre el agua). Recorrida EAST entera en Flycast (arbol 291 nodo 10,
+arbol 1 nodo 10 hasta la META, y EAST_R con `-DPRUEBA_CAMP=2`), capturas cada ~0,5 s y `-DDIAG_RAYO -DDIAG_RAYO_N=20`
+(ampliado: 20 rayos, tambien hacia arriba y a la izquierda). Fallos vistos dentro del recorrido:
+1. 0'56"-1'01" (s 4300-4550): una losa de cesped plana encima del coche, de lado a lado, con el cielo debajo (y el coche
+   en su sombra). RAYO: SEG33 nodo 168, mallas 2250 / 2254, textura 18, a 10-26 m por encima.
+2. 1'04"-1'08" (s 4900-5300, antes de la union): la pared de roca oscura con el borde de abajo recto tapando la fila de
+   moais de la derecha (la "roca que flota" PENDIENTE desde el lote 1). El mismo nodo 168 visto por detras.
+3. En la union BK494 (1'09"-1'12") y en la escena de la META: una pared negra a la derecha / detras (otra vez el 168).
+El tunel de roca (0'28"-0'31") y el resto (moais, casas, vegetacion, LOD, lowpoly de LEJ_PRESION_P) se ven bien.
+
+Por que (medido con los datos del original, `tools/pvs_original.py`):
+- El nodo 168 es un fondo bastisimo del original: 271 vertices en 1,7 km (radio 928 m), una ladera para verse de lejos.
+  El original dibuja en cada seccion solo los nodos de la mascara de su seccion (cs_CS_EAST_bin, descifrada en
+  conv_viso: las listas 0..s ESCRIBEN bytes de la mascara): el 168 esta en las secciones 0-88, 104-113 y 120-199 de 665
+  y nunca despues. La demo, dentro de la etapa, solo mira su PVS (tools/pvs.py, que ve el 168 desde 640 de las 665
+  secciones) y lo dibujaba hasta el final: sus triangulos de 100-200 m cruzan por encima de la carretera.
+- Fuera de la etapa (union, META) la demo usa VISO.DAT, hecho el 23-11 antes del aligerado (que quita nodos): sus bits
+  ya no caen en su nodo. SEG33, ultima seccion: VISO 539 nodos puestos (el 168 entre ellos; los pequenos a 1,2 km de
+  mediana del final de la etapa) frente a 101 con los nodos de ahora (a 250 m). Las etapas en las que el aligerado no
+  cambio el orden salen iguales bit a bit (SEG04, 05, 10, 14, 30, 37...: el descifrado es el mismo).
+- No es el reparto, ni LEJ_PRESION_P, ni el LOD (el lote 1 ya lo habia descartado para la roca).
+
+Arreglo (datos; DESVIACION ninguna: es lo que hace el original): `tools/pvs_original.py ISO datos/ salida/ 33 65`, paso 7
+de `tools/regenera.py entrega()` (con la ISO, como CASCADAS.DAT):
+- en la PVS de SEG33 (EAST) y SEG65 (EAST_R) los nodos de radio >= 200 m (75 y 73, con sus lowpoly de lod_grande) solo
+  en las secciones de la mascara del original, con 2 secciones (16 m) de margen a cada lado; los pequenos y los objetos de
+  la etapa no se tocan. Solo quita mallas-seccion: SEG33 -5,7 %, SEG65 -4,0 %; listas de la PVS 162 -> 151 KB (SEG33).
+- las entradas de SEG33 y SEG65 de VISO.DAT rehechas con los nodos del ORD7 de ahora (los nodos se casan por el centro,
+  en orden; el radio de los datos hechos puede haber crecido).
+- SEG33 y SEG65 salen sueltos (ORD7), como SEG29. Repetible (otra pasada da los mismos bytes, comprobado).
+
+Verificado (solo en Flycast; datos clasica en scratchpad wf/east_graf_datos, Mod en wf/east_graf_datos_mod):
+- losa de 0'56"-1'01": fuera (east_graf_w/comp/east_losa_cesped_s4331_antes_despues.jpg, parado en s 4331);
+- roca antes de la union: fuera, se ve la fila de moais (comp/east_roca_1m06_antes_despues.jpg);
+- union: sin la pared negra (comp/east_union_pared_antes_despues.jpg);
+- META de EAST (arbol 1 nodo 10, sin salto): el fondo con el volcan y los moais, sin la pared negra
+  (comp/east_meta_escena_antes_despues.jpg); hojas east_graf_w/hoja_a0_* (antes), hoja_a0n_*, hoja_a0v_*, hoja_g3_*,
+  hoja_r1_* / hoja_r1n_* (EAST_R, sin cambios a la vista).
+- Coste (Flycast, `-DDIAG_MS`, EAST entera, mismo elf): dib 20,60 -> 19,87 ms, fps 38,9 -> 39,2 (minimo 29,3 -> 30,1);
+  en s 4000-4700 dib 21,71 -> 20,61, en s 4700-5400 19,28 -> 17,62. RAM de arranque igual (13015K en uso, libre 519K),
+  "VOZ: VOCES.DAT, 35 muestras", sin "Out of memory".
+- Ojo con `-DPRUEBA_S0` / `-DPRUEBA_FIN` en EAST: el precalentamiento se hace en la salida (donde el 168 si se ve) y la
+  gracia de la PVS (PVS_GRACIA, 240 cuadros) lo arrastra unos segundos tras el salto: se ve una losa de roca colgando.
+  Es de la prueba (sin salto no sale); para mirar el final de EAST, sin salto.
+
+Queda:
+- VISO.DAT esta desfasado del orden de nodos de ahora en casi todas las etapas (ultima seccion igual en el 17-88 % de
+  los nodos en ~50 de 62; SEG16 y SEG29 ni casan): desde la union y en las escenas de META puede salir otra etapa con
+  nodos que no tocan (lo mismo que aqui). Rehacerlo entero (tools/pvs_original.py con todas las etapas, o conv_viso con
+  el casado por centro) arreglaria todas, pero cambia lo que se ve en todas las uniones: sin probar etapa a etapa no va.
+- Lo mismo de los fondos grandes (r >= 200 m fuera de la mascara del original) puede pasar en otras etapas (la caja gris
+  de BEAC, la zona blanca de RUIN...): la herramienta vale para cualquier SEGnn; sin pasar ni probar fuera de EAST.
+## INFARTO: sonido del recuento de corazones (rama sonido_corazones, 2026-12-02)
+
+Queja del usuario: "hay fallos en el sonido cuando salta el recuento de los corazones". Todo medido en Flycast (nivel
+E), no en la consola.
+
+**Que suena mal y por que (medido).** `-DDIAG_SND` (nuevo: cada efecto y voz de los bancos de voz con su hora, su canal
+del AICA y si corta a otro que aun suena por la duracion de su muestra; y el principio y fin de cada recuento) con
+`-DPRUEBA_AUTO -DPRUEBA_VARIANTE=2 -DPRUEBA_SIN_TIEMPO -DDIAG_MS -DPRUEBA_MEZCLA=3` (sin musica ni motor), 200 s de
+INFARTO en PALM con el piloto:
+- El recuento (7F8B30, el efecto 0xD5 cada 10 pasos mientras el contador baja, 45FB80) duraba 0,302 s por golpe y se
+  pedia cada 0,167 s por un solo canal (`canal_voz_se`): cada golpe se cortaba al 49..64 % con `snd_sfx_stop` y el
+  siguiente arrancaba encima. En los 4 recuentos grandes (+211, +70, +225 y +61 corazones: 17, 10, 17 y 8 golpes),
+  48 de 52 golpes cortados (16/16, 9/9, 16/16, 7/7). En el audio (SDL disk) se ven los golpes truncados en bloques con
+  bordes rectos y huecos: chasquidos.
+- En cada adelantamiento de la peticion de adelantar (contador 10): 0x50 (1,06 s), 0xD7 (el corazon nuevo del anillo)
+  y 0xD5 llegan en el mismo cuadro: 0xD7 cortaba a 0x50 al 1 % y 0xD5 a 0xD7 al 1 % (27 + 27 veces): solo se oia el
+  0xD5 y un chasquido; el 0x50 y el 0xD7 no sonaban nunca. 22 veces mas 0xD5 cortaba a 0x50.
+- En total 132 de 269 efectos o voces cortaban a otro que aun sonaba.
+
+**Como lo hace el original (CONFIRMADO, capstone).** 0x11C090 (= 424940 del PC) no toca el sonido: pone el id en una
+cola de 32 (0x531548, cabeza 0x5315C8, cola 0x5315CC) y no lo mete si el mismo id ya espera en ella; 0x11C138 la vacia
+cada cuadro, hasta 6 por llamada, con 0x11B2B0 -> 0x11ABA8(4, id) (orden 4 al IOP). En SOUNDCD.IRX la orden 4 (0x1DC4)
+va a 0x2070, que pide una voz libre a 0x3AF4 (48 voces de la SPU2, 16 bytes en 0x6F60; las impares primero) y la toca
+sin parar ninguna otra (0x8000: parar, 0x4000: par estereo, 0x800: con retraso, en 4 huecos). O sea: los efectos se
+solapan, nada corta al anterior; el mismo id dos veces en un cuadro suena una vez.
+
+**Arreglo (comun/sfx.c).** `sfx_voz_se` ya no va por un canal: `elige_se` le da uno de 6 canales propios del AICA
+(`N_CANAL_SE`), el primero cuya muestra ya acabo (por muestras / frecuencia) o, si suenan todos, el que antes acaba;
+el mismo id pedido otra vez antes de 8 ms no vuelve a sonar (la cola de 0x11C090; varios pasos de 60 Hz pueden ir en
+el mismo cuadro de la DC). `sfx_voz_calla` (cambio de juego de voces, VOCESM.DAT) para tambien esos 6. Las voces de la
+acompanante (`sfx_voz`, `canal_voz`), 0x4D / 0x18D y la muestra de la meta (`canal_voz_se`) siguen como estaban.
+Despues, la misma prueba: 5 cortes de 268 (ninguno en un recuento ni de un efecto: 0xCA<-0xCA, 0xC6<-0xC6,
+0xC7<-0xC6 por el canal de voces y 2 de la escena de salida 0x3ff); los 4 recuentos grandes, 0 de 52; los
+adelantamientos suenan 0x50, 0xD7 y 0xD5 enteros. En el audio, paradas de golpe que no son huecos del SDL de Flycast
+(maquina cargada): 19 -> 9 en toda la carrera, y 6 -> 0 en los dos primeros trenes de 0xD5 (hoja_recuento.png, buscados
+por correlacion con la muestra 0xD5 de VOCESH.DAT).
+
+Coste: 6 canales del AICA de 64 (sin RAM del AICA: comparten las muestras de VOCESH.DAT) y unos bytes; un
+`timer_us_gettime64` por efecto. fps de la misma prueba 38,34 -> 38,31, logica 3,197 -> 3,204 ms (ruido: la otra
+Flycast de otro agente corria a la vez). RAM de arranque (version normal, datos clasicos): 491K libres antes y
+despues, "VOZ: VOCES.DAT, 35 muestras", sin "Out of memory".
+
+Pruebas (scratchpad wf/sonido_corazones_t): antes/ y despues/ (flycast.txt, cortes.txt, capturas cada 10 s),
+hoja_recuento.png (onda de los recuentos antes y despues), hoja_antes_despues.png, cortes.py, tren.py, paradas2.py,
+aud.sh (audio de Flycast con SDL_AUDIODRIVER=disk).
+
+PENDIENTE: las voces (`canal_voz`) se siguen cortando unas a otras (0xC6 / 0xCA de animo del adelantamiento, al
+69..96 %): en el original van por la misma orden 4 y se solaparian, pero eso cambia el modo OutRun (cola de 120
+cuadros de voces.c) y no era la queja; 0x4D / 0x18D (EXTEND TIME y poco tiempo) tambien van por su canal unico.

@@ -26,7 +26,8 @@
    junto a SFX.DAT y los buferes de la musica). sfx_voz(id) toca la del id a su frecuencia (12 kHz) con el volumen de
    la tabla SE del IRX (0x3fff) por el general, como los efectos de menu (vol_se: 0,875 del maximo con las opciones
    por defecto; la musica va al maximo, musica.c); las voces van por un canal propio (una voz nueva corta
-   la anterior: SUPUESTO, el original las manda a la cola de sonido de la carrera) y los efectos por otro. */
+   la anterior: SUPUESTO, el original las manda a la cola de sonido de la carrera) y los efectos de los bancos de voz
+   (sfx_voz_se) por N_CANAL_SE canales sin cortarse unos a otros, como el IRX (ver elige_se). */
 #include <kos.h>
 #include <dc/sound/sound.h>
 #include <dc/sound/sfxmgr.h>
@@ -110,6 +111,31 @@ static uint64_t voz_msk[MAX_VOCES]; static uint8_t voz_ghk[4][15], voz_cls[48]; 
 static uint32_t voz_spu, voz_tablas_tam;
 static uint8_t *voz_tablas;
 static int n_voz, canal_voz = -1, canal_voz_se = -1;
+/* Los efectos de los bancos de voz (sfx_voz_se: el recuento de corazones 0xD5, el corazon del anillo 0xD7, el
+   adelantamiento 0x50, el aviso 0xD4...). El original no los corta: 0x11C090 (= 424940
+   del PC) los pone en una cola de 32 (0x531548; un id que ya espera en ella no entra) que 0x11C138 vacia de 6 en 6 con
+   la orden 4 al IOP, y SOUNDCD.IRX (0x2070) da a cada uno una voz libre de la SPU2 (0x3AF4: de 48) sin parar ninguna.
+   Aqui, N_CANAL_SE canales del AICA: el primero que ya acabo (por la duracion de la muestra) o, si suenan todos, el que
+   antes acaba; el mismo id pedido otra vez antes de SE_DOBLE_US no vuelve a sonar (la cola de 0x11C090) */
+#define N_CANAL_SE 6
+#define SE_DOBLE_US 8000u
+static int canal_se[N_CANAL_SE] = { -1, -1, -1, -1, -1, -1 }, se_id[N_CANAL_SE];
+static uint64_t se_ini[N_CANAL_SE], se_fin[N_CANAL_SE];
+#define CANAL_SE (-2)   /* toca_voz: un canal de efectos libre */
+static int elige_se(int id, uint32_t n, uint32_t frec)
+{
+    uint64_t t = timer_us_gettime64(); int k, j = -1;
+    for (k = 0; k < N_CANAL_SE; k++)
+        if (canal_se[k] >= 0 && se_id[k] == id && t - se_ini[k] < SE_DOBLE_US) return -1;
+    for (k = 0; k < N_CANAL_SE; k++) {
+        if (canal_se[k] < 0) continue;
+        if (se_fin[k] <= t) { j = k; break; }
+        if (j < 0 || se_fin[k] < se_fin[j]) j = k;
+    }
+    if (j < 0) return -1;
+    se_id[j] = id; se_ini[j] = t; se_fin[j] = t + (frec ? (uint64_t)n * 1000000u / frec : 0);
+    return canal_se[j];
+}
 static char voz_idioma[9];
 
 /* curva de volumen (0..127) en x */
@@ -410,6 +436,7 @@ int sfx_voces_inicia_en(void *buf, uint32_t cap)
     voz_fich = "VOCES.DAT";
     canal_voz = snd_sfx_chn_alloc();
     canal_voz_se = snd_sfx_chn_alloc();
+    { int k; for (k = 0; k < N_CANAL_SE; k++) canal_se[k] = snd_sfx_chn_alloc(); }
     return 0;
 }
 /* el juego de voces del modo (el original pide otros bancos por variante: ORC/PERO en OutRun, HC/PERH/HAM en el
@@ -446,19 +473,36 @@ void sfx_voz_extra(const void *filas, int n, uint32_t base)
     if (voz_x_suena && n_voz_x) sfx_voz_calla();               /* (su memoria del AICA se va a reescribir) */
     n_voz_x = 0; voz_x = filas; voz_x_spu = base; n_voz_x = filas ? n : 0; voz_x_suena = 0;
 }
+#ifdef DIAG_SND
+/* prueba (-DDIAG_SND): cada efecto o voz de los bancos de voz con su hora, su canal y si corta a otro que aun suena */
+static uint64_t dg_fin[64]; static int dg_id[64]; static uint32_t dg_n[64];
+static void diag_toca(int canal, int id, uint32_t n, uint32_t frec)
+{
+    uint64_t t = timer_us_gettime64(); int c = canal & 63;
+    if (dg_fin[c] > t) dbglog(DBG_INFO, "DIAGSND %u ms canal %d 0x%x corta 0x%x al %d%%\n", (unsigned)(t / 1000), canal, id & 0x3ff,
+                              dg_id[c], (int)(100 - (dg_fin[c] - t) * 100 / (dg_n[c] ? dg_n[c] : 1)));
+    else dbglog(DBG_INFO, "DIAGSND %u ms canal %d 0x%x\n", (unsigned)(t / 1000), canal, id & 0x3ff);
+    dg_n[c] = frec ? (uint32_t)((uint64_t)n * 1000000 / frec) : 0; dg_fin[c] = t + dg_n[c]; dg_id[c] = id & 0x3ff;
+}
+#define DIAG_TOCA(c, id, n, f) diag_toca(c, id, n, f)
+#else
+#define DIAG_TOCA(c, id, n, f) ((void)0)
+#endif
 static void toca_voz(int id, int canal)
 {
     int i, vol;
     muestra_dat_t m;
-    if (canal < 0) return;
+    if (canal < 0 && canal != CANAL_SE) return;
     for (i = 0; i < n_voz_x && voz_x[i].id != (id & 0x3ff); i++) ;
     if (i < n_voz_x) {
         vol = (int)(vol_se(voz_x[i].vol) * vol_general + 0.5f);
         if (vol > 255) vol = 255;
         if (vol <= 0) return;
         dbglog(DBG_INFO, "VOZ 0x%x (peticion)\n", id & 0x3ff);
+        if (canal == CANAL_SE && (canal = elige_se(id & 0x3ff, voz_x[i].n, voz_x[i].frec)) < 0) return;
         memset(&m, 0, sizeof m);
         m.formato = 2; m.fin = voz_x[i].n;
+        DIAG_TOCA(canal, id, voz_x[i].n, voz_x[i].frec);
         snd_sfx_stop(canal); voz_x_suena = 1;
         manda(canal, AICA_CH_CMD_START, &m, voz_x_spu + voz_x[i].desp, voz_x[i].frec, vol, 128);
         return;
@@ -477,15 +521,18 @@ static void toca_voz(int id, int canal)
     vol = (int)(vol_se(voz[i].vol) * vol_general + 0.5f);   /* como los efectos SE (vol_se) */
     if (vol > 255) vol = 255;
     if (vol <= 0) return;
+    if (canal == CANAL_SE && (canal = elige_se(id & 0x1ff, voz[i].n, voz[i].frec)) < 0) return;
     if ((id & 0x1ff) != 0x18d) dbglog(DBG_INFO, "VOZ 0x%x\n", id & 0x1ff);   /* para las pruebas (consola) */
     memset(&m, 0, sizeof m);
     m.formato = 2; m.bucle = 0; m.ini = 0; m.fin = voz[i].n;
+    DIAG_TOCA(canal, id, voz[i].n, voz[i].frec);
     snd_sfx_stop(canal);
     manda(canal, AICA_CH_CMD_START, &m, voz_spu + voz[i].desp, voz[i].frec, vol, 128);
 }
 
+/* (0x4d y 0x18d, de carrera, siguen por su canal de siempre: fuera de lo que se arreglo, ver PARIDAD) */
 void sfx_voz(int id) { if (n_voz || n_voz_x) toca_voz(id, (id & 0x1ff) == 0x4d || (id & 0x1ff) == 0x18d ? canal_voz_se : canal_voz); }
-void sfx_voz_se(int id) { if (n_voz || n_voz_x) toca_voz(id, canal_voz_se); }   /* efectos de los bancos de voz (424940 directo) */
+void sfx_voz_se(int id) { if (n_voz || n_voz_x) toca_voz(id, CANAL_SE); }   /* efectos de los bancos de voz (424940 directo) */
 
 /* una muestra suelta (ADPCM de Yamaha) por el canal de efectos de las voces: el efecto 0x96 de la escena de la meta
    (demo/meta.c). sfx_muestra_sube la deja en el AICA (0 si no cabe); vol: el de la tabla SE del IRX */
@@ -510,6 +557,7 @@ void sfx_muestra_toca_en(int canal_voz_se, uint32_t a, uint32_t muestras, uint32
     if (vol <= 0) return;
     memset(&m, 0, sizeof m);
     m.formato = 2; m.bucle = 0; m.ini = 0; m.fin = muestras;
+    DIAG_TOCA(canal_voz_se, 0x3ff, muestras, hz);
     snd_sfx_stop(canal_voz_se);
     manda(canal_voz_se, AICA_CH_CMD_START, &m, a, hz, vol, 128);
 }
@@ -518,6 +566,7 @@ void sfx_voz_calla(void)
 {
     if (canal_voz >= 0) snd_sfx_stop(canal_voz);
     if (canal_voz_se >= 0) snd_sfx_stop(canal_voz_se);
+    { int k; for (k = 0; k < N_CANAL_SE; k++) if (canal_se[k] >= 0) { snd_sfx_stop(canal_se[k]); se_fin[k] = 0; } }
 }
 
 /* Rev 2.9.3 (pedido del usuario: "claxon en X"): la bocina. DESVIACION: el PS2 no tiene bocina (el PC si: boton 2, y en
