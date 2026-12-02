@@ -9617,6 +9617,62 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
        1,228 de antes). TUNEL_MIN se queda en 30 (probado 75: no quitaba el de SEQU y retrasaba 110 m el de LASV).
     4) Las palmeras de recorte sueltas de PALM siguen sin oscurecer, a proposito (como en la correccion 1).
 
+## Sombra horneada en la ruta (rama sombra_ruta, Rev 3.9.12, 2026-12-02; DESVIACION pedida)
+Peticion del usuario (SEQU, la etapa de los arboles gigantes): "desde el plano cenital se ve donde hay sombra y donde hay
+luz; mejora el efecto de iluminacion, que quede natural, no con una secuencia rapida de cambios, en todas las etapas de
+OUTRUN2SP". El original no oscurece el coche (ver la seccion anterior). Diseno del jefe: HORNEAR la sombra por etapa,
+sin prisa, en lugar de adivinarla en cada cuadro con 2 rayos.
+- Critica de lo de antes (Rev 3.9.11): los rayos del sol llegaban a SOMB_LARGO = 60 m y contaban un arbol de recorte
+  por su rectangulo entero (SOMB_RECORTE). En SEQU las copas estan a 35-180 m sobre la carretera (texturas 8, 23, 29 y
+  30 de SEG20, con el 40-90 % de texeles opacos), asi que los rayos casi no las veian: en el recorrido registrado de
+  SEQU (wf/luces4_t/logs/C_k_sequ.txt) la Rev 3.9.11 da 0,80 de luz media donde la geometria da 0,29; y lo que si veian
+  (ramas bajas, troncos caidos) llegaba como escalones de histeresis. Ademas costaba 0,29 ms por cuadro (LUZMS, SEQU).
+- tools/sombra_ruta.py: para cada SEGnn de las 15 zonas de OUTRUN2SP en cualquier arbol de CURSO.DAT (las 16 del arbol
+  1, BEAC con SEG17 y SEG18, y las 15 variantes de mision SEG50, SEG52..65: 31 etapas, cada una con su geometria) la
+  direccion del sol es la luz 1 de la zona (la de luces_rayos: luz_dir con el marco de la etapa en el origen; la misma
+  en todos los arboles). Mapa de profundidad en el espacio de la luz (proyeccion ortografica sobre el plano
+  perpendicular al sol, texeles de 0,2 m, teselas solo donde caen las muestras): cada triangulo de las listas 0 y 1
+  (tiras; los carteles girados hacia el sol como en lrayo_malla) guarda lo mas cercano al sol; los de recorte solo
+  donde su textura es opaca (alfa > 127 en el punto). Cuenta la geometria a menos de 250 m de la ruta en horizontal y que
+  empiece a menos de 250 m por encima de ella (las capas de nubes opacas de la lista 0 de MACH, a 1,2 km, daban sombra
+  en media etapa). Comprobado contra rayos exactos (Moller con el alfa en el impacto) en 300 puntos al azar de SEQU, MACH
+  y YOSE: 1,0-1,7 % de puntos distintos, todos en bordes de sombra.
+- Muestras: 2 filas por punto de la ruta (cada 2 m) y 7 carriles de borde a borde de la calzada (de -ancho izquierdo a
+  +ancho derecho de la ruta); cada una es la luz media de un trozo del tamano de una zona del coche (1,5 x 1,2 m) a
+  0,55, 0,95 y 1,35 m sobre el perfil de la calzada (36 puntos). Suavizado: gaussiana de 6 m a lo largo y [1 2 1] / 4
+  entre carriles (penumbra natural; las motas de las copas se funden en luz parcial). 4 bits por muestra.
+- SOMBRA.DAT ('SMB1'): sector 0 con el indice (100 SEGnn: sector, filas, puntos de la ruta) y cada tabla en sus
+  sectores, 4 bytes por fila. 31 tablas, 312 KB en el disco; la mayor (SEQU) 10,1 KB. Clasica y Mod tienen la suya (las
+  texturas del Mod cambian el alfa de las copas: SEQU 0,29 / 0,33 de luz media). Paso 8 de tools/regenera.py entrega()
+  (el ultimo: mira la geometria ya hecha, despues de las vallas y de EAST; ~1 min en 4 nucleos).
+- En el juego (demo/main.c): somb_busca lee el indice al arrancar (600 bytes); somb_lee lee la tabla de la etapa de
+  salida con ella (curso_lee_etapa) y la de la siguiente en el hilo de carga (como el reflejo), del monton
+  (memalign; sin RAM, sin tabla). somb_cambia al pasar a la siguiente; curso_fuera y el final 24 las sueltan.
+  somb_zonas: el punto de cada zona del coche (el mismo de su rayo) se lleva a la ruta de la etapa (el tramo mas cercano
+  desde el del cuadro anterior; la primera vez, el punto mas cercano), su desvio a la derecha y su carril relativo a
+  los anchos de la ruta; la luz sale interpolada por fila y carril. Valida si el SEGnn y el numero de puntos de la ruta
+  coinciden y el coche esta sobre la etapa (en la union, o sin tabla, los rayos de siempre, que siguen desde lo oscuro
+  de la tabla sin salto). Con tabla no se tira el rayo del sol; el del tunel (tun_zona: LASV, ALAS, MAYA; SNOW no es de
+  OUTRUN2SP) sigue igual: dentro, luz_aplica pone el tunel por encima de la sombra (la tabla tambien da sombra en el
+  tunel, asi que entrando no hay un fogonazo de sol antes de que el tunel se confirme).
+- Filtro en el tiempo (somb_tab_paso): paso bajo de 0,5 s de lo pedido, rampa de 0,7 s de la luz a la sombra entera y de
+  1,0 s de vuelta, y histeresis de 0,12 (lo oscuro no se mueve si lo pedido no se aparta mas, salvo hacia la luz o la
+  sombra enteras). luz_aplica sin cambios: tope de 4/256 por llamada, en cuadros alternos, sin escalones (con sol fuerte
+  la sombra entera tarda lo que manda ese tope, ~1,3 s a 60 fps). Elegido repitiendo el filtro del juego sobre el
+  recorrido registrado de SEQU de la Rev 3.9.11 (25 s a ~220 km/h; graficas en somb/graficas): sin histeresis y con
+  0,25 s el coche "respiraba" con cada claro (17-23 cambios de sentido de mas de 0,05 en 25 s); con lo elegido 4 (los
+  rayos daban 5, pero sin ver las copas) y cambio medio 0,049 por segundo (rayos 0,056).
+- Mapas de revision (no van al repositorio): somb/mapas/NN_ZONA_sombra.png sobre los planos cenitales (amarillo sol,
+  violeta sombra, la flecha hacia el sol) y ZONA_SEGnn_sombra.png de las variantes; somb/mapas_mod los del Mod.
+  Luz media / sombra entera (< 0,2) de la clasica: BEAC 0,90 / 3 %, SANF 0,80 / 10 %, YOSE 0,57 / 39 %, NIAG 0,78 /
+  21 %, SEQU 0,29 / 57 %, GRAN 0,95 / 4 %, MACH 0,91 / 6 %, LASV 0,84 / 10 %, ALAS 0,64 / 32 %, AMAZ 0,46 / 31 %, EAST
+  0,89 / 8 %, MAYA 0,60 / 34 %, PRIN 0,92 / 2 %, FLOR 0,98 / 0 %, NEWY 0,58 / 29 % (sol a 25 grados entre edificios).
+- `-DSIN_SOMBRA_TABLA`: sin SOMBRA.DAT (los rayos de la Rev 3.9.11). Constantes: SOMBT_ENTRA, SOMBT_SALE, SOMBT_SUAVE,
+  SOMBT_HIST. LUZMS (-DDIAG_MS) cuenta los cuadros con tabla ("tabla").
+- Medido SOLO en Flycast (comprobacion rapida; la medida completa es de otra fase): SEQU con -DDIAG_MS, `SOMBRA: SEG20,
+  2585 filas (12 KB)`, "tabla 30" en cada linea LUZMS, rayos 0,288 -> 0,022 ms por cuadro (aplica 0,32 -> 0,33 ms),
+  fps 39,4 -> 39,2 y dib 14,6 -> 14,0 ms (recorridos distintos: ruido), `VOZ: VOCES.DAT, 35 muestras`, sin
+  `Out of memory`. Version de entrega (sin defines): RAM de arranque 482K, igual que antes.
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).

@@ -1703,11 +1703,67 @@ static void refl_lee(int seg, int cual)
     if (gd_lee(refl_lba + refl_tab[seg][0], (n * REFL_TEX + 2047) / 2048, refl_reg[cual])) return;
     refl_hay[cual] = n;
 }
+/* Sombra horneada en la ruta (Rev 3.9.12, rama sombra_ruta; DESVIACION pedida, docs/PARIDAD.md "Sombra horneada en la
+   ruta"): SOMBRA.DAT ('SMB1', tools/sombra_ruta.py) lleva, por SEGnn de las etapas de OUTRUN2SP, la luz del sol (4 bits)
+   en SOMB_FP filas por punto de la ruta de la etapa y SOMB_NCAR carriles de borde a borde, calculada sin prisa contra
+   toda la geometria opaca y de recorte (con el alfa de la textura). Como el reflejo: la de la etapa de salida al leerla
+   y la de la siguiente en el hilo de carga; [0] la etapa actual y [1] la siguiente. Del monton al leer la etapa (no en la
+   RAM de arranque: SEQU, 10 KB; sin RAM, sin tabla: los rayos de siempre). Con la tabla, luces_rayos no tira el rayo del
+   sol (somb_zonas) */
+#define SOMB_NSEG 100
+#define SOMB_NCAR 7
+#define SOMB_FP 2
+static uint32_t somb_lba;                                       /* 0: sin SOMBRA.DAT (los rayos de siempre) */
+static uint16_t somb_ix[SOMB_NSEG][3];                          /* por SEGnn: sector, filas y puntos de su ruta (filas 0: sin tabla) */
+static uint8_t *somb_tb[2]; static uint32_t somb_fil[2], somb_nr[2]; static int somb_sg[2] = { -1, -1 };
+static void somb_busca(void)
+{
+    uint8_t *sec; uint32_t lba, tam, i, v[3];
+    somb_lba = 0;
+#ifdef SIN_SOMBRA_TABLA
+    return;
+#endif
+    if (gd_busca("SOMBRA.DAT", &lba, &tam) || tam < 2048 || !(sec = memalign(32, 2048))) return;
+    if (!gd_lee(lba, 1, sec) && !memcmp(sec, "SMB1", 4)) {
+        memcpy(v, sec + 4, 12);
+        if (v[0] <= SOMB_NSEG && v[1] == SOMB_NCAR && v[2] == SOMB_FP) {
+            for (i = 0; i < v[0]; i++) {
+                uint32_t e[3]; memcpy(e, sec + 16 + 12 * i, 12);
+                if (e[0] < 65536 && e[1] < 65536 && e[2] < 65536 && (e[0] + (e[1] * 4 + 2047) / 2048) * 2048 <= tam) {
+                    somb_ix[i][0] = (uint16_t)e[0]; somb_ix[i][1] = (uint16_t)e[1]; somb_ix[i][2] = (uint16_t)e[2];
+                }
+            }
+            somb_lba = lba;
+        }
+    }
+    free(sec);
+    dbglog(DBG_INFO, "SOMBRA: %s\n", somb_lba ? "SOMBRA.DAT (la sombra horneada en la ruta)" : "sin tabla");
+}
+/* la tabla del SEGnn seg en [cual] (-1: ninguna); suelta la que hubiera */
+static void somb_lee(int seg, int cual)
+{
+    uint32_t n, sz; uint8_t *b;
+    free(somb_tb[cual]); somb_tb[cual] = NULL; somb_fil[cual] = somb_nr[cual] = 0; somb_sg[cual] = -1;
+    if (!somb_lba || seg < 0 || seg >= SOMB_NSEG || !(n = somb_ix[seg][1])) return;
+    sz = (n * 4 + 2047) & ~2047u;
+    if (!(b = memalign(32, sz))) { dbglog(DBG_ERROR, "SOMBRA: sin RAM para SEG%02d (%u KB): los rayos\n", seg, (unsigned)(sz >> 10)); return; }
+    if (gd_lee(somb_lba + somb_ix[seg][0], sz / 2048, b)) { free(b); return; }
+    somb_tb[cual] = b; somb_fil[cual] = n; somb_nr[cual] = somb_ix[seg][2]; somb_sg[cual] = seg;
+    dbglog(DBG_INFO, "SOMBRA: SEG%02d, %u filas (%u KB)\n", seg, (unsigned)n, (unsigned)(sz >> 10));
+}
+/* la etapa siguiente pasa a ser la actual (con el cambio de refl_reg) */
+static void somb_cambia(void)
+{
+    free(somb_tb[0]);
+    somb_tb[0] = somb_tb[1]; somb_fil[0] = somb_fil[1]; somb_nr[0] = somb_nr[1]; somb_sg[0] = somb_sg[1];
+    somb_tb[1] = NULL; somb_fil[1] = somb_nr[1] = 0; somb_sg[1] = -1;
+}
+static void somb_suelta(void) { somb_lee(-1, 0); somb_lee(-1, 1); }
 FRIO static void *carga_hilo(void *p)
 {
     carga_t *c = p;
     c->r = lee_modelo_en(c->m, c->nombre, c->buf, c->cap);
-    if (!c->r && !strncmp(c->nombre, "SEG", 3)) refl_lee(atoi(c->nombre + 3), 1);   /* el reflejo de la etapa siguiente */
+    if (!c->r && !strncmp(c->nombre, "SEG", 3)) { refl_lee(atoi(c->nombre + 3), 1); somb_lee(atoi(c->nombre + 3), 1); }   /* el reflejo y la sombra de la etapa siguiente */
     if (!c->r && c->con_marco) modelo_coloca(c->m, c->marco);   /* en su sitio del marco de la carrera */
     memset(&c->col, 0, sizeof c->col);
     if (!c->r && c->col_nombre[0]) {                            /* su colision: detras del modelo en su hueco o en col_buf */
@@ -8056,6 +8112,7 @@ FRIO static int curso_lee_etapa(int k)
     r = lee_modelo_en(&etapa, n, hueco_etapa, cap_etapa);
     etapa_nodo = r ? -1 : k; etapa_movida = 0;
     refl_lee(r ? -1 : curso[k].seg, 0); refl_pend = 1;
+    somb_lee(r ? -1 : curso[k].seg, 0); somb_lee(-1, 1);       /* la sombra horneada (Rev 3.9.12) */
     if (!r) { static const float M0[4]; col_en_hueco(k, M0); }   /* la de salida: en el origen */
     return r;
 }
@@ -8150,8 +8207,12 @@ FRIO static void curso_reinicia(void)
         r = curso_lee_etapa(k);
         musica_pausa_lectura(0);
         if (r) { char nn_[16]; sprintf(nn_, "SEG%02d.DAT", curso[k].seg); dbglog(DBG_ERROR, "CURSO: %s da %d\n", nn_, r); curso_error("No se pudo leer la etapa de salida"); }
-    } else tex_suelta(&etapa);                                  /* la misma: sus texeles siguen en el hueco de la RAM */
-    pcarga_suelta();                                            /* la VRAM de la pantalla de carga, antes de la zona (su
+    } else {
+        tex_suelta(&etapa);                                     /* la misma: sus texeles siguen en el hueco de la RAM */
+        if (somb_sg[0] != curso[k].seg) somb_lee(curso[k].seg, 0);   /* (curso_fuera solto su sombra) */
+        somb_lee(-1, 1);
+    }
+    pcarga_suelta();                                           /* la VRAM de la pantalla de carga, antes de la zona (su
                                                                    ultimo cuadro se queda hasta la carrera) */
     hueco_pcarga(0);                                            /* (sus tablas ya no: el hueco entero, de la carrera) */
     if (ar_bloque) { ar_suelta(); thd_sleep(40); }              /* (la PowerVR puede estar leyendo el cuadro anterior) */
@@ -8388,6 +8449,7 @@ static int curso_paso(void)
 #endif
         etapa = sig; memset(&sig, 0, sizeof sig); etapa_nodo = cur_sig; cielo = &etapa; etapa_movida = 1;
         { uint8_t *t_ = refl_reg[0]; refl_reg[0] = refl_reg[1]; refl_reg[1] = t_; refl_hay[0] = refl_hay[1]; refl_hay[1] = 0; refl_pend = 1; }
+        somb_cambia();                                          /* la sombra horneada de la nueva (Rev 3.9.12) */
         gh_cambia_etapa(cur_nodo, s_union, cur_rama);          /* el fantasma: la union de la anterior sigue en la ruta */
         cur_nodo = cur_sig; cur_sig = -1; memcpy(marco_et, marco_sig, sizeof marco_et);
         etapa_n = curso[cur_nodo].nivel; s_etapa = s_sig; s_suelta = s_sig + UNION_LIBERA;
@@ -8414,6 +8476,7 @@ static void curso_fuera(const char *por)
     bo_quita();                                                 /* objetos de la union: su RAM y su VRAM */
     tex_suelta(&etapa); ar_suelta();
     meta_suelta();                                              /* META.DAT: su RAM, para el menu */
+    somb_suelta();                                              /* la sombra horneada (Rev 3.9.12): su RAM, para el menu */
     dbglog(DBG_INFO, "VRAM: el curso fuera (%s), libre %uK\n", por, (unsigned)(pvr_mem_available() >> 10));
 }
 /* ---------------------------------------------------------------- coches de carreras (COAST 2 COAST)
@@ -14286,20 +14349,121 @@ static int tun_zona(void)
     for (i = 0; i < sizeof Z / sizeof Z[0]; i++) if (!memcmp(curso[cur_nodo].zona, Z[i], 4)) return 1;
     return 0;
 }
+/* Rev 3.9.12 (rama sombra_ruta): la sombra HORNEADA (somb_lee, tools/sombra_ruta.py). Con la tabla de la etapa actual y el
+   coche sobre su ruta, lo oscuro de cada zona sale de la tabla (somb_zonas: el punto de la zona, el mismo de su rayo,
+   llevado a la ruta de la etapa; interpolado por la fila y el carril) y no se tira el rayo del sol. Filtro en el TIEMPO
+   (somb_tab_paso): lo pedido pasa por un paso bajo de SOMBT_SUAVE s y lo oscuro va hacia ello como mucho a 1 / SOMBT_ENTRA
+   por segundo al oscurecer y 1 / SOMBT_SALE al aclarar, solo si se aparta mas de SOMBT_HIST (o va a la luz o a la sombra
+   enteras): bajo las copas de SEQU la luz se queda quieta en lugar de respirar con cada claro (repitiendo el filtro sobre
+   el recorrido registrado de SEQU de la Rev 3.9.11, a ~220 km/h: 4 cambios de sentido en 25 s, los rayos 5; sin la
+   histeresis, 17; docs/PARIDAD.md). Sin tabla (etapas sin hornear, la union, sin RAM): los rayos de siempre. El tunel
+   (tun_zona) sigue con sus rayos: dentro, luz_aplica lo pone por encima de la sombra */
+#ifndef SOMBT_ENTRA
+#define SOMBT_ENTRA 0.7f                                        /* s de la luz a la sombra entera */
+#endif
+#ifndef SOMBT_SALE
+#define SOMBT_SALE 1.0f                                         /* s de la sombra entera a la luz */
+#endif
+#ifndef SOMBT_SUAVE
+#define SOMBT_SUAVE 0.5f                                        /* s: el paso bajo de lo pedido */
+#endif
+#ifndef SOMBT_HIST
+#define SOMBT_HIST 0.12f                                        /* lo que se tiene que apartar lo pedido para moverse */
+#endif
+static int somb_tab_k = -1, somb_tab_ant; static const float *somb_tab_r;   /* el tramo de la ruta del coche; la tabla en el cuadro anterior */
+static float somb_qf[SOMB_N];                                   /* lo pedido, filtrado */
+static uint32_t luz_dg_tab __attribute__((unused));                                     /* (DIAG_MS) cuadros con la tabla */
+/* el tramo k -> k + 1 de la ruta R (n puntos, pr floats por punto) mas cerca del punto (x, z) desde k (como mucho p pasos):
+   en *t lo que va de k a k + 1 (sin limitar) */
+static int somb_tramo(const float *R, uint32_t pr, int n, int k, float x, float z, int p, float *t)
+{
+    float tt = 0;
+    while (p-- > 0) {
+        const float *a = R + pr * (uint32_t)k, *b = a + pr; const float sx = b[0] - a[0], sz = b[2] - a[2], l2 = sx * sx + sz * sz;
+        tt = l2 > 1e-6f ? ((x - a[0]) * sx + (z - a[2]) * sz) / l2 : 0.0f;
+        if (tt > 1.0f && k < n - 2) k++;
+        else if (tt < 0.0f && k > 0) k--;
+        else break;
+    }
+    *t = tt; return k;
+}
+/* lo oscuro pedido (0..1) de las zonas del coche, de la tabla; 1 si la hay para donde esta el coche */
+static __attribute__((unused)) int somb_zonas(matrix_t mc, float *q)
+{
+    const float *R = etapa.ruta; const uint32_t pr = etapa.paso_ruta; const int n = (int)etapa.nruta; const uint8_t *T = somb_tb[0];
+    int k, z; float t;
+    if (!T || !R || !etapa.datos || cur_nodo < 0 || somb_sg[0] != curso[cur_nodo].seg || n < 2 || (uint32_t)n != somb_nr[0] ||
+        somb_fil[0] != (uint32_t)(n - 1) * SOMB_FP + 1) return 0;
+    if (somb_tab_r != R || somb_tab_k < 0 || somb_tab_k > n - 2) {   /* (otra etapa: el punto mas cercano, una vez) */
+        float bd = 1e30f; int j;
+        for (k = 0, j = 0; j < n; j++) {
+            const float *a = R + pr * (uint32_t)j, dx = a[0] - mc[3][0], dz = a[2] - mc[3][2];
+            if (dx * dx + dz * dz < bd) { bd = dx * dx + dz * dz; k = j; }
+        }
+        somb_tab_r = R; somb_tab_k = k > n - 2 ? n - 2 : k;
+    }
+    somb_tab_k = k = somb_tramo(R, pr, n, somb_tab_k, mc[3][0], mc[3][2], 16, &t);
+    if ((k == 0 && t < -0.5f) || (k == n - 2 && t > 1.5f)) return 0;   /* (fuera de la etapa: la union) */
+    for (z = 0; z < SOMB_N; z++) {
+        const float zz = luz_z0 + (luz_z1 - luz_z0) * (0.12f + 0.38f * z);   /* (donde sale el rayo de la zona) */
+        const float px = mc[3][0] + zz * mc[2][0], pz = mc[3][2] + zz * mc[2][2];
+        const int kz = somb_tramo(R, pr, n, k, px, pz, 4, &t);
+        const float *a = R + pr * (uint32_t)kz, *b = a + pr, sx = b[0] - a[0], sz = b[2] - a[2], l = sqrtf(sx * sx + sz * sz) + 1e-6f;
+        float iz, de, x, u, f, fr, fc, v; int r0, c0; uint32_t r1, c1;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        x = ((px - a[0]) * -sz + (pz - a[2]) * sx) / l;         /* a la derecha: (-sz, sx), como el rumbo de ruta_prepara */
+        iz = a[3] + t * (b[3] - a[3]); de = a[4] + t * (b[4] - a[4]);
+        u = iz + de > 0.5f ? (x + iz) / (iz + de) * (SOMB_NCAR - 1) : (SOMB_NCAR - 1) * 0.5f;
+        u = u < 0 ? 0 : u > SOMB_NCAR - 1 ? SOMB_NCAR - 1 : u;
+        f = ((float)kz + t) * SOMB_FP; f = f < 0 ? 0 : f > (float)(somb_fil[0] - 1) ? (float)(somb_fil[0] - 1) : f;
+        r0 = (int)f; fr = f - (float)r0; c0 = (int)u; fc = u - (float)c0;
+        r1 = (uint32_t)r0 + 1 < somb_fil[0] ? (uint32_t)r0 + 1 : (uint32_t)r0; c1 = c0 + 1 < SOMB_NCAR ? (uint32_t)c0 + 1 : (uint32_t)c0;
+#define SOMB_NIB(r, c) ((float)((T[(r) * 4u + ((c) >> 1)] >> (((c) & 1u) * 4u)) & 15u))
+        v = (SOMB_NIB((uint32_t)r0, (uint32_t)c0) * (1 - fc) + SOMB_NIB((uint32_t)r0, c1) * fc) * (1 - fr) +
+            (SOMB_NIB(r1, (uint32_t)c0) * (1 - fc) + SOMB_NIB(r1, c1) * fc) * fr;
+#undef SOMB_NIB
+        q[z] = 1.0f - v * (1.0f / 15.0f);
+    }
+    return 1;
+}
+/* lo oscuro de cada zona hacia lo pedido por la tabla (en tiempo: dt s) y el factor que usa luz_aplica; los de los rayos
+   (somb_oc / somb_oo) siguen a lo oscuro, para que al volver a los rayos (la union) no salte */
+static void somb_tab_paso(const float *q, float dt, uint64_t t0)
+{
+    int z; float k = luz_k(dt * (1.0f / SOMBT_SUAVE));
+    if (!somb_tab_ant) for (z = 0; z < SOMB_N; z++) somb_qf[z] = somb_d[z];   /* (empieza donde estaba) */
+    somb_est = 1;
+    for (z = 0; z < SOMB_N; z++) {
+        float d = somb_d[z], g;
+        somb_qf[z] += (q[z] - somb_qf[z]) * k; g = somb_qf[z];
+        if (fabsf(g - d) <= SOMBT_HIST && g > 0.002f && g < 0.998f) g = d;   /* (histeresis; a la luz o a la sombra enteras, si) */
+        if (g > d) { d += dt * (1.0f / SOMBT_ENTRA); d = d > g ? g : d; }
+        else if (g < d) { d -= dt * (1.0f / SOMBT_SALE); d = d < g ? g : d; }
+        somb_est &= d == g;
+        somb_d[z] = d; somb_f[z] = 1.0f - (1.0f - somb_osc) * d;
+        somb_oc[z] = somb_oo[z] = SOMB_BAJO + d * (SOMB_ALTO - SOMB_BAJO); somb_tz[z] = t0;
+    }
+}
 /* los rayos del cuadro (tras nodos_visibles_todos) y los factores filtrados que usa luz_aplica */
 static void luces_rayos(matrix_t mc, int on)
 {
     lrayo_t R[2]; int nr = 0, ns = 0, i, j, sin = 0, rq[2] = { 0, 0 }, np[2] = { 0, 0 }, ag[2] = { 0, 0 }, zr; uint64_t t0 = timer_us_gettime64();
     uint32_t c, cq, tot = 0, b0, b1; const modelo_t *const T[3] = { &etapa, &uni, &sig }; float alc = 0, dt; int salta = 0;
     const int zs = (int)(somb_turno % 3), zt = (int)(tun_turno % 3);   /* (Rev 3.9.11: por rayo nuevo, no por cuadro) */
+    float qz[SOMB_N]; int tab = 0;                              /* (Rev 3.9.12) lo oscuro pedido por la tabla; 1 con la tabla */
     if (!on || cur_nodo < 0) {
-        for (i = 0; i < SOMB_N; i++) { somb_f[i] = 1; somb_oc[i] = somb_oo[i] = somb_d[i] = 0; somb_tz[i] = 0; }
+        for (i = 0; i < SOMB_N; i++) { somb_f[i] = 1; somb_oc[i] = somb_oo[i] = somb_d[i] = somb_qf[i] = 0; somb_tz[i] = 0; }
+        somb_tab_k = -1; somb_tab_ant = 0;
         tun_f = 0; tun_sal = 0; tun_bits = 0; tun_cand = tun_si = tun_no = 0; tun_tl = tun_tr = tun_wl = tun_wr = 0; luz_ncand[0] = luz_ncand[1] = 0; luz_barre = 0;
         luz_t_ult = 0; memset(luz_pend, 0, sizeof luz_pend); return;
     }
     dt = luz_t_ult ? (float)(t0 - luz_t_ult) * 1e-6f : 0.0f; dt = dt < 0 ? 0 : dt > 0.1f ? 0.1f : dt; luz_t_ult = t0;   /* (en tiempo, no por cuadro) */
     luz_cuadro++; zr = zs;
     if (!tun_zona()) { tun_cand = tun_si = 0; tun_bits = 0; luz_pend[1].act = 0; }   /* (correccion 3: sin tuneles en esta etapa) */
+#ifndef SIN_SOMBRA_COCHE
+    tab = somb_zonas(mc, qz);                                   /* (Rev 3.9.12: la sombra horneada, si la hay aqui) */
+    luz_dg_tab += tab;
+#endif
     /* la lista de tramos cercanos: una octava parte de los tramos (listas 0 y 1 de los tres modelos) en cada cuadro */
     for (i = 0; i < 3; i++) if (T[i]->tr && T[i]->nodos) tot += T[i]->tr_ini[2] - T[i]->tr_ini[0];
     b0 = luz_barre; b1 = b0 + (tot + LUZ_TROZOS - 1) / LUZ_TROZOS; c = 0;
@@ -14326,6 +14490,7 @@ static void luces_rayos(matrix_t mc, int on)
        de un tunel, tambien en los pares): con la ventana de SOMB_VENTANA = 0,7 s, 6-7 rayos por zona y segundo bastan, y en
        PALM s 4200-4500 los rayos costaban 0,56 ms */
     salta = (!(luz_cuadro & 1) || (somb_est && (luz_cuadro & 2))) && !luz_pend[0].act && !tun_cand && tun_f <= 0.0f;   /* (quieta: 1 de cada 4) */
+    if (tab) { salta = 0; for (i = 0; i < SOMB_N; i++) qz[i] = (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f)) ? qz[i] : 0.0f; }   /* (sin sol: luz) */
     if (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f) && !salta) {  /* (en el tunel no hay sol: sin el rayo) */
         float v[16], d[3], lq, sd, sa, so;
         luz_actual(1, v, d); lq = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -14333,7 +14498,8 @@ static void luces_rayos(matrix_t mc, int on)
         sd = 0.3f * v[0] + 0.59f * v[1] + 0.11f * v[2]; sa = 0.3f * v[6] + 0.59f * v[7] + 0.11f * v[8];
         so = sa + sd > 0.01f ? sa / (sa + sd) : SOMB_CLARO; so = so < SOMB_OSCURO ? SOMB_OSCURO : so > SOMB_CLARO ? SOMB_CLARO : so;
         somb_osc += (so - somb_osc) * luz_k(dt * 1.5f);   /* (Rev 3.9.11: en tiempo; antes 0,05 por cuadro) */
-        if (lq > 0 && -d[1] / lq > 0.08f) {                     /* (el sol sobre el horizonte) */
+        if (tab && !(lq > 0 && -d[1] / lq > 0.08f)) for (i = 0; i < SOMB_N; i++) qz[i] = 0.0f;   /* (el sol bajo el horizonte: luz) */
+        if (!tab && lq > 0 && -d[1] / lq > 0.08f) {             /* (el sol sobre el horizonte; con la tabla, sin el rayo) */
             float z = luz_z0 + (luz_z1 - luz_z0) * (0.12f + 0.38f * zs), x = (float)((int)((somb_turno / 3) % 3) - 1) * SOMB_LADO;
             if (luz_pend[0].act && luz_pend[0].cu == luz_cu) {  /* (Rev 3.9.11: el del cuadro anterior, sin acabar, sigue) */
                 R[0] = luz_pend[0].R; zr = luz_pend[0].z; np[0] = luz_pend[0].n;
@@ -14431,7 +14597,8 @@ static void luces_rayos(matrix_t mc, int on)
         somb_oc[zr] += (h - somb_oc[zr]) * kz; somb_oo[zr] += ((R[0].res == 1 ? 1.0f : 0.0f) - somb_oo[zr]) * kz; somb_tz[zr] = t0;
         luz_dg_hit[0] += R[0].res != 0;
     }
-    if (!ns) for (i = 0; i < SOMB_N && !salta; i++) {           /* (sin el rayo: al sol; si se salta este cuadro, nada) */
+    if (tab) somb_tab_paso(qz, dt, t0);                         /* (Rev 3.9.12: de la tabla, sin rayos) */
+    else if (!ns) for (i = 0; i < SOMB_N && !salta; i++) {      /* (sin el rayo: al sol; si se salta este cuadro, nada) */
         const float k = luz_k(dt * (1.0f / SOMB_VENTANA)); somb_oc[i] -= somb_oc[i] * k; somb_oo[i] -= somb_oo[i] * k;
     }
     else {   /* una zona sin rayo en SOMB_SOLA s (no deberia pasar con somb_turno; rayos que no cuentan): hacia sus vecinas con
@@ -14447,7 +14614,8 @@ static void luces_rayos(matrix_t mc, int on)
 #endif
         }
     }
-    somb_paso(dt);
+    if (!tab) somb_paso(dt);
+    somb_tab_ant = tab;
 #ifndef SIN_LUZ_TUNEL
     if (nr > ns && R[ns].res >= 0) {   /* bits 0-1: techo a la izquierda y a la derecha; 2-3: pared a la izquierda y a la derecha (lo ultimo de cada
            uno). Tunel (Rev 3.9.11): el techo a CADA lado y la pared de un lado en TUNEL_TAPA de los rayos (media en la ruta de
@@ -16464,6 +16632,7 @@ FRIO static int final24_entra(int como)
     curso_al_menu_ya();                                         /* el curso fuera (espera la lectura en marcha) */
     meta_hueco_fuera();                                         /* (curso_fuera ya la solto; por si el curso no estaba subido) */
     libera_modelo(&etapa); libera_modelo(&sig); col_et.ok = 0;  /* (sus datos se quedan en el hueco: los pisa el final) */
+    somb_suelta();
     mundo_fuera = 1; fin24_como = como;
     hud_baja_tex();                                             /* (49A660 -> 428600: sin HUD; su VRAM para el final) */
     musica_pausa_lectura(1);
@@ -16704,6 +16873,7 @@ int main(int argc, char **argv)
     or_programa_lanza();                                        /* prueba: cadena a OutRunners al arrancar */
 #endif
     refl_busca();                                               /* REFLEJO.DAT: el reflejo del cielo por etapa */
+    somb_busca();                                               /* SOMBRA.DAT: la sombra horneada por etapa (Rev 3.9.12; solo su indice) */
     robot_lee();                                                /* CHRPAR.DAT y el bloque de la pareja: antes que los huecos y la ruta (RAM) */
     if (!(coche_bloque = memalign(32, COCHE_RAM))) dbglog(DBG_ERROR, "coche: sin %uK para el bloque\n", COCHE_RAM >> 10);   /* y el del coche */
     if ((r = curso_lee() ? -8 : curso_huecos() ? -9 : curso_lee_etapa(0))) {   /* el arbol y la primera etapa */
@@ -18370,10 +18540,10 @@ int main(int argc, char **argv)
                 sdma_dg_tr = sdma_dg_us = sdma_dg_max = sdma_dg_esp = sdma_dg_n = sdma_dg_b = sdma_dg_sq = 0;
                 if (variante == 5) printf("HAOBJMS: %u objetos, %u tri, %u vtx\n", (unsigned)ha_obj_n, (unsigned)ha_obj_tri, (unsigned)ha_obj_vtx);
 #ifdef LUCES_COCHE
-                printf("LUZMS: crono %d rayos %.3f ms aplica %.3f ms tramos %u mallas %u tri %u choques %u %u sin %u sombra %.2f %.2f %.2f tunel %.2f\n", crono, (double)(luz_us / 30000.0f), (double)(luz_us_ap / 30000.0f),
+                printf("LUZMS: crono %d rayos %.3f ms aplica %.3f ms tramos %u mallas %u tri %u choques %u %u sin %u sombra %.2f %.2f %.2f tunel %.2f tabla %u\n", crono, (double)(luz_us / 30000.0f), (double)(luz_us_ap / 30000.0f),
                        (unsigned)(luz_dg_cand / 30), (unsigned)(luz_dg_mal / 30), (unsigned)(luz_dg_tri / 30), (unsigned)luz_dg_hit[0], (unsigned)luz_dg_hit[1], (unsigned)luz_dg_hit[2],
-                       (double)somb_f[0], (double)somb_f[1], (double)somb_f[2], (double)tun_f);
-                luz_us = luz_us_ap = luz_dg_mal = luz_dg_tri = luz_dg_cand = luz_dg_hit[0] = luz_dg_hit[1] = luz_dg_hit[2] = 0;
+                       (double)somb_f[0], (double)somb_f[1], (double)somb_f[2], (double)tun_f, (unsigned)luz_dg_tab);
+                luz_us = luz_us_ap = luz_dg_tab = luz_dg_mal = luz_dg_tri = luz_dg_cand = luz_dg_hit[0] = luz_dg_hit[1] = luz_dg_hit[2] = 0;
 #endif
                 printf("SALTOMS: nivel %.2f trabajo %.2f ms TA %u lejano %d\n", (double)salto_q, (double)salto_trab, (unsigned)salto_ta, (int)lejos);
                 printf("FAROSMS: us %u puntos sobre la COLI %u de %u\n", faros_dg_us, faros_dg_suelo, FAROS_NL * (2u * FAROS_NC - 1));
