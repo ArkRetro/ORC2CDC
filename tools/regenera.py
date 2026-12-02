@@ -383,9 +383,9 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     5. tools/matricula.py --texto MATRICULA (Rev 3.9.7): la matricula en los coches del jugador (en el Mod tambien el
        taxi, solo sus texeles); un coche que ya la lleva no se toca.
     6. tools/conv_cascadas.py: CASCADAS.DAT (agua que corre: las UV de las cascadas de NIAG...), con la ISO de OR2_ISO.
-    7. tools/pvs_original.py (Rev 3.9.11), con la ISO: EAST y EAST_R (SEG33, SEG65 sueltos) y MAYA y MAYA_R (SEG29,
-       SEG61; Rev 3.9.12) con los fondos grandes solo en las secciones del original y sus entradas de VISO.DAT con los
-       nodos de ahora.
+    7. tools/pvs_original.py (Rev 3.9.11), con la ISO: EAST y EAST_R (SEG33, SEG65 sueltos), MAYA y MAYA_R (SEG29,
+       SEG61) y MACH y su variante de mision (SEG27, SEG59; Rev 3.9.13), con los fondos grandes solo en las secciones
+       del original y sus entradas de VISO.DAT con los nodos de ahora.
     8. tools/sombra_ruta.py (Rev 3.9.12): SOMBRA.DAT, la sombra del sol horneada en la ruta de cada etapa de OUTRUN2SP
        (y sus variantes de mision), contra la geometria ya hecha (por eso la ultima: despues de las vallas y de EAST).
     9. tools/lamparas_tunel.py (Rev 3.9.13): LAMPARAS.DAT, la s de cada lampara de los tuneles (LASV, SNOW, ALAS, MAYA)
@@ -462,18 +462,18 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
         if os.path.isfile(os.path.join(t, 'CASCADAS.DAT')): os.replace(os.path.join(t, 'CASCADAS.DAT'), os.path.join(D, 'CASCADAS.DAT'))
         borra(t)
     else: informe('AVISO: sin la ISO (OR2_ISO) no se hace CASCADAS.DAT: el agua de las etapas queda quieta')
-    # 7. EAST y EAST_R (SEG33, SEG65; Rev 3.9.11) y MAYA y MAYA_R (SEG29, SEG61; Rev 3.9.12): los fondos de mas de 200 m
-    #    de radio solo en las secciones en las que los dibuja el original y VISO.DAT de esas etapas con los nodos de ahora
-    #    (tools/pvs_original.py; las losas de cesped y de roca sobre la carretera y la union de EAST; las estructuras
-    #    sueltas en el cielo con huecos a la entrada de MAYA). Despues del paso 3 (la piramide entera de SEG29: sus nodos
-    #    son de menos de 200 m y no se tocan). Repetible: sobre datos ya hechos sale lo mismo; necesita la ISO
+    # 7. EAST y EAST_R (SEG33, SEG65; Rev 3.9.11), MAYA y MAYA_R (SEG29, SEG61) y MACH y su variante (SEG27, SEG59;
+    #    Rev 3.9.13): los fondos de mas de 200 m de radio solo en las secciones en las que los dibuja el original y
+    #    VISO.DAT de esas etapas con los nodos de ahora (tools/pvs_original.py; las losas de EAST, las estructuras sueltas
+    #    a la entrada de MAYA y los cilindros azules del cielo de MACH). Despues del paso 3 (la piramide de SEG29).
+    #    Repetible: sobre datos ya hechos sale lo mismo; necesita la ISO
     if iso and os.path.isfile(iso):
-        informe('== EAST y MAYA: fondos y VISO.DAT con las mascaras del original (tools/pvs_original.py)')
+        informe('== EAST, MAYA y MACH: fondos y VISO.DAT con las mascaras del original (tools/pvs_original.py)')
         t = os.path.join(W, 'east'); borra(t)
-        post('east', py(os.path.join(TOOLS, 'pvs_original.py'), iso, D, t, '33', '65', '29', '61'), 4)
+        post('east', py(os.path.join(TOOLS, 'pvs_original.py'), iso, D, t, '33', '65', '29', '61', '27', '59'), 4)
         for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f))
         borra(t)
-    else: informe('AVISO: sin la ISO (OR2_ISO) EAST y MAYA siguen con fondos que no tocan (tools/pvs_original.py)')
+    else: informe('AVISO: sin la ISO (OR2_ISO) EAST, MAYA y MACH siguen con fondos que no tocan (tools/pvs_original.py)')
     # 8. la sombra horneada (tools/sombra_ruta.py, Rev 3.9.12; DESVIACION pedida, docs/PARIDAD.md "Sombra horneada en la
     #    ruta"): SOMBRA.DAT con la luz del sol en la ruta de cada etapa de OUTRUN2SP contra su geometria opaca y de recorte;
     #    la ultima, porque mira la geometria ya hecha. Repetible: con los mismos datos sale el mismo fichero
