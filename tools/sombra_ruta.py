@@ -36,7 +36,10 @@ y las variantes de mision con sus SEGnn propios) contra TODA la geometria opaca 
    15 = sol entero, 0 = sombra entera). La lee el juego con la etapa (demo/main.c somb_lee), no va en la RAM de
    arranque.
  - --mapas: por etapa una imagen de revision con la sombra horneada sobre el plano cenital (--cenital DIR con los
-   NN_ZONA_cenital.png de la escala de cenital.py: 3000 px de ancho, la ruta con 250 m de margen) o sobre negro.
+   NN_ZONA_cenital.png de la escala de cenital.py: 3000 px de ancho, la ruta con 250 m de margen) o sobre negro, con
+   los NCAR carriles separados por una raya fina; y (correccion 3) NN_ZONA_tira.png: la ruta enderezada (s a lo largo,
+   1 m/px, en tramos de 1 km; el plano cenital a lo ancho, 0,5 m/px, con 30 m a cada lado de la calzada) y debajo los
+   NCAR carriles uno por fila en gris, para revisar la sombra de cada lado contra los arboles y edificios de al lado.
 
 Los datos del juego no van al repositorio; la salida tampoco."""
 import os, sys, struct, argparse, time
@@ -414,6 +417,10 @@ def mapa(m, luz, geo, sal, fondo=None, titulo='', sol=None):
             d.polygon(pts, fill=col)
     im = Image.alpha_composite(im.convert('RGBA'), cap).convert('RGB')
     d = ImageDraw.Draw(im)
+    for c in range(1, NCAR - 1):                                   # (correccion 3) las rayas entre carriles, finas
+        w = -iz + (c + 0.5) * paso
+        px = (A[:, 0] + w * de[:, 0] - x0) * esc; pz = (A[:, 2] + w * de[:, 1] - z0) * esc
+        d.line(list(zip(px[::2], pz[::2])), fill=(0, 0, 0), width=1)
     for sgn, w in ((-1, iz), (1, dr)):                             # los bordes de la calzada
         px = (A[:, 0] + sgn * w * de[:, 0] - x0) * esc; pz = (A[:, 2] + sgn * w * de[:, 1] - z0) * esc
         d.line(list(zip(px[::2], pz[::2])), fill=(255, 255, 255), width=2)
@@ -425,9 +432,71 @@ def mapa(m, luz, geo, sal, fondo=None, titulo='', sol=None):
             ex, ey = cx + 170 * sol[0] / h, cy + 170 * sol[2] / h
             d.line([(cx, cy), (ex, ey)], fill=(255, 220, 0), width=10); d.ellipse([ex - 28, ey - 28, ex + 28, ey + 28], fill=(255, 220, 0))
         d.text((cx - 150, cy + 190), 'sol %.0f grados' % np.degrees(np.arcsin(sol[1])), fill=(255, 255, 255), font=fnt, stroke_width=3, stroke_fill=(0, 0, 0))
-    d.text((W // 40, W // 40), titulo + '  (amarillo: sol; violeta: sombra; %.2f m/px)' % (1 / esc), fill=(255, 255, 255), font=fnt,
-           stroke_width=3, stroke_fill=(0, 0, 0))
+    d.text((W // 40, W // 40), titulo + '  (amarillo: sol; violeta: sombra; %d carriles; %.2f m/px)' % (NCAR, 1 / esc), fill=(255, 255, 255),
+           font=fnt, stroke_width=3, stroke_fill=(0, 0, 0))
     im.save(sal)
+
+
+def tira(m, luz, geo, sal, fondo=None, titulo='', tramo=1000.0, margen=30.0, lat=0.5):
+    """(correccion 3) la ruta enderezada para revisar los lados: por cada tramo de `tramo` m de s, una banda con el plano
+    cenital muestreado a lo ancho (de -iz - margen a dr + margen, `lat` m por pixel; 1 m de s por pixel; la izquierda
+    de la ruta arriba) con los NCAR carriles sombreados encima (gris: luz 0..1 de la tabla, sin cuantizar) y, debajo, los
+    NCAR carriles uno por fila (de borde izquierdo a borde derecho) en gris; marcas cada 100 m de s"""
+    from PIL import Image, ImageDraw, ImageFont
+    R = m.ruta[:, :3]; W = 3000
+    x0, x1 = R[:, 0].min() - 250, R[:, 0].max() + 250; z0, z1 = R[:, 2].min() - 250, R[:, 2].max() + 250
+    esc = W / (x1 - x0); H = int((z1 - z0) * esc)
+    if fondo and os.path.isfile(fondo):
+        bg = Image.open(fondo).convert('RGB')
+        if bg.size != (W, H): bg = bg.resize((W, H))
+        bg = np.asarray(bg)
+    else: bg = np.full((H, W, 3), 20, np.uint8)
+    A, fw, de, iz, dr = geo['A'], geo['fw'], geo['de'], geo['iz'], geo['dr']
+    F = len(A); ds = PASO_RUTA / FILAS_PUNTO
+    wmax = float(max(iz.max(), dr.max())) + margen
+    xs = np.arange(-wmax, wmax + 1e-6, lat)                       # (Lx) desvio de cada pixel a lo ancho
+    LB = 22                                                        # alto de cada carril en la franja de abajo
+    nt = int(np.ceil(F * ds / tramo)); hb = len(xs); hband = hb + NCAR * LB + 40
+    out = Image.new('RGB', (int(tramo) + 90, nt * hband + 60), (30, 30, 30)); d = ImageDraw.Draw(out)
+    try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 16)
+    except Exception: fnt = ImageFont.load_default()
+    d.text((8, 8), titulo + ': la ruta enderezada (s a lo largo, 1 m/px; a lo ancho %.1f m/px, la izquierda arriba); '
+           'carriles 1-%d de borde a borde: blanco = sol, negro = sombra' % (lat, NCAR), fill=(255, 255, 255), font=fnt)
+    for t in range(nt):
+        r0 = int(t * tramo / ds); r1 = min(F, int((t + 1) * tramo / ds))
+        cols = np.arange(r0, r1)
+        sm = cols * ds                                             # s de cada fila
+        # cenital muestreado: (hb, ncols)
+        px = A[cols, 0][None, :] + xs[:, None] * de[cols, 0][None, :]; pz = A[cols, 2][None, :] + xs[:, None] * de[cols, 1][None, :]
+        ix = np.clip(((px - x0) * esc).astype(int), 0, W - 1); iy = np.clip(((pz - z0) * esc).astype(int), 0, H - 1)
+        img = bg[iy, ix].astype(np.float32)                        # (hb, ncols, 3)
+        # la luz de la tabla en la calzada: interpolada por carril
+        u = (xs[:, None] + iz[cols][None, :]) / np.maximum(iz[cols] + dr[cols], 1e-3)[None, :] * (NCAR - 1)
+        dentro = (u >= -0.5) & (u <= NCAR - 0.5)
+        uc = np.clip(u, 0, NCAR - 1); c0 = np.minimum(np.floor(uc).astype(int), NCAR - 2); fc = uc - c0
+        lv = luz[cols][None, :, :]
+        l = np.take_along_axis(np.broadcast_to(lv, (hb,) + lv.shape[1:]), c0[:, :, None], 2)[:, :, 0] * (1 - fc) + \
+            np.take_along_axis(np.broadcast_to(lv, (hb,) + lv.shape[1:]), (c0 + 1)[:, :, None], 2)[:, :, 0] * fc
+        sol = np.array([255, 230, 60], np.float32); som = np.array([90, 0, 200], np.float32)
+        tinte = l[:, :, None] * sol + (1 - l[:, :, None]) * som
+        a = np.where(dentro, 0.30 + 0.25 * (1 - l), 0.0)[:, :, None]
+        img = img * (1 - a) + tinte * a
+        for w, sg in ((iz, -1), (dr, 1)):                         # bordes de la calzada
+            yy = np.clip(((sg * w[cols] + wmax) / lat).astype(int), 0, hb - 1); img[yy, np.arange(len(cols))] = 255
+        y0 = 40 + t * hband; anc = max(1, int(round(len(cols) * ds)))   # (1 m de s por pixel)
+        out.paste(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).resize((anc, hb), Image.NEAREST), (80, y0))
+        # los carriles uno por fila
+        g = (np.clip(luz[cols], 0, 1) * 255).astype(np.uint8)       # (ncols, NCAR)
+        for c in range(NCAR):
+            fila = np.repeat(g[None, :, c], LB - 2, 0)
+            out.paste(Image.fromarray(np.stack([fila] * 3, -1)).resize((anc, LB - 2), Image.NEAREST), (80, y0 + hb + 4 + c * LB))
+            d.text((8, y0 + hb + 4 + c * LB), 'carril %d' % (c + 1), fill=(200, 200, 200), font=ImageFont.load_default())
+        d.text((8, y0 + hb // 2 - 8), 'izq', fill=(200, 200, 200), font=fnt)
+        for sv in range(int(np.ceil(sm[0] / 100)) * 100, int(sm[-1]) + 1, 100):
+            xk = 80 + int(sv - sm[0])
+            d.line([(xk, y0 - 4), (xk, y0 + hb + 4 + NCAR * LB)], fill=(255, 80, 80) if sv % 500 == 0 else (160, 60, 60), width=1)
+            d.text((xk + 2, y0 - 16), 's %d' % sv, fill=(255, 255, 255), font=ImageFont.load_default())
+    out.save(sal)
 
 
 
@@ -448,6 +517,8 @@ def uno(args):
         fondo = os.path.join(cenital, '%02d_%s_cenital.png' % (num, z)) if (cenital and num) else None
         mapa(m, luz, geo, os.path.join(mapas, '%02d_%s_sombra.png' % (num, z) if num else '%s_SEG%02d_sombra.png' % (z, seg)),
              fondo, '%s SEG%02d' % (z, seg), L)
+        tira(m, luz, geo, os.path.join(mapas, '%02d_%s_tira.png' % (num, z) if num else '%s_SEG%02d_tira.png' % (z, seg)),
+             fondo, '%s SEG%02d' % (z, seg))
     return seg, (cuantiza(luz), m.nr), lin
 
 

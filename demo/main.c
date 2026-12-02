@@ -1749,7 +1749,7 @@ static void somb_lee(int seg, int cual)
     if (!(b = memalign(32, sz))) { dbglog(DBG_ERROR, "SOMBRA: sin RAM para SEG%02d (%u KB): los rayos\n", seg, (unsigned)(sz >> 10)); return; }
     if (gd_lee(somb_lba + somb_ix[seg][0], sz / 2048, b)) { free(b); return; }
     somb_tb[cual] = b; somb_fil[cual] = n; somb_nr[cual] = somb_ix[seg][2]; somb_sg[cual] = seg;
-    dbglog(DBG_INFO, "SOMBRA: SEG%02d, %u filas (%u KB)\n", seg, (unsigned)n, (unsigned)(sz >> 10));
+    dbglog(DBG_INFO, "SOMBRA: SEG%02d, %u filas (%u KB), %s\n", seg, (unsigned)n, (unsigned)(sz >> 10), cual ? "la siguiente (hilo de carga)" : "la de salida");
 }
 /* la etapa siguiente pasa a ser la actual (con el cambio de refl_reg) */
 static void somb_cambia(void)
@@ -1757,6 +1757,7 @@ static void somb_cambia(void)
     free(somb_tb[0]);
     somb_tb[0] = somb_tb[1]; somb_fil[0] = somb_fil[1]; somb_nr[0] = somb_nr[1]; somb_sg[0] = somb_sg[1];
     somb_tb[1] = NULL; somb_fil[1] = somb_nr[1] = 0; somb_sg[1] = -1;
+    dbglog(DBG_INFO, "SOMBRA: cambio de etapa, la actual SEG%02d%s\n", somb_sg[0], somb_tb[0] ? "" : " (sin tabla: los rayos)");
 }
 static void somb_suelta(void) { somb_lee(-1, 0); somb_lee(-1, 1); }
 FRIO static void *carga_hilo(void *p)
@@ -7754,6 +7755,7 @@ static void ram_kb(unsigned *uso, unsigned *libre)
     *uso = mi.uordblks >> 10;
     *libre = (unsigned)((mi.fordblks + (0x8d000000u - 0x10000u - tope)) >> 10);
 }
+static __attribute__((unused)) unsigned ram_libre_kb(void) { unsigned u, l; ram_kb(&u, &l); return l; }   /* (DIAG_MS: LUZMS) */
 /* Mapa de la RAM en la consola serie (docs/DREAMCAST.md, Mapa de la RAM): en uso, libre y lo libre SEGUIDO en la cima
    del monton (el trozo de arriba del monton, keepcost de mallinfo, mas lo que queda hasta el final de la RAM): es lo
    que puede pedir un bloque grande; el resto de lo libre son huecos entre bloques */
@@ -8392,6 +8394,10 @@ static int curso_paso(void)
         cur_rama = dist_centro(&uni_der, k, yo.pos) < dist_centro(&uni, k, yo.pos);
 #ifdef PRUEBA_RAMA_FIJA
         cur_rama = PRUEBA_RAMA_FIJA;                            /* prueba: esa rama (1: la derecha, sin hijo en las misiones) */
+#endif
+#ifdef PRUEBA_RAMAS
+        cur_rama = (PRUEBA_RAMAS >> curso[cur_nodo].nivel) & 1; /* prueba: la rama del nivel (bit n: 1 la derecha), p. ej. 0xA:
+                                                                   BEAC SANF SEQU LASV PRIN del arbol 1 (Rev 3.9.12, correccion 3) */
 #endif
         if (cur_rama) {                                         /* la derecha: su ruta en lugar de la izquierda */
             float p[3], th;
@@ -14357,7 +14363,13 @@ static int tun_zona(void)
    enteras): bajo las copas de SEQU la luz se queda quieta en lugar de respirar con cada claro (repitiendo el filtro sobre
    el recorrido registrado de SEQU de la Rev 3.9.11, a ~220 km/h: 4 cambios de sentido en 25 s, los rayos 5; sin la
    histeresis, 17; docs/PARIDAD.md). Sin tabla (etapas sin hornear, la union, sin RAM): los rayos de siempre. El tunel
-   (tun_zona) sigue con sus rayos: dentro, luz_aplica lo pone por encima de la sombra */
+   (tun_zona) sigue con sus rayos: dentro, luz_aplica lo pone por encima de la sombra.
+   (correccion 3) SOMBT_ENTRA / SOMBT_SALE son la rampa de lo oscuro pedido, pero lo que se VE lo manda el tope de
+   luz_aplica: LUZ_PASO = 4/256 por llamada en cuadros alternos (~19 llamadas por segundo a 38-39 fps). La sombra entera
+   (factor 1 -> SOMB_OSCURO 0,4: 154/256) tarda ~2 s en entrar o salir (medido: ~1,7 s en SEQU 2395-2490); una parcial,
+   lo proporcional. Se deja asi a proposito: 6/256 por llamada daria ~1,3 s pero 6/256 de golpe en un cuadro, por encima
+   del tope de 4/256 por cuadro (docs/PARIDAD.md "Sombra horneada en la ruta", correccion 3). La histeresis SOMBT_HIST
+   deja lo oscuro quieto hasta 0,12 lejos de lo pedido mientras no vaya a la luz o a la sombra enteras */
 #ifndef SOMBT_ENTRA
 #define SOMBT_ENTRA 0.7f                                        /* s de la luz a la sombra entera */
 #endif
@@ -14370,9 +14382,9 @@ static int tun_zona(void)
 #ifndef SOMBT_HIST
 #define SOMBT_HIST 0.12f                                        /* lo que se tiene que apartar lo pedido para moverse */
 #endif
-static int somb_tab_k = -1, somb_tab_ant; static const float *somb_tab_r;   /* el tramo de la ruta del coche; la tabla en el cuadro anterior */
+static int somb_tab_k = -1, somb_tab_ant, somb_tab_seg = -1; static const float *somb_tab_r;   /* el tramo de la ruta del coche; la tabla en el cuadro anterior; el SEGnn de somb_tab_k */
 static float somb_qf[SOMB_N];                                   /* lo pedido, filtrado */
-static uint32_t luz_dg_tab __attribute__((unused));                                     /* (DIAG_MS) cuadros con la tabla */
+static uint32_t luz_dg_tab __attribute__((unused)), luz_dg_busca __attribute__((unused));   /* (DIAG_MS) cuadros con la tabla; busquedas enteras */
 /* el tramo k -> k + 1 de la ruta R (n puntos, pr floats por punto) mas cerca del punto (x, z) desde k (como mucho p pasos):
    en *t lo que va de k a k + 1 (sin limitar) */
 static int somb_tramo(const float *R, uint32_t pr, int n, int k, float x, float z, int p, float *t)
@@ -14387,6 +14399,29 @@ static int somb_tramo(const float *R, uint32_t pr, int n, int k, float x, float 
     }
     *t = tt; return k;
 }
+/* el punto de la ruta R mas cercano a (x, z) en horizontal (todo el recorrido; al cambiar de etapa o al perderse), como
+   primer punto de un tramo (0..n-2) */
+static int somb_cerca(const float *R, uint32_t pr, int n, float x, float z)
+{
+    float bd = 1e30f; int j, k = 0;
+    luz_dg_busca++;
+    for (j = 0; j < n; j++) {
+        const float *a = R + pr * (uint32_t)j, dx = a[0] - x, dz = a[2] - z;
+        if (dx * dx + dz * dz < bd) { bd = dx * dx + dz * dz; k = j; }
+    }
+    return k > n - 2 ? n - 2 : k;
+}
+/* (Rev 3.9.12, correccion 3) 1 si (x, z) queda a un lado del tramo k (en t) mas lejos que su calzada (iz + de) y
+   SOMB_LEJOS m: somb_tramo se para en el primer tramo cuya proyeccion cae dentro sin mirar el desvio, y en una ruta con
+   curvas un indice viejo podia dejarlo en un tramo lejano */
+#define SOMB_LEJOS 15.0f
+static int somb_lejos(const float *R, uint32_t pr, int k, float t, float x, float z)
+{
+    const float *a = R + pr * (uint32_t)k, *b = a + pr, sx = b[0] - a[0], sz = b[2] - a[2], l = sqrtf(sx * sx + sz * sz) + 1e-6f;
+    const float tt = t < 0 ? 0 : t > 1 ? 1 : t, d = ((x - a[0]) * -sz + (z - a[2]) * sx) / l;
+    const float an = a[3] + tt * (b[3] - a[3]) + a[4] + tt * (b[4] - a[4]);
+    return fabsf(d) > an + SOMB_LEJOS;
+}
 /* lo oscuro pedido (0..1) de las zonas del coche, de la tabla; 1 si la hay para donde esta el coche */
 static __attribute__((unused)) int somb_zonas(matrix_t mc, float *q)
 {
@@ -14394,15 +14429,16 @@ static __attribute__((unused)) int somb_zonas(matrix_t mc, float *q)
     int k, z; float t;
     if (!T || !R || !etapa.datos || cur_nodo < 0 || somb_sg[0] != curso[cur_nodo].seg || n < 2 || (uint32_t)n != somb_nr[0] ||
         somb_fil[0] != (uint32_t)(n - 1) * SOMB_FP + 1) return 0;
-    if (somb_tab_r != R || somb_tab_k < 0 || somb_tab_k > n - 2) {   /* (otra etapa: el punto mas cercano, una vez) */
-        float bd = 1e30f; int j;
-        for (k = 0, j = 0; j < n; j++) {
-            const float *a = R + pr * (uint32_t)j, dx = a[0] - mc[3][0], dz = a[2] - mc[3][2];
-            if (dx * dx + dz * dz < bd) { bd = dx * dx + dz * dz; k = j; }
-        }
-        somb_tab_r = R; somb_tab_k = k > n - 2 ? n - 2 : k;
+    if (somb_tab_r != R || somb_tab_seg != somb_sg[0] || somb_tab_k < 0 || somb_tab_k > n - 2) {   /* (otra etapa -su SEGnn, no solo el
+                                                                   puntero de la ruta, que puede repetirse en hueco_etapa-: el punto mas cercano) */
+        somb_tab_k = somb_cerca(R, pr, n, mc[3][0], mc[3][2]); somb_tab_r = R; somb_tab_seg = somb_sg[0];
     }
     somb_tab_k = k = somb_tramo(R, pr, n, somb_tab_k, mc[3][0], mc[3][2], 16, &t);
+    if (somb_lejos(R, pr, k, t, mc[3][0], mc[3][2])) {         /* (correccion 3: enganchado en un tramo lejano; otra vez) */
+        somb_tab_k = k = somb_cerca(R, pr, n, mc[3][0], mc[3][2]);
+        somb_tab_k = k = somb_tramo(R, pr, n, k, mc[3][0], mc[3][2], 16, &t);
+        if (somb_lejos(R, pr, k, t, mc[3][0], mc[3][2])) return 0;   /* (fuera de la calzada de la etapa: los rayos) */
+    }
     if ((k == 0 && t < -0.5f) || (k == n - 2 && t > 1.5f)) return 0;   /* (fuera de la etapa: la union) */
     for (z = 0; z < SOMB_N; z++) {
         const float zz = luz_z0 + (luz_z1 - luz_z0) * (0.12f + 0.38f * z);   /* (donde sale el rayo de la zona) */
@@ -14453,7 +14489,7 @@ static void luces_rayos(matrix_t mc, int on)
     float qz[SOMB_N]; int tab = 0;                              /* (Rev 3.9.12) lo oscuro pedido por la tabla; 1 con la tabla */
     if (!on || cur_nodo < 0) {
         for (i = 0; i < SOMB_N; i++) { somb_f[i] = 1; somb_oc[i] = somb_oo[i] = somb_d[i] = somb_qf[i] = 0; somb_tz[i] = 0; }
-        somb_tab_k = -1; somb_tab_ant = 0;
+        somb_tab_k = -1; somb_tab_ant = 0; somb_tab_seg = -1;
         tun_f = 0; tun_sal = 0; tun_bits = 0; tun_cand = tun_si = tun_no = 0; tun_tl = tun_tr = tun_wl = tun_wr = 0; luz_ncand[0] = luz_ncand[1] = 0; luz_barre = 0;
         luz_t_ult = 0; memset(luz_pend, 0, sizeof luz_pend); return;
     }
@@ -18543,10 +18579,10 @@ int main(int argc, char **argv)
                 sdma_dg_tr = sdma_dg_us = sdma_dg_max = sdma_dg_esp = sdma_dg_n = sdma_dg_b = sdma_dg_sq = 0;
                 if (variante == 5) printf("HAOBJMS: %u objetos, %u tri, %u vtx\n", (unsigned)ha_obj_n, (unsigned)ha_obj_tri, (unsigned)ha_obj_vtx);
 #ifdef LUCES_COCHE
-                printf("LUZMS: crono %d rayos %.3f ms aplica %.3f ms tramos %u mallas %u tri %u choques %u %u sin %u sombra %.2f %.2f %.2f tunel %.2f tabla %u\n", crono, (double)(luz_us / 30000.0f), (double)(luz_us_ap / 30000.0f),
+                printf("LUZMS: crono %d rayos %.3f ms aplica %.3f ms tramos %u mallas %u tri %u choques %u %u sin %u sombra %.2f %.2f %.2f tunel %.2f tabla %u busca %u seg %d libre %uK\n", crono, (double)(luz_us / 30000.0f), (double)(luz_us_ap / 30000.0f),
                        (unsigned)(luz_dg_cand / 30), (unsigned)(luz_dg_mal / 30), (unsigned)(luz_dg_tri / 30), (unsigned)luz_dg_hit[0], (unsigned)luz_dg_hit[1], (unsigned)luz_dg_hit[2],
-                       (double)somb_f[0], (double)somb_f[1], (double)somb_f[2], (double)tun_f, (unsigned)luz_dg_tab);
-                luz_us = luz_us_ap = luz_dg_tab = luz_dg_mal = luz_dg_tri = luz_dg_cand = luz_dg_hit[0] = luz_dg_hit[1] = luz_dg_hit[2] = 0;
+                       (double)somb_f[0], (double)somb_f[1], (double)somb_f[2], (double)tun_f, (unsigned)luz_dg_tab, (unsigned)luz_dg_busca, somb_sg[0], ram_libre_kb());
+                luz_us = luz_us_ap = luz_dg_tab = luz_dg_busca = luz_dg_mal = luz_dg_tri = luz_dg_cand = luz_dg_hit[0] = luz_dg_hit[1] = luz_dg_hit[2] = 0;
 #endif
                 printf("SALTOMS: nivel %.2f trabajo %.2f ms TA %u lejano %d\n", (double)salto_q, (double)salto_trab, (unsigned)salto_ta, (int)lejos);
                 printf("FAROSMS: us %u puntos sobre la COLI %u de %u\n", faros_dg_us, faros_dg_suelo, FAROS_NL * (2u * FAROS_NC - 1));
