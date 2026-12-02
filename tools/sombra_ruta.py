@@ -438,12 +438,13 @@ def escribe(sal, tablas):
 
 # ---------------------------------------------------------------- mapas de revision
 def mapa(m, luz, geo, sal, fondo=None, titulo='', sol=None):
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
+    import fuentes
     R = m.ruta[:, :3]; W = 3000
     x0, x1 = R[:, 0].min() - 250, R[:, 0].max() + 250; z0, z1 = R[:, 2].min() - 250, R[:, 2].max() + 250
     esc = W / (x1 - x0); H = int((z1 - z0) * esc)
     if fondo and os.path.isfile(fondo):
-        im = Image.open(fondo).convert('RGB')
+        with Image.open(fondo) as f0: im = f0.convert('RGB')
         if im.size != (W, H): im = im.resize((W, H))
         im = Image.blend(im, Image.new('RGB', im.size, (0, 0, 0)), 0.25)
     else: im = Image.new('RGB', (W, H), (20, 20, 20))
@@ -470,8 +471,7 @@ def mapa(m, luz, geo, sal, fondo=None, titulo='', sol=None):
     for sgn, w in ((-1, iz), (1, dr)):                             # los bordes de la calzada
         px = (A[:, 0] + sgn * w * de[:, 0] - x0) * esc; pz = (A[:, 2] + sgn * w * de[:, 1] - z0) * esc
         d.line(list(zip(px[::2], pz[::2])), fill=(255, 255, 255), width=2)
-    try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', W // 40)
-    except Exception: fnt = ImageFont.load_default()
+    fnt = fuentes.cargar('DejaVuSans-Bold.ttf', W // 40)          # (Rev 3.9.14 (win_fuentes): la del paquete; sin fallback callado)
     if sol is not None:                                            # hacia donde esta el sol (en planta)
         h = np.hypot(sol[0], sol[2]); cx, cy = W - 220, 220
         if h > 1e-3:
@@ -489,11 +489,12 @@ def tira(m, luz, geo, sal, fondo=None, titulo='', tramo=1000.0, margen=30.0, lat
     de la ruta arriba) con los NCAR carriles sombreados encima (gris: luz 0..1 de la tabla, sin cuantizar) y, debajo, los
     NCAR carriles uno por fila (de borde izquierdo a borde derecho) en gris; marcas cada 100 m de s"""
     from PIL import Image, ImageDraw, ImageFont
+    import fuentes
     R = m.ruta[:, :3]; W = 3000
     x0, x1 = R[:, 0].min() - 250, R[:, 0].max() + 250; z0, z1 = R[:, 2].min() - 250, R[:, 2].max() + 250
     esc = W / (x1 - x0); H = int((z1 - z0) * esc)
     if fondo and os.path.isfile(fondo):
-        bg = Image.open(fondo).convert('RGB')
+        with Image.open(fondo) as f0: bg = f0.convert('RGB')
         if bg.size != (W, H): bg = bg.resize((W, H))
         bg = np.asarray(bg)
     else: bg = np.full((H, W, 3), 20, np.uint8)
@@ -504,8 +505,8 @@ def tira(m, luz, geo, sal, fondo=None, titulo='', tramo=1000.0, margen=30.0, lat
     LB = 22                                                        # alto de cada carril en la franja de abajo
     nt = int(np.ceil(F * ds / tramo)); hb = len(xs); hband = hb + NCAR * LB + 40
     out = Image.new('RGB', (int(tramo) + 90, nt * hband + 60), (30, 30, 30)); d = ImageDraw.Draw(out)
-    try: fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 16)
-    except Exception: fnt = ImageFont.load_default()
+    fnt = fuentes.cargar('DejaVuSans-Bold.ttf', 16)
+    peq = ImageFont.load_default()                                 # (la de Pillow, que va dentro de Pillow: no del sistema)
     d.text((8, 8), titulo + ': la ruta enderezada (s a lo largo, 1 m/px; a lo ancho %.1f m/px, la izquierda arriba); '
            'carriles 1-%d de borde a borde: blanco = sol, negro = sombra' % (lat, NCAR), fill=(255, 255, 255), font=fnt)
     for t in range(nt):
@@ -536,12 +537,12 @@ def tira(m, luz, geo, sal, fondo=None, titulo='', tramo=1000.0, margen=30.0, lat
         for c in range(NCAR):
             fila = np.repeat(g[None, :, c], LB - 2, 0)
             out.paste(Image.fromarray(np.stack([fila] * 3, -1)).resize((anc, LB - 2), Image.NEAREST), (80, y0 + hb + 4 + c * LB))
-            d.text((8, y0 + hb + 4 + c * LB), 'carril %d' % (c + 1), fill=(200, 200, 200), font=ImageFont.load_default())
+            d.text((8, y0 + hb + 4 + c * LB), 'carril %d' % (c + 1), fill=(200, 200, 200), font=peq)
         d.text((8, y0 + hb // 2 - 8), 'izq', fill=(200, 200, 200), font=fnt)
         for sv in range(int(np.ceil(sm[0] / 100)) * 100, int(sm[-1]) + 1, 100):
             xk = 80 + int(sv - sm[0])
             d.line([(xk, y0 - 4), (xk, y0 + hb + 4 + NCAR * LB)], fill=(255, 80, 80) if sv % 500 == 0 else (160, 60, 60), width=1)
-            d.text((xk + 2, y0 - 16), 's %d' % sv, fill=(255, 255, 255), font=ImageFont.load_default())
+            d.text((xk + 2, y0 - 16), 's %d' % sv, fill=(255, 255, 255), font=peq)
     out.save(sal)
 
 

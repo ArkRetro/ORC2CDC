@@ -403,7 +403,7 @@ def datos(E, D, W, solo=None):
     for pak, pre, op in PAQUETES:
         P = None
         if os.path.isfile(os.path.join(E, pak)):
-            fp = open(os.path.join(E, pak), 'rb'); P = mmap.mmap(fp.fileno(), 0, access=mmap.ACCESS_READ)
+            P = pak_union.mapa(os.path.join(E, pak))
         e, s = os.path.join(W, 'ent_' + pak), os.path.join(W, 'sal_' + pak)
         for x in (e, s):
             if os.path.isdir(x): shutil.rmtree(x)
@@ -411,16 +411,16 @@ def datos(E, D, W, solo=None):
         cambia = 0
         for f in sueltos:
             if not es_modelo(f, pre): continue
-            b = open(os.path.join(E, f), 'rb').read()
+            b = pak_union.lee(os.path.join(E, f))
             if b[:4] == b'ORD7':
                 if pak != 'SEGS.PAK' and pak != 'UNIONES.PAK': continue      # (los sueltos, una vez por clase)
                 nb = tr(f, b)
-                if nb != b: open(os.path.join(D, f), 'wb').write(nb)
+                if nb != b: pak_union.escribe(os.path.join(D, f), nb)
                 continue
             if b[:4] != b'PAKD' or b[20:36].rstrip(b'\0').decode() != pak or P is None: continue
             b = pak_union.recompone(b, P); nb = tr(f, b); cambia += nb != b
-            open(os.path.join(e, f), 'wb').write(nb)
-        if P is not None: P.close(); fp.close()
+            pak_union.escribe(os.path.join(e, f), nb)
+        if P is not None: P.close()
         print('%s: %d cambian' % (pak, cambia))
         if cambia:
             subprocess.run([sys.executable, '-u', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pak_union.py'), e, s] + op,

@@ -58,6 +58,22 @@ def flujos(b):
     V = np.frombuffer(b[pv:pv + 24 * nv], np.uint8).reshape(nv, 24)
     return pv, nv, [(0, 0, b[:pv]), (1, 0, V[:, :20].tobytes()), (2, 0, V[:, 20:].tobytes()), (0, pv + 24 * nv, b[pv + 24 * nv:])]
 
+def lee(ruta):
+    """los bytes de un fichero, cerrado al volver (Rev 3.9.14 (win_fuentes): sin open().read() sueltos)"""
+    with open(ruta, 'rb') as f: return f.read()
+
+
+def escribe(ruta, b):
+    with open(ruta, 'wb') as f: f.write(b)
+
+
+def mapa(ruta):
+    """el paquete en memoria (mmap de solo lectura); el fichero se cierra enseguida (el mmap lleva su propio
+    descriptor): con un P.close() no queda nada abierto (en Windows, un PAK abierto no se puede reemplazar)"""
+    import mmap
+    with open(ruta, 'rb') as f: return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+
+
 def recompone(desc, pak):
     """el ORD7 a partir del descriptor y el paquete (como comun/gd.c)"""
     tam, nops, pv, nv = struct.unpack('<4I', desc[4:20]); sal = bytearray(tam); F = {1: bytearray(20 * nv), 2: bytearray(4 * nv)}

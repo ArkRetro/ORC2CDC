@@ -83,11 +83,27 @@ desde la revision 43, las 208 de los cursos de la Contrarreloj (tableros de curs
 el porcentaje avanza despacio al principio porque las uniones son los pasos mas largos.
 Las peliculas, la musica y el GD-ROM son minutos.
 
-Cortar y seguir
----------------
-Se puede cerrar la ventana (o Ctrl+C) en cualquier momento. Para seguir, lanza otra
-vez OutRun2DC.bat y elige la misma ISO y la misma carpeta (o OutRun2006_DC dentro
-de ella): lo ya hecho no se repite. Un paso a medias se empieza de nuevo.
+Antes de empezar (preflight)
+----------------------------
+Antes de las horas de conversion, el programa comprueba en unos segundos que todo
+esta: Python y sus modulos, ffmpeg, las fuentes del paquete (programa\tools\fuentes),
+las partes nativas (programa\nativo), el logo, tu ISO (lee su SYSTEM.CNF: BOOT2,
+VER y VMODE; tiene que ser SLES_539.98, version 1.02, PAL) y la carpeta de salida
+(espacio libre, que se puede escribir y que admite nombres con espacios y acentos).
+Si algo falla, lo dice con la ruta exacta y no empieza. Solo la comprobacion:
+   OutRun2DC.bat "D:\isos\outrun.iso" "D:\dreamcast" --solo-preflight
+
+Cortar y seguir (reanudar)
+--------------------------
+Se puede cerrar la ventana (o Ctrl+C) en cualquier momento, y si un paso falla se
+puede arreglar la causa y seguir. Para reanudar basta con volver a ejecutar
+OutRun2DC.bat con la misma ISO y la MISMA carpeta (o OutRun2006_DC dentro de ella):
+lo ya hecho no se repite. La conversion mira lo que ya esta en trabajo\datos; los
+pasos del final (aligerado, cielos, MAYA, vallas, matricula, agua, EAST, sombra,
+lamparas y la PAUSA del menu) dejan ademas una marca al acabar bien en
+trabajo\marcas\ (con la version del programa y de sus datos de entrada), y al
+volver a lanzarlo sigue desde el primero que no esta hecho. Un paso a medias se
+empieza de nuevo. No borres trabajo\ si quieres reanudar.
 
 Resultado
 ---------
@@ -114,6 +130,9 @@ ese paso y el GD-ROM.
 
 Si algo falla
 -------------
-La ventana dice que paso ha fallado y su registro (trabajo\registro\<paso>.txt).
-Vuelve a lanzarlo: solo repite lo que falta. Si sigue fallando, guarda ese registro
-y trabajo\registro\programa.txt para el informe.
+La ventana dice que paso ha fallado, con que script, y su registro
+(trabajo\registro\<paso>.txt). Ademas, trabajo\registro\errores.txt guarda cada fallo
+con el paso, el script, la orden, el final del error y lo que se estaba procesando
+(el fichero, la textura o, si es una fuente, su ruta exacta).
+Vuelve a lanzarlo: solo repite lo que falta. Si sigue fallando, guarda ese registro,
+trabajo\registro\errores.txt y trabajo\registro\programa.txt para el informe.

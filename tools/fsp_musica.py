@@ -503,7 +503,7 @@ def main(a):
     spfe, menu, imagen, sal = a[:4]
     os.makedirs(sal, exist_ok=True)
     D = MM.Dat(spfe); S = Spr1(D)
-    arte_ = parchea(D, S, menu, Image.open(imagen))
+    with Image.open(imagen) as f0: arte_ = parchea(D, S, menu, f0.copy())
     D.raw = S.bloque(); n = D.escribe(os.path.join(sal, 'SPFE.DAT'))
     print('SPFE.DAT: %d bytes; animacion %d bytes, tablas %d bytes, sprites %d, texturas %d' % (
         n, len(S.ani), 48 + len(D.raw) + 16 * len(D.tex) + 24 * len(D.spr), len(D.spr), len(D.tex)))
