@@ -9470,6 +9470,59 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
     arrancar 519K libres (antes 528K), sin "Out of memory". No medido en la consola.
   - PENDIENTE: la separacion de las lamparas sigue fija (TUNEL_SEP = 8 m); no se ha buscado en BK / actores. El lado
     del sol no se ve en el cuadro congelado de PALM (2930): alli el coche esta en la sombra, donde se quita.
+- Rev 3.9.11 (rama luces4, 2026-12-02; queja del usuario: "las sombras parpadean mucho; en la etapa de los arboles
+  gigantes el cambio sombra / luz no deberia ser tan rapido, deberia acomodarse a si pasa bajo una rama y luego sale").
+  Medido SOLO en Flycast con `-DDIAG_SOMB` (nuevo: una linea SB por cuadro con el reloj, la s, la zona y el resultado del
+  rayo del sol, los factores de zona, lo aplicado a los trozos 4 / 15 / 16 / 17 / 28, tun_f, el rayo del tunel y su
+  resultado; y SA con lo calculado en luz_aplica) y 10 capturas por segundo (ffmpeg) en SEQU (arbol 1, clave 4,
+  `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=4`), PALM (arbol 0, clave 0) y LASV (arbol 1, clave 7).
+  - Causas (medidas, Rev 3.9.10):
+    1) El filtro iba POR RAYO (SOMB_K = 0,22 cada vez que la zona tenia un rayo, cada 3 cuadros): un tronco o una rama
+       movia el factor un 13 % de golpe y cada rayo suelto se veia. SEQU: 1,18 vaivenes de >= 6 % por segundo en lo
+       aplicado al centro del coche, 107 saltos de >= 4 % en un cuadro en 39 s. En PALM las palmeras de recorte (lista
+       1, su rectangulo entero) daban caidas sueltas de 5-20 % (0,47 vaivenes / s).
+    2) Los rayos sin triangulos (tope LUZ_TRI_MAX) se tiraban: en SEQU 369 de 1528 cuadros (en el bosque, s 750-1500, la
+       MITAD de los rayos del sol), y los que se quedan sin triangulos son casi siempre los LIBRES (el que choca acaba
+       antes): la sombra se quedaba quieta y sesgada a oscuro, y al salir saltaba.
+    3) Tunel falso en SEQU (s 800-1450: troncos caidos que cruzan la carretera y un talud con saliente): con los rayos del
+       techo sin triangulos se guardaba el ultimo "techo" (tun_bits) y la copa de los arboles (recorte) contaba como
+       techo y como pared; tun_si 220 de 315 cuadros alli. Se veia la franja de las lamparas: el coche pasa a rosa y
+       vuelve cada 8 m (capturas hoja_SEQU_s1050_tunelfalso_antes.png).
+    4) luz_aplica rehacia en cada llamada la mitad de los trozos (pares o impares, Rev 3.9.6): durante un cambio, escalones
+       de hasta 34/256 entre trozos vecinos (trozo 16 frente a 15 y 17).
+  - Arreglo (codigo: somb_paso, luces_rayos, lrayo_malla, luz_aplica):
+    1) La sombra de cada zona en TIEMPO: la ocupacion (fraccion de rayos tapados; recorte = SOMB_RECORTE 0,6) es una
+       media movil de constante SOMB_VENTANA = 0,4 s; pasa a lo oscuro entre SOMB_BAJO 0,2 y SOMB_ALTO 0,85 (por debajo,
+       nada: una rama fina o una palmera suelta), con histeresis +-SOMB_HIST 0,25 (no se mueve mientras la ocupacion no
+       salga de esa banda) y rampas de SOMB_ENTRA 0,35 s (luz -> sombra entera) y SOMB_SALE 0,55 s (sombra -> luz).
+       somb_osc, tun_f y el deslumbre de la salida tambien van en tiempo (luz_k(dt / T) = x / (1 + x), sin expf).
+       Elegidos repitiendo offline el filtro con los rayos registrados (scripts propios): SEQU 1,42 -> 0,74 vaivenes / s.
+    2) Un rayo sin triangulos SIGUE en el cuadro siguiente desde el candidato, la malla y el triangulo donde se quedo
+       (luz_pend; como mucho LUZ_SIGUE = 3 cuadros; se descarta si la lista de candidatos cambia): mismo tope por cuadro,
+       y cuentan todos los rayos. SEQU: rayos que no cuentan 369 -> 0.
+    3) Tunel: los rayos del techo y de la pared solo miran lo opaco (lista 0; la de recorte, ni se recorre: ahorra
+       triangulos); techo a CADA lado y pared de un lado como media en la ruta (TUNEL_TRAMO = 15 m) por encima de
+       TUNEL_TAPA = 0,85 (se deja por debajo de TUNEL_DEJA = 0,5) durante TUNEL_MIN = 30 m (antes 22). SEQU: tunel 0
+       cuadros (antes 278); LASV: el tunel de verdad s 3116-3400 (antes desde 3077; ~40 m mas tarde al entrar).
+    4) luz_aplica rehace todos los trozos en cada llamada (sigue en cuadros alternos con solo sombra); el umbral de 3/256
+       por casilla se queda: con el factor que ya cambia de forma continua no deja escalones (maximo entre el trozo 16 y
+       sus vecinos 34/256 -> 6/256).
+    Se quito una cache del ultimo objeto que tapo cada rayo (version intermedia sin commit): recorria cada cuadro la
+    malla entera aunque sus triangulos estuvieran por debajo del rayo y costaba +0,45 ms en PALM.
+    La luz de lado del sol no se ha cambiado: la direccion se fija a saltos de ~4 grados (como mucho SOL_LADO x sen 4 =
+    1 %, por debajo de 3/256) y en la sombra se quita con el mismo factor de zona, que ahora es continuo.
+  - Resultado (SOLO Flycast; antes = 82c904f, despues = luces4; graficas por cuadro grafica_SEQU / PALM / LASV.png y
+    hojas de capturas cada 0,1 s hoja_SEQU_s1050 / s1480 / s1960 y hoja_PALM_s3250 / s4200, antes y despues, en la
+    carpeta de pruebas de la rama): SEQU vaivenes 1,18 -> 0,51 / s, variacion total 0,28 -> 0,18 / s, saltos de >= 4 %
+    en un cuadro 107 -> 73 (lo que queda es la rampa de 0,35 s a ~39 cuadros / s de Flycast: ~4,4 % por cuadro);
+    PALM vaivenes 0,47 -> 0,02 / s; LASV (de noche: solo el tunel) igual.
+  - Coste (-DDIAG_MS, LUZMS; PALM 90 s de piloto, crono <= 3000): rayos 0,598 + luz_aplica 0,170 = 0,768 ms -> 0,702 +
+    0,014 = 0,716 ms (luz_aplica casi no trabaja: el factor ya no se mueve por cada rayo); LASV arbol 1 clave 7: 0,538
+    -> 0,533 ms. fps PALM 38,6 -> 38,5, "dib" 20,64 -> 20,80 ms (ruido de una pasada). RAM al arrancar (sin DIAG) 520K
+    libres con los datos clasicos (como antes) y 518K con los del Mod, `VOZ: VOCES.DAT, 35 muestras`, sin "Out of
+    memory". No medido en la consola.
+  - PENDIENTE: en el tunel de LASV la luz entra ~40 m mas tarde que antes (se pide techo en 30 m de ruta); no probado en
+    la consola; los demas tuneles (SNOW, METR) no se han repasado con -DDIAG_SOMB.
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
