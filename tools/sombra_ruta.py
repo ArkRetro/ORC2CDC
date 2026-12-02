@@ -28,9 +28,12 @@ y las variantes de mision con sus SEGnn propios) contra TODA la geometria opaca 
    izquierdo a +ancho derecho de la ruta). Cada muestra es la fraccion de luz en un trozo del tamano de una zona del
    coche (LARGO x ANCHO m, como las tres zonas de luz_aplica) a tres alturas de la carroceria (ALTURAS): 36 puntos.
  - Suavizado en el espacio (suaviza): una gaussiana de SUAVE_S m a lo largo y [1 2 1] / 4 entre carriles (penumbra
-   natural: el borde de la sombra de un tronco o de un edificio ocupa ~10-15 m de ruta, menos de medio segundo a 100 km/h;
-   las motas de las copas de SEQU y AMAZ, de 5-20 m, se funden en una luz parcial en lugar de saltar de sol a sombra).
-   Elegido repitiendo el filtro del juego sobre el recorrido registrado de SEQU de la Rev 3.9.11 (docs/PARIDAD.md).
+   natural: el borde de la sombra de un tronco o de un edificio ocupa ~10-15 m de ruta, menos de medio segundo a 100 km/h).
+   (correccion 4) Donde la luz se alterna (moteado: MOTA_N1 o mas cambios de sentido de MOTA_H en MOTA_VENT m, las copas
+   y los arcos de tronco de SEQU y AMAZ) la luz es la media movil de MOTA_MEDIA m: en SEQU las manchas de sol y sombra son
+   de 20-60 m cada 100-200 m, asi que una media de 40-60 m dejaba un vaiven cada ~2-3 s a 220 km/h. Donde hay un borde
+   suelto o una sombra suelta (puente, edificio, ladera: MOTA_N0 cambios o menos) se queda la gaussiana de 6 m. Elegido
+   repitiendo el filtro del juego (somb_tab_paso y el tope de luz_aplica) sobre los recorridos registrados en Flycast.
  - SOMBRA.DAT ('SMB1'): sector 0 con la cabecera ('SMB1', n, NCAR, FILAS_PUNTO) y n entradas (sector, filas, puntos de
    la ruta) por SEGnn (0..n-1); cada tabla en sus sectores, 4 bytes por fila (7 carriles de 4 bits, el bajo primero;
    15 = sol entero, 0 = sombra entera). La lee el juego con la etapa (demo/main.c somb_lee), no va en la RAM de
@@ -65,6 +68,11 @@ LARGO, ANCHO = 1.5, 1.2              # trozo de cada muestra (m a lo largo y a l
 ALTURAS = (0.55, 0.95, 1.35)         # alturas de la carroceria sobre la calzada (m)
 SOL_MIN = 0.08                       # seno de la altura del sol (como luces_rayos)
 SUAVE_S = 6.0                        # m: la gaussiana a lo largo de la ruta (suaviza)
+MOTA_VENT = 150.0                    # (correccion 4, moteado) m: la ventana en la que se cuentan los cambios de sentido
+MOTA_H = 0.1                         #    lo que tiene que cambiar la luz para contar como cambio de sentido
+MOTA_N0, MOTA_N1 = 1, 3              #    cambios en la ventana: hasta N0 bordes sueltos (peso 0), desde N1 motas (peso 1)
+MOTA_SW = 15.0                       #    m: la gaussiana del peso
+MOTA_MEDIA = 140.0                   #    m: la media movil donde hay motas (~2,3 s a 220 km/h)
 NODO_LEJ = 0x20 | 0x40               # nodos lejanos (lod_veg.py) y versiones lejanas lowpoly (lod_grande.py): no tapan
 H_SUELO = 2.0                        # m: un triangulo casi horizontal (|ny| > NY_SUELO) a menos de esto por encima de la
 NY_SUELO = 0.7                       #    muestra es el suelo o el tablero bajo el coche (el perfil va mas bajo), no tapa
@@ -360,15 +368,53 @@ def hornea(m, L, info=print):
     return luz, geo
 
 
-def suaviza(luz):
-    """penumbra y motas: gaussiana de SUAVE_S m a lo largo (las filas van cada PASO_RUTA / FILAS_PUNTO m) y [1 2 1] / 4
-    entre carriles (de borde a borde, el borde repetido)"""
-    paso = PASO_RUTA / FILAS_PUNTO; h = int(np.ceil(3 * SUAVE_S / paso))
-    r = np.arange(-h, h + 1) * paso; k = np.exp(-0.5 * (r / SUAVE_S) ** 2); k /= k.sum()
-    P = np.pad(luz, ((h, h), (0, 0)), mode='edge')
-    luz = np.stack([np.convolve(P[:, c], k, 'valid') for c in range(luz.shape[1])], 1)
+def _gauss(x, sig):
+    """gaussiana de sig m a lo largo de la ruta (las filas van cada PASO_RUTA / FILAS_PUNTO m), por carril"""
+    paso = PASO_RUTA / FILAS_PUNTO; h = int(np.ceil(3 * sig / paso))
+    r = np.arange(-h, h + 1) * paso; k = np.exp(-0.5 * (r / sig) ** 2); k /= k.sum()
+    P = np.pad(x, ((h, h), (0, 0)), mode='edge')
+    return np.stack([np.convolve(P[:, c], k, 'valid') for c in range(x.shape[1])], 1)
+
+
+def _giros(v, h):
+    """filas de los extremos (cambios de sentido de al menos h) de v"""
+    out = []; ext = v[0]; ie = 0; d = 0
+    for i in range(1, len(v)):
+        a = v[i]
+        if d == 0:
+            if abs(a - ext) >= h: d = 1 if a > ext else -1; ext = a; ie = i
+            continue
+        if (a - ext) * d > 0: ext = a; ie = i
+        elif abs(a - ext) >= h: out.append(ie); d = -d; ext = a; ie = i
+    return out
+
+
+def moteado(g):
+    """(correccion 4) peso 0..1 de las motas: los cambios de sentido (de MOTA_H o mas) de la luz de cada carril en
+    MOTA_VENT m alrededor; 0 con MOTA_N0 o menos (un borde suelto, una sombra suelta: puente, edificio, ladera), 1 con
+    MOTA_N1 o mas (luz y sombra que se alternan: copas, arcos de tronco seguidos); suavizado con MOTA_SW m"""
+    F, C = g.shape; w = np.zeros_like(g)
+    hv = int(round(MOTA_VENT / (PASO_RUTA / FILAS_PUNTO) / 2)); i = np.arange(F)
+    a = np.clip(i - hv, 0, F); b = np.clip(i + hv + 1, 0, F)
+    for c in range(C):
+        cnt = np.zeros(F + 1)
+        for j in _giros(g[:, c], MOTA_H): cnt[j + 1] += 1
+        cs = np.cumsum(cnt); n = cs[b] - cs[a]
+        w[:, c] = np.clip((n - MOTA_N0) / (MOTA_N1 - MOTA_N0), 0, 1)
+    return np.clip(_gauss(w, MOTA_SW), 0, 1)
+
+
+def suaviza(luz, peso=False):
+    """penumbra y motas: gaussiana de SUAVE_S m a lo largo; (correccion 4) donde la luz se alterna (moteado) la media
+    movil de MOTA_MEDIA m (una gaussiana de la misma desviacion que una caja de MOTA_MEDIA m), mezclada con el peso de
+    las motas; y [1 2 1] / 4 entre carriles (de borde a borde, el borde repetido)"""
+    g = _gauss(luz, SUAVE_S)
+    w = moteado(g)
+    m = _gauss(g, MOTA_MEDIA / np.sqrt(12.0))
+    luz = (1 - w) * g + w * m
     P = np.pad(luz, ((0, 0), (1, 1)), mode='edge')
-    return (P[:, :-2] + 2 * P[:, 1:-1] + P[:, 2:]) / 4
+    luz = (P[:, :-2] + 2 * P[:, 1:-1] + P[:, 2:]) / 4
+    return (luz, w) if peso else luz
 
 
 def cuantiza(luz):

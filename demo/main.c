@@ -14369,7 +14369,9 @@ static int tun_zona(void)
    (factor 1 -> SOMB_OSCURO 0,4: 154/256) tarda ~2 s en entrar o salir (medido: ~1,7 s en SEQU 2395-2490); una parcial,
    lo proporcional. Se deja asi a proposito: 6/256 por llamada daria ~1,3 s pero 6/256 de golpe en un cuadro, por encima
    del tope de 4/256 por cuadro (docs/PARIDAD.md "Sombra horneada en la ruta", correccion 3). La histeresis SOMBT_HIST
-   deja lo oscuro quieto hasta 0,12 lejos de lo pedido mientras no vaya a la luz o a la sombra enteras */
+   deja lo oscuro quieto hasta 0,12 lejos de lo pedido mientras no vaya a la luz o a la sombra enteras.
+   (correccion 4) con lo pedido parcial (0,15 < q < 0,85: las motas de las copas, que el horneado ya deja en su media de
+   ~140 m) el paso bajo es SOMBT_SUAVE_P = 1,3 s en lugar de 0,5 s; la sombra entera entra y sale igual que antes */
 #ifndef SOMBT_ENTRA
 #define SOMBT_ENTRA 0.7f                                        /* s de la luz a la sombra entera */
 #endif
@@ -14378,6 +14380,9 @@ static int tun_zona(void)
 #endif
 #ifndef SOMBT_SUAVE
 #define SOMBT_SUAVE 0.5f                                        /* s: el paso bajo de lo pedido */
+#endif
+#ifndef SOMBT_SUAVE_P
+#define SOMBT_SUAVE_P 1.3f                                      /* (correccion 4) s: el paso bajo cuando lo pedido es parcial */
 #endif
 #ifndef SOMBT_HIST
 #define SOMBT_HIST 0.12f                                        /* lo que se tiene que apartar lo pedido para moverse */
@@ -14466,12 +14471,14 @@ static __attribute__((unused)) int somb_zonas(matrix_t mc, float *q)
    (somb_oc / somb_oo) siguen a lo oscuro, para que al volver a los rayos (la union) no salte */
 static void somb_tab_paso(const float *q, float dt, uint64_t t0)
 {
-    int z; float k = luz_k(dt * (1.0f / SOMBT_SUAVE));
+    int z; const float k = luz_k(dt * (1.0f / SOMBT_SUAVE)), kp = luz_k(dt * (1.0f / SOMBT_SUAVE_P));
     if (!somb_tab_ant) for (z = 0; z < SOMB_N; z++) somb_qf[z] = somb_d[z];   /* (empieza donde estaba) */
     somb_est = 1;
     for (z = 0; z < SOMB_N; z++) {
         float d = somb_d[z], g;
-        somb_qf[z] += (q[z] - somb_qf[z]) * k; g = somb_qf[z];
+        /* (correccion 4) lo pedido parcial (la media de las motas de las copas) con el paso bajo largo: casi sin vaiven;
+           la entrada y la salida de la sombra entera (lo pedido a 0 o a 1) con el corto, como antes */
+        somb_qf[z] += (q[z] - somb_qf[z]) * (q[z] > 0.15f && q[z] < 0.85f ? kp : k); g = somb_qf[z];
         if (fabsf(g - d) <= SOMBT_HIST && g > 0.002f && g < 0.998f) g = d;   /* (histeresis; a la luz o a la sombra enteras, si) */
         if (g > d) { d += dt * (1.0f / SOMBT_ENTRA); d = d > g ? g : d; }
         else if (g < d) { d -= dt * (1.0f / SOMBT_SALE); d = d < g ? g : d; }
