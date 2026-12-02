@@ -54,3 +54,14 @@ Si antes de lanzarlo creas la carpeta <carpeta>\OutRunMod_Taxi\extras y pones en
 ALL I WANT, y la lista "Elige la musica" de OUTRUN2SP una fila mas con ella.
 
 La carpeta de salida no puede ser la del GD-ROM de entrada (no se sobrescribe tu disco).
+
+Antes de empezar, reanudar y si algo falla (Mod 2.15.14)
+--------------------------------------------------------
+Antes de convertir, el programa comprueba en segundos que todo esta (como la version clasica,
+ver LEEME.txt "Antes de empezar"): con la ISO, tambien la fuente Segoe UI Emoji de Windows
+(seguiemj.ttf, la del taxi de la tarjeta ALL I WANT; no se puede llevar en el paquete: se busca
+en la carpeta Fonts de Windows, en cualquier unidad). Solo la comprobacion:
+   OutRunTaxi.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" --solo-preflight
+Para reanudar, vuelve a lanzarlo con los mismos ficheros y la misma carpeta. Cada fallo queda en
+OutRunMod_Taxi\trabajo\registro\errores.txt (paso, script, fichero o textura, y la ruta exacta si
+es una fuente).

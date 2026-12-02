@@ -31,12 +31,21 @@ MODO_TAXI = 'emoji'                       # 'emoji' (peticion) o 'negro' (antigu
 _EMOJI = None
 
 
+def ruta_emoji():
+    """Segoe UI Emoji (seguiemj.ttf) de Windows: no se puede redistribuir, asi que no va en el paquete; se busca con
+    tools/fuentes.py en la carpeta Fonts de %WINDIR%, las fuentes del usuario y, en WSL, la de /mnt/c (antes solo la ruta
+    fija de la unidad C:, que falla con Windows en otra unidad), o en OR2_FUENTE_EMOJI. Si no esta: FuenteNoEncontrada con
+    las rutas probadas (el preflight del Mod lo dice antes de empezar)"""
+    import fuentes
+    return fuentes.sistema('seguiemj.ttf', 'OR2_FUENTE_EMOJI')
+
+
 def _emoji_taxi():
     """🚕 de Segoe UI Emoji, recortado a su tinta."""
     global _EMOJI
     if _EMOJI is None:
-        from PIL import ImageFont
-        f = ImageFont.truetype(r'C:\Windows\Fonts\seguiemj.ttf', 512)
+        import fuentes
+        f = fuentes.carga_ruta(ruta_emoji(), 512)          # (la misma fuente y tamano que antes; desde BytesIO)
         im = Image.new('RGBA', (768, 768), (0, 0, 0, 0))
         ImageDraw.Draw(im).text((128, 128), '🚕', font=f, embedded_color=True)
         bb = im.getbbox()
@@ -191,8 +200,8 @@ def escudo(w, h, modo=None, texto=False):
         d.ellipse([cx-int(aw*0.40), area[3]-5*k, cx+int(aw*0.40), area[3]+k], fill=(0, 0, 0, 70))
         im.alpha_composite(taxi, (cx - taxi.width//2, cy - taxi.height//2))
     if texto:
-        from PIL import ImageFont
-        f = ImageFont.truetype(r'C:\Windows\Fonts\arialnb.ttf', max(8, int(h*0.18)))
+        import fuentes                                    # (Arial Narrow Bold de Windows; solo con texto=True, que la
+        f = fuentes.carga_ruta(fuentes.sistema('arialnb.ttf', 'OR2_FUENTE_ARIALNB'), max(8, int(h*0.18)))   # entrega no usa)
         d.text((W//2, int(H*0.66)), 'TAXI', font=f, fill=NEGRO, anchor='mm')
     return im.resize((w, h), Image.LANCZOS)
 

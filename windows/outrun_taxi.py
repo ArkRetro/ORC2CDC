@@ -20,7 +20,10 @@ detras de ALL I WANT (tools/menu_musica.py y tools/fsp_musica.py, desde regenera
 Sin la ISO: solo los libros VQ reducidos (tools/libros.py), la version lejana de lo grande (tools/lod_grande.py) y los
 pasos de regenera.entrega sobre los ficheros de tu disco; los datos nuevos no se hacen (AVISO). El REFLEJO.DAT de tu disco se quita (Mod 2.3).
 Uso: outrun_taxi.py [disc.gdi] [carpeta] [--iso tu.iso | --sin-iso] [--jobs N] [--extras DIR] [--bin 1ST_READ.BIN
-     --ip IP.BIN] [--sin-dialogos] [--solo-datos]
+     --ip IP.BIN] [--sin-dialogos] [--solo-datos] [--solo-preflight]
+Antes de nada, el preflight (tools/preflight.py, segundos; Mod 2.15.14): modulos, ffmpeg, las fuentes del paquete y,
+con la ISO, la Segoe UI Emoji de Windows (ALL I WANT, tools/menu_allwant.py), las partes nativas, los scripts, el logo,
+la ISO (SYSTEM.CNF) y la carpeta (espacio, escritura, nombres Unicode). --solo-preflight: solo eso.
 En vez del disc.gdi, una carpeta con los ficheros del GD-ROM (pruebas en Linux). Sin el disc.gdi o la carpeta, los pide con los dialogos de Windows (PowerShell) o, si no hay, por teclado.
 --solo-datos: deja los datos en <carpeta>/OutRunMod_Taxi/trabajo/datos sin hacer el GD-ROM (para comprobarlos)."""
 import os, shutil, struct, sys, time
@@ -119,6 +122,7 @@ def main():
         elif a[k] == '--sin-iso': op['sin_iso'] = True; k += 1
         elif a[k] == '--solo-datos': op['solo_datos'] = True; k += 1
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
+        elif a[k] == '--solo-preflight': op['solo_preflight'] = True; k += 1
         else: pos.append(a[k]); k += 1
     informe = o2.informe
     informe('OutRun Mod Rev 2.10 (con el taxi) para Dreamcast: GD-ROM nuevo desde tu GD-ROM con el taxi (orc2cdc)')
@@ -146,17 +150,19 @@ def main():
     if os.path.basename(car) != SUB: car = os.path.join(car, SUB)
     if os.path.abspath(g if carpeta_gd else os.path.dirname(g)) == car: raise SystemExit('la carpeta de salida no puede ser la del GD-ROM de entrada')
     W = os.path.join(car, 'trabajo'); D = os.path.join(W, 'datos')
-    if os.path.isdir(D): shutil.rmtree(D)
-    os.makedirs(D); os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
+    os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     o2._log[0] = os.path.join(W, 'registro', 'programa.txt')
     informe('Carpeta: %s' % car)
-    if shutil.disk_usage(car).free / o2.GB < (3 if iso else 2.2):
-        informe('AVISO: hacen falta unos %s GB libres en %s' % ('3' if iso else '2,2', car))
+    if iso: o2.comprueba_iso(iso)                           # (ya con el registro: BOOT2 / VER / VMODE en programa.txt)
     primero = op.get('bin') or os.path.join(AQUI, 'dc', '1ST_READ.BIN')
     ip = op.get('ip') or os.path.join(AQUI, 'dc', 'IP.BIN')
-    for f in (primero, ip):
-        if not os.path.isfile(f): raise SystemExit('falta %s (paquete incompleto)' % f)
     logo = o2.logo_usuario()                                # (Rev 2.15.7: el logo de las vallas de AMD, programa/logo/)
+    if os.path.isdir(os.path.join(AQUI, 'nativo')): os.environ.setdefault('OR2_NATIVO', os.path.join(AQUI, 'nativo'))
+    import preflight                                        # (Mod 2.15.14: segundos, antes de las horas)
+    if os.path.isdir(D): shutil.rmtree(D)                   # (los datos se rehacen siempre desde el GD-ROM: no cuentan)
+    preflight.comprueba(iso, car, logo, mod=True, necesita_gb=3 if iso else 2.2, informe=informe, ficheros=(primero, ip))
+    if op.get('solo_preflight'): informe('preflight correcto (--solo-preflight: no se convierte nada)'); return
+    os.makedirs(D)
     informe('Logo de las vallas de AMD: %s' % (logo or 'ninguno (solo se quitan las vallas)'))
     t0 = time.time()
     informe('== ficheros de tu GD-ROM')
@@ -172,7 +178,6 @@ def main():
         shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
         informe('  el taxi de COCHE15.DAT vuelve a la ficha 7 (COCHE07.DAT)')
     if os.path.isfile(os.path.join(D, 'COCHE07L.DAT')): os.remove(os.path.join(D, 'COCHE07L.DAT'))   # (el ligero era del F50)
-    if os.path.isdir(os.path.join(AQUI, 'nativo')): os.environ.setdefault('OR2_NATIVO', os.path.join(AQUI, 'nativo'))
     os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
     import subprocess
     informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')
@@ -227,3 +232,9 @@ def main():
 if __name__ == '__main__':
     try: main()
     except KeyboardInterrupt: raise SystemExit('cortado')
+    except SystemExit as e:                                 # (Mod 2.15.14: el error tambien en programa.txt)
+        if e.code not in (None, 0):
+            o2.informe('\nERROR: %s' % e.code if isinstance(e.code, str) else '\nERROR (%s)' % e.code); sys.exit(1)
+    except Exception:
+        import traceback
+        o2.informe('\nERROR inesperado:\n' + traceback.format_exc()); sys.exit(1)
