@@ -14119,6 +14119,7 @@ typedef struct { lrayo_t R; uint8_t act, n, z, q; int cu; } lpend_t;
 static lpend_t luz_pend[2];                                     /* el rayo del sol (0) y el del tunel (1) a medias */
 static float somb_f[SOMB_N] = { 1, 1, 1 }, tun_f;   /* factores filtrados; la sombra de la etapa */
 static float somb_oc[SOMB_N], somb_oo[SOMB_N], somb_d[SOMB_N];  /* ocupacion (toda y la opaca) y lo oscuro de cada zona (Rev 3.9.11) */
+static int somb_est;                                            /* (correccion 2) las 3 zonas quietas en lo pedido */
 static uint32_t somb_turno, tun_turno;                          /* rayos NUEVOS del sol y del tunel: su zona, su lado y su tipo (no
                                                                    luz_cuadro: un rayo que sigue en otros cuadros dejaba sin rayos
                                                                    a las otras zonas) */
@@ -14223,7 +14224,7 @@ static void somb_diag(int res, int zs, int tk, int tr)
 /* lo oscuro de cada zona hacia su ocupacion (en tiempo: dt s; Rev 3.9.11) y el factor que usa luz_aplica */
 static void somb_paso(float dt)
 {
-    int z;
+    int z; somb_est = 1;
     for (z = 0; z < SOMB_N; z++) {
         float o = (somb_oc[z] - SOMB_BAJO) * (1.0f / (SOMB_ALTO - SOMB_BAJO)), p = (somb_oo[z] - SOMB_BAJO_OP) * (1.0f / (SOMB_ALTO - SOMB_BAJO_OP)), d = somb_d[z];
         const float hs = d < SOMB_HIST_SOL ? SOMB_HIST_SOL : SOMB_HIST; float q;
@@ -14231,7 +14232,7 @@ static void somb_paso(float dt)
         q = o <= 0.0f ? 0.0f : o >= 1.0f ? 1.0f : d < o - hs ? o - hs : d > o + SOMB_HIST ? o + SOMB_HIST : d;   /* (histeresis) */
         if (q > d) { d += dt * (1.0f / SOMB_ENTRA); d = d > q ? q : d; }
         else if (q < d) { d -= dt * (1.0f / SOMB_SALE); d = d < q ? q : d; }
-        somb_d[z] = d; somb_f[z] = 1.0f - (1.0f - somb_osc) * d;
+        somb_est &= d == q; somb_d[z] = d; somb_f[z] = 1.0f - (1.0f - somb_osc) * d;
     }
 }
 /* 1 - e^-x para x >= 0, sin expf (Rev 3.9.11): x / (1 + x), el filtro de primer orden de Euler hacia atras; con x = dt / T
@@ -14275,7 +14276,7 @@ static void luces_rayos(matrix_t mc, int on)
     /* (correccion 2) sin tunel cerca, el rayo del sol va en los cuadros impares (luz_aplica, en los pares; el rayo del tunel lejos
        de un tunel, tambien en los pares): con la ventana de SOMB_VENTANA = 0,7 s, 6-7 rayos por zona y segundo bastan, y en
        PALM s 4200-4500 los rayos costaban 0,56 ms */
-    salta = !(luz_cuadro & 1) && !luz_pend[0].act && !tun_cand && tun_f <= 0.0f;
+    salta = (!(luz_cuadro & 1) || (somb_est && (luz_cuadro & 2))) && !luz_pend[0].act && !tun_cand && tun_f <= 0.0f;   /* (quieta: 1 de cada 4) */
     if (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f) && !salta) {  /* (en el tunel no hay sol: sin el rayo) */
         float v[16], d[3], lq, sd, sa, so;
         luz_actual(1, v, d); lq = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -14462,7 +14463,7 @@ static void luz_aplica(void)
     if (!luz_bin || !refl_ofs0 || !refl_pos || !refl_esp || !coche.ofs || (!lu && !luz_sucio)) return;
     if ((luz_cuadro & 1) && lu && luz_lut_ok && tf <= 0.0f && tun_sal <= 0.0f) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
     t0 = timer_us_gettime64();
-    t1 = 1; dlv = !luz_lut_ok; lim = luz_lut_ok && lu && tf <= 0.0f && tun_sal <= 0.0f;
+    t1 = 1; dlv = !luz_lut_ok; lim = luz_lut_ok && lu;   /* (correccion 2: tambien con tunel; la franja (lf) y lo que sale de ella (0x8000), sin limite) */
     for (k = 0; k < LUZ_NCL; k++) { dl[k] = 1.0f / (1.0f + luz_dl[k]); dlv |= luz_dl[k] != ap_dl[k]; ap_dl[k] = luz_dl[k]; }   /* (el lado del sol ya va en refl_ofs0: coche_color) */
     for (b = 0; b < LUZ_NB; b++) {
         const float z = luz_z0 + (b + 0.5f) * dz, zz = z < zf ? zf : z > zt ? zt : z, zn = (b + 0.5f) * (1.0f / LUZ_NB);

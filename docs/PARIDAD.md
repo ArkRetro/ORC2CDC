@@ -9588,8 +9588,22 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
        SOMB_ENTRA 0,35 -> 0,8 s, SOMB_SALE 0,55 -> 1,0 s: un rayo opaco suelto ya no arranca la rampa. Repetido sin el
        emulador con los rayos registrados de SEQU s 700-1500 (py4/sim4.py, mismo filtro + LUZ_PASO): vaivenes >= 6 % 0,54/s
        (f2ad549) -> 0,11/s, saltos >= 4 % en un cuadro 15 -> 0; PALM s 4200-4500 la sombra de los edificios sigue (min 0,40).
-    3) Coste: el rayo del sol va en los cuadros impares cuando no hay tunel cerca (luz_aplica y el rayo del tunel lejano, en
-       los pares). Cifras de Flycast en la entrega del agente (carpeta de pruebas de la rama, res3).
+    3) Coste: sin tunel cerca el rayo del sol va en los cuadros impares (luz_aplica y el rayo del tunel lejano, en los pares)
+       y, con las 3 zonas quietas en lo pedido (somb_est), en 1 de cada 4 cuadros. El limite LUZ_PASO vale tambien con
+       tunel, salvo en las casillas de la franja de las lamparas (lf) y la primera llamada al salir de ella (0x8000).
+    5) Cifras finales, SOLO Flycast (capturas disparadas por la s del registro, no por segundos; carpeta res3 de pruebas):
+       - SEQU s 700-1500 (antes 82c904f / f2ad549 / despues): vaivenes >= 6 % por segundo en el centro 0,87 / 0,76 / 0,33;
+         saltos >= 4 % en un cuadro 4 / 13 / 0. El salto mas grande por cuadro en los trozos 4/16/28 es 30/256, y solo en
+         s 1107-1156, donde SEQU da un tunel (techo de troncos de mas de 75 m: subir TUNEL_MIN a 75 no lo quita y retrasaba
+         110 m la entrada en el tunel de LASV, asi que se queda en 30) con la franja de las lamparas; fuera de eso, 4/256.
+       - PALM s 4150-4560: vaivenes 0,70 -> 0,14 / s, saltos >= 4 % 15 -> 0, salto maximo por cuadro 4/256.
+       - Coste (rayos + luz_aplica, ms por cuadro): PALM s 0-3000 0,710 (82c904f) / 0,569 (f2ad549) / 0,310; PALM s
+         4200-4500 1,228 / 0,966 / 0,953 (rayos 0,345 + luz_aplica 0,608). NO CUMPLE el tope de 0,80 ms: con el limite de
+         4/256 cada rampa de la sombra de los edificios rehace el coche entero ~39 veces (antes, la mitad del coche 3-4
+         veces). fps PALM 38,9; s 4200-4500 39,8 (antes 40,0).
+       - Tuneles: LASV s 3111-3400 (medido con TUNEL_MIN 30 en f2ad549; con 75, 3222-3399), SNOW s 1377-1656, METR sin
+         tunel hasta s 2509 (de noche: nada sobre el coche). Grafica de SNOW: 0,03 vaivenes / s.
+       - RAM al arrancar sin DIAG ni PRUEBA: 483K libres (datos clasicos), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory".
     4) Las palmeras de recorte sueltas de PALM siguen sin oscurecer, a proposito (como en la correccion 1).
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
