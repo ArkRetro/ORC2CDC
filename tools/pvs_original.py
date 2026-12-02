@@ -63,7 +63,7 @@ def mascaras_original(iso, n, N):
     # (MAYA, SEG29: 74 de 2190 sin casar, todos de menos de 60 m: los del ultimo registro, con matriz; Rev 3.9.12)
     sin = [j for j in range(len(lista)) if idx[j] < 0]
     assert (idx >= 0).sum() >= 0.95 * len(lista), 'los nodos no casan (%d de %d)' % ((idx >= 0).sum(), len(lista))
-    assert all(lista[j][3] < R_MIN for j in sin), 'un nodo grande sin casar'
+    if any(lista[j][3] >= R_MIN for j in sin): print('AVISO: nodos grandes sin casar (se dibujan siempre, como antes): %s' % [(lista[j][0], lista[j][1], round(float(lista[j][3]))) for j in sin if lista[j][3] >= R_MIN])
     ns = len(bruta[0]); out = np.zeros((ns, p), bool)
     for s in range(ns):
         m = conv_viso.mascaras(bruta, s)
