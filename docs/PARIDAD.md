@@ -9673,6 +9673,30 @@ sin prisa, en lugar de adivinarla en cada cuadro con 2 rayos.
   2585 filas (12 KB)`, "tabla 30" en cada linea LUZMS, rayos 0,288 -> 0,022 ms por cuadro (aplica 0,32 -> 0,33 ms),
   fps 39,4 -> 39,2 y dib 14,6 -> 14,0 ms (recorridos distintos: ruido), `VOZ: VOCES.DAT, 35 muestras`, sin
   `Out of memory`. Version de entrega (sin defines): RAM de arranque 482K, igual que antes.
+- Correccion 1 (revision de los mapas de SANF, SEQU, MAYA, PRIN y NEWY; solo tools/sombra_ruta.py y los datos, el juego
+  y el formato de SOMBRA.DAT no cambian):
+  * Sombra FALSA de las copias lejanas: las mallas de nodos con fl & 0x60 (NODO_LEJ de lod_veg.py, NODO_LEJ3D de
+    lod_grande.py, fl=0x66, sin textura) ya no tapan; el juego no las dibuja de cerca y cortaban la calzada a 1-7 m o la
+    cubrian a 6-107 m. SANF 2012-2098 m: centro 0,07 -> 0,74; SEQU 542-600 m: 0,15 -> 0,89, 2204-2248: 0,10 -> 0,82,
+    4972-5004: 0,08 -> 0,75; PRIN 2882-2994: 0,25 -> 0,85, 3244-3302: 0,15 -> 0,98; NEWY lazo norte 1878-1986: 0,26 ->
+    0,68. Tambien MACH (0,91 -> 0,96) y ALAS (0,64 -> 0,69), donde nadie lo habia visto.
+  * Suelo por encima del perfil: un triangulo casi horizontal (|ny| > 0,7) solo tapa a mas de H_SUELO = 2 m por encima
+    de la muestra (se guarda H_SUELO / Ly mas lejos del sol en el mapa de profundidad). El tablero del puente de NEWY
+    (tex 14, 0,5-1 m sobre el perfil) ya no da el dibujo a cuadros; quedan las bandas a lo largo del puente que dan las
+    celosias y los cables (tex 15, de recorte, 64 % opaco) con el sol bajo de lado, y las torres: es sombra real.
+  * Tapas: un triangulo grande (arista >= 60 m, no vertical) de la lista 0 justo encima de la calzada a mas de 80 m no
+    tapa. Es la meseta (tex 4) y el acantilado (tex 7) que cubren la salida de MAYA a 107-276 m: el juego dibuja sin
+    descartar caras, pero desde la ruta no se ven (fuera del campo de la camara) y daban 944 m de sombra entera; la
+    pared del canon si sigue tapando. MAYA 136-1080 m: 0,01 -> 0,88. En SEQU solo 2 triangulos de ladera colgada (las
+    copas, con aristas de 24-30 m, siguen tapando), en las demas ninguno. A confirmar en Flycast.
+  * Sol bajo: RADIO crece hasta 350 m / tan(altura) (como mucho 800 m; NEWY a 25 grados: 751 m) y ALTO pasa de 250 a
+    600 m (el remate de un rascacielos empieza por encima de 250 m; las nubes de MACH, a 1,2 km, siguen fuera). NEWY
+    2918-2952 m: 0,49 -> 0,00; 3956-3990: 0,86 -> 0,23; 4096-4102: 0,33 -> 0,00 (sin corte de golpe en el radio).
+  * Confirmado: luces_rayos usa la misma direccion (luz_dir con M[3] = 0), tambien con inclinacion de mas de 90 grados
+    (SANF -142: el sol al noroeste a 38 grados).
+  * Luz media / sombra entera de la clasica tras la correccion: BEAC 0,91 / 3 %, SANF 0,82 / 7 %, YOSE 0,56 / 38 %,
+    NIAG 0,78 / 21 %, SEQU 0,35 / 45 %, GRAN 0,95 / 4 %, MACH 0,96 / 3 %, LASV 0,85 / 10 %, ALAS 0,69 / 28 %, AMAZ
+    0,48 / 26 %, EAST 0,90 / 7 %, MAYA 0,77 / 16 %, PRIN 0,95 / 0 %, FLOR 0,99 / 0 %, NEWY 0,60 / 27 %.
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).

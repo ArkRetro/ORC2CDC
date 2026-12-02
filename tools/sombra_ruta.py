@@ -13,7 +13,17 @@ y las variantes de mision con sus SEGnn propios) contra TODA la geometria opaca 
    girados hacia el sol como hace lrayo_malla) se rasteriza guardando lo mas cercano al sol; los de recorte (lista 1)
    solo donde su textura es opaca (alfa > 127 en el punto: un arbol tapa con sus hojas, no con su rectangulo). Solo
    cuenta la geometria a menos de RADIO m de la ruta en horizontal y que empiece a menos de ALTO m por encima de ella (los
-   fondos lejanos y las capas de nubes opacas de la lista 0, como las de MACH a 1,2 km, no tapan la carretera).
+   fondos lejanos y las capas de nubes opacas de la lista 0, como las de MACH a 1,2 km, no tapan la carretera). Con el
+   sol bajo RADIO crece (radio_sol: ALTO_EDIF / tan(altura), hasta RADIO_MAX; NEWY, sol a 25 grados: 751 m).
+ - Correcciones de la revision de los mapas (Rev 3.9.12, correccion 1):
+   * no tapan las mallas de nodos lejanos (fl & 0x60: NODO_LEJ de lod_veg.py y NODO_LEJ3D de lod_grande.py): son copias
+     para ver de lejos, sin textura y sin detalle, que el juego no dibuja de cerca (SEQU, SANF, PRIN, NEWY: cortaban la
+     calzada a 1-7 m o la cubrian a 6-107 m);
+   * un triangulo casi horizontal (|ny| > NY_SUELO) solo tapa si esta mas de H_SUELO m por encima de la muestra (su
+     profundidad se guarda H_SUELO / Ly mas lejos del sol): el tablero del puente de NEWY y el suelo que va un poco por
+     encima del perfil de la ruta ya no dan manchas a cuadros; un techo, un puente o una viga de 3,5 m si;
+   * no tapan los triangulos de la lista 0 que quedan justo encima de la calzada a mas de TAPA_H m (tapas): la meseta y
+     el acantilado que cubren la salida de MAYA a 107-276 m (no se ven desde la ruta; la pared del canon si tapa).
  - Muestras: FILAS_PUNTO filas por punto de la ruta (2 m) y NCAR carriles de borde a borde de la calzada (de -ancho
    izquierdo a +ancho derecho de la ruta). Cada muestra es la fraccion de luz en un trozo del tamano de una zona del
    coche (LARGO x ANCHO m, como las tres zonas de luz_aplica) a tres alturas de la carroceria (ALTURAS): 36 puntos.
@@ -45,12 +55,22 @@ NSEG = 100                           # entradas del indice (SEG00..SEG99)
 TEXEL = 0.2                          # m por texel del mapa de profundidad
 TESELA = 128                         # texeles por lado de cada tesela del mapa
 RADIO = 250.0                        # m: la geometria que cuenta, en horizontal desde la ruta
-ALTO = 250.0                         # m: y como mucho tan por encima de la ruta cercana (las nubes de MACH, a 1,2 km, no)
+ALTO = 600.0                         # m: y como mucho tan por encima de la ruta cercana (las nubes de MACH, a 1,2 km, no;
+                                     #    el remate de un rascacielos de NEWY si: con 250 m se perdia)
 EPS = 0.15                           # m: lo que tiene que estar un tapador por encima (hacia el sol) del punto
 LARGO, ANCHO = 1.5, 1.2              # trozo de cada muestra (m a lo largo y a lo ancho, centrado)
 ALTURAS = (0.55, 0.95, 1.35)         # alturas de la carroceria sobre la calzada (m)
 SOL_MIN = 0.08                       # seno de la altura del sol (como luces_rayos)
 SUAVE_S = 6.0                        # m: la gaussiana a lo largo de la ruta (suaviza)
+NODO_LEJ = 0x20 | 0x40               # nodos lejanos (lod_veg.py) y versiones lejanas lowpoly (lod_grande.py): no tapan
+H_SUELO = 2.0                        # m: un triangulo casi horizontal (|ny| > NY_SUELO) a menos de esto por encima de la
+NY_SUELO = 0.7                       #    muestra es el suelo o el tablero bajo el coche (el perfil va mas bajo), no tapa
+TAPA_H = 80.0                        # m: un triangulo grande (arista de TAPA_ARISTA m o mas) de la lista 0 justo encima
+TAPA_ARISTA = 60.0                   #    de la calzada a mas de TAPA_H m es una tapa del decorado que no se ve desde la
+                                     #    ruta (la meseta y el acantilado sobre la salida de MAYA), no tapa; las copas
+                                     #    de SEQU (aristas de 24-30 m) y los puentes (a menos de 80 m) si tapan
+ALTO_EDIF = 350.0                    # m: con el sol bajo, RADIO crece hasta ALTO_EDIF / tan(altura) (como mucho RADIO_MAX)
+RADIO_MAX = 800.0
 
 
 # ---------------------------------------------------------------- lectura
@@ -169,6 +189,7 @@ def triangulos(m):
             if n < 3: continue
             p = P[v0:v0 + n]
             nd = int(ma['nodo'])
+            if 0 <= nd < m.nn and (int(m.nodos[nd]['fl']) & NODO_LEJ): continue   # (copias lejanas: no tapan)
             if 0 <= nd < m.nn and m.nodos[nd]['cartel'] >= 0:  # cartel: girado hacia el sol (lrayo_malla), lo hace gira_carteles
                 p = ('cartel', int(m.nodos[nd]['cartel']), p)
             j = np.arange(n - 2)
@@ -190,9 +211,50 @@ def gira_cartel(W, p, L):
 
 
 # ---------------------------------------------------------------- horneado
+def radio_sol(L):
+    """m en horizontal desde la ruta que cuenta: RADIO, o mas con el sol bajo (la sombra de un edificio de ALTO_EDIF m)"""
+    h = np.hypot(L[0], L[2])
+    return float(np.clip(ALTO_EDIF * h / max(L[1], 1e-3), RADIO, RADIO_MAX))
+
+
+def calzada(Pm, cel=4.0):
+    """la calzada en una rejilla de cel m: (c0, n, cel, y) con la altura mas alta de la calzada por celda (-inf: fuera;
+    donde la ruta se cruza consigo misma vale la de arriba: un puente sobre la ruta de abajo no es una tapa)"""
+    P = Pm.reshape(-1, 3)
+    c0 = P[:, [0, 2]].min(0) - 2 * cel
+    n = np.ceil((P[:, [0, 2]].max(0) + 2 * cel - c0) / cel).astype(int) + 1
+    y = np.full(n, -np.inf)
+    ci = np.floor((P[:, [0, 2]] - c0) / cel).astype(int)
+    np.maximum.at(y, (ci[:, 0], ci[:, 1]), P[:, 1])
+    return c0, n, cel, y
+
+
+def tapas(T3, cz):
+    """de los triangulos T3 (n, 3, 3), los grandes que estan justo encima de la calzada a mas de TAPA_H m: (n,) bool"""
+    c0, n, cel, yc = cz
+    res = np.zeros(len(T3), bool)
+    for q in range(len(T3)):
+        a, b, c = T3[q]
+        l = max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b))
+        if l < TAPA_ARISTA: continue
+        nr = np.cross(b - a, c - a)
+        if abs(nr[1]) < 0.15 * np.linalg.norm(nr): continue          # (una pared junto a la calzada no es una tapa)
+        k = int(min(np.ceil(l / (cel * 0.7)), 300)) + 1
+        i, j = np.meshgrid(np.arange(k + 1), np.arange(k + 1), indexing='ij'); v = (i + j) <= k
+        w1, w2 = i[v] / k, j[v] / k
+        p = a + (b - a) * w1[:, None] + (c - a) * w2[:, None]
+        ci = np.floor((p[:, [0, 2]] - c0) / cel).astype(int)
+        ok = (ci[:, 0] >= 0) & (ci[:, 1] >= 0) & (ci[:, 0] < n[0]) & (ci[:, 1] < n[1])
+        if not ok.any(): continue
+        y = yc[ci[ok, 0], ci[ok, 1]]
+        res[q] = bool(np.any(np.isfinite(y) & (p[ok, 1] > y + TAPA_H)))
+    return res
+
+
 def hornea(m, L, info=print):
     """la luz (0..1) de cada fila y carril: (F, NCAR)"""
     t0 = time.time()
+    RADIO = radio_sol(L)
     U = np.cross(L, [0.0, 1.0, 0.0]); U /= np.linalg.norm(U); V = np.cross(L, U)
     Pm, geo = muestras(m)
     F = Pm.shape[0]
@@ -218,7 +280,9 @@ def hornea(m, L, info=print):
             if (max(abs(dx), abs(dz)) - 1) * cel > RADIO: continue
             np.maximum.at(cerca, (np.clip(ci[:, 0] + dx, 0, nc[0] - 1), np.clip(ci[:, 1] + dz, 0, nc[1] - 1)), ry)
     TP, TU, TT, TL = triangulos(m)
-    ntri = nras = 0
+    cz = calzada(Pm)
+    ntri = nras = ntapa = 0
+    dsuelo = H_SUELO / max(L[1], 1e-3)                            # (lo que se aleja del sol un triangulo de suelo)
     for (p, j), uvm, tex, lista in zip(TP, TU, TT, TL):
         if isinstance(p, tuple): p = gira_cartel(m.carteles[p[1]], p[2], L)
         A, B, C = p[j], p[j + 1], p[j + 2]
@@ -233,7 +297,18 @@ def hornea(m, L, info=print):
         if not ok.any(): continue
         js = j[ok]
         T3 = np.stack([p[js], p[js + 1], p[js + 2]], 1)           # (n, 3, 3)
+        nor = np.cross(T3[:, 1] - T3[:, 0], T3[:, 2] - T3[:, 0])
+        ny = np.abs(nor[:, 1]) / np.maximum(np.linalg.norm(nor, axis=1), 1e-12)
+        if lista == 0:                                              # tapas encima de la calzada: no tapan
+            cand = T3[:, :, 1].max(1) > cz[3][np.isfinite(cz[3])].min() + TAPA_H
+            if cand.any():
+                tp = np.zeros(len(T3), bool); tp[cand] = tapas(T3[cand], cz)
+                if tp.any():
+                    ntapa += int(tp.sum()); keep = ~tp
+                    js, T3, ny = js[keep], T3[keep], ny[keep]
+                    if not len(js): continue
         Q = np.stack([T3 @ U / TEXEL - u0, T3 @ V / TEXEL - v0, T3 @ L], -1)   # (n, 3, 3): u, v (texeles), t
+        Q[ny > NY_SUELO, :, 2] -= dsuelo                             # (suelo: solo tapa a mas de H_SUELO por encima)
         bu0 = np.floor(Q[:, :, 0].min(1)).astype(np.int64); bu1 = np.floor(Q[:, :, 0].max(1)).astype(np.int64)
         bv0 = np.floor(Q[:, :, 1].min(1)).astype(np.int64); bv1 = np.floor(Q[:, :, 1].max(1)).astype(np.int64)
         a0 = np.clip(bu0 // TESELA, 0, NTU); a1 = np.clip(bu1 // TESELA + 1, 0, NTU)
@@ -277,8 +352,8 @@ def hornea(m, L, info=print):
     hornea.ultimo = (Pm, lit)                                       # (para --comprueba)
     luz = lit.mean(-1)                                              # (F, NCAR)
     luz = suaviza(luz)
-    info('  %d filas x %d carriles, %d teselas, %d triangulos dibujados (%d trozos), %.1f s' %
-         (F, NCAR, len(teselas), ntri, nras, time.time() - t0))
+    info('  %d filas x %d carriles, radio %.0f m, %d teselas, %d triangulos dibujados (%d trozos), %d tapas fuera, %.1f s' %
+         (F, NCAR, RADIO, len(teselas), ntri, nras, ntapa, time.time() - t0))
     return luz, geo
 
 
