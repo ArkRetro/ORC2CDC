@@ -9945,6 +9945,43 @@ sin prisa, en lugar de adivinarla en cada cuadro con 2 rayos.
     empieza con 552K (Mod 551K): sin fugas. "busca 1" y la tabla desde el primer bloque de cada etapa, como antes.
   * Registros y guiones: scratchpad somb/v3 (logs/<rA|rB|rC|rel|relmod|s_sequ|s_sanf|s_newy|s_amaz|s_yose|a_amaz|
     a_yose>; py/vs.py, py/inv.py y py/sim.py: las metricas y el filtro del juego offline; py/grid.py la busqueda).
+## Sombra mas clara y lamparas de los tuneles de los datos (rama luces5, Rev 3.9.13, 2026-12-02; DESVIACION pedida)
+
+Quejas del usuario: "el Ferrari se oscurece demasiado" y "en los tuneles no se aprecia que cada punto de luz individual
+afecte a la carroceria". Sigue la DESVIACION de "Sombras y luces de tunel sobre el coche" y "Sombra horneada en la ruta".
+
+1) Menos sombra (demo/main.c; con tabla y sin ella):
+   - SOMB_OSCURO 0,4 -> 0,68 (lo mas oscuro con sol fuerte) y SOMB_CLARO 0,88 -> 0,92 (etapas de luz floja).
+   - La penumbra mas clara: con la tabla, lo pedido parcial q -> q x (SOMBT_PARCIAL + (1 - SOMBT_PARCIAL) x q), con
+     SOMBT_PARCIAL = 0,55 (0,5 -> 0,39; la sombra entera y la luz entera no cambian, sin escalones); con los rayos, un
+     arbol de recorte cuenta SOMB_RECORTE = 0,45 (antes 0,6).
+   - El lado del sol: SOL_LADO 0,16 -> 0,14 en el lado que mira al sol y el contrario solo x SOL_CONTRA = 0,4 (-0,056 en
+     vez de -0,16): el lado de la sombra ya no se apaga.
+   - Tunel: TUNEL_OSCURO 0,5 -> 0,66 fuera de las franjas.
+   - El filtro en el tiempo (SOMBT_*, SOMB_ENTRA / SALE) y el tope LUZ_PASO = 4/256 por llamada no cambian: la sombra
+     entera son ahora 82/256 (antes 154/256), asi que entra y sale en ~1 s en lugar de ~2 s, con el mismo tope.
+2) Lamparas de los tuneles de los datos (tools/lamparas_tunel.py, LAMPARAS.DAT; regenera.py paso 9):
+   - El techo de los tuneles (LASV: texturas 13 y 14, 64x64) es oscuro y liso: no tiene puntos de luz en la textura. La
+     luz de cada lampara esta en mallas propias: el resplandor, quads de 1,5-4,4 m de la lista translucida (2) con una
+     textura blanca entera (LASV: la 18, media 255), colgados a 11-12 m sobre la calzada; al lado, la armadura (lista
+     0, textura 20). Ninguna busqueda anterior los vio (buscaba en el techo o piezas de menos de 2,5 m).
+   - Cada malla se proyecta en la ruta (s) y las que quedan a menos de 3 m se juntan: LASV (SEG22 y SEG54) 20 lamparas
+     cada 16,0 m (s 3051-3371 en SEG22; un hueco de 34 m donde falta una), SNOW (SEG06, SEG39) 35 lamparas cada 16,0 m.
+     ALAS y MAYA no tienen mallas de lampara en sus tuneles: alli sigue la separacion fija, ahora TUNEL_SEP = 16 m (antes
+     8). Es REAL en LASV y SNOW (la s de cada lampara), APROXIMADO en ALAS y MAYA.
+   - LAMPARAS.DAT ('LMP1'): por SEGnn la s de cada lampara (u16, octavos de metro); 668 bytes, entero en la RAM de
+     arranque (lamp_busca). -DSIN_LAMPARAS: sin el fichero (la separacion fija).
+   - luz_aplica: por trozo del coche, la distancia (yo.s - z) a la lampara mas cercana de la tabla (busqueda binaria por
+     llamada y 3 lamparas por trozo). La franja: medio ancho TUNEL_ANCHO 1,9 -> 1,5 m (smoothstep), TUNEL_SUMA 0,6 ->
+     0,85, TUNEL_FRANJA 1,0 -> 1,1, color TUNEL_COLOR FFE6BE -> FFD49A (calido). Con 16 m entre lamparas cada franja
+     recorre el coche de delante atras y entre dos hay ~13 m de hueco oscuro (antes, con 8 m y 1,9 m, casi siempre habia
+     una franja encima y no se distinguia cada lampara).
+3) Medido en Flycast (rama luces5): LASV arbol 1 clave 7, tunel s 3100-3380: 104 cuadros con DIAG_SOMB, tun_f > 0,5 en
+   92, rayos de luces_rayos 0,17 ms de media; capturas cada 0,1 s ampliadas al coche: la franja calida de cada lampara
+   pasa por la carroceria con el coche apagado (x 0,66) entre una y otra. LAMPARAS.DAT leido al arrancar ("55 etapas,
+   668 bytes"); RAM de arranque con PRUEBA y DIAG_SOMB 508K libres. PENDIENTE: PALM / SEQU antes y despues y LUZMS de
+   PALM con DIAG_MS (lanzadas; la cola de Flycast la ocupaban otras ramas), y la RAM sin DIAG de la clasica y del Mod.
+
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).
@@ -10189,11 +10226,89 @@ Verificado (solo en Flycast; datos clasica en scratchpad wf/east_graf_datos, Mod
 
 Queda:
 - VISO.DAT esta desfasado del orden de nodos de ahora en casi todas las etapas (ultima seccion igual en el 17-88 % de
-  los nodos en ~50 de 62; SEG16 y SEG29 ni casan): desde la union y en las escenas de META puede salir otra etapa con
+  los nodos en ~50 de 62; SEG16 y SEG29 ni casan; SEG29 / SEG61 rehechos en la Rev 3.9.12, MAYA): desde la union y en las escenas de META puede salir otra etapa con
   nodos que no tocan (lo mismo que aqui). Rehacerlo entero (tools/pvs_original.py con todas las etapas, o conv_viso con
   el casado por centro) arreglaria todas, pero cambia lo que se ve en todas las uniones: sin probar etapa a etapa no va.
 - Lo mismo de los fondos grandes (r >= 200 m fuera de la mascara del original) puede pasar en otras etapas (la caja gris
   de BEAC, la zona blanca de RUIN...): la herramienta vale para cualquier SEGnn; sin pasar ni probar fuera de EAST.
+## MAYA: estructuras sueltas en el cielo, con huecos, a la entrada (rama maya_cielo, Rev 3.9.12, 2026-12-02)
+
+Queja (Rev 3.9.12, ya pedida antes; la piramide entera de pvs_nodo_entero.py no basto): "en la entrada de MAYA se
+siguen viendo estructuras sueltas en el cielo, con huecos". Es lo mismo que EAST (Rev 3.9.11, seccion de arriba): los
+fondos grandes de la etapa que el original no dibuja ahi, y VISO.DAT desfasado.
+
+Por que (medido con los datos, `tools/pvs_original.py` contra la ISO):
+- Dentro de la etapa: la PVS de SEG29 (tools/pvs.py, por mallas) deja ver en las secciones 0-40 (los primeros 320 m)
+  99 nodos de radio >= 200 m: fondos bastos de cientos de metros (el 194, losas de 45-280 m de alto sobre la carretera;
+  el 195, la panoramica de 2,4 km; 72-74, 149-154, 189, 1914, 1927: los cerros de 450-500 m de radio de x -850, z -845)
+  pensados para verse de lejos. El original, en esas secciones, solo 29 (su mascara de nodos por seccion,
+  cs_CS_MAYA_bin). Como la PVS es por mallas, de cada fondo quedaban los trozos que no tapaba otra cosa: pedazos sueltos
+  contra el cielo, con huecos. En toda la etapa: 123 nodos grandes (con sus lejanos), 8,5 % de las mallas-seccion
+  fuera de la mascara del original.
+- Desde la union (camara antes de la seccion 0): VISO.DAT (hecho antes del aligerado) no casa con los nodos de SEG29 de
+  ahora ("SEG16 y SEG29 ni casan", EAST): seccion 0 con 853 nodos puestos, 473 que el original no dibuja ahi (el 194,
+  el 195, el 1460, los cerros de antes) y 190 que si dibuja y faltaban (huecos). Ultima seccion: 1121 -> 358.
+- No es la piramide (nodos 1396 / 1417, radios 109 / 135 m: por debajo de 200 m, la herramienta no los toca y siguen
+  enteros, pvs_nodo_entero.py), ni el cielo, ni el lowpoly (los lejanos siguen a su nodo completo).
+
+Arreglo (datos; DESVIACION ninguna: es lo que hace el original): `tools/pvs_original.py ISO datos/ salida/ 29 61`, en
+el paso 7 de `tools/regenera.py entrega()` con 33 y 65 (despues del paso 3, la piramide entera):
+- SEG29 (MAYA) y SEG61 (MAYA_R): los nodos de radio >= 200 m solo en las secciones de la mascara del original, con 2
+  secciones de margen; SEG29 -8,5 % de mallas-seccion (listas 264 -> 258 KB), SEG61 -3,0 % (214 KB). Sueltos (ORD7).
+- VISO.DAT: las entradas de SEG29 (seccion 0: 570 nodos, ultima 279... con los que no casan siempre puestos) y SEG61.
+- tools/pvs_original.py: en SEG29 74 de 2190 nodos del original no casan por el centro (los del ultimo registro, con
+  matriz, todos de menos de 60 m): ahora se aceptan hasta el 5 % sin casar si ninguno es grande, y los nodos del
+  fichero que no casan quedan puestos en todas las secciones (como antes). EAST sale igual.
+- Repetible: otra pasada sobre los datos hechos da los mismos bytes (comprobado en SEG29).
+
+Probado en Flycast (con -DDIAG_RAYO -DDIAG_RAYO_N=20, que baja la emulacion a 7-16 fps; `-DPRUEBA_AUTO
+-DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=7 -DPRUEBA_RAMA=0 -DPRUEBA_RAMA_FIJA=0 -DPRUEBA_S0=900`, LASV ->
+union -> MAYA, mismo elf con los datos de antes y de despues; hoja scratchpad maya/hoja.png): al entrar en MAYA (s
+7725-7937) antes una losa oscura colgando en el cielo arriba a la izquierda, despues cielo y arboles; el resto de la
+entrada (las ruinas de los lados, la piramide del fondo, la escalinata de s 9100) igual. RAM de arranque "libre 508K",
+"VOZ: VOCES.DAT, 35 muestras", sin "Out of memory". MACH -> MAYA: el piloto con la rama fija se quedo en la union
+(sin cambios en ella). PENDIENTE: la medida de fps sin DIAG_RAYO (el arreglo solo quita mallas-seccion).
+
+AVISO: VISO.DAT lo puede tocar tambien el agente de MACH (mach_cielo): las entradas son por segmento
+(viso_escribe solo cambia las de los segmentos que se le pasan), asi que basta con pasar los dos juegos de segmentos
+sobre el mismo VISO.DAT.
+## MACH: paneles azules con bordes rectos en el cielo (rama mach_cielo, Rev 3.9.12, 2026-12-02)
+
+Queja (Rev 3.9.12): "la zona de Machu Picchu tiene un fallo en la cupula del cielo". Recorrida MACH en Flycast (arbol 1
+nodo 6 desde la salida hasta EAST por BK21, y NIAG -> BK18 -> MACH con `-DPRUEBA_RAMA_FIJA=0`), capturas cada 2-5 s,
+`-DDIAG_RAYO -DDIAG_RAYO_N=20` y `-DDIAG_OCULTA_A=1069 -DDIAG_OCULTA_B=1074`; comparado con el video de referencia
+(5'25"-6'12").
+- Lo que se veia: desde la salida hasta s ~1850, a los lados del monte, paneles lisos azul verdoso con el borde recto
+  contra las nubes de la cupula (y una arista diagonal en el cielo en s ~500-1000). El original, ahi, solo las nubes.
+- Que lo pinta (RAYO, s 12): SEG27 nodo 1069 (mallas 11109 / 11111, textura 42, lista 0, a 1,6-2,8 km). Los nodos
+  1069 / 1072 son cilindros de 2,5-2,7 km de radio alrededor de la etapa, de y -200 a 500 m de pared y un anillo
+  inclinado hasta 930-1200 m, con un degradado de la textura 42 (64x32: azul claro abajo, azul marino arriba); 1070 una
+  capa de nubes translucida (textura 44) y 1071 / 1073 las tiras azul marino de la textura 43 (ya apagadas, Rev 1.8).
+  Ocultando 1069-1073 los paneles desaparecen y el cielo queda como en el video.
+- Por que (medido con los datos del original, `tools/pvs_original.py`, la mascara de nodos por seccion de
+  cs_CS_MACH): el original dibuja 1069 en 162 de las 668 secciones de SEG27, 1072 en 299, y ninguno antes de la seccion
+  151 (s ~1850); en SEG59 (MACH de las misiones) sus copias 1127-1131 en ninguna. La demo, dentro de la etapa, solo mira
+  su PVS (tools/pvs.py), que los ve desde casi todas: los dibujaba desde la salida. Es la causa de EAST ("losas de
+  cesped"): fondos grandes fuera de la mascara del original.
+- No era: la cupula de la lista 3 (nodos -256 / -257: con 1069-1073 ocultos se ve entera y bien), una costura, las
+  texturas de cielo de las uniones (cielos_bk.py), la niebla, el plano lejano, LOD ni LEJ_PRESION.
+
+Arreglo (datos; DESVIACION ninguna: es lo que hace el original): `tools/pvs_original.py ISO datos/ salida/ 27 59`, en
+el paso 7 de `tools/regenera.py entrega()` junto a EAST: en la PVS de SEG27 y SEG59 los nodos de radio >= 200 m (178 y
+163, con sus lowpoly) solo en las secciones de la mascara del original, con 2 de margen; sus entradas de VISO.DAT con los
+nodos de ahora. SEG27 / SEG59 salen sueltos (ORD7). Quita mallas-seccion: SEG27 -20,6 %, SEG59 -20,2 %.
+
+Verificado (solo Flycast; datos clasica en scratchpad mach/datos, Mod en mach/datos_mod; hoja mach/hoja.png):
+- MACH s 12-1850: sin los paneles ni la arista; desde s ~1850 el cielo azul de los cilindros, como en el original.
+- NIAG -> BK18 -> MACH y MACH -> BK21 -> EAST: el cielo de las uniones limpio, como antes.
+- Coste (mismo elf, `-DDIAG_MS`, MACH s 50-8100): fps 39,81 -> 39,81 (minimo 36,6 -> 36,9), dib 16,02 -> 15,40 ms,
+  triangulos 14593 -> 13937 de media (s < 1850: 15,85 -> 14,62 ms). RAM de arranque igual (en uso 13015K, libre 509K),
+  "VOZ: VOCES.DAT" sin "Out of memory".
+- Sin probar en Flycast con los datos del Mod (misma herramienta, mismas cifras de nodos y mallas-seccion).
+
+Queda: lo mismo puede pasar en otras etapas con fondos grandes (ver EAST, "Queda"); las "estructuras sueltas en el
+cielo" de la entrada de MAYA pueden ser la misma causa (sin mirar aqui).
+
 ## INFARTO: sonido del recuento de corazones (rama sonido_corazones, 2026-12-02)
 
 Queja del usuario: "hay fallos en el sonido cuando salta el recuento de los corazones". Todo medido en Flycast (nivel

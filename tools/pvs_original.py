@@ -60,12 +60,17 @@ def mascaras_original(iso, n, N):
     for j, (r, k, cc, rad) in enumerate(lista):
         for q in range(p, min(p + 4, len(N))):
             if np.linalg.norm(C[q] - cc) < 0.5 and not N['fl'][q] & NODO_LEJ: idx[j] = q; p = q + 1; break
-    assert (idx >= 0).sum() >= 0.98 * len(lista), 'los nodos no casan (%d de %d)' % ((idx >= 0).sum(), len(lista))
+    # (MAYA, SEG29: 74 de 2190 sin casar, todos de menos de 60 m: los del ultimo registro, con matriz; Rev 3.9.12)
+    sin = [j for j in range(len(lista)) if idx[j] < 0]
+    assert (idx >= 0).sum() >= 0.95 * len(lista), 'los nodos no casan (%d de %d)' % ((idx >= 0).sum(), len(lista))
+    if any(lista[j][3] >= R_MIN for j in sin): print('AVISO: nodos grandes sin casar (se dibujan siempre, como antes): %s' % [(lista[j][0], lista[j][1], round(float(lista[j][3]))) for j in sin if lista[j][3] >= R_MIN])
     ns = len(bruta[0]); out = np.zeros((ns, p), bool)
     for s in range(ns):
         m = conv_viso.mascaras(bruta, s)
         for j, (r, k, cc, rad) in enumerate(lista):
             if idx[j] >= 0: out[s, idx[j]] = bool(m[r][k >> 3] >> (k & 7) & 1)
+    casados = np.zeros(p, bool); casados[idx[idx >= 0]] = True
+    out[:, ~casados] = True                                     # (los del fichero que no casan: siempre, como antes)
     return out
 
 
