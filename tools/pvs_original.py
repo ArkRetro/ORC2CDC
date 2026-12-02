@@ -31,6 +31,13 @@ from rehace_pvs import guardada
 
 R_MIN = 200.0
 VENTANA = 2
+# Rev 3.9.14 (docs/PARIDAD.md, "MAYA: la piramide a trozos desde la entrada"): ademas de los grandes, la piramide del
+# cerro y el cerro (de menos de 200 m) solo donde los dibuja el original. Desde la entrada de MAYA (secciones 0-370) el
+# original no dibuja ni lo alto de la piramide ni el cerro; la PVS de la demo veia lo alto por encima de los arboles y
+# pvs_nodo_entero.py lo ponia entero, sin el cerro debajo: la piramide flotando con huecos de cielo. Por segmento:
+# {nodo: (radio, mallas)} del ORD7 de ahora (si no casa, aviso y no se toca)
+GRUPOS = {29: {238: (198, 9), 239: (182, 42), 244: (178, 5), 1395: (26, 2), 1396: (109, 35), 1417: (135, 81)},
+          61: {790: (198, 7), 791: (182, 27), 1026: (26, 2), 1039: (161, 81), 1040: (135, 81)}}
 
 
 def mascaras_original(iso, n, N):
@@ -74,9 +81,18 @@ def mascaras_original(iso, n, N):
     return out
 
 
-def aplica(d, G, V, rmin=R_MIN, ventana=VENTANA):
-    """la PVS G (secciones x mallas) con los nodos grandes recortados a la mascara V del original (secciones x nodos del
-    bloque) con la ventana; devuelve (G nueva, nodos tocados)"""
+def grupo(d, n):
+    """los nodos de GRUPOS[n] que casan (radio y mallas) con el ORD7 d"""
+    M, N = d['M'], d['N']; g = M['nodo'].astype(int); out = []
+    for k, (r, m) in sorted(GRUPOS.get(n, {}).items()):
+        if k < len(N) and abs(float(N['r'][k]) - r) < 1.0 and int((g == k).sum()) == m: out.append(k)
+        else: print('AVISO: SEG%02d nodo %d no es el de GRUPOS (no se toca)' % (n, k))
+    return out
+
+
+def aplica(d, G, V, rmin=R_MIN, ventana=VENTANA, extra=()):
+    """la PVS G (secciones x mallas) con los nodos grandes (y los de extra) recortados a la mascara V del original
+    (secciones x nodos del bloque) con la ventana; devuelve (G nueva, nodos tocados)"""
     M, N = d['M'], d['N']; g = M['nodo'].astype(int); nn = len(N); ns, nb = G.shape[0], V.shape[1]
     Vw = np.zeros((ns, nb), bool); m = min(ns, V.shape[0]); Vw[:m] = V[:m]
     if V.shape[0] < ns: Vw[m:] = V[m - 1]                      # (secciones de mas en la PVS: la ultima del original)
@@ -84,6 +100,8 @@ def aplica(d, G, V, rmin=R_MIN, ventana=VENTANA):
     for k in range(1, ventana + 1): Vw[k:] |= base[:-k]; Vw[:-k] |= base[k:]
     O = np.ones((ns, nn), bool)
     grande = np.zeros(nn, bool); grande[:nb] = (N['r'][:nb] >= rmin) & ((N['fl'][:nb] & (NODO_LEJ | NODO_CARTEL)) == 0)
+    for k in extra:
+        if k < nb: grande[k] = True
     O[:, :nb][:, grande[:nb]] = Vw[:, grande[:nb]]
     for j in np.where((N['fl'] & NODO_LEJ) != 0)[0]:            # los lejanos, como su completo
         c = int(N['rel'][j][1])
@@ -142,11 +160,11 @@ def main():
             if G is None: raise SystemExit('SEG%02d: sin PVS' % n)
             V = mascaras_original(iso, n, N)
             if V is None: raise SystemExit('SEG%02d: sin tabla de nodos por secciones' % n)
-            G2, tocados = aplica(d, G, V, rmin, ventana)
+            G2, tocados = aplica(d, G, V, rmin, ventana, grupo(d, n))
             util = (g >= 0) & (g < len(N)) & (M['n'] >= 3)
             ini, li, mapa, hg, s2 = pvs.listas(G2, util, len(d['R']))   # (huecos cortos rellenos, como pvs.py)
             q = G & ~s2
-            print('SEG%02d: %d nodos grandes (r >= %.0f m, con sus lejanos), %d mallas-seccion menos (%.1f %%), listas %d KB'
+            print('SEG%02d: %d nodos grandes (r >= %.0f m, y los de GRUPOS; con sus lejanos), %d mallas-seccion menos (%.1f %%), listas %d KB'
                   % (n, len(tocados), rmin, int(q.sum()), 100 * q.sum() / max(1, G.sum()), len(li) >> 10))
             pvs.escribe(d, src, ini, li, mapa)
             nn0 = int(np.argmax((N['fl'] & NODO_LEJ) != 0)) if ((N['fl'] & NODO_LEJ) != 0).any() else len(N)
