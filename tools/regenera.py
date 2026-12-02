@@ -387,6 +387,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
        en las secciones del original y sus entradas de VISO.DAT con los nodos de ahora.
     8. tools/sombra_ruta.py (Rev 3.9.12): SOMBRA.DAT, la sombra del sol horneada en la ruta de cada etapa de OUTRUN2SP
        (y sus variantes de mision), contra la geometria ya hecha (por eso la ultima: despues de las vallas y de EAST).
+    9. tools/lamparas_tunel.py (Rev 3.9.13): LAMPARAS.DAT, la s de cada lampara de los tuneles (LASV, SNOW, ALAS, MAYA)
+       sacada de las mallas de su resplandor.
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     if env is None:
@@ -479,6 +481,16 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
         if os.path.isfile(os.path.join(D, 'SOMBRA.DAT')) and open(os.path.join(D, 'SOMBRA.DAT'), 'rb').read() == open(os.path.join(t, 'SOMBRA.DAT'), 'rb').read():
             informe('  ya estaba')
         else: os.replace(os.path.join(t, 'SOMBRA.DAT'), os.path.join(D, 'SOMBRA.DAT'))
+    borra(t)
+    # 9. las lamparas de los tuneles (tools/lamparas_tunel.py, Rev 3.9.13; DESVIACION pedida, docs/PARIDAD.md "Sombras y
+    #    luces de tunel sobre el coche"): LAMPARAS.DAT con la s de cada lampara. Repetible
+    informe('== lamparas de los tuneles: LAMPARAS.DAT (tools/lamparas_tunel.py)')
+    t = os.path.join(W, 'lamparas'); borra(t)
+    post('lamparas', py(os.path.join(TOOLS, 'lamparas_tunel.py'), D, t), 1)
+    if os.path.isfile(os.path.join(t, 'LAMPARAS.DAT')):
+        if os.path.isfile(os.path.join(D, 'LAMPARAS.DAT')) and open(os.path.join(D, 'LAMPARAS.DAT'), 'rb').read() == open(os.path.join(t, 'LAMPARAS.DAT'), 'rb').read():
+            informe('  ya estaba')
+        else: os.replace(os.path.join(t, 'LAMPARAS.DAT'), os.path.join(D, 'LAMPARAS.DAT'))
     borra(t)
 
 

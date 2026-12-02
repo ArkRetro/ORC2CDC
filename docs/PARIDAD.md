@@ -9826,6 +9826,39 @@ sin prisa, en lugar de adivinarla en cada cuadro con 2 rayos.
     empieza con 552K (Mod 551K): sin fugas. "busca 1" y la tabla desde el primer bloque de cada etapa, como antes.
   * Registros y guiones: scratchpad somb/v3 (logs/<rA|rB|rC|rel|relmod|s_sequ|s_sanf|s_newy|s_amaz|s_yose|a_amaz|
     a_yose>; py/vs.py, py/inv.py y py/sim.py: las metricas y el filtro del juego offline; py/grid.py la busqueda).
+## Sombra mas clara y lamparas de los tuneles de los datos (rama luces5, Rev 3.9.13, 2026-12-02; DESVIACION pedida)
+
+Quejas del usuario: "el Ferrari se oscurece demasiado" y "en los tuneles no se aprecia que cada punto de luz individual
+afecte a la carroceria". Sigue la DESVIACION de "Sombras y luces de tunel sobre el coche" y "Sombra horneada en la ruta".
+
+1) Menos sombra (demo/main.c; con tabla y sin ella):
+   - SOMB_OSCURO 0,4 -> 0,68 (lo mas oscuro con sol fuerte) y SOMB_CLARO 0,88 -> 0,92 (etapas de luz floja).
+   - La penumbra mas clara: con la tabla, lo pedido parcial q -> q x (SOMBT_PARCIAL + (1 - SOMBT_PARCIAL) x q), con
+     SOMBT_PARCIAL = 0,55 (0,5 -> 0,39; la sombra entera y la luz entera no cambian, sin escalones); con los rayos, un
+     arbol de recorte cuenta SOMB_RECORTE = 0,45 (antes 0,6).
+   - El lado del sol: SOL_LADO 0,16 -> 0,14 en el lado que mira al sol y el contrario solo x SOL_CONTRA = 0,4 (-0,056 en
+     vez de -0,16): el lado de la sombra ya no se apaga.
+   - Tunel: TUNEL_OSCURO 0,5 -> 0,66 fuera de las franjas.
+   - El filtro en el tiempo (SOMBT_*, SOMB_ENTRA / SALE) y el tope LUZ_PASO = 4/256 por llamada no cambian: la sombra
+     entera son ahora 82/256 (antes 154/256), asi que entra y sale en ~1 s en lugar de ~2 s, con el mismo tope.
+2) Lamparas de los tuneles de los datos (tools/lamparas_tunel.py, LAMPARAS.DAT; regenera.py paso 9):
+   - El techo de los tuneles (LASV: texturas 13 y 14, 64x64) es oscuro y liso: no tiene puntos de luz en la textura. La
+     luz de cada lampara esta en mallas propias: el resplandor, quads de 1,5-4,4 m de la lista translucida (2) con una
+     textura blanca entera (LASV: la 18, media 255), colgados a 11-12 m sobre la calzada; al lado, la armadura (lista
+     0, textura 20). Ninguna busqueda anterior los vio (buscaba en el techo o piezas de menos de 2,5 m).
+   - Cada malla se proyecta en la ruta (s) y las que quedan a menos de 3 m se juntan: LASV (SEG22 y SEG54) 20 lamparas
+     cada 16,0 m (s 3051-3371 en SEG22; un hueco de 34 m donde falta una), SNOW (SEG06, SEG39) 35 lamparas cada 16,0 m.
+     ALAS y MAYA no tienen mallas de lampara en sus tuneles: alli sigue la separacion fija, ahora TUNEL_SEP = 16 m (antes
+     8). Es REAL en LASV y SNOW (la s de cada lampara), APROXIMADO en ALAS y MAYA.
+   - LAMPARAS.DAT ('LMP1'): por SEGnn la s de cada lampara (u16, octavos de metro); 668 bytes, entero en la RAM de
+     arranque (lamp_busca). -DSIN_LAMPARAS: sin el fichero (la separacion fija).
+   - luz_aplica: por trozo del coche, la distancia (yo.s - z) a la lampara mas cercana de la tabla (busqueda binaria por
+     llamada y 3 lamparas por trozo). La franja: medio ancho TUNEL_ANCHO 1,9 -> 1,5 m (smoothstep), TUNEL_SUMA 0,6 ->
+     0,85, TUNEL_FRANJA 1,0 -> 1,1, color TUNEL_COLOR FFE6BE -> FFD49A (calido). Con 16 m entre lamparas cada franja
+     recorre el coche de delante atras y entre dos hay ~13 m de hueco oscuro (antes, con 8 m y 1,9 m, casi siempre habia
+     una franja encima y no se distinguia cada lampara).
+MEDIDAS
+
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).
