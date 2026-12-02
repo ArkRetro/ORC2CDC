@@ -6051,7 +6051,8 @@ la union, coche, pareja, trafico, efectos); "d" es el corte de distancia (prio_d
 - **salon.sh desfasado** (CORREGIDO): tras elegir OUTRUN pulsa A en el tablero 0x24 (espera "TABLERO: clave 0x24"),
   en los dos arranques. Verificado en Flycast (GDI con -DPRUEBA_SALON_MILLAS=20000): las dos compras y sus guardados,
   sa_8 / sa_10 la seleccion de coche en el F50 y sa_9 la musica (MUS33), sin errores (lote1_salon_sa7_8_9_10_despues.png).
-- **EAST antes de la union: la parte de arriba del acantilado flota sobre la carretera** (INVESTIGADO, PENDIENTE). No es
+- **EAST antes de la union: la parte de arriba del acantilado flota sobre la carretera** (CORREGIDO en la Rev 3.9.11: el
+  nodo 168, ver "EAST: losas de cesped y roca sobre la carretera"; lo de antes, INVESTIGADO, PENDIENTE). No es
   el reparto del TA, ni el PVS, ni el LOD: sale igual (EAST desde la salida, `-DPRUEBA_JUEGO=3 -DPRUEBA_NODO=10`, 1'05"
   a 1'09" de la etapa) con 576, sin tope (`-DTA_F_MIN=128`), sin PVS (`-DSIN_PVS`), sin reparto ni tope
   (`-DDIAG_SIN_TOPE`, que ahora tambien quita el reparto, y `-DCPU_MS_CORTA=1000`: lejos 4000) y con el LOD de 404B00
@@ -9665,3 +9666,58 @@ publico; `META.DAT 110 KB ... (en el hueco de la etapa)`, sin `Out of memory`), 
 del Mod, EAST sin escena (parado a 99 m), OUTRUN IMPE (escena 4) sin cambios. RAM de arranque 491K igual (+1,1 KB de
 codigo), "VOZ: VOCES.DAT, 35 muestras". Coste en carrera: 0 (solo la lectura de la union de la meta y el modo META):
 INFARTO SP 38,32 -> 38,30 fps, dib 20,60 -> 20,59 ms (ruido).
+## EAST: losas de cesped y roca sobre la carretera (rama east_graf, Rev 3.9.11, 2026-12-02)
+
+Queja (Rev 3.9.10, OUTRUN2SP / INFARTO): "la etapa de las cabezas de la isla de Pascua tiene fallos graficos" (captura en
+la META: una losa de cesped plana con bordes rectos sobre el agua). Recorrida EAST entera en Flycast (arbol 291 nodo 10,
+arbol 1 nodo 10 hasta la META, y EAST_R con `-DPRUEBA_CAMP=2`), capturas cada ~0,5 s y `-DDIAG_RAYO -DDIAG_RAYO_N=20`
+(ampliado: 20 rayos, tambien hacia arriba y a la izquierda). Fallos vistos dentro del recorrido:
+1. 0'56"-1'01" (s 4300-4550): una losa de cesped plana encima del coche, de lado a lado, con el cielo debajo (y el coche
+   en su sombra). RAYO: SEG33 nodo 168, mallas 2250 / 2254, textura 18, a 10-26 m por encima.
+2. 1'04"-1'08" (s 4900-5300, antes de la union): la pared de roca oscura con el borde de abajo recto tapando la fila de
+   moais de la derecha (la "roca que flota" PENDIENTE desde el lote 1). El mismo nodo 168 visto por detras.
+3. En la union BK494 (1'09"-1'12") y en la escena de la META: una pared negra a la derecha / detras (otra vez el 168).
+El tunel de roca (0'28"-0'31") y el resto (moais, casas, vegetacion, LOD, lowpoly de LEJ_PRESION_P) se ven bien.
+
+Por que (medido con los datos del original, `tools/pvs_original.py`):
+- El nodo 168 es un fondo bastisimo del original: 271 vertices en 1,7 km (radio 928 m), una ladera para verse de lejos.
+  El original dibuja en cada seccion solo los nodos de la mascara de su seccion (cs_CS_EAST_bin, descifrada en
+  conv_viso: las listas 0..s ESCRIBEN bytes de la mascara): el 168 esta en las secciones 0-88, 104-113 y 120-199 de 665
+  y nunca despues. La demo, dentro de la etapa, solo mira su PVS (tools/pvs.py, que ve el 168 desde 640 de las 665
+  secciones) y lo dibujaba hasta el final: sus triangulos de 100-200 m cruzan por encima de la carretera.
+- Fuera de la etapa (union, META) la demo usa VISO.DAT, hecho el 23-11 antes del aligerado (que quita nodos): sus bits
+  ya no caen en su nodo. SEG33, ultima seccion: VISO 539 nodos puestos (el 168 entre ellos; los pequenos a 1,2 km de
+  mediana del final de la etapa) frente a 101 con los nodos de ahora (a 250 m). Las etapas en las que el aligerado no
+  cambio el orden salen iguales bit a bit (SEG04, 05, 10, 14, 30, 37...: el descifrado es el mismo).
+- No es el reparto, ni LEJ_PRESION_P, ni el LOD (el lote 1 ya lo habia descartado para la roca).
+
+Arreglo (datos; DESVIACION ninguna: es lo que hace el original): `tools/pvs_original.py ISO datos/ salida/ 33 65`, paso 7
+de `tools/regenera.py entrega()` (con la ISO, como CASCADAS.DAT):
+- en la PVS de SEG33 (EAST) y SEG65 (EAST_R) los nodos de radio >= 200 m (75 y 73, con sus lowpoly de lod_grande) solo
+  en las secciones de la mascara del original, con 2 secciones (16 m) de margen a cada lado; los pequenos y los objetos de
+  la etapa no se tocan. Solo quita mallas-seccion: SEG33 -5,7 %, SEG65 -4,0 %; listas de la PVS 162 -> 151 KB (SEG33).
+- las entradas de SEG33 y SEG65 de VISO.DAT rehechas con los nodos del ORD7 de ahora (los nodos se casan por el centro,
+  en orden; el radio de los datos hechos puede haber crecido).
+- SEG33 y SEG65 salen sueltos (ORD7), como SEG29. Repetible (otra pasada da los mismos bytes, comprobado).
+
+Verificado (solo en Flycast; datos clasica en scratchpad wf/east_graf_datos, Mod en wf/east_graf_datos_mod):
+- losa de 0'56"-1'01": fuera (east_graf_w/comp/east_losa_cesped_s4331_antes_despues.jpg, parado en s 4331);
+- roca antes de la union: fuera, se ve la fila de moais (comp/east_roca_1m06_antes_despues.jpg);
+- union: sin la pared negra (comp/east_union_pared_antes_despues.jpg);
+- META de EAST (arbol 1 nodo 10, sin salto): el fondo con el volcan y los moais, sin la pared negra
+  (comp/east_meta_escena_antes_despues.jpg); hojas east_graf_w/hoja_a0_* (antes), hoja_a0n_*, hoja_a0v_*, hoja_g3_*,
+  hoja_r1_* / hoja_r1n_* (EAST_R, sin cambios a la vista).
+- Coste (Flycast, `-DDIAG_MS`, EAST entera, mismo elf): dib 20,60 -> 19,87 ms, fps 38,9 -> 39,2 (minimo 29,3 -> 30,1);
+  en s 4000-4700 dib 21,71 -> 20,61, en s 4700-5400 19,28 -> 17,62. RAM de arranque igual (13015K en uso, libre 519K),
+  "VOZ: VOCES.DAT, 35 muestras", sin "Out of memory".
+- Ojo con `-DPRUEBA_S0` / `-DPRUEBA_FIN` en EAST: el precalentamiento se hace en la salida (donde el 168 si se ve) y la
+  gracia de la PVS (PVS_GRACIA, 240 cuadros) lo arrastra unos segundos tras el salto: se ve una losa de roca colgando.
+  Es de la prueba (sin salto no sale); para mirar el final de EAST, sin salto.
+
+Queda:
+- VISO.DAT esta desfasado del orden de nodos de ahora en casi todas las etapas (ultima seccion igual en el 17-88 % de
+  los nodos en ~50 de 62; SEG16 y SEG29 ni casan): desde la union y en las escenas de META puede salir otra etapa con
+  nodos que no tocan (lo mismo que aqui). Rehacerlo entero (tools/pvs_original.py con todas las etapas, o conv_viso con
+  el casado por centro) arreglaria todas, pero cambia lo que se ve en todas las uniones: sin probar etapa a etapa no va.
+- Lo mismo de los fondos grandes (r >= 200 m fuera de la mascara del original) puede pasar en otras etapas (la caja gris
+  de BEAC, la zona blanca de RUIN...): la herramienta vale para cualquier SEGnn; sin pasar ni probar fuera de EAST.

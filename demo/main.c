@@ -12312,11 +12312,13 @@ static void cartel_mundo(const float (*W)[4], float (*RW)[4])
 #define DIAG_RAYO_MS 500                                        /* ms entre lineas RAYO */
 #endif
 /* -DDIAG_RAYO_N=12: una rejilla de rayos (pixeles de 640x480 desde el centro: DIAG_RAYO_X a la derecha, DIAG_RAYO_Y arriba) */
-static const float dr_px[12][2] = { {0,0}, {120,0}, {180,0}, {240,0}, {300,0}, {180,60}, {240,60}, {300,60}, {180,-60}, {240,-60}, {300,-60}, {240,120} };
-static float dr_t[12]; static int dr_mo[12], dr_k[12], dr_nd[12], dr_tex[12], dr_l[12]; static uint64_t dr_ms;
+/* -DDIAG_RAYO_N=20: ademas hacia arriba y a la izquierda (0,60) (0,120) (0,180) (-120,120) (-240,120) (120,180) (-240,0) (-240,60) */
+static const float dr_px[20][2] = { {0,0}, {120,0}, {180,0}, {240,0}, {300,0}, {180,60}, {240,60}, {300,60}, {180,-60}, {240,-60}, {300,-60}, {240,120},
+                                    {0,60}, {0,120}, {0,180}, {-120,120}, {-240,120}, {120,180}, {-240,0}, {-240,60} };
+static float dr_t[20]; static int dr_mo[20], dr_k[20], dr_nd[20], dr_tex[20], dr_l[20]; static uint64_t dr_ms;
 static void diag_rayo_malla(const modelo_t *mo, const malla_t *m, int cart, int l)
 {
-    const vert_t *v = mo->verts + m->v0; float RW[4][4], p[3][3], D[12][3]; uint32_t j; int r; uint64_t ms = timer_ms_gettime64();
+    const vert_t *v = mo->verts + m->v0; float RW[4][4], p[3][3], D[20][3]; uint32_t j; int r; uint64_t ms = timer_ms_gettime64();
     if (ms - dr_ms > DIAG_RAYO_MS) {
         for (r = 0; r < DIAG_RAYO_N; r++) {
             if (dr_k[r] >= 0 && dr_t[r] > 0 && dr_t[r] < 1e29f) printf("RAYO: s %.0f r%d (%d,%d) modelo %d malla %d nodo %d textura %d lista %d a %.1f m\n", (double)yo.s, r, (int)dr_px[r][0], (int)dr_px[r][1], dr_mo[r], dr_k[r], dr_nd[r], dr_tex[r], dr_l[r], (double)dr_t[r]);
