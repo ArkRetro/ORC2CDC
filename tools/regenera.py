@@ -383,8 +383,9 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     5. tools/matricula.py --texto MATRICULA (Rev 3.9.7): la matricula en los coches del jugador (en el Mod tambien el
        taxi, solo sus texeles); un coche que ya la lleva no se toca.
     6. tools/conv_cascadas.py: CASCADAS.DAT (agua que corre: las UV de las cascadas de NIAG...), con la ISO de OR2_ISO.
-    7. tools/pvs_original.py (Rev 3.9.11), con la ISO: EAST y EAST_R (SEG33, SEG65 sueltos) con los fondos grandes solo
-       en las secciones del original y sus entradas de VISO.DAT con los nodos de ahora.
+    7. tools/pvs_original.py (Rev 3.9.11), con la ISO: EAST y EAST_R (SEG33, SEG65 sueltos) y MACH y su variante de
+       mision (SEG27, SEG59 sueltos; Rev 3.9.12) con los fondos grandes solo en las secciones del original y sus
+       entradas de VISO.DAT con los nodos de ahora.
     8. tools/sombra_ruta.py (Rev 3.9.12): SOMBRA.DAT, la sombra del sol horneada en la ruta de cada etapa de OUTRUN2SP
        (y sus variantes de mision), contra la geometria ya hecha (por eso la ultima: despues de las vallas y de EAST).
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
@@ -459,13 +460,15 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
         if os.path.isfile(os.path.join(t, 'CASCADAS.DAT')): os.replace(os.path.join(t, 'CASCADAS.DAT'), os.path.join(D, 'CASCADAS.DAT'))
         borra(t)
     else: informe('AVISO: sin la ISO (OR2_ISO) no se hace CASCADAS.DAT: el agua de las etapas queda quieta')
-    # 7. EAST y EAST_R (SEG33, SEG65; Rev 3.9.11): los fondos de mas de 200 m de radio solo en las secciones en las que
-    #    los dibuja el original y VISO.DAT de esas dos etapas con los nodos de ahora (tools/pvs_original.py; las losas
-    #    de cesped y de roca sobre la carretera y la union). Repetible: sobre datos ya hechos sale lo mismo; necesita la ISO
+    # 7. EAST y EAST_R (SEG33, SEG65; Rev 3.9.11) y MACH y su variante de mision (SEG27, SEG59; Rev 3.9.12): los fondos
+    #    de mas de 200 m de radio solo en las secciones en las que los dibuja el original y VISO.DAT de esas etapas con
+    #    los nodos de ahora (tools/pvs_original.py; las losas de cesped y de roca sobre la carretera y la union de EAST;
+    #    los cilindros azules del cielo de MACH, nodos 1069-1073, que el original no saca hasta la seccion 151).
+    #    Repetible: sobre datos ya hechos sale lo mismo; necesita la ISO
     if iso and os.path.isfile(iso):
-        informe('== EAST: fondos y VISO.DAT con las mascaras del original (tools/pvs_original.py)')
+        informe('== EAST y MACH: fondos y VISO.DAT con las mascaras del original (tools/pvs_original.py)')
         t = os.path.join(W, 'east'); borra(t)
-        post('east', py(os.path.join(TOOLS, 'pvs_original.py'), iso, D, t, '33', '65'), 4)
+        post('east', py(os.path.join(TOOLS, 'pvs_original.py'), iso, D, t, '33', '65', '27', '59'), 4)
         for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f))
         borra(t)
     else: informe('AVISO: sin la ISO (OR2_ISO) EAST sigue con las losas sobre la carretera (tools/pvs_original.py)')

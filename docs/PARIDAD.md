@@ -10075,6 +10075,43 @@ Queda:
   el casado por centro) arreglaria todas, pero cambia lo que se ve en todas las uniones: sin probar etapa a etapa no va.
 - Lo mismo de los fondos grandes (r >= 200 m fuera de la mascara del original) puede pasar en otras etapas (la caja gris
   de BEAC, la zona blanca de RUIN...): la herramienta vale para cualquier SEGnn; sin pasar ni probar fuera de EAST.
+## MACH: paneles azules con bordes rectos en el cielo (rama mach_cielo, Rev 3.9.12, 2026-12-02)
+
+Queja (Rev 3.9.12): "la zona de Machu Picchu tiene un fallo en la cupula del cielo". Recorrida MACH en Flycast (arbol 1
+nodo 6 desde la salida hasta EAST por BK21, y NIAG -> BK18 -> MACH con `-DPRUEBA_RAMA_FIJA=0`), capturas cada 2-5 s,
+`-DDIAG_RAYO -DDIAG_RAYO_N=20` y `-DDIAG_OCULTA_A=1069 -DDIAG_OCULTA_B=1074`; comparado con el video de referencia
+(5'25"-6'12").
+- Lo que se veia: desde la salida hasta s ~1850, a los lados del monte, paneles lisos azul verdoso con el borde recto
+  contra las nubes de la cupula (y una arista diagonal en el cielo en s ~500-1000). El original, ahi, solo las nubes.
+- Que lo pinta (RAYO, s 12): SEG27 nodo 1069 (mallas 11109 / 11111, textura 42, lista 0, a 1,6-2,8 km). Los nodos
+  1069 / 1072 son cilindros de 2,5-2,7 km de radio alrededor de la etapa, de y -200 a 500 m de pared y un anillo
+  inclinado hasta 930-1200 m, con un degradado de la textura 42 (64x32: azul claro abajo, azul marino arriba); 1070 una
+  capa de nubes translucida (textura 44) y 1071 / 1073 las tiras azul marino de la textura 43 (ya apagadas, Rev 1.8).
+  Ocultando 1069-1073 los paneles desaparecen y el cielo queda como en el video.
+- Por que (medido con los datos del original, `tools/pvs_original.py`, la mascara de nodos por seccion de
+  cs_CS_MACH): el original dibuja 1069 en 162 de las 668 secciones de SEG27, 1072 en 299, y ninguno antes de la seccion
+  151 (s ~1850); en SEG59 (MACH de las misiones) sus copias 1127-1131 en ninguna. La demo, dentro de la etapa, solo mira
+  su PVS (tools/pvs.py), que los ve desde casi todas: los dibujaba desde la salida. Es la causa de EAST ("losas de
+  cesped"): fondos grandes fuera de la mascara del original.
+- No era: la cupula de la lista 3 (nodos -256 / -257: con 1069-1073 ocultos se ve entera y bien), una costura, las
+  texturas de cielo de las uniones (cielos_bk.py), la niebla, el plano lejano, LOD ni LEJ_PRESION.
+
+Arreglo (datos; DESVIACION ninguna: es lo que hace el original): `tools/pvs_original.py ISO datos/ salida/ 27 59`, en
+el paso 7 de `tools/regenera.py entrega()` junto a EAST: en la PVS de SEG27 y SEG59 los nodos de radio >= 200 m (178 y
+163, con sus lowpoly) solo en las secciones de la mascara del original, con 2 de margen; sus entradas de VISO.DAT con los
+nodos de ahora. SEG27 / SEG59 salen sueltos (ORD7). Quita mallas-seccion: SEG27 -20,6 %, SEG59 -20,2 %.
+
+Verificado (solo Flycast; datos clasica en scratchpad mach/datos, Mod en mach/datos_mod; hoja mach/hoja.png):
+- MACH s 12-1850: sin los paneles ni la arista; desde s ~1850 el cielo azul de los cilindros, como en el original.
+- NIAG -> BK18 -> MACH y MACH -> BK21 -> EAST: el cielo de las uniones limpio, como antes.
+- Coste (mismo elf, `-DDIAG_MS`, MACH s 50-8100): fps 39,81 -> 39,81 (minimo 36,6 -> 36,9), dib 16,02 -> 15,40 ms,
+  triangulos 14593 -> 13937 de media (s < 1850: 15,85 -> 14,62 ms). RAM de arranque igual (en uso 13015K, libre 509K),
+  "VOZ: VOCES.DAT" sin "Out of memory".
+- Sin probar en Flycast con los datos del Mod (misma herramienta, mismas cifras de nodos y mallas-seccion).
+
+Queda: lo mismo puede pasar en otras etapas con fondos grandes (ver EAST, "Queda"); las "estructuras sueltas en el
+cielo" de la entrada de MAYA pueden ser la misma causa (sin mirar aqui).
+
 ## INFARTO: sonido del recuento de corazones (rama sonido_corazones, 2026-12-02)
 
 Queja del usuario: "hay fallos en el sonido cuando salta el recuento de los corazones". Todo medido en Flycast (nivel
