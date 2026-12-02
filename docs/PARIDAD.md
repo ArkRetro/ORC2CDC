@@ -9736,6 +9736,215 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
        1,228 de antes). TUNEL_MIN se queda en 30 (probado 75: no quitaba el de SEQU y retrasaba 110 m el de LASV).
     4) Las palmeras de recorte sueltas de PALM siguen sin oscurecer, a proposito (como en la correccion 1).
 
+## Sombra horneada en la ruta (rama sombra_ruta, Rev 3.9.12, 2026-12-02; DESVIACION pedida)
+Peticion del usuario (SEQU, la etapa de los arboles gigantes): "desde el plano cenital se ve donde hay sombra y donde hay
+luz; mejora el efecto de iluminacion, que quede natural, no con una secuencia rapida de cambios, en todas las etapas de
+OUTRUN2SP". El original no oscurece el coche (ver la seccion anterior). Diseno del jefe: HORNEAR la sombra por etapa,
+sin prisa, en lugar de adivinarla en cada cuadro con 2 rayos.
+- Critica de lo de antes (Rev 3.9.11): los rayos del sol llegaban a SOMB_LARGO = 60 m y contaban un arbol de recorte
+  por su rectangulo entero (SOMB_RECORTE). En SEQU las copas estan a 35-180 m sobre la carretera (texturas 8, 23, 29 y
+  30 de SEG20, con el 40-90 % de texeles opacos), asi que los rayos casi no las veian: en el recorrido registrado de
+  SEQU (wf/luces4_t/logs/C_k_sequ.txt) la Rev 3.9.11 da 0,80 de luz media donde la geometria da 0,29; y lo que si veian
+  (ramas bajas, troncos caidos) llegaba como escalones de histeresis. Ademas costaba 0,29 ms por cuadro (LUZMS, SEQU).
+- tools/sombra_ruta.py: para cada SEGnn de las 15 zonas de OUTRUN2SP en cualquier arbol de CURSO.DAT (las 16 del arbol
+  1, BEAC con SEG17 y SEG18, y las 15 variantes de mision SEG50, SEG52..65: 31 etapas, cada una con su geometria) la
+  direccion del sol es la luz 1 de la zona (la de luces_rayos: luz_dir con el marco de la etapa en el origen; la misma
+  en todos los arboles). Mapa de profundidad en el espacio de la luz (proyeccion ortografica sobre el plano
+  perpendicular al sol, texeles de 0,2 m, teselas solo donde caen las muestras): cada triangulo de las listas 0 y 1
+  (tiras; los carteles girados hacia el sol como en lrayo_malla) guarda lo mas cercano al sol; los de recorte solo
+  donde su textura es opaca (alfa > 127 en el punto). Cuenta la geometria a menos de 250 m de la ruta en horizontal y que
+  empiece a menos de 250 m por encima de ella (las capas de nubes opacas de la lista 0 de MACH, a 1,2 km, daban sombra
+  en media etapa). Comprobado contra rayos exactos (Moller con el alfa en el impacto) en 300 puntos al azar de SEQU, MACH
+  y YOSE: 1,0-1,7 % de puntos distintos, todos en bordes de sombra.
+- Muestras: 2 filas por punto de la ruta (cada 2 m) y 7 carriles de borde a borde de la calzada (de -ancho izquierdo a
+  +ancho derecho de la ruta); cada una es la luz media de un trozo del tamano de una zona del coche (1,5 x 1,2 m) a
+  0,55, 0,95 y 1,35 m sobre el perfil de la calzada (36 puntos). Suavizado: gaussiana de 6 m a lo largo y [1 2 1] / 4
+  entre carriles (penumbra natural) y, desde la correccion 4, la media de 140 m donde la luz se alterna (motas de las
+  copas, arcos de tronco seguidos). 4 bits por muestra.
+- SOMBRA.DAT ('SMB1'): sector 0 con el indice (100 SEGnn: sector, filas, puntos de la ruta) y cada tabla en sus
+  sectores, 4 bytes por fila. 31 tablas, 312 KB en el disco; la mayor (SEQU) 10,1 KB. Clasica y Mod tienen la suya (las
+  texturas del Mod cambian el alfa de las copas: SEQU 0,29 / 0,33 de luz media). Paso 8 de tools/regenera.py entrega()
+  (el ultimo: mira la geometria ya hecha, despues de las vallas y de EAST; ~1 min en 4 nucleos).
+- En el juego (demo/main.c): somb_busca lee el indice al arrancar (600 bytes); somb_lee lee la tabla de la etapa de
+  salida con ella (curso_lee_etapa) y la de la siguiente en el hilo de carga (como el reflejo), del monton
+  (memalign; sin RAM, sin tabla). somb_cambia al pasar a la siguiente; curso_fuera y el final 24 las sueltan.
+  somb_zonas: el punto de cada zona del coche (el mismo de su rayo) se lleva a la ruta de la etapa (el tramo mas cercano
+  desde el del cuadro anterior; la primera vez, el punto mas cercano), su desvio a la derecha y su carril relativo a
+  los anchos de la ruta; la luz sale interpolada por fila y carril. Valida si el SEGnn y el numero de puntos de la ruta
+  coinciden y el coche esta sobre la etapa (en la union, o sin tabla, los rayos de siempre, que siguen desde lo oscuro
+  de la tabla sin salto). Con tabla no se tira el rayo del sol; el del tunel (tun_zona: LASV, ALAS, MAYA; SNOW no es de
+  OUTRUN2SP) sigue igual: dentro, luz_aplica pone el tunel por encima de la sombra (la tabla tambien da sombra en el
+  tunel, asi que entrando no hay un fogonazo de sol antes de que el tunel se confirme).
+- Filtro en el tiempo (somb_tab_paso): paso bajo de 0,5 s de lo pedido, rampa de 0,7 s de la luz a la sombra entera y de
+  1,0 s de vuelta, y histeresis de 0,12 (lo oscuro no se mueve si lo pedido no se aparta mas, salvo hacia la luz o la
+  sombra enteras). luz_aplica sin cambios: tope de 4/256 por llamada, en cuadros alternos, sin escalones (con sol fuerte
+  la sombra entera tarda lo que manda ese tope: ~2 s medidos, ver la correccion 3). Elegido repitiendo el filtro del juego sobre el
+  recorrido registrado de SEQU de la Rev 3.9.11 (25 s a ~220 km/h; graficas en somb/graficas): sin histeresis y con
+  0,25 s el coche "respiraba" con cada claro (17-23 cambios de sentido de mas de 0,05 en 25 s); con lo elegido 4 (los
+  rayos daban 5, pero sin ver las copas) y cambio medio 0,049 por segundo (rayos 0,056).
+  (Correccion 4: esa prueba offline de 25 s se quedaba corta; en la etapa entera en Flycast el coche SI respiraba bajo
+  las copas de SEQU y AMAZ. Ahora el horneado deja las motas en su media de 140 m y el paso bajo de lo pedido parcial es
+  de 1,3 s; ver la correccion 4.)
+- Mapas de revision (no van al repositorio): somb/mapas/NN_ZONA_sombra.png sobre los planos cenitales (amarillo sol,
+  violeta sombra, la flecha hacia el sol) y ZONA_SEGnn_sombra.png de las variantes; somb/mapas_mod los del Mod.
+  Luz media / sombra entera (< 0,2) de la clasica: BEAC 0,90 / 3 %, SANF 0,80 / 10 %, YOSE 0,57 / 39 %, NIAG 0,78 /
+  21 %, SEQU 0,29 / 57 %, GRAN 0,95 / 4 %, MACH 0,91 / 6 %, LASV 0,84 / 10 %, ALAS 0,64 / 32 %, AMAZ 0,46 / 31 %, EAST
+  0,89 / 8 %, MAYA 0,60 / 34 %, PRIN 0,92 / 2 %, FLOR 0,98 / 0 %, NEWY 0,58 / 29 % (sol a 25 grados entre edificios).
+- `-DSIN_SOMBRA_TABLA`: sin SOMBRA.DAT (los rayos de la Rev 3.9.11). Constantes: SOMBT_ENTRA, SOMBT_SALE, SOMBT_SUAVE,
+  SOMBT_HIST. LUZMS (-DDIAG_MS) cuenta los cuadros con tabla ("tabla").
+- Medido SOLO en Flycast (comprobacion rapida; la medida completa es de otra fase): SEQU con -DDIAG_MS, `SOMBRA: SEG20,
+  2585 filas (12 KB)`, "tabla 30" en cada linea LUZMS, rayos 0,288 -> 0,022 ms por cuadro (aplica 0,32 -> 0,33 ms),
+  fps 39,4 -> 39,2 y dib 14,6 -> 14,0 ms (recorridos distintos: ruido), `VOZ: VOCES.DAT, 35 muestras`, sin
+  `Out of memory`. Version de entrega (sin defines): RAM de arranque 482K, igual que antes.
+- Correccion 1 (revision de los mapas de SANF, SEQU, MAYA, PRIN y NEWY; solo tools/sombra_ruta.py y los datos, el juego
+  y el formato de SOMBRA.DAT no cambian):
+  * Sombra FALSA de las copias lejanas: las mallas de nodos con fl & 0x60 (NODO_LEJ de lod_veg.py, NODO_LEJ3D de
+    lod_grande.py, fl=0x66, sin textura) ya no tapan; el juego no las dibuja de cerca y cortaban la calzada a 1-7 m o la
+    cubrian a 6-107 m. SANF 2012-2098 m: centro 0,07 -> 0,74; SEQU 542-600 m: 0,15 -> 0,89, 2204-2248: 0,10 -> 0,82,
+    4972-5004: 0,08 -> 0,75; PRIN 2882-2994: 0,25 -> 0,85, 3244-3302: 0,15 -> 0,98; NEWY lazo norte 1878-1986: 0,26 ->
+    0,68. Tambien MACH (0,91 -> 0,96) y ALAS (0,64 -> 0,69), donde nadie lo habia visto.
+  * Suelo por encima del perfil: un triangulo casi horizontal (|ny| > 0,7) solo tapa a mas de H_SUELO = 2 m por encima
+    de la muestra (se guarda H_SUELO / Ly mas lejos del sol en el mapa de profundidad). El tablero del puente de NEWY
+    (tex 14, 0,5-1 m sobre el perfil) ya no da el dibujo a cuadros; quedan las bandas a lo largo del puente que dan las
+    celosias y los cables (tex 15, de recorte, 64 % opaco) con el sol bajo de lado, y las torres: es sombra real.
+  * Tapas: un triangulo grande (arista >= 60 m, no vertical) de la lista 0 justo encima de la calzada a mas de 80 m no
+    tapa. Es la meseta (tex 4) y el acantilado (tex 7) que cubren la salida de MAYA a 107-276 m: el juego dibuja sin
+    descartar caras, pero desde la ruta no se ven (fuera del campo de la camara) y daban 944 m de sombra entera; la
+    pared del canon si sigue tapando. MAYA 136-1080 m: 0,01 -> 0,88. En SEQU solo 2 triangulos de ladera colgada (las
+    copas, con aristas de 24-30 m, siguen tapando), en las demas ninguno. A confirmar en Flycast.
+  * Sol bajo: RADIO crece hasta 350 m / tan(altura) (como mucho 800 m; NEWY a 25 grados: 751 m) y ALTO pasa de 250 a
+    600 m (el remate de un rascacielos empieza por encima de 250 m; las nubes de MACH, a 1,2 km, siguen fuera). NEWY
+    2918-2952 m: 0,49 -> 0,00; 3956-3990: 0,86 -> 0,23; 4096-4102: 0,33 -> 0,00 (sin corte de golpe en el radio).
+  * Confirmado: luces_rayos usa la misma direccion (luz_dir con M[3] = 0), tambien con inclinacion de mas de 90 grados
+    (SANF -142: el sol al noroeste a 38 grados).
+  * Luz media / sombra entera de la clasica tras la correccion: BEAC 0,91 / 3 %, SANF 0,82 / 7 %, YOSE 0,56 / 38 %,
+    NIAG 0,78 / 21 %, SEQU 0,35 / 45 %, GRAN 0,95 / 4 %, MACH 0,96 / 3 %, LASV 0,85 / 10 %, ALAS 0,69 / 28 %, AMAZ
+    0,48 / 26 %, EAST 0,90 / 7 %, MAYA 0,77 / 16 %, PRIN 0,95 / 0 %, FLOR 0,99 / 0 %, NEWY 0,60 / 27 %.
+- Correccion 2 (prueba y medida SOLO en Flycast de la rama, con somb/datos y somb/datos_mod; antes = 2e04ab0 con
+  wf/east_graf_datos; -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO, el mismo recorrido antes y despues: Flycast repite la carrera):
+  * FALLO encontrado y corregido (demo/main.c luz_aplica): al volver a la luz entera (somb_f de las 3 zonas >= 0,995)
+    `lu` pasaba a 0, `lim` tambien, y la tabla del coche saltaba a 256 de golpe aunque estuviera a medio camino: con la
+    tabla horneada, escalones de 13-15/256 al salir de cada sombra (SANF 2503 m, NEWY 145, 1189, 3804, 4457 m); con los
+    rayos de antes, hasta 68/256 (NEWY 80 m) y 28/256 (SEQU). Ahora el tope de LUZ_PASO tambien vale para esa vuelta
+    (lim = luz_lut_ok && (lu || luz_sucio)), en cuadros alternos como la sombra, y luz_sucio sigue a 1 mientras alguna
+    casilla se haya quedado a medio camino por el tope (pend). Sin cambios con tunel (tf / tun_sal > 0 ya daban lu).
+  * Factor aplicado al coche (trozo 16, por cuadro, DIAG_SOMB), etapa entera antes -> despues: mayor cambio en un cuadro
+    SEQU 28 -> 4/256, SANF 19 -> 4, NEWY 68 -> 4, MACH 7 -> 4 (el tope). Vaivenes de 6 % o mas por segundo: SEQU 0,26 ->
+    0,39 (24 en 62 s, uno cada ~2,6 s, rampas de 1-3 s; la tabla pide cambios a cada copa y el filtro no los sigue), SANF
+    0,15 -> 0,22, NEWY 0,17 -> 0,17, MACH 0 -> 0,02. RECHAZADO por el jefe (el coche seguia "respirando" bajo las copas):
+    CORREGIDO en la correccion 4 (SEQU 0,12, SANF 0,05, NEWY 0,14 por segundo; por debajo de la Rev 3.9.11 en todas). Cuadros con factor < 0,75: SEQU 35 -> 88 %, SANF 0 -> 23 % (la ladera
+    de 150 m del nodo 177 al noroeste, con el coche por los carriles de la izquierda, 2100-2220 m: sombra real), NEWY 13 ->
+    43 %, MACH 0 -> 4 % (4000-4300 m). Los rayos de antes no veian casi nada de eso (SEQU, el tronco caido de 2480 m: el
+    coche a pleno sol debajo; ahora oscurece en ~2 s al acercarse).
+  * Coste (DIAG_MS, LUZMS, etapa entera): SEQU rayos 0,085 -> 0,021 ms, aplica 0,375 -> 0,432 ms (mas cuadros en sombra
+    que cambian), total 0,460 -> 0,453 ms, peor bloque de 30 cuadros 1,28 -> 1,22 ms, fps 39,5 -> 39,5, "tabla 30" en
+    88 de 89 bloques. PALM (OR2, sin tabla): 0,226 -> 0,237 ms (s 4100-4600: 0,780 -> 0,783), fps 39,0 -> 39,1: igual.
+  * Tunel de LASV (3116-3400 m): la misma curva que la Rev 3.9.11 (entrada y salida, franja y deslumbre).
+  * RAM: entrega sin defines 482K de arranque (Mod 480K), `VOZ: VOCES.DAT, 35 muestras`, sin `Out of memory` en ninguna
+    prueba. En carrera en SANF (la tabla mayor, SEG25, 2723 filas, 12 KB): libre 831K al empezar y 799K como minimo
+    (antes 843K y 812K).
+  * Graficas, hojas de capturas (cada 0,1 s) y registros: scratchpad somb/v (graf, hojas, logs).
+- Correccion 3 (auditoria del jefe; prueba SOLO en Flycast, candados fc_lock_1/2, una GDI por prueba en /dev/shm):
+  * Cambio de etapa detectado por el SEGnn (demo/main.c somb_zonas): antes solo por el puntero etapa.ruta, que puede
+    repetirse porque cada etapa se carga en hueco_etapa desde 0; ahora tambien somb_tab_seg != somb_sg[0] obliga a
+    buscar el punto mas cercano (somb_cerca). Y somb_lejos: si el coche queda a un lado del tramo hallado mas lejos que
+    su calzada (iz + de) y 15 m (somb_tramo se para en el primer tramo con la proyeccion dentro, sin mirar el desvio),
+    se busca otra vez el punto mas cercano; si sigue fuera, sin tabla en ese cuadro (los rayos). LUZMS (-DDIAG_MS)
+    escribe ahora "busca" (busquedas enteras), "seg" (somb_sg[0]) y la RAM libre; "SOMBRA: SEGnn ..." dice si es la de
+    salida o la siguiente (hilo de carga) y somb_cambia escribe "SOMBRA: cambio de etapa".
+  * Carreras enteras de OUTRUN2SP (arbol 1, `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_SP -DPRUEBA_PRESET_SP=0
+    -DPRUEBA_RAMA_FIJA=0 -DPRUEBA_RAMA_COLOCA -DDIAG_MS -DPRUEBA_RAMAS=m`; PRUEBA_RAMAS es nuevo: la rama de cada nivel
+    por bits) hasta la meta y la vuelta al menu:
+    clasica 0xA BEAC SANF SEQU LASV PRIN (726 s), Mod 0x1 BEAC YOSE SEQU LASV MAYA (747 s), clasica 0xF BEAC YOSE GRAN
+    AMAZ NEWY (565 s). En las tres: una linea "SOMBRA: SEGnn ... la siguiente (hilo de carga)" por etapa (SEG25, 20, 22,
+    31 / SEG28, 20, 22, 29 / SEG28, 24, 26, 30) y su "cambio de etapa" en el checkpoint; "tabla" > 0 desde el primer
+    bloque LUZMS de cada etapa nueva (los bloques sin tabla son los de la union, con los rayos); "busca 1" por etapa
+    (la busqueda entera se hace una vez al cambiar de SEGnn y somb_lejos no salta nunca en carretera). Sin `Out of
+    memory` ni `SOMBRA: sin RAM`.
+  * RAM libre (LUZMS, minimo por etapa): 0xA 532 / 525 / 398 / 493 / 537K; 0x1 Mod 534 / 561 / 459 / 441 / 516K; 0xF
+    535 / 532 / 475 / 515 / 525K. Los minimos bajos son de un momento, mientras el hilo de carga lee la etapa siguiente
+    (SEQU s 20047 con la lectura de LASV, la mayor); en los mismos puntos de cada etapa ("RAMMAPA tras la lectura") la
+    RAM vuelve a 550-585K. Sin fugas: la segunda carrera empieza con 552K (551K en el Mod), igual que la primera, y el
+    menu tras la meta tiene 520-542K (509K al arrancar).
+  * Mision con variante (`-DPRUEBA_MISION=44`: INDU_R, sin tabla, -> LASV al reves, SEG54): "cambio de etapa, la actual
+    SEG-1 (sin tabla: los rayos)" en INDU y la de SEG54 desde el hilo de carga, "tabla" en 90 de 116 bloques de LASV,
+    hasta la meta y el menu; minimo 353K en SEG54 (C2C reserva mas RAM; INDU, sin tabla, 328K).
+  * Final de recreativa (final24_entra; tools/prueba/final.sh con `-DPRUEBA_PILOTO_MENU -DPRUEBA_NODO=13
+    -DPRUEBA_FIN=300 -DPRUEBA_SIN_TIEMPO -DDIAG_MS`, FLOR SEG32): modo 24, 25, 27 y 28, vuelta al frontal; en el final
+    LUZMS da "seg -1" (somb_suelta solto las dos tablas) y la RAM vuelve al frontal con 554K (473K en el menu de antes).
+  * Salida de MAYA, recta final de PRIN y NEWY (puente incluido) recorridos enteros con la tabla hasta la meta.
+  * Tiempo de la rampa: lo que se ve lo manda el tope de luz_aplica, 4/256 por llamada en cuadros alternos (~19
+    llamadas por segundo a 38-39 fps): la sombra entera (factor 1 -> 0,4, 154/256) tarda ~2 s en entrar o salir (medido
+    ~1,7 s en SEQU 2395-2490 m), no los 0,7 / 1,0 s de SOMBT_ENTRA / SOMBT_SALE (esos son la rampa de lo pedido; arriba
+    decia "~1,3 s a 60 fps": era una cuenta, no una medida). Se deja asi: subir LUZ_PASO a 6/256 daria ~1,3 s pero 6/256
+    de golpe en un cuadro, por encima del tope de 4/256 por cuadro; y ~2 s es lo natural que pide el usuario (sin
+    cambios rapidos).
+  * Error fijo de la histeresis: SOMBT_HIST = 0,12 deja lo oscuro quieto hasta 0,12 lejos de lo pedido mientras no vaya
+    a la luz o a la sombra enteras (SEQU 3400-3750 m: el coche se queda en 0,92 cuando la tabla pide 1, y luego sube
+    con el tope). Es el precio de que bajo las copas no "respire".
+  * Coste: el total por cuadro NO baja (SEQU 0,460 -> 0,453 ms): los rayos del sol bajan (0,085 -> 0,021 ms) pero
+    luz_aplica sube (0,375 -> 0,432 ms) porque con la tabla hay muchos mas cuadros en sombra parcial que cambian la
+    tabla del coche. En las carreras enteras: rayos 0,035-0,055 ms fuera de los tuneles (LASV 0,18, MAYA 0,26: el rayo
+    del tunel) y aplica 0,07-0,45 ms; fps por etapa 38,0-39,8, como antes.
+  * SEQU 2520-2640 m (coche oscuro, 125/256, con la carretera de delante al sol en la captura): rayo exacto del sol
+    (Moller, con el alfa) desde los 7 carriles cada 10 m. Lo tapan los nodos 178-183 de SEG20 (lista 0, texturas 6 y 9,
+    corteza opaca, fl 6, no lejanos): los arcos de tronco caido que cruzan la carretera a 4-10 m del coche y 5-8 m por
+    encima; se ven en las capturas de Flycast (hoja c_sequ 2494-2700: corteza por encima a los dos lados y los arcos de
+    2610-2670). Los claros entre arcos (2530-2550, 2580, 2610, 2630-2650 m, de 10-20 m) son demasiado cortos para que el
+    coche aclare (suavizado de 6 m y la rampa de ~2 s); a los lados tapa ademas la copa del nodo 280 (lista 1, textura
+    30) a ~190 m y 150 m de alto, junto al sol. Es sombra real de geometria que se ve: no se quita del horneado. La
+    calzada no lleva sombras (el original no las tiene), por eso se ve "al sol".
+  * Mapas otra vez (tools/sombra_ruta.py, mismo horneado: SOMBRA.DAT identico byte a byte en la clasica y en el Mod):
+    NN_ZONA_sombra.png con rayas finas entre los 7 carriles, y nuevo NN_ZONA_tira.png (y ZONA_SEGnn_tira.png): la ruta
+    enderezada en tramos de 1 km, el plano cenital a lo ancho con 30 m a cada lado y los 7 carriles de borde a borde,
+    juntos sobre la calzada y uno por fila debajo, para ver la sombra de cada lado (NEWY 3500-3700 m: carriles 5-7 al sol
+    y 1-3 en sombra). En scratchpad somb/mapas y somb/mapas_mod.
+  * Version de entrega sin defines: RAM de arranque 481K en la clasica (antes 482K: somb_cerca / somb_lejos) y 480K en
+    el Mod, `VOZ: VOCES.DAT, 35 muestras`. Registros: scratchpad somb/v2/logs.
+- Correccion 4 (rechazo del jefe: bajo las copas de SEQU y AMAZ el coche seguia "respirando" con el mismo ritmo que
+  con los rayos, una inversion cada ~2 s; la correccion 2 admitia que los vaivenes de SEQU SUBIAN de 0,26 a 0,39 por
+  segundo). Pruebas SOLO en Flycast, candados fc_lock_1/2, una GDI por prueba en /dev/shm borrada por su ruta literal.
+  * Causa: en SEQU las manchas de sol y de sombra de la tabla son de 20-60 m y vuelven cada 100-200 m (tira de SEQU), es
+    decir, cada ~2-3 s a 220 km/h: ni la gaussiana de 6 m ni el paso bajo de 0,5 s las quitan, y el tope de 4/256
+    convierte cada una en una rampa visible de 1-3 s. Una media de 40-60 m (lo que se pidio) no basta: repitiendo el
+    filtro del juego sobre los recorridos registrados de SEQU, SANF y NEWY (y uno sintetico a 62 m/s para AMAZ, YOSE,
+    MAYA y BEAC) deja SEQU en ~0,3 vaivenes por segundo.
+  * Horneado (tools/sombra_ruta.py, suaviza / moteado): tras la gaussiana de 6 m se cuentan, en cada carril, los
+    cambios de sentido de 0,1 o mas en 150 m alrededor (MOTA_VENT, MOTA_H). Con 1 o ninguno (un borde suelto, una
+    sombra suelta: puente, paso elevado, edificio, ladera) se queda la gaussiana de 6 m; con 3 o mas (motas, arcos de
+    tronco seguidos) la luz pasa a ser la media de 140 m (MOTA_MEDIA: una gaussiana con la desviacion de una caja de
+    140 m, ~2,3 s a 220 km/h); entre medias, mezcla, con el peso suavizado 15 m. La luz media de cada etapa no cambia
+    (BEAC 0,91, SEQU 0,35, AMAZ 0,48, SANF 0,82, NEWY 0,60, YOSE 0,56...); la sombra entera (< 0,2) pasa a parcial
+    donde habia motas: SEQU 48,7 -> 28,9 % entera y 32,7 -> 62,6 % parcial; AMAZ 28,6 -> 22,3 % y 45,6 -> 62,3 %;
+    SANF 8,0 -> 3,3 %; NEWY 27,5 -> 24,7 %; YOSE 39,6 -> 37,8 %. Mapas y tiras rehechos (somb/mapas y somb/mapas_mod):
+    en SEQU la tira queda en grises lentos con los claros grandes (520-600 m, 1840-1900 m) aun mas claros; los
+    bordes de los puentes de SANF (las torres a 800 y 1580 m) y los pasos elevados y edificios de NEWY (1300-1500,
+    2400-2600, 3300-3500 m) siguen con su borde de 6 m. El puente de NEWY (560-900 m, cables y torres con el sol bajo
+    de lado) queda como una sola sombra parcial con sus dos extremos en lugar de una banda por cable.
+  * En el juego (demo/main.c somb_tab_paso): con lo pedido parcial (0,15 < q < 0,85) el paso bajo es SOMBT_SUAVE_P =
+    1,3 s en lugar de 0,5 s; la entrada y la salida de la sombra entera (lo pedido a 0 o a 1), la histeresis de 0,12,
+    las rampas SOMBT_ENTRA / SOMBT_SALE y el tope de 4/256 por llamada (en cuadros alternos) siguen igual, sin escalones
+    (mayor cambio en un cuadro fuera de los tuneles: 4/256; el de 7-8/256 del primer cuadro de la carrera ya estaba).
+  * Medido en Flycast. Vaivenes de 6 % o mas por segundo del factor aplicado (DIAG_SOMB, etapa de salida entera, el
+    mismo recorrido del piloto; Rev 3.9.11 -> correccion 3 -> correccion 4): SEQU 0,25 -> 0,36 -> 0,12; SANF 0,14 ->
+    0,20 -> 0,05; NEWY 0,17 -> 0,17 -> 0,14; AMAZ 0,20 -> (sin medir) -> 0,08; YOSE 0,13 -> (sin medir) -> 0,06 (los
+    rayos de la Rev 3.9.11 casi no veian la sombra de YOSE ni de AMAZ: 0 % y 13 % de cuadros en sombra, ahora 33 % y
+    47 %). Inversiones de sentido (> 0,02) de somb_f entre bloques LUZMS con tabla (carreras enteras rA, rB y rC;
+    Rev 3.9.11 en AMAZ y YOSE, prueba de etapa con -DDIAG_MS): SEQU 0,36 -> 0,11 (clasica, 8 en 76) y 0,40 -> 0,14
+    (Mod, 11 en 77) por bloque (Rev 3.9.11 0,38-0,47); AMAZ 0,31 -> 0,10 (9 en 86; Rev 3.9.11 0,24); SANF 0,19 -> 0,10;
+    NEWY 0,19 -> 0,10; YOSE 0,07 -> 0,07 (Rev 3.9.11 0,12); MAYA 0,19 -> 0,12; BEAC 0,13 -> 0,07; cambio medio por
+    bloque en SEQU 0,069 -> 0,027. El coche ya no respira bajo las copas: queda en una penumbra que cambia despacio y
+    se aclara en los claros grandes.
+  * Coste (DIAG_MS, LUZMS, por etapa en las carreras): ahora SI baja, porque luz_aplica cambia mucho menos la tabla del
+    coche. aplica SEQU 0,40 -> 0,23 ms (Mod 0,44 -> 0,21), AMAZ 0,37 -> 0,25, NEWY 0,34 -> 0,28, SANF 0,23 -> 0,14,
+    MAYA 0,45 -> 0,39, BEAC 0,19 -> 0,12; rayos igual (0,04-0,06 ms fuera de tuneles; LASV 0,18 y MAYA 0,26 por el del
+    tunel). SEQU en total (rayos + aplica) 0,46 ms en la Rev 3.9.11 -> 0,26 ms. fps por etapa 37,9-39,8, como antes.
+  * RAM: entrega sin defines 481K de arranque (Mod 480K), `VOZ: VOCES.DAT, 35 muestras`, sin `Out of memory` ni
+    `SOMBRA: sin RAM` en ninguna prueba; minimos en carrera iguales que en la correccion 3 (clasica 0xA 535 / 529 / 399
+    / 480 / 537K, Mod 0x1 534 / 561 / 459 / 441 / 516K, clasica 0xF 535 / 532 / 532 / 515 / 545K), la segunda carrera
+    empieza con 552K (Mod 551K): sin fugas. "busca 1" y la tabla desde el primer bloque de cada etapa, como antes.
+  * Registros y guiones: scratchpad somb/v3 (logs/<rA|rB|rC|rel|relmod|s_sequ|s_sanf|s_newy|s_amaz|s_yose|a_amaz|
+    a_yose>; py/vs.py, py/inv.py y py/sim.py: las metricas y el filtro del juego offline; py/grid.py la busqueda).
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).
