@@ -10107,11 +10107,53 @@ Verificado (solo en Flycast; datos clasica en scratchpad wf/east_graf_datos, Mod
 
 Queda:
 - VISO.DAT esta desfasado del orden de nodos de ahora en casi todas las etapas (ultima seccion igual en el 17-88 % de
-  los nodos en ~50 de 62; SEG16 y SEG29 ni casan): desde la union y en las escenas de META puede salir otra etapa con
+  los nodos en ~50 de 62; SEG16 y SEG29 ni casan; SEG29 / SEG61 rehechos en la Rev 3.9.12, MAYA): desde la union y en las escenas de META puede salir otra etapa con
   nodos que no tocan (lo mismo que aqui). Rehacerlo entero (tools/pvs_original.py con todas las etapas, o conv_viso con
   el casado por centro) arreglaria todas, pero cambia lo que se ve en todas las uniones: sin probar etapa a etapa no va.
 - Lo mismo de los fondos grandes (r >= 200 m fuera de la mascara del original) puede pasar en otras etapas (la caja gris
   de BEAC, la zona blanca de RUIN...): la herramienta vale para cualquier SEGnn; sin pasar ni probar fuera de EAST.
+## MAYA: estructuras sueltas en el cielo, con huecos, a la entrada (rama maya_cielo, Rev 3.9.12, 2026-12-02)
+
+Queja (Rev 3.9.12, ya pedida antes; la piramide entera de pvs_nodo_entero.py no basto): "en la entrada de MAYA se
+siguen viendo estructuras sueltas en el cielo, con huecos". Es lo mismo que EAST (Rev 3.9.11, seccion de arriba): los
+fondos grandes de la etapa que el original no dibuja ahi, y VISO.DAT desfasado.
+
+Por que (medido con los datos, `tools/pvs_original.py` contra la ISO):
+- Dentro de la etapa: la PVS de SEG29 (tools/pvs.py, por mallas) deja ver en las secciones 0-40 (los primeros 320 m)
+  99 nodos de radio >= 200 m: fondos bastos de cientos de metros (el 194, losas de 45-280 m de alto sobre la carretera;
+  el 195, la panoramica de 2,4 km; 72-74, 149-154, 189, 1914, 1927: los cerros de 450-500 m de radio de x -850, z -845)
+  pensados para verse de lejos. El original, en esas secciones, solo 29 (su mascara de nodos por seccion,
+  cs_CS_MAYA_bin). Como la PVS es por mallas, de cada fondo quedaban los trozos que no tapaba otra cosa: pedazos sueltos
+  contra el cielo, con huecos. En toda la etapa: 123 nodos grandes (con sus lejanos), 8,5 % de las mallas-seccion
+  fuera de la mascara del original.
+- Desde la union (camara antes de la seccion 0): VISO.DAT (hecho antes del aligerado) no casa con los nodos de SEG29 de
+  ahora ("SEG16 y SEG29 ni casan", EAST): seccion 0 con 853 nodos puestos, 473 que el original no dibuja ahi (el 194,
+  el 195, el 1460, los cerros de antes) y 190 que si dibuja y faltaban (huecos). Ultima seccion: 1121 -> 358.
+- No es la piramide (nodos 1396 / 1417, radios 109 / 135 m: por debajo de 200 m, la herramienta no los toca y siguen
+  enteros, pvs_nodo_entero.py), ni el cielo, ni el lowpoly (los lejanos siguen a su nodo completo).
+
+Arreglo (datos; DESVIACION ninguna: es lo que hace el original): `tools/pvs_original.py ISO datos/ salida/ 29 61`, en
+el paso 7 de `tools/regenera.py entrega()` con 33 y 65 (despues del paso 3, la piramide entera):
+- SEG29 (MAYA) y SEG61 (MAYA_R): los nodos de radio >= 200 m solo en las secciones de la mascara del original, con 2
+  secciones de margen; SEG29 -8,5 % de mallas-seccion (listas 264 -> 258 KB), SEG61 -3,0 % (214 KB). Sueltos (ORD7).
+- VISO.DAT: las entradas de SEG29 (seccion 0: 570 nodos, ultima 279... con los que no casan siempre puestos) y SEG61.
+- tools/pvs_original.py: en SEG29 74 de 2190 nodos del original no casan por el centro (los del ultimo registro, con
+  matriz, todos de menos de 60 m): ahora se aceptan hasta el 5 % sin casar si ninguno es grande, y los nodos del
+  fichero que no casan quedan puestos en todas las secciones (como antes). EAST sale igual.
+- Repetible: otra pasada sobre los datos hechos da los mismos bytes (comprobado en SEG29).
+
+Probado en Flycast (con -DDIAG_RAYO -DDIAG_RAYO_N=20, que baja la emulacion a 7-16 fps; `-DPRUEBA_AUTO
+-DPRUEBA_SIN_TIEMPO -DPRUEBA_CURSO=1 -DPRUEBA_NODO=7 -DPRUEBA_RAMA=0 -DPRUEBA_RAMA_FIJA=0 -DPRUEBA_S0=900`, LASV ->
+union -> MAYA, mismo elf con los datos de antes y de despues; hoja scratchpad maya/hoja.png): al entrar en MAYA (s
+7725-7937) antes una losa oscura colgando en el cielo arriba a la izquierda, despues cielo y arboles; el resto de la
+entrada (las ruinas de los lados, la piramide del fondo, la escalinata de s 9100) igual. RAM de arranque "libre 508K",
+"VOZ: VOCES.DAT, 35 muestras", sin "Out of memory". MACH -> MAYA: el piloto con la rama fija se quedo en la union
+(sin cambios en ella). PENDIENTE: la medida de fps sin DIAG_RAYO (el arreglo solo quita mallas-seccion).
+
+AVISO: VISO.DAT lo puede tocar tambien el agente de MACH (mach_cielo): las entradas son por segmento
+(viso_escribe solo cambia las de los segmentos que se le pasan), asi que basta con pasar los dos juegos de segmentos
+sobre el mismo VISO.DAT.
+
 ## INFARTO: sonido del recuento de corazones (rama sonido_corazones, 2026-12-02)
 
 Queja del usuario: "hay fallos en el sonido cuando salta el recuento de los corazones". Todo medido en Flycast (nivel
