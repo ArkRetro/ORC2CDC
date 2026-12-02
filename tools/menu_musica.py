@@ -529,7 +529,8 @@ def main(a):
     from PIL import Image
     menu, cancion, imagen, sal = a[:4]
     os.makedirs(sal, exist_ok=True)
-    D = Dat(menu); img = Image.open(imagen)
+    D = Dat(menu)
+    with Image.open(imagen) as f0: img = f0.copy()                 # (Rev 3.9.14 (win_fuentes): el jpg cerrado al leerlo)
     art, quitadas, (v0, v1) = anade(D, img)
     n = D.escribe(os.path.join(sal, 'MENU.DAT'))
     print('MENU.DAT: %d bytes; tarjeta en el sitio %d de la lista 2 (tema %d); texturas de una tarjeta anterior quitadas %s;'

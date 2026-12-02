@@ -96,7 +96,8 @@ def tabla_decor():
     for r in (os.path.join(aqui, 'decor_tabla.h'), os.path.join(aqui, '..', 'demo', 'decor_tabla.h')):
         if os.path.isfile(r):
             T = {}
-            for s, t, k in re.findall(r'\{\s*(\d+),\s*(\d+),\s*(\d+)\s*\}', open(r).read()): T.setdefault(int(s), {})[int(t)] = int(k)
+            with open(r, encoding='latin1') as f: tx = f.read()
+            for s, t, k in re.findall(r'\{\s*(\d+),\s*(\d+),\s*(\d+)\s*\}', tx): T.setdefault(int(s), {})[int(t)] = int(k)
             return T
     raise SystemExit('aligera.py: no encuentro decor_tabla.h (demo/ o junto a tools/)')
 
@@ -561,7 +562,7 @@ def datos(E, D, W, solo=None, con_decor=True, con_palm=True, info_solo=False, co
         if pre == 'BK' and not bks and not con_rec: continue
         P = None
         if os.path.isfile(os.path.join(E, pak)):
-            fp = open(os.path.join(E, pak), 'rb'); P = mmap.mmap(fp.fileno(), 0, access=mmap.ACCESS_READ)
+            P = pak_union.mapa(os.path.join(E, pak))
         e, s = (os.path.join(W, 'ent_' + pak), os.path.join(W, 'sal_' + pak)) if W else (None, None)
         if not info_solo:
             for x in (e, s):
@@ -570,17 +571,17 @@ def datos(E, D, W, solo=None, con_decor=True, con_palm=True, info_solo=False, co
         cambia = 0
         for f in sueltos:
             if not remip.es_modelo(f, pre): continue
-            b = open(os.path.join(E, f), 'rb').read()
+            b = pak_union.lee(os.path.join(E, f))
             if b[:4] == b'ORD7':
                 if pak != 'SEGS.PAK' and pak != 'UNIONES.PAK': continue
                 nb = tr(f, b)
-                if nb != b and not info_solo: open(os.path.join(D, f), 'wb').write(nb)
+                if nb != b and not info_solo: pak_union.escribe(os.path.join(D, f), nb)
                 continue
             if b[:4] != b'PAKD' or b[20:36].rstrip(b'\0').decode() != pak or P is None: continue
             b = pak_union.recompone(b, P)
             nb = tr(f, b) if (pre == 'SEG' or f in bks or con_rec) else b; cambia += nb != b
-            if not info_solo: open(os.path.join(e, f), 'wb').write(nb)
-        if P is not None: P.close(); fp.close()
+            if not info_solo: pak_union.escribe(os.path.join(e, f), nb)
+        if P is not None: P.close()
         print('%s: %d cambian' % (pak, cambia))
         if cambia and not info_solo:
             subprocess.run([sys.executable, '-u', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pak_union.py'), e, s] + op,
