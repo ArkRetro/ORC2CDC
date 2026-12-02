@@ -9578,6 +9578,19 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
     6) RAM al arrancar, compilado sin DIAG ni PRUEBA (corrige lo de arriba: los 520K eran de una compilacion de prueba):
        82c904f 491K libres; despues 482K con los datos clasicos y 481K con los del Mod (codigo +2,6K, bss +1,3K), `VOZ:
        VOCES.DAT, 35 muestras`, sin "Out of memory".
+  - Rev 3.9.11, correccion 2 (segunda revision del jefe, misma rama). SOLO Flycast. Cambios (demo/main.c):
+    1) Sin escalones en el tiempo: fuera los pares / impares de luz_aplica. Con solo sombra la tabla va hacia lo calculado
+       como mucho LUZ_PASO = 4/256 por llamada (una cada 2 cuadros) y se rehacen todos los vertices de las casillas que
+       cambian: ningun vertice se mueve mas de 4/256 en un cuadro (1,6 %), sin trama entre vertices vecinos. Rehacerlos en
+       todos los cuadros (version intermedia) costaba 0,81 ms de luz_aplica en PALM s 4200-4500: por eso cada 2 cuadros.
+       Consecuencia visible: la sombra entera (0,6) entra o sale en ~2 s; la de las ramas de SEQU (0,1-0,2) en 0,3-0,7 s.
+    2) Filtro: SOMB_VENTANA 0,4 -> 0,7 s, SOMB_HIST 0,25 -> 0,3, SOMB_HIST_SOL 0,05 -> 0,1, SOMB_BAJO_OP 0,08 -> 0,15,
+       SOMB_ENTRA 0,35 -> 0,8 s, SOMB_SALE 0,55 -> 1,0 s: un rayo opaco suelto ya no arranca la rampa. Repetido sin el
+       emulador con los rayos registrados de SEQU s 700-1500 (py4/sim4.py, mismo filtro + LUZ_PASO): vaivenes >= 6 % 0,54/s
+       (f2ad549) -> 0,11/s, saltos >= 4 % en un cuadro 15 -> 0; PALM s 4200-4500 la sombra de los edificios sigue (min 0,40).
+    3) Coste: el rayo del sol va en los cuadros impares cuando no hay tunel cerca (luz_aplica y el rayo del tunel lejano, en
+       los pares). Cifras de Flycast en la entrega del agente (carpeta de pruebas de la rama, res3).
+    4) Las palmeras de recorte sueltas de PALM siguen sin oscurecer, a proposito (como en la correccion 1).
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de

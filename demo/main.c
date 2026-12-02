@@ -14043,31 +14043,31 @@ static void coche_entorno(matrix_t mc)
    1 / SOMB_ENTRA por segundo al oscurecer y 1 / SOMB_SALE al aclarar. Elegido repitiendo el filtro sin el emulador
    sobre los rayos registrados de SEQU y PALM (DIAG_SOMB; docs/PARIDAD.md) */
 #ifndef SOMB_VENTANA
-#define SOMB_VENTANA 0.4f                                       /* s: la ventana de la ocupacion (constante de tiempo) */
+#define SOMB_VENTANA 0.7f                                       /* s: la ventana de la ocupacion (constante de tiempo; correccion 2: antes 0,4) */
 #endif
 #ifndef SOMB_BAJO
 #define SOMB_BAJO 0.2f
 #endif
 #ifndef SOMB_BAJO_OP
-#define SOMB_BAJO_OP 0.08f
+#define SOMB_BAJO_OP 0.15f                                      /* (correccion 2: antes 0,08; un rayo opaco suelto no arranca la rampa) */
 #endif
 #ifndef SOMB_ALTO
 #define SOMB_ALTO 0.85f
 #endif
 #ifndef SOMB_HIST
-#define SOMB_HIST 0.25f
+#define SOMB_HIST 0.3f                                          /* (correccion 2: antes 0,25) */
 #endif
 #ifndef SOMB_HIST_SOL
-#define SOMB_HIST_SOL 0.05f
+#define SOMB_HIST_SOL 0.1f                                      /* (correccion 2: antes 0,05) */
 #endif
 #ifndef SOMB_SOLA
 #define SOMB_SOLA 0.3f                                          /* s sin rayo en una zona: su ocupacion va hacia la de sus vecinas */
 #endif
 #ifndef SOMB_ENTRA
-#define SOMB_ENTRA 0.35f                                        /* s de la luz a la sombra entera */
+#define SOMB_ENTRA 0.8f                                         /* s de la luz a la sombra entera (correccion 2: antes 0,35) */
 #endif
 #ifndef SOMB_SALE
-#define SOMB_SALE 0.55f                                         /* s de la sombra entera a la luz */
+#define SOMB_SALE 1.0f                                          /* s de la sombra entera a la luz (correccion 2: antes 0,55) */
 #endif
 #ifndef TUNEL_TAPA
 #define TUNEL_TAPA 0.85f                                        /* techo a los dos lados y pared en esta fraccion de los rayos (media de TUNEL_TRAMO m): tunel */
@@ -14131,8 +14131,8 @@ static uint32_t tun_bits, luz_cuadro;
 #ifndef LUZ_TRI_MAX
 #define LUZ_TRI_MAX 320                                         /* triangulos por cuadro como mucho (si no, el rayo no cuenta) */
 #endif
-#ifndef LUZ_TODOS
-#define LUZ_TODOS 0                                             /* 1: luz_aplica rehace todos los vertices en cada llamada (sin pares / impares) */
+#ifndef LUZ_PASO
+#define LUZ_PASO 4                                              /* solo la sombra: lo que se mueve la tabla por llamada como mucho (/256; correccion 2) */
 #endif
 #ifndef LUZ_EPS
 #define LUZ_EPS (0.5f / 256.0f)                                 /* luz_aplica: lo que se tiene que mover lo de un trozo para recalcularlo */
@@ -14241,7 +14241,7 @@ static inline float luz_k(float x) { return x / (1.0f + x); }
 static void luces_rayos(matrix_t mc, int on)
 {
     lrayo_t R[2]; int nr = 0, ns = 0, i, j, sin = 0, rq[2] = { 0, 0 }, np[2] = { 0, 0 }, ag[2] = { 0, 0 }, zr; uint64_t t0 = timer_us_gettime64();
-    uint32_t c, cq, tot = 0, b0, b1; const modelo_t *const T[3] = { &etapa, &uni, &sig }; float alc = 0, dt;
+    uint32_t c, cq, tot = 0, b0, b1; const modelo_t *const T[3] = { &etapa, &uni, &sig }; float alc = 0, dt; int salta = 0;
     const int zs = (int)(somb_turno % 3), zt = (int)(tun_turno % 3);   /* (Rev 3.9.11: por rayo nuevo, no por cuadro) */
     if (!on || cur_nodo < 0) {
         for (i = 0; i < SOMB_N; i++) { somb_f[i] = 1; somb_oc[i] = somb_oo[i] = somb_d[i] = 0; somb_tz[i] = 0; }
@@ -14272,7 +14272,11 @@ static void luces_rayos(matrix_t mc, int on)
     luz_barre = b0;
     if (b0 >= tot) { luz_cu = !luz_cu; luz_ncand[!luz_cu] = 0; luz_barre = 0; }
 #ifndef SIN_SOMBRA_COCHE
-    if (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f)) {  /* (en el tunel no hay sol: sin el rayo) */
+    /* (correccion 2) sin tunel cerca, el rayo del sol va en los cuadros impares (luz_aplica, en los pares; el rayo del tunel lejos
+       de un tunel, tambien en los pares): con la ventana de SOMB_VENTANA = 0,7 s, 6-7 rayos por zona y segundo bastan, y en
+       PALM s 4200-4500 los rayos costaban 0,56 ms */
+    salta = !(luz_cuadro & 1) && !luz_pend[0].act && !tun_cand && tun_f <= 0.0f;
+    if (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f) && !salta) {  /* (en el tunel no hay sol: sin el rayo) */
         float v[16], d[3], lq, sd, sa, so;
         luz_actual(1, v, d); lq = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
         /* lo que queda en la sombra: el ambiente de arriba frente al ambiente + el sol (de noche, casi nada) */
@@ -14377,7 +14381,7 @@ static void luces_rayos(matrix_t mc, int on)
         somb_oc[zr] += (h - somb_oc[zr]) * kz; somb_oo[zr] += ((R[0].res == 1 ? 1.0f : 0.0f) - somb_oo[zr]) * kz; somb_tz[zr] = t0;
         luz_dg_hit[0] += R[0].res != 0;
     }
-    if (!ns) for (i = 0; i < SOMB_N; i++) {                     /* (sin el rayo: al sol) */
+    if (!ns) for (i = 0; i < SOMB_N && !salta; i++) {           /* (sin el rayo: al sol; si se salta este cuadro, nada) */
         const float k = luz_k(dt * (1.0f / SOMB_VENTANA)); somb_oc[i] -= somb_oc[i] * k; somb_oo[i] -= somb_oo[i] * k;
     }
     else {   /* una zona sin rayo en SOMB_SOLA s (no deberia pasar con somb_turno; rayos que no cuentan): hacia sus vecinas con
@@ -14448,15 +14452,17 @@ static void luz_aplica(void)
     /* (Rev 3.9.11) lo de entrada de cada trozo la ultima vez que se calculo su tabla: si no se ha movido (LUZ_EPS), no se
        recalculan sus LUZ_NCL clases (en la sombra quieta, o con un solo tramo del coche cambiando; medido con -DDIAG_MS) */
     static float ap_a[LUZ_NB], ap_s[LUZ_NB], ap_dl[LUZ_NCL]; static uint16_t ap_f[LUZ_NB]; static uint32_t ap_l[LUZ_NB];
-    /* (Rev 3.9.11) solo la sombra (sin tunel): en cada llamada, los vertices pares o los impares de cada malla (ap_par), con lo
-       que cambio en esta llamada y en la anterior (ap_cb, ap_m0 / ap_m1): cada vertice cada 4 cuadros, como la Rev 3.9.6, pero
-       mezclados vertice a vertice y no por trozos (sin escalones entre trozos vecinos); el coste de rehacer el coche, la mitad */
-    static uint8_t ap_cb[LUZ_NB * LUZ_NCL]; static uint32_t ap_m0, ap_m1, ap_par; int par, paso;
+    /* (Rev 3.9.11, correccion 2) solo la sombra (sin tunel ni franja): la tabla va hacia lo calculado como mucho LUZ_PASO / 256
+       por llamada (una llamada cada 2 cuadros) y se rehacen TODOS los vertices de las casillas que cambian, sin pares / impares
+       (dejaban escalones de 8-14 % por vertice y trama): cada vertice se mueve 4/256 como mucho por cuadro y la rampa sale
+       continua (sombra entera, 0,6, en ~2 s; la de las ramas de SEQU, 0,1-0,2, en 0,3-0,7 s). Rehacerlos en todos los cuadros
+       costaba 0,81 ms en PALM s 4200-4500 (medido) */
+    int lim;
     const uint8_t *bn = luz_bin, *up = luz_bin + luz_tot, *cl = luz_bin + 2 * luz_tot;
     if (!luz_bin || !refl_ofs0 || !refl_pos || !refl_esp || !coche.ofs || (!lu && !luz_sucio)) return;
     if ((luz_cuadro & 1) && lu && luz_lut_ok && tf <= 0.0f && tun_sal <= 0.0f) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
     t0 = timer_us_gettime64();
-    t1 = 1; dlv = !luz_lut_ok;
+    t1 = 1; dlv = !luz_lut_ok; lim = luz_lut_ok && lu && tf <= 0.0f && tun_sal <= 0.0f;
     for (k = 0; k < LUZ_NCL; k++) { dl[k] = 1.0f / (1.0f + luz_dl[k]); dlv |= luz_dl[k] != ap_dl[k]; ap_dl[k] = luz_dl[k]; }   /* (el lado del sol ya va en refl_ofs0: coche_color) */
     for (b = 0; b < LUZ_NB; b++) {
         const float z = luz_z0 + (b + 0.5f) * dz, zz = z < zf ? zf : z > zt ? zt : z, zn = (b + 0.5f) * (1.0f / LUZ_NB);
@@ -14492,11 +14498,17 @@ static void luz_aplica(void)
             lb[j] = (uint16_t)(f > 1.9f ? 486 : f * 256.0f + 0.5f);
             /* cambia si se mueve 3/256 o mas, o vuelve a 1 (256), o hay franja; si no, se queda lo aplicado (luz_lut_ant) */
             dd = (int)lb[j] - (int)(luz_lut_ant[j] & 0x7FFF);
+            if (lim && !lf[b] && !(luz_lut_ant[j] & 0x8000) && (dd > LUZ_PASO || dd < -LUZ_PASO)) {   /* (solo sombra: LUZ_PASO por llamada) */
+                lb[j] = (uint16_t)((int)(luz_lut_ant[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF;
+            }
             c = !luz_lut_ok || dd >= 3 || dd <= -3 || (dd && lb[j] == 256) || lf[b] || (luz_lut_ant[j] & 0x8000);
             if (c) { luz_lut_ant[j] = lb[j] | (lf[b] ? 0x8000 : 0); mc0 |= 1u << b; }
             cb[j] = (uint8_t)c;
             if (t1) {                                           /* (el tipo 1, con su propia tabla) */
                 dd = (int)lb[j] - (int)(luz_lut1[j] & 0x7FFF);
+                if (lim && !lf[b] && !(luz_lut1[j] & 0x8000) && (dd > LUZ_PASO || dd < -LUZ_PASO)) {   /* (lb ya va limitado: luz_lut1 se queda atras solo si lo dejo) */
+                    lb[j] = (uint16_t)((int)(luz_lut1[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF;
+                }
                 c = !luz_lut_ok || dd >= 3 || dd <= -3 || (dd && lb[j] == 256) || lf[b] || (luz_lut1[j] & 0x8000);
                 if (c) { luz_lut1[j] = lb[j] | (lf[b] ? 0x8000 : 0); mc1 |= 1u << b; cb[j] |= 2; }
             }
@@ -14507,17 +14519,13 @@ static void luz_aplica(void)
 #ifdef DIAG_SOMB
     sb_ap++; sb_nc = nc; { sb_lb[0] = lb[4 * LUZ_NCL]; sb_lb[1] = lb[16 * LUZ_NCL]; sb_lb[2] = lb[28 * LUZ_NCL]; }
 #endif
-    par = 0; paso = 1;
-    if (luz_lut_ok && lu && tf <= 0.0f && tun_sal <= 0.0f && !dlv && !LUZ_TODOS) { par = (int)(ap_par++ & 1); paso = 2; }   /* (solo la sombra: la mitad) */
-    for (k = 0; k < LUZ_NB * LUZ_NCL; k++) { const uint8_t q = cb[k]; cb[k] |= ap_cb[k]; nc += !q && cb[k]; ap_cb[k] = paso > 1 ? q : 0; }
-    { const uint32_t q0 = mc0, q1 = mc1; mc0 |= ap_m0; mc1 |= ap_m1; ap_m0 = paso > 1 ? q0 : 0; ap_m1 = paso > 1 ? q1 : 0; }
     if (!nc) { luz_us_ap += (uint32_t)(timer_us_gettime64() - t0); return; }
     for (k = 0; k < cex_n; k++) {
         const cex_t *e = cex_m + k; const malla_t *m = coche.mallas + e->malla; vert_t *v = coche.verts + m->v0;
         const uint32_t p0 = refl_pos[k], *o0 = refl_ofs0 + p0, c0 = refl_esp[k], n = cex_n0[e->malla];
         uint32_t *ofs = coche.ofs + m->v0; const uint8_t bit = e->tipo == 1 ? 2 : 1; const uint16_t *tab = e->tipo == 1 ? luz_lut1 : luz_lut_ant;
         if (e->tipo < LUZ_TIPO0 || (luz_mk && !(luz_mk[k] & (e->tipo == 1 ? mc1 : mc0)))) continue;   /* (malla sin trozos que cambian) */
-        for (i = (uint32_t)par; i < n; i += (uint32_t)paso) {
+        for (i = 0; i < n; i++) {
             uint32_t f, j, q;
             b = bn[p0 + i]; j = b * LUZ_NCL + cl[p0 + i];
             if (!(cb[j] & bit)) continue;
