@@ -2,15 +2,19 @@
 en Linux con python3). Pide tu ISO de PS2 (OutRun 2006 Coast 2 Coast, PAL SLES-53998 v1.02) y una carpeta, rehace
 alli los datos de la demo desde la ISO (tools/regenera.py: horas) y escribe el GD-ROM de Dreamcast (tools/gdi.py):
 disc.gdi, track01.iso, track02.raw y track03.iso, con el 1ST_READ.BIN y el IP.BIN del paquete (programa/dc).
-Uso: outrun2dc.py [tu.iso] [carpeta] [--jobs N] [--bin 1ST_READ.BIN --ip IP.BIN] [--sin-dialogos]
+Uso: outrun2dc.py [tu.iso] [carpeta] [--jobs N] [--bin 1ST_READ.BIN --ip IP.BIN] [--sin-dialogos] [--solo-preflight]
 Sin la ISO o la carpeta, las pide con los dialogos de Windows (PowerShell) o, si no hay, por teclado.
-Se puede cortar (cerrar la ventana o Ctrl+C) y volver a lanzar con la misma ISO y carpeta: sigue donde iba.
+Antes de las horas de conversion, el preflight (tools/preflight.py, segundos): modulos, ffmpeg, las fuentes del paquete,
+las partes nativas, los scripts, el logo, la ISO (SYSTEM.CNF) y la carpeta (espacio, escritura, nombres Unicode); si
+algo falla, lo dice y no empieza. --solo-preflight: solo eso (con la ISO y la carpeta).
+Se puede cortar (cerrar la ventana o Ctrl+C) y volver a lanzar con la misma ISO y carpeta: sigue donde iba (los pasos
+de la conversion miran lo ya hecho en los datos; los de la entrega, ademas, sus marcas en trabajo/marcas/).
 En la carpeta: <carpeta>/OutRun2006_DC/ con el GDI, y trabajo/ (datos/ convertidos, registros; los intermedios se
 borran al acabar). No hace falta nada del PC (ni la decompilacion ni el recomp): todo sale de la ISO.
 Opcional: con <carpeta>/OutRun2006_DC/extras/splash_wave_remaster.mp3 y supneo.jpg, el selector de musica lleva una
 tarjeta mas, SPLASH WAVE REMASTER (tools/menu_musica.py y, en OUTRUN2SP, tools/fsp_musica.py, desde
 tools/regenera.py); sin ellos, nada."""
-import os, shutil, subprocess, sys, time
+import os, shutil, subprocess, sys, time, traceback
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(AQUI, 'tools') if os.path.isdir(os.path.join(AQUI, 'tools')) else os.path.join(AQUI, '..', 'tools')
@@ -85,30 +89,39 @@ def ram_gb():
         return 8.0
 
 def comprueba_iso(iso):
-    from ps2.iso import Iso
-    try: i = Iso(iso)
+    """Rev 3.9.14 (win_fuentes): la ISO es SLES_539.98 (OutRun 2006 Coast 2 Coast PAL); lee BOOT2, VER y VMODE de su SYSTEM.CNF y los
+    registra (informe y trabajo/registro/programa.txt); VER distinta de 1.02 o VMODE distinto de PAL: AVISO"""
+    import preflight
+    try: d, fich = preflight.system_cnf(iso)
     except Exception as e: raise SystemExit('no se puede leer la ISO %s: %s' % (iso, e))
-    if 'SYSTEM.CNF' not in i.fich or 'SLES_539.98' not in i.fich:
-        raise SystemExit('esta ISO no es OutRun 2006 Coast 2 Coast PAL (SLES-53998)')
-    o, s = i.fich['SYSTEM.CNF']; cnf = bytes(i.m[o:o + s]).decode('latin1')
-    if 'VER = 1.02' not in cnf:
-        informe('AVISO: la ISO no es la version 1.02 (SYSTEM.CNF: %s); los conversores estan hechos para la 1.02'
-                % ' '.join(cnf.split()))
-    i.m.close(); i.f.close()
+    if d is None or 'SLES_539.98' not in fich or 'SLES_539.98' not in d.get('BOOT2', ''):
+        raise SystemExit('esta ISO no es OutRun 2006 Coast 2 Coast PAL (SLES-53998): %s' %
+                         ('sin SYSTEM.CNF' if d is None else 'BOOT2 = %s' % d.get('BOOT2', '?')))
+    informe('ISO: SYSTEM.CNF BOOT2 = %s, VER = %s, VMODE = %s' % (d.get('BOOT2', '?'), d.get('VER', '?'), d.get('VMODE', '?')))
+    if d.get('VER') != '1.02':
+        informe('AVISO: la ISO no es la version 1.02 (VER = %s); los conversores estan hechos para la 1.02' % d.get('VER'))
+    if d.get('VMODE', 'PAL') != 'PAL': informe('AVISO: la ISO no es PAL (VMODE = %s)' % d.get('VMODE'))
+    return d
+
+def preflight(iso, car, logo, mod=False, ficheros=()):
+    """tools/preflight.py: segundos; si algo falla, SystemExit con la lista (antes de las horas de conversion)"""
+    import preflight as pf
+    pf.comprueba(iso, car, logo, mod=mod, informe=informe, ficheros=ficheros)
 
 def main():
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
         if a[k] in ('--jobs', '--bin', '--ip'): op[a[k][2:]] = a[k + 1]; k += 2
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
+        elif a[k] == '--solo-preflight': op['solo_preflight'] = True; k += 1
         else: pos.append(a[k]); k += 1
     informe('OutRun 2006 Coast 2 Coast para Dreamcast: GD-ROM desde tu ISO de PS2 (orc2cdc)')
     informe('')
     iso = pos[0] if pos else (pregunta('Ruta de tu ISO de PS2 (SLES-53998): ') if op.get('sin') else elige_iso())
     iso = os.path.abspath(iso)
     if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
-    comprueba_iso(iso)
     informe('ISO: %s' % iso)
+    comprueba_iso(iso)
     car = pos[1] if len(pos) > 1 else (pregunta('Carpeta de salida: ') if op.get('sin') else elige_carpeta())
     car = os.path.abspath(car)
     if os.path.basename(car) != SUB and not os.path.isfile(os.path.join(car, ESTADO)): car = os.path.join(car, SUB)
@@ -118,17 +131,15 @@ def main():
     _log[0] = os.path.join(W, 'registro', 'programa.txt')
     with open(os.path.join(car, ESTADO), 'w', encoding='utf-8') as f: f.write('iso=%s\n' % iso)
     informe('Carpeta: %s' % car)
+    comprueba_iso(iso)                                   # (otra vez, ya con el registro abierto: queda en programa.txt)
     primero = op.get('bin') or os.path.join(AQUI, 'dc', '1ST_READ.BIN')
     ip = op.get('ip') or os.path.join(AQUI, 'dc', 'IP.BIN')
-    for f in (primero, ip):
-        if not os.path.isfile(f): raise SystemExit('falta %s (paquete incompleto)' % f)
     # partes en C ya compiladas y el ffmpeg de imageio-ffmpeg (paquete de Windows)
     if os.path.isdir(os.path.join(AQUI, 'nativo')): os.environ['OR2_NATIVO'] = os.path.join(AQUI, 'nativo')
     os.environ['OR2_CACHE'] = os.path.join(W, 'cache')
-    libre = shutil.disk_usage(car).free / GB
-    hecho = os.path.isdir(D) and sum(os.path.getsize(os.path.join(D, x)) for x in os.listdir(D)) / GB or 0
-    if libre + hecho < 4:
-        informe('AVISO: solo hay %.1f GB libres en %s; hacen falta unos 4 GB' % (libre, car))
+    logo = logo_usuario()
+    preflight(iso, car, logo, ficheros=(primero, ip))    # (espacio, escritura y nombres Unicode de la carpeta, incluidos)
+    if op.get('solo_preflight'): informe('preflight correcto (--solo-preflight: no se convierte nada)'); return
     cpus = os.cpu_count() or 2
     jobs = int(op.get('jobs') or max(1, min(cpus, int(ram_gb() // 1.5), 16)))
     informe('Pasos a la vez: %d (%d nucleos, %.0f GB de RAM)' % (jobs, cpus, ram_gb()))
@@ -137,7 +148,6 @@ def main():
     informe('')
     import regenera, gdi
     t0 = time.time()
-    logo = logo_usuario()
     informe('Logo de las vallas de AMD: %s' % (logo or 'ninguno (solo se quitan las vallas)'))
     regenera.regenera(iso, D, W, jobs, informe=informe, extras=os.path.join(car, 'extras'), logo=logo)   # (paso opcional)
     regenera.limpia(W)
@@ -161,3 +171,5 @@ if __name__ == '__main__':
     except SystemExit as e:
         if e.code not in (None, 0):
             informe('\nERROR: %s' % e.code if isinstance(e.code, str) else '\nERROR (%s)' % e.code); sys.exit(1)
+    except Exception:                                    # (Rev 3.9.14 (win_fuentes): el traceback entero tambien en programa.txt)
+        informe('\nERROR inesperado:\n' + traceback.format_exc()); sys.exit(1)

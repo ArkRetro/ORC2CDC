@@ -60,6 +60,9 @@ git -C "$REPO" log -1 --format='demo de orc2cdc %h (%cs)' > "$G/dc/VERSION.txt"
 echo "== codigo"
 cp "$REPO"/tools/*.py "$G/tools/"; cp "$REPO"/tools/ps2/*.py "$G/tools/ps2/"
 cp "$REPO/demo/decor_tabla.h" "$G/tools/"                       # (tools/aligera.py: la tabla de la demo)
+# Rev 3.9.14 (win_fuentes): las fuentes del paquete (tools/fuentes.py; la DejaVu Sans Bold de la matricula, con su licencia): sin
+# ellas, tools/matricula.py buscaba /usr/share/fonts y fallaba en Windows a las ~17 h (docs/WINDOWS_FUENTES.md)
+mkdir -p "$G/tools/fuentes"; cp "$REPO"/tools/fuentes/* "$G/tools/fuentes/"
 mkdir -p "$G/tools/c"; cp "$REPO"/tools/c/{pvs,visible,musica,reflejo}.c "$G/tools/c/"
 cp "$REPO/windows/outrun2dc.py" "$G/"
 # LOGO=logo.png (Rev 3.9.7): el logo del usuario para las vallas de AMD (tools/vallas.py) en programa/logo/; es del
@@ -75,11 +78,15 @@ for f in OutRun2DC.bat LEEME.txt; do sed 's/\r*$/\r/' "$REPO/windows/$f" > "$P/$
     printf ' - programa/python: Python %s embebido de python.org (licencia en programa/python/LICENSE.txt).\r\n' $PYVER
     printf ' - programa/python/Lib/site-packages: %s, de PyPI; cada uno con su licencia en\r\n' "$RUEDAS"
     printf '   su carpeta *.dist-info. ffmpeg (imageio_ffmpeg/binaries) es software libre (GPL/LGPL, ffmpeg.org).\r\n'
+    printf ' - programa/tools/fuentes/DejaVuSans-Bold.ttf: DejaVu Sans Bold 2.37 (licencia Bitstream Vera, en\r\n'
+    printf '   programa/tools/fuentes/LICENSE).\r\n'
     printf ' - programa/nativo: tools/c de orc2cdc compilado con mingw-w64 (estatico, con winpthreads).\r\n'
     printf ' - programa/nativo/pvrtex.exe: pvrtex de KallistiOS (utils/pvrtex), LGPL por el codigo de FFmpeg que lleva;\r\n'
     printf '   su codigo fuente, tal cual se compila, en programa/fuentes/pvrtex.zip.\r\n\r\n'
     printf '==== Licencia de KallistiOS ====\r\n'; sed 's/\r*$/\r/' "$KOS/doc/LICENSE.md"
 } > "$P/LICENCIAS.txt"
+# comprobacion: las fuentes del paquete abren y dibujan (tools/fuentes.py, con el Python de aqui)
+python3 -I "$G/tools/fuentes.py" > /dev/null || { echo "las fuentes de $G/tools/fuentes no valen" >&2; exit 1; }
 # comprobacion: en el paquete no hay nada del disco (ni datos convertidos ni la ISO)
 if find "$P" \( -iname '*.iso' -o -iname '*.DAT' -o -iname '*.ADP' -o -iname '*.VQV' -o -iname '*.PAK' -o -iname '*.gdi' \) | grep -q .; then
     echo "el paquete lleva ficheros de datos" >&2; exit 1

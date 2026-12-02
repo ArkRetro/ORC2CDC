@@ -27,9 +27,12 @@ Como:
 import os, re, sys, hashlib
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import remip, aligera, vq
+import remip, aligera, vq, fuentes
 
-FUENTE = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+# Rev 3.9.14 (win_fuentes): la fuente va en el paquete (tools/fuentes/, tools/fuentes.py); hasta la 3.9.14 era la ruta de Linux
+# /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf, que en Windows no existe ("OSError: cannot open resource" en el
+# paso 5 de la entrega, docs/WINDOWS_FUENTES.md). El mismo fichero (sha1 en fuentes.PAQUETE): las mismas texturas
+FUENTE = 'DejaVuSans-Bold.ttf'
 SS = 8                                                           # supermuestreo del texto
 
 
@@ -81,7 +84,7 @@ def caja_clara(a):
 
 def pinta(a, texto):
     """imagen derecha (h, w, 4) -> la misma con el texto nuevo, o None si no tiene fondo claro"""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
     cj = caja_clara(a)
     if cj is None: return None
     x0, y0, x1, y1 = cj
@@ -104,7 +107,7 @@ def pinta(a, texto):
     tinta = np.median(reg[lum <= np.percentile(lum, 8)], 0)
     if (fondo @ [0.3, 0.59, 0.11]) - (tinta @ [0.3, 0.59, 0.11]) < 60: tinta = np.array([20.0, 20, 20])
     W, H = (x1 - x0) * SS, (y1 - y0) * SS
-    f = ImageFont.truetype(FUENTE, 100)
+    f = fuentes.cargar(FUENTE, 100)                                # (cache: una sola vez por proceso)
     bb = f.getbbox(texto); tw, th = bb[2] - bb[0], bb[3] - bb[1]
     m = Image.new('L', (tw + 8, th + 8)); ImageDraw.Draw(m).text((4 - bb[0], 4 - bb[1]), texto, font=f, fill=255)
     alto = int(round(H * 0.72)); ancho = min(int(round(W * 0.90)), int(round((tw + 8) * alto / (th + 8) * 0.85)))
@@ -152,28 +155,37 @@ def trata(b, texto, nombre='', info=None):
     d = remip.parte(b); zr = (float(d['V']['p'][:, 2].min()), float(d['V']['p'][:, 2].max())); b0 = d['blob0']
     nb = bytearray(b); hechas = []
     for t, (w, h, fmt, li, off, tam) in enumerate(d['texs']):
-        if w < 2 * h: continue
-        mallas = planas(d, t, zr)
-        if not mallas: continue
-        orig = bytes(b[b0 + off:b0 + off + tam])
-        a = aligera.base(orig, w, h, fmt)
-        rev, esp = orientacion(d, mallas)
-        der = a[::-1] if rev else a
-        der = der[:, ::-1] if esp else der
-        if ya_pintada(np.ascontiguousarray(der), texto): return None, 'ya'
-        clave = hashlib.sha1(orig + bytes([rev, esp]) + texto.encode() + str((w, h, fmt)).encode()).digest()
-        if clave not in CACHE:
-            p = pinta(np.ascontiguousarray(der), texto)
-            if p is None: CACHE[clave] = None
-            else:
-                q = p[:, ::-1] if esp else p
-                q = np.ascontiguousarray(q[::-1] if rev else q)
-                CACHE[clave] = (codifica(q, w, h, fmt, orig), p, np.ascontiguousarray(der))
-        r = CACHE[clave]
+        try: r = _textura(b, d, zr, b0, t, w, h, fmt, off, tam, texto)
+        except Exception as e:                                   # (el registro dice que coche y que textura)
+            e.add_note('matricula.py: %s, textura %d (%dx%d, formato 0x%x)' % (nombre or '?', t, w, h, fmt)); raise
+        if r == 'ya': return None, 'ya'
         if r is None: continue
-        nb[b0 + off:b0 + off + tam] = r[0]
-        hechas.append((t, rev, esp, r[2], aligera.base(r[0], w, h, fmt)[::-1 if rev else 1][:, ::-1 if esp else 1], len(mallas)))
+        hechas.append(r[0]); nb[b0 + off:b0 + off + tam] = r[1]
     return (bytes(nb) if hechas else None), hechas
+
+
+def _textura(b, d, zr, b0, t, w, h, fmt, off, tam, texto):
+    """una textura de un coche: None (no es la matricula), 'ya' (ya pintada) o (fila de hechas, bytes nuevos)"""
+    if w < 2 * h: return None
+    mallas = planas(d, t, zr)
+    if not mallas: return None
+    orig = bytes(b[b0 + off:b0 + off + tam])
+    a = aligera.base(orig, w, h, fmt)
+    rev, esp = orientacion(d, mallas)
+    der = a[::-1] if rev else a
+    der = der[:, ::-1] if esp else der
+    if ya_pintada(np.ascontiguousarray(der), texto): return 'ya'
+    clave = hashlib.sha1(orig + bytes([rev, esp]) + texto.encode() + str((w, h, fmt)).encode()).digest()
+    if clave not in CACHE:
+        p = pinta(np.ascontiguousarray(der), texto)
+        if p is None: CACHE[clave] = None
+        else:
+            q = p[:, ::-1] if esp else p
+            q = np.ascontiguousarray(q[::-1] if rev else q)
+            CACHE[clave] = (codifica(q, w, h, fmt, orig), p, np.ascontiguousarray(der))
+    r = CACHE[clave]
+    if r is None: return None
+    return (t, rev, esp, r[2], aligera.base(r[0], w, h, fmt)[::-1 if rev else 1][:, ::-1 if esp else 1], len(mallas)), r[0]
 
 
 def main():
@@ -187,8 +199,9 @@ def main():
     filas = []
     for f in sorted(os.listdir(E)):
         if not re.fullmatch(r'COCHE\d\dL?\.DAT', f): continue
-        b = open(os.path.join(E, f), 'rb').read()
+        with open(os.path.join(E, f), 'rb') as fp: b = fp.read()
         if b[:4] != b'ORD7': continue
+        print('%s: ...' % f, flush=True)                         # (si falla, el registro dice en que coche)
         nb, hechas = trata(b, texto, f)
         if hechas == 'ya': print('%s: ya lleva %s' % (f, texto)); continue
         for t, rev, esp, antes, despues, nm in hechas:
@@ -205,7 +218,7 @@ def main():
             yy = i * (A // 4 + 8); dr.text((4, yy + 40), '%s t%d' % (f, t), fill=(255, 255, 0))
             for j, z in enumerate((x, y)):
                 im.paste(Image.fromarray(z[..., :3]).resize((A, A // 4), Image.NEAREST), (250 + j * (A + 8), yy))
-        im.save(hoja)
+        im.save(hoja); im.close()
 
 
 if __name__ == '__main__':

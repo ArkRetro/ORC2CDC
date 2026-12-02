@@ -81,20 +81,20 @@ def py(*a): return [sys.executable, '-u'] + [str(x) for x in a]
 def voces_163(D):
     """Rev 2.9.3: VOCES.DAT con la voz 0x163 (la respuesta a la bocina, de HC.PAK); los de antes se rehacen"""
     try:
-        d = open(os.path.join(D, 'VOCES.DAT'), 'rb').read(); n, om = struct.unpack_from('<2I', d, 4)
+        d = lee(os.path.join(D, 'VOCES.DAT')); n, om = struct.unpack_from('<2I', d, 4)
         return any(struct.unpack_from('<H', d, om + 20 * k)[0] == 0x163 for k in range(n))
     except (OSError, struct.error): return False
 
 def tiene(D, f, marca):
     """Rev 2.9.4: el fichero f de D lleva la marca (los de antes se rehacen: GOALT.DAT sin T_MEJOR, TABLERO.DAT sin LST1)"""
-    try: return marca in open(os.path.join(D, f), 'rb').read()
+    try: return marca in lee(os.path.join(D, f))
     except OSError: return False
 
 def coches_rebajados(D):
     """Rev 2.9.6: COCHE00.DAT (el 360 Spider) sin la 512x256 del salpicadero = convertido con --rebaja; los de antes se
     rehacen (el unico coche con una textura de ese tamano es ese)"""
     try:
-        b = open(os.path.join(D, 'COCHE00.DAT'), 'rb').read()
+        b = lee(os.path.join(D, 'COCHE00.DAT'))
         if b[:4] != b'ORD7': return True
         import pvs
         d = pvs.lee(os.path.join(D, 'COCHE00.DAT'))
@@ -105,7 +105,7 @@ def coches_visibles(D):
     """Rev 2.9.7: los coches ligeros de la carrera (COCHEnnL.DAT de conv_coche.py --visible, C2: el 360 Spider con unos
     8900 vertices en el fichero; el completo COCHEnn.DAT, 12307): sin ellos (datos de antes) se rehacen los coches"""
     try:
-        b = open(os.path.join(D, 'COCHE00L.DAT'), 'rb').read(12)
+        with open(os.path.join(D, 'COCHE00L.DAT'), 'rb') as f: b = f.read(12)
         return b[:4] == b'ORD7' and struct.unpack_from('<I', b, 8)[0] < 10500
     except (OSError, struct.error): return False
 
@@ -115,9 +115,9 @@ def cielo_liso(D, f):
     cupula del fundido del cielo salia a franjas de un color en los cambios de etapa). None si no se puede leer"""
     try:
         import numpy as np, pak_union
-        b = open(os.path.join(D, f), 'rb').read()
+        b = lee(os.path.join(D, f))
         if b[:4] == b'PAKD':
-            b = pak_union.recompone(b, open(os.path.join(D, b[20:36].rstrip(b'\0').decode()), 'rb').read())
+            b = pak_union.recompone(b, lee(os.path.join(D, b[20:36].rstrip(b'\0').decode())))
         if b[:4] != b'ORD7': return None
         h = struct.unpack_from('<13I', b, 4); nm, nv, nt = h[0], h[1], h[4]; c0, c1 = h[8], h[9]
         M = np.frombuffer(b, np.dtype([('c', '<f4', 4), ('v0', '<u4'), ('n', '<u4'), ('t', '<i4'), ('nodo', '<i4')]), nm, 56 + 24 * nt)
@@ -168,7 +168,7 @@ def recupera_uniones(D, W, informe=print):
         P = mmap.mmap(fp.fileno(), 0, access=mmap.ACCESS_READ)
         for f in sorted(os.listdir(D)):
             if not (f.startswith('BK') and f[2:-4].isdigit() and f.endswith('.DAT')): continue
-            b = open(os.path.join(D, f), 'rb').read()
+            b = lee(os.path.join(D, f))
             if b[:4] != b'PAKD' or b[20:36].rstrip(b'\0') != b'UNIONES.PAK': continue
             dst = os.path.join(u0 if int(f[2:-4]) < 15 else u, f)
             if not os.path.isfile(dst):
@@ -369,11 +369,57 @@ def interno(a):
 # ---------------------------------------------------------------- principal
 MATRICULA = 'BL-05-TE'                                            # (tools/matricula.py; DESVIACION pedida)
 
+def lee(p):
+    """los bytes de un fichero, cerrado al volver (Rev 3.9.14 (win_fuentes): en el proceso de 17 h, nada de open().read() sueltos)"""
+    with open(p, 'rb') as f: return f.read()
+
+def iguales(a, b):
+    return os.path.isfile(a) and os.path.isfile(b) and os.path.getsize(a) == os.path.getsize(b) and lee(a) == lee(b)
+
+def registra_fallo(W, nombre, cmd, reg, informe=print, extra=''):
+    """Rev 3.9.14 (win_fuentes): un paso que falla queda en trabajo/registro/errores.txt y en el informe con el script, el paso, su
+    registro y el final del error (el traceback del subproceso, con el recurso que procesaba: el fichero, la textura o,
+    si es una fuente, su ruta exacta)"""
+    script = next((os.path.basename(x) for x in cmd if str(x).endswith('.py')), os.path.basename(str(cmd[0])) if cmd else '?')
+    try:
+        with open(reg, encoding='utf-8', errors='replace') as f: ls = f.read().splitlines()
+    except OSError: ls = []
+    i = max((k for k, l in enumerate(ls) if l.startswith('Traceback')), default=max(0, len(ls) - 15))
+    cola = [l for l in ls[i:] if l.strip()][-40:]
+    texto = ['%s FALLO del paso %s (script %s)' % (time.strftime('%Y-%m-%d %H:%M:%S'), nombre, script),
+             '  orden: %s' % ' '.join(str(x) for x in cmd), '  registro: %s' % reg] + (['  ' + extra] if extra else []) + \
+            ['  | ' + l for l in cola]
+    try:
+        os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
+        with open(os.path.join(W, 'registro', 'errores.txt'), 'a', encoding='utf-8') as f: f.write('\n'.join(texto) + '\n\n')
+    except OSError: pass
+    for l in texto[:1] + texto[2:3] + texto[-12:] if len(texto) > 3 else texto: informe(l)
+
+def ejecuta_post(W, env, nombre, cmd, informe, ultimas=1):
+    """un paso de despues (entrega, menu_config): su registro en trabajo/registro/<nombre>.txt; si falla, registra_fallo y
+    SystemExit con el script, el paso y el registro"""
+    reg = os.path.join(W, 'registro', nombre + '.txt')
+    with open(reg, 'w', encoding='utf-8', errors='replace') as log:
+        log.write('$ %s\n' % ' '.join(str(x) for x in cmd)); log.flush()
+        rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, cwd=W).returncode
+        if rc: log.write('\nFALLO: %s salida %d\n' % (os.path.basename(str(cmd[2])) if len(cmd) > 2 else cmd[0], rc))
+    if rc:
+        registra_fallo(W, nombre, cmd, reg, informe)
+        raise SystemExit('FALLO %s (%s; ver %s y %s)' % (nombre, next((os.path.basename(x) for x in cmd if str(x).endswith('.py')), cmd[0]),
+                                                       reg, os.path.join(W, 'registro', 'errores.txt')))
+    with open(reg, encoding='utf-8', errors='replace') as f: ls = f.read().splitlines()
+    for l in ls[len(ls) - ultimas:] if ultimas else []: informe(l)
+
+# los modulos de tools/ que usan los pasos de la entrega (su sha1 va en la version de cada marca: trabajo/marcas/)
+COMUNES = ['remip.py', 'vq.py', 'aligera.py', 'pak_union.py', 'modelo.py', 'vram.py', 'marcas.py']
+
 def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     """Rev 3.4 (agente win2): los pasos de la entrega sobre una carpeta de datos ya hecha (despues de remip.py), en su
     orden (docs/PARIDAD.md, 2026-11-28). No necesitan la ISO (windows/outrun_taxi.py los pasa tambien sin ella). Cada
-    uno mira su marca en los propios ficheros (no en trabajo/: con los datos de un GD-ROM o etapas rehechas, una marca en
-    trabajo/ mentiria): pasados otra vez sobre unos datos ya hechos, no cambian nada.
+    uno mira su marca en los propios ficheros: pasados otra vez sobre unos datos ya hechos, no cambian nada.
+    Rev 3.9.14 (win_fuentes) (docs/WINDOWS_FUENTES.md): ademas, checkpoints (tools/marcas.py): cada paso acabado bien deja su marca en
+    trabajo/marcas/ con la version de su script y de sus entradas y la huella de los datos antes y despues; al volver a
+    lanzar con la misma carpeta se sigue desde el primer paso que no esta hecho.
     1. tools/aligera.py: decoracion -15 %, fachadas de PALM nitidas (aligera.PALM_NITIDAS, por defecto), carteles de la
        carretera y farolas de las bifurcaciones -50 % y muros de las bifurcaciones a 32x32.
     2. tools/cielos_bk.py: los cielos de las uniones de mas de 64 a 64x32 VQ (los tres paquetes de uniones).
@@ -381,7 +427,7 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     4. tools/vallas.py (Rev 3.9.7): fuera las vallas de Vodafone, Shell, Bridgestone y Olympus con sus soportes y, con
        logo, el logo del usuario en las de AMD (repetible: con los datos ya hechos sale lo mismo).
     5. tools/matricula.py --texto MATRICULA (Rev 3.9.7): la matricula en los coches del jugador (en el Mod tambien el
-       taxi, solo sus texeles); un coche que ya la lleva no se toca.
+       taxi, solo sus texeles); un coche que ya la lleva no se toca. La fuente, la del paquete (tools/fuentes.py).
     6. tools/conv_cascadas.py: CASCADAS.DAT (agua que corre: las UV de las cascadas de NIAG...), con la ISO de OR2_ISO.
     7. tools/pvs_original.py (Rev 3.9.11), con la ISO: EAST y EAST_R (SEG33, SEG65 sueltos), MAYA y MAYA_R (SEG29,
        SEG61) y MACH y su variante de mision (SEG27, SEG59; Rev 3.9.13), con los fondos grandes solo en las secciones
@@ -392,77 +438,76 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     9. tools/lamparas_tunel.py (Rev 3.9.13): LAMPARAS.DAT, la s de cada lampara de los tuneles (LASV, SNOW, ALAS, MAYA)
        sacada de las mallas de su resplandor.
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
+    import marcas
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     if env is None:
         env = dict(os.environ); env.update(PYTHONDONTWRITEBYTECODE='1', OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1',
                                            MKL_NUM_THREADS='1', PYTHONIOENCODING='utf-8', PYTHONUTF8='1', PYTHONHASHSEED='0')
     if post is None:
-        def post(nombre, cmd, ultimas=1):
-            reg = os.path.join(W, 'registro', nombre + '.txt')
-            with open(reg, 'w', encoding='utf-8', errors='replace') as log:
-                log.write('$ %s\n' % ' '.join(cmd)); log.flush()
-                if subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, cwd=W).returncode:
-                    raise SystemExit('FALLO %s (ver %s)' % (nombre, reg))
-            ls = open(reg, encoding='utf-8', errors='replace').read().splitlines()
-            for l in ls[len(ls) - ultimas:] if ultimas else []: informe(l)
+        def post(nombre, cmd, ultimas=1): ejecuta_post(W, env, nombre, cmd, informe, ultimas)
+    T = lambda x: os.path.join(TOOLS, x)
+    iso = env.get('OR2_ISO') or os.environ.get('OR2_ISO')
+    con_iso = bool(iso and os.path.isfile(iso))
+    def saca(t):                                         # lo de t/ (o t/sal/) a D
+        if os.path.isdir(t):
+            for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f))
+
     # 1. fps3 + recorte (tools/aligera.py): decoracion -15 %, fachadas de PALM nitidas (aligera.PALM_NITIDAS, por
     #    defecto), carteles de la carretera y farolas de las bifurcaciones -50 % y muros de las bifurcaciones a 32x32
-    informe('== aligerado: decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros a 32x32 (tools/aligera.py)')
-    post('aligera', py(os.path.join(TOOLS, 'aligera.py'), '--datos', D, D, os.path.join(W, 'aligera')), 2)
-    borra(os.path.join(W, 'aligera'))
+    def aligerado():
+        informe('== aligerado: decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros a 32x32 (tools/aligera.py)')
+        post('aligera', py(T('aligera.py'), '--datos', D, D, os.path.join(W, 'aligera')), 2)
+        borra(os.path.join(W, 'aligera'))
     # 2. los cielos de las uniones de mas de 64 a 64x32 VQ (tools/cielos_bk.py: los tres paquetes de uniones)
-    informe('== cielos de las uniones a 64x32 VQ (tools/cielos_bk.py)')
-    t = os.path.join(W, 'cielos'); borra(t)
-    cpu = env.get('PYTHON_CPU_COUNT'); env['PYTHON_CPU_COUNT'] = str(jobs)
-    try: post('cielos', py(os.path.join(TOOLS, 'cielos_bk.py'), D, os.path.join(t, 'sal'), os.path.join(t, 'tmp')), 1)
-    finally:
-        if cpu is None: env.pop('PYTHON_CPU_COUNT', None)
-        else: env['PYTHON_CPU_COUNT'] = cpu
-    if os.path.isdir(os.path.join(t, 'sal')):
-        for f in os.listdir(os.path.join(t, 'sal')): os.replace(os.path.join(t, 'sal', f), os.path.join(D, f))
-    borra(t)
+    def cielos():
+        informe('== cielos de las uniones a 64x32 VQ (tools/cielos_bk.py)')
+        t = os.path.join(W, 'cielos'); borra(t)
+        cpu = env.get('PYTHON_CPU_COUNT'); env['PYTHON_CPU_COUNT'] = str(jobs)
+        try: post('cielos', py(T('cielos_bk.py'), D, os.path.join(t, 'sal'), os.path.join(t, 'tmp')), 1)
+        finally:
+            if cpu is None: env.pop('PYTHON_CPU_COUNT', None)
+            else: env['PYTHON_CPU_COUNT'] = cpu
+        saca(os.path.join(t, 'sal')); borra(t)
     # 3. MAYA (SEG29): la piramide entera (tools/pvs_nodo_entero.py, Rev 2.9.9.e); SEG29 queda suelto (ORD7), como en
     #    la entrega; si ya estaba hecho, el fichero sale igual y no se cambia
-    informe('== MAYA: la piramide entera en la PVS de SEG29 (tools/pvs_nodo_entero.py)')
-    t = os.path.join(W, 'maya'); borra(t); os.makedirs(t)
-    import pak_union
-    b = open(os.path.join(D, 'SEG29.DAT'), 'rb').read()
-    if b[:4] == b'PAKD': b = pak_union.recompone(b, open(os.path.join(D, b[20:36].rstrip(b'\0').decode()), 'rb').read())
-    with open(os.path.join(t, 'SEG29.DAT'), 'wb') as f: f.write(b)
-    post('maya', py(os.path.join(TOOLS, 'pvs_nodo_entero.py'), os.path.join(t, 'SEG29.DAT'), os.path.join(t, 'SEG29N.DAT')), 1)
-    n2 = open(os.path.join(t, 'SEG29N.DAT'), 'rb').read()
-    if n2 != b or open(os.path.join(D, 'SEG29.DAT'), 'rb').read(4) != b'ORD7':
-        os.replace(os.path.join(t, 'SEG29N.DAT'), os.path.join(D, 'SEG29.DAT'))
-    else: informe('  ya estaba')
-    borra(t)
+    def maya():
+        informe('== MAYA: la piramide entera en la PVS de SEG29 (tools/pvs_nodo_entero.py)')
+        t = os.path.join(W, 'maya'); borra(t); os.makedirs(t)
+        import pak_union
+        b = lee(os.path.join(D, 'SEG29.DAT'))
+        if b[:4] == b'PAKD': b = pak_union.recompone(b, lee(os.path.join(D, b[20:36].rstrip(b'\0').decode())))
+        with open(os.path.join(t, 'SEG29.DAT'), 'wb') as f: f.write(b)
+        post('maya', py(T('pvs_nodo_entero.py'), os.path.join(t, 'SEG29.DAT'), os.path.join(t, 'SEG29N.DAT')), 1)
+        n2 = lee(os.path.join(t, 'SEG29N.DAT'))
+        if n2 != b or lee(os.path.join(D, 'SEG29.DAT'))[:4] != b'ORD7':
+            os.replace(os.path.join(t, 'SEG29N.DAT'), os.path.join(D, 'SEG29.DAT'))
+        else: informe('  ya estaba')
+        borra(t)
     # 4. vallas de patrocinadores (tools/vallas.py, DESVIACION pedida por el usuario): solo los ficheros que cambian
-    informe('== vallas: fuera Vodafone, Shell, Bridgestone y Olympus; %s (tools/vallas.py)' %
-            ('el logo del usuario en las de AMD' if logo else 'sin logo: las de AMD se quedan'))
-    t = os.path.join(W, 'vallas'); borra(t)
-    post('vallas', py(os.path.join(TOOLS, 'vallas.py'), D, os.path.join(t, 'sal'), os.path.join(t, 'tmp'),
-                      *(['--logo', os.path.abspath(logo)] if logo else [])), 2)
-    if os.path.isdir(os.path.join(t, 'sal')):
-        for f in os.listdir(os.path.join(t, 'sal')): os.replace(os.path.join(t, 'sal', f), os.path.join(D, f))
-    borra(t)
-    # 5. la matricula en los coches del jugador (tools/matricula.py, DESVIACION pedida por el usuario)
-    informe('== matricula %s en los coches del jugador (tools/matricula.py)' % MATRICULA)
-    t = os.path.join(W, 'matricula'); borra(t)
-    post('matricula', py(os.path.join(TOOLS, 'matricula.py'), D, t, '--texto', MATRICULA), 0)
-    n = 0
-    if os.path.isdir(t):
-        for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f)); n += 1
-    informe('  %d coches cambian' % n)
-    borra(t)
+    def vallas():
+        informe('== vallas: fuera Vodafone, Shell, Bridgestone y Olympus; %s (tools/vallas.py)' %
+                ('el logo del usuario en las de AMD' if logo else 'sin logo: las de AMD se quedan'))
+        t = os.path.join(W, 'vallas'); borra(t)
+        post('vallas', py(T('vallas.py'), D, os.path.join(t, 'sal'), os.path.join(t, 'tmp'),
+                          *(['--logo', os.path.abspath(logo)] if logo else [])), 2)
+        saca(os.path.join(t, 'sal')); borra(t)
+    # 5. la matricula en los coches del jugador (tools/matricula.py, DESVIACION pedida por el usuario); Rev 3.9.14 (win_fuentes): con
+    #    la fuente del paquete (tools/fuentes.py; antes la de /usr/share/fonts, que en Windows no esta)
+    def matricula():
+        informe('== matricula %s en los coches del jugador (tools/matricula.py)' % MATRICULA)
+        t = os.path.join(W, 'matricula'); borra(t)
+        post('matricula', py(T('matricula.py'), D, t, '--texto', MATRICULA), 0)
+        n = len(os.listdir(t)) if os.path.isdir(t) else 0
+        saca(t); informe('  %d coches cambian' % n); borra(t)
     # 6. agua que corre (tools/conv_cascadas.py): CASCADAS.DAT, las UV animadas de las cascadas de NIAG y el agua de
     #    LASV, AMAZ y SEG30 (animacion 48 del original), sobre las etapas ya hechas de D; necesita la ISO (OR2_ISO)
-    iso = env.get('OR2_ISO') or os.environ.get('OR2_ISO')
-    if iso and os.path.isfile(iso):
+    def cascadas():
+        if not con_iso: informe('AVISO: sin la ISO (OR2_ISO) no se hace CASCADAS.DAT: el agua de las etapas queda quieta'); return
         informe('== agua que corre: CASCADAS.DAT (tools/conv_cascadas.py)')
         t = os.path.join(W, 'cascadas'); borra(t)
-        post('cascadas', py(os.path.join(TOOLS, 'conv_cascadas.py'), iso, D, t), 1)
+        post('cascadas', py(T('conv_cascadas.py'), iso, D, t), 1)
         if os.path.isfile(os.path.join(t, 'CASCADAS.DAT')): os.replace(os.path.join(t, 'CASCADAS.DAT'), os.path.join(D, 'CASCADAS.DAT'))
         borra(t)
-    else: informe('AVISO: sin la ISO (OR2_ISO) no se hace CASCADAS.DAT: el agua de las etapas queda quieta')
     # 7. EAST y EAST_R (SEG33, SEG65; Rev 3.9.11), MAYA y MAYA_R (SEG29, SEG61) y MACH y su variante (SEG27, SEG59;
     #    Rev 3.9.13): los fondos de mas de 200 m de radio solo en las secciones en las que los dibuja el original y
     #    VISO.DAT de esas etapas con los nodos de ahora (tools/pvs_original.py; las losas de EAST, las estructuras sueltas
@@ -470,51 +515,72 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     #    Rev 3.9.14: tambien la piramide del cerro y el cerro de MAYA / MAYA_R (pvs_original.GRUPOS), que el original no
     #    dibuja desde la entrada: sin la piramide flotando con huecos de cielo debajo
     #    Repetible: sobre datos ya hechos sale lo mismo; necesita la ISO
-    if iso and os.path.isfile(iso):
+    def east():
+        if not con_iso: informe('AVISO: sin la ISO (OR2_ISO) EAST, MAYA y MACH siguen con fondos que no tocan (tools/pvs_original.py)'); return
         informe('== EAST, MAYA y MACH: fondos y VISO.DAT con las mascaras del original (tools/pvs_original.py)')
         t = os.path.join(W, 'east'); borra(t)
-        post('east', py(os.path.join(TOOLS, 'pvs_original.py'), iso, D, t, '33', '65', '29', '61', '27', '59'), 4)
-        for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f))
-        borra(t)
-    else: informe('AVISO: sin la ISO (OR2_ISO) EAST, MAYA y MACH siguen con fondos que no tocan (tools/pvs_original.py)')
+        post('east', py(T('pvs_original.py'), iso, D, t, '33', '65', '29', '61', '27', '59'), 4)
+        saca(t); borra(t)
     # 8. la sombra horneada (tools/sombra_ruta.py, Rev 3.9.12; DESVIACION pedida, docs/PARIDAD.md "Sombra horneada en la
     #    ruta"): SOMBRA.DAT con la luz del sol en la ruta de cada etapa de OUTRUN2SP contra su geometria opaca y de recorte;
     #    la ultima, porque mira la geometria ya hecha. Repetible: con los mismos datos sale el mismo fichero
-    informe('== sombra del sol horneada en la ruta de OUTRUN2SP: SOMBRA.DAT (tools/sombra_ruta.py)')
-    t = os.path.join(W, 'sombra'); borra(t)
-    post('sombra', py(os.path.join(TOOLS, 'sombra_ruta.py'), D, t, '--jobs', max(1, jobs)), 1)
-    if os.path.isfile(os.path.join(t, 'SOMBRA.DAT')):
-        if os.path.isfile(os.path.join(D, 'SOMBRA.DAT')) and open(os.path.join(D, 'SOMBRA.DAT'), 'rb').read() == open(os.path.join(t, 'SOMBRA.DAT'), 'rb').read():
-            informe('  ya estaba')
-        else: os.replace(os.path.join(t, 'SOMBRA.DAT'), os.path.join(D, 'SOMBRA.DAT'))
-    borra(t)
+    def una(nombre, script, sal, *args):
+        t = os.path.join(W, nombre); borra(t)
+        post(nombre, py(T(script), D, t, *args), 1)
+        if os.path.isfile(os.path.join(t, sal)):
+            if iguales(os.path.join(D, sal), os.path.join(t, sal)): informe('  ya estaba')
+            else: os.replace(os.path.join(t, sal), os.path.join(D, sal))
+        borra(t)
+    def sombra():
+        informe('== sombra del sol horneada en la ruta de OUTRUN2SP: SOMBRA.DAT (tools/sombra_ruta.py)')
+        una('sombra', 'sombra_ruta.py', 'SOMBRA.DAT', '--jobs', max(1, jobs))
     # 9. las lamparas de los tuneles (tools/lamparas_tunel.py, Rev 3.9.13; DESVIACION pedida, docs/PARIDAD.md "Sombras y
     #    luces de tunel sobre el coche"): LAMPARAS.DAT con la s de cada lampara. Repetible
-    informe('== lamparas de los tuneles: LAMPARAS.DAT (tools/lamparas_tunel.py)')
-    t = os.path.join(W, 'lamparas'); borra(t)
-    post('lamparas', py(os.path.join(TOOLS, 'lamparas_tunel.py'), D, t), 1)
-    if os.path.isfile(os.path.join(t, 'LAMPARAS.DAT')):
-        if os.path.isfile(os.path.join(D, 'LAMPARAS.DAT')) and open(os.path.join(D, 'LAMPARAS.DAT'), 'rb').read() == open(os.path.join(t, 'LAMPARAS.DAT'), 'rb').read():
-            informe('  ya estaba')
-        else: os.replace(os.path.join(t, 'LAMPARAS.DAT'), os.path.join(D, 'LAMPARAS.DAT'))
-    borra(t)
-
+    def lamparas():
+        informe('== lamparas de los tuneles: LAMPARAS.DAT (tools/lamparas_tunel.py)')
+        una('lamparas', 'lamparas_tunel.py', 'LAMPARAS.DAT')
+    import fuentes
+    v_iso = marcas.version_fichero(iso) if con_iso else 'sin iso'
+    V = lambda scripts, *x: marcas.version(scripts + COMUNES + ['regenera.py'], *x)
+    pasos = [('aligera', V(['aligera.py', 'decor_tabla.h']), aligerado),
+             ('cielos', V(['cielos_bk.py']), cielos),
+             ('maya', V(['pvs_nodo_entero.py', 'pvs.py']), maya),
+             ('vallas', V(['vallas.py'], marcas.version_fichero(logo)), vallas),
+             ('matricula', V(['matricula.py', 'fuentes.py', str(fuentes.CARPETA / 'DejaVuSans-Bold.ttf')], MATRICULA), matricula),
+             ('cascadas', V(['conv_cascadas.py'], v_iso), cascadas),
+             ('east', V(['pvs_original.py', 'pvs.py'], v_iso), east),
+             ('sombra', V(['sombra_ruta.py']), sombra),
+             ('lamparas', V(['lamparas_tunel.py']), lamparas)]
+    marcas.Marcas(D, W, 'entrega', informe).ejecuta(pasos)
 
 def menu_config(iso, D, W, informe=print, post=None):
     """Rev 3.9.7: la pantalla PAUSA con CONFIGURACION y CONTROLES y sus textos en el MENU.DAT de D (tools/menu_config.py,
     con un MENU.DAT recien convertido de la ISO por tools/conv_menu.py; lo demas del de D, la tarjeta de la musica
-    incluida, se queda). Repetible: con la PAUSA ya puesta sale el mismo fichero."""
+    incluida, se queda). Repetible: con la PAUSA ya puesta sale el mismo fichero. Rev 3.9.14 (win_fuentes): con checkpoint
+    (tools/marcas.py, grupo 'menu')."""
     if not os.path.isfile(os.path.join(D, 'MENU.DAT')): return
-    informe('== CONFIGURACION y CONTROLES: la PAUSA nueva en MENU.DAT (tools/conv_menu.py y tools/menu_config.py)')
-    t = os.path.join(W, 'config'); borra(t)
-    try: post('config_menu', py(os.path.join(TOOLS, 'conv_menu.py'), iso, os.path.join(t, 'conv')), 0)
-    except SystemExit as e:                              # (el MENU.DAT de los datos se queda como estaba)
-        informe('AVISO: %s; MENU.DAT sin la PAUSA nueva' % e); borra(t); return
-    post('config', py(os.path.join(TOOLS, 'menu_config.py'), os.path.join(D, 'MENU.DAT'),
-                      os.path.join(t, 'conv', 'MENU.DAT'), os.path.join(t, 'MENU.DAT')), 0)
-    if open(os.path.join(t, 'MENU.DAT'), 'rb').read() == open(os.path.join(D, 'MENU.DAT'), 'rb').read(): informe('  ya estaba')
-    else: os.replace(os.path.join(t, 'MENU.DAT'), os.path.join(D, 'MENU.DAT'))
-    borra(t)
+    import marcas
+    if post is None:
+        env = dict(os.environ); env.update(PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8', PYTHONUTF8='1', PYTHONHASHSEED='0')
+        def post(nombre, cmd, ultimas=1): ejecuta_post(W, env, nombre, cmd, informe, ultimas)
+    def config():
+        informe('== CONFIGURACION y CONTROLES: la PAUSA nueva en MENU.DAT (tools/conv_menu.py y tools/menu_config.py)')
+        t = os.path.join(W, 'config'); borra(t)
+        try: post('config_menu', py(os.path.join(TOOLS, 'conv_menu.py'), iso, os.path.join(t, 'conv')), 0)
+        except SystemExit as e:                          # (el MENU.DAT de los datos se queda como estaba; el fallo, con su
+            informe('AVISO: %s; MENU.DAT sin la PAUSA nueva' % e); borra(t)   # traceback, en registro/errores.txt)
+            raise _SinPausa()
+        post('config', py(os.path.join(TOOLS, 'menu_config.py'), os.path.join(D, 'MENU.DAT'),
+                          os.path.join(t, 'conv', 'MENU.DAT'), os.path.join(t, 'MENU.DAT')), 0)
+        if iguales(os.path.join(t, 'MENU.DAT'), os.path.join(D, 'MENU.DAT')): informe('  ya estaba')
+        else: os.replace(os.path.join(t, 'MENU.DAT'), os.path.join(D, 'MENU.DAT'))
+        borra(t)
+    ver = marcas.version(['conv_menu.py', 'menu_config.py', 'conv_hud.py', 'nativo.py', 'regenera.py', 'marcas.py'] +
+                         [os.path.basename(f) for f in glob.glob(os.path.join(TOOLS, 'menu_*.py'))], marcas.version_fichero(iso))
+    try: marcas.Marcas(D, W, 'menu', informe).ejecuta([('config', ver, config)])
+    except _SinPausa: pass                               # (sin marca: la proxima vez se intenta otra vez)
+
+class _SinPausa(Exception): pass
 
 
 def extras_hechos(D, fs):
@@ -625,7 +691,8 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(),
             with open(reg(n + '.txt'), 'w', encoding='utf-8', errors='replace') as log:
                 try: paso(C, n, log)
                 except Exception as e:
-                    ok = False; log.write('\nFALLO: %s\n' % e)
+                    ok = False; log.write('\nFALLO: %s: %s\n' % (type(e).__name__, e))
+            if not ok: registra_fallo(W, n, ['paso', n], reg(n + '.txt'), informe)
         finally:
             with cerrojo:
                 del en_marcha[n]; hecho[0] += peso(n)
@@ -646,12 +713,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(),
         acabado.set()
     if mal: raise SystemExit('fallo algun paso: %s (registros en %s)' % (' '.join(mal), os.path.join(W, 'registro')))
 
-    def post(nombre, cmd, ultimas=1):
-        with open(reg(nombre + '.txt'), 'w', encoding='utf-8', errors='replace') as log:
-            try: C.ejecuta(cmd, log)
-            except Fallo: raise SystemExit('FALLO %s (ver %s)' % (nombre, reg(nombre + '.txt')))
-        ls = open(reg(nombre + '.txt'), encoding='utf-8', errors='replace').read().splitlines()
-        for l in ls[len(ls) - ultimas:] if ultimas else []: informe(l)
+    def post(nombre, cmd, ultimas=1): ejecuta_post(W, C.env, nombre, cmd, informe, ultimas)
     informe('== uniones: UNIONES.PAK y descriptores (pak_union.py)')
     if not uniones_ok:
         bk, pak = os.path.join(W, 'bk'), os.path.join(W, 'pak')

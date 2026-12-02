@@ -104,7 +104,7 @@ def marca_de(a, H, F):
 
 def prepara_logo(ruta):
     from PIL import Image
-    im = np.asarray(Image.open(ruta).convert('RGB')).astype(float)
+    with Image.open(ruta) as f0: im = np.asarray(f0.convert('RGB')).astype(float)
     lum = im.max(2); ys, xs = np.nonzero(lum > LOGO_LUZ)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     c = im[y0:y1, x0:x1]
@@ -263,7 +263,7 @@ def main():
     for pak, pre, op in remip.PAQUETES:
         P = None
         if os.path.isfile(os.path.join(E, pak)):
-            fp = open(os.path.join(E, pak), 'rb'); P = mmap.mmap(fp.fileno(), 0, access=mmap.ACCESS_READ)
+            P = pak_union.mapa(os.path.join(E, pak))
         e, s = os.path.join(W, 'ent_' + pak), os.path.join(W, 'sal_' + pak)
         if not info:
             for x in (e, s):
@@ -271,16 +271,16 @@ def main():
                 os.makedirs(x)
         cambia = 0
         for f in sorted((f for f in os.listdir(E) if remip.es_modelo(f, pre)), key=num):
-            b = open(os.path.join(E, f), 'rb').read()
+            b = pak_union.lee(os.path.join(E, f))
             if b[:4] == b'ORD7':
                 if pak not in ('SEGS.PAK', 'UNIONES.PAK'): continue
                 nb = tr(f, b)
-                if nb != b and not info: open(os.path.join(D, f), 'wb').write(nb)
+                if nb != b and not info: pak_union.escribe(os.path.join(D, f), nb)
                 continue
             if b[:4] != b'PAKD' or b[20:36].rstrip(b'\0').decode() != pak or P is None: continue
             b = pak_union.recompone(b, P); nb = tr(f, b); cambia += nb != b
-            if not info: open(os.path.join(e, f), 'wb').write(nb)
-        if P is not None: P.close(); fp.close()
+            if not info: pak_union.escribe(os.path.join(e, f), nb)
+        if P is not None: P.close()
         print('%s: %d cambian' % (pak, cambia))
         if cambia and not info:
             subprocess.run([sys.executable, '-u', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pak_union.py'), e, s] + op,
