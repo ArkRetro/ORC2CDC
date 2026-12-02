@@ -398,7 +398,7 @@ def registra_fallo(W, nombre, cmd, reg, informe=print, extra=''):
 def ejecuta_post(W, env, nombre, cmd, informe, ultimas=1):
     """un paso de despues (entrega, menu_config): su registro en trabajo/registro/<nombre>.txt; si falla, registra_fallo y
     SystemExit con el script, el paso y el registro"""
-    reg = os.path.join(W, 'registro', nombre + '.txt')
+    reg = os.path.join(W, 'registro', nombre + '.txt'); os.makedirs(os.path.dirname(reg), exist_ok=True)
     with open(reg, 'w', encoding='utf-8', errors='replace') as log:
         log.write('$ %s\n' % ' '.join(str(x) for x in cmd)); log.flush()
         rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, cwd=W).returncode

@@ -107,8 +107,8 @@ class Marcas:
         """pasos: [(nombre, version, funcion)]: hace los que faltan, en orden, y deja su marca al acabar cada uno"""
         ahora = self.huella()
         k = self.hechos([(n, v) for n, v, _ in pasos], ahora)
-        if k: self.informe('== %s: %d de %d pasos ya hechos (marcas en %s): %s; sigue en %s' % (
-            self.grupo, k, len(pasos), self.dir, ' '.join(n for n, _, _ in pasos[:k]), pasos[k][0] if k < len(pasos) else 'nada'))
+        if k: self.informe('== %s: %d de %d pasos ya hechos (marcas en %s): %s; %s' % (
+            self.grupo, k, len(pasos), self.dir, ' '.join(n for n, _, _ in pasos[:k]), 'sigue en ' + pasos[k][0] if k < len(pasos) else 'todos hechos'))
         for i, (n, v, fn) in enumerate(pasos):
             if i < k: continue
             self.quita(i, n)
