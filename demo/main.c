@@ -14238,6 +14238,18 @@ static void somb_paso(float dt)
 /* 1 - e^-x para x >= 0, sin expf (Rev 3.9.11): x / (1 + x), el filtro de primer orden de Euler hacia atras; con x = dt / T
    del cuadro (x pequeno) la constante de tiempo es T */
 static inline float luz_k(float x) { return x / (1.0f + x); }
+/* (Rev 3.9.11, correccion 3) las etapas con tuneles de verdad (zona de CURSO.DAT): LASV (medido, s 3111-3400), SNOW (medido,
+   s 1377-1656), ALAS y MAYA (tuneles de los datos: docs/PARIDAD.md, "muro a la salida del tunel de ALAS" y la calzada negra).
+   En las demas no hay rayo del tunel ni franja de lamparas ni oscurecido de tunel: un techo (los troncos caidos de SEQU, un
+   puente) tapa el sol y cuenta como sombra normal, con su filtro y el tope de 4/256 */
+static int tun_zona(void)
+{
+    static const char Z[][4] = { { 'L', 'A', 'S', 'V' }, { 'S', 'N', 'O', 'W' }, { 'A', 'L', 'A', 'S' }, { 'M', 'A', 'Y', 'A' } };
+    unsigned i;
+    if (cur_nodo < 0 || cur_nodo >= ncurso) return 0;
+    for (i = 0; i < sizeof Z / sizeof Z[0]; i++) if (!memcmp(curso[cur_nodo].zona, Z[i], 4)) return 1;
+    return 0;
+}
 /* los rayos del cuadro (tras nodos_visibles_todos) y los factores filtrados que usa luz_aplica */
 static void luces_rayos(matrix_t mc, int on)
 {
@@ -14251,6 +14263,7 @@ static void luces_rayos(matrix_t mc, int on)
     }
     dt = luz_t_ult ? (float)(t0 - luz_t_ult) * 1e-6f : 0.0f; dt = dt < 0 ? 0 : dt > 0.1f ? 0.1f : dt; luz_t_ult = t0;   /* (en tiempo, no por cuadro) */
     luz_cuadro++; zr = zs;
+    if (!tun_zona()) { tun_cand = tun_si = 0; tun_bits = 0; luz_pend[1].act = 0; }   /* (correccion 3: sin tuneles en esta etapa) */
     /* la lista de tramos cercanos: una octava parte de los tramos (listas 0 y 1 de los tres modelos) en cada cuadro */
     for (i = 0; i < 3; i++) if (T[i]->tr && T[i]->nodos) tot += T[i]->tr_ini[2] - T[i]->tr_ini[0];
     b0 = luz_barre; b1 = b0 + (tot + LUZ_TROZOS - 1) / LUZ_TROZOS; c = 0;
@@ -14300,7 +14313,7 @@ static void luces_rayos(matrix_t mc, int on)
 #ifndef SIN_LUZ_TUNEL
     if (luz_pend[1].act && luz_pend[1].cu == luz_cu) {         /* (Rev 3.9.11: el del cuadro anterior, sin acabar, sigue) */
         R[nr] = luz_pend[1].R; R[nr].res = 0; R[nr].tri = LUZ_TRI_MAX - (ns ? LUZ_TRI_SOL : 0); rq[nr] = luz_pend[1].q; np[nr] = luz_pend[1].n; nr++;
-    } else if (tun_cand || tun_f > 0.0f || (tun_bits & 3) || !(luz_cuadro & 1)) {   /* (Rev 3.9.6: lejos de un tunel, en cuadros pares;
+    } else if (tun_zona() && (tun_cand || tun_f > 0.0f || (tun_bits & 3) || !(luz_cuadro & 1))) {   /* (correccion 3: solo donde hay tuneles) */   /* (Rev 3.9.6: lejos de un tunel, en cuadros pares;
                                                                    Rev 3.9.11: una pared sola, sin techo, no cuenta como cerca: los
                                                                    edificios de PALM la daban y el rayo iba en todos los cuadros) */
         /* zt 0 y 1: hacia arriba a 2,2 m a la izquierda y a la derecha (techo bajo a los dos lados); 2: una pared */

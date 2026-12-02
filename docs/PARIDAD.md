@@ -9604,6 +9604,15 @@ el codigo de antes exactamente). Codigo: luces_rayos, lrayo_malla, luz_aplica (d
        - Tuneles: LASV s 3111-3400 (medido con TUNEL_MIN 30 en f2ad549; con 75, 3222-3399), SNOW s 1377-1656, METR sin
          tunel hasta s 2509 (de noche: nada sobre el coche). Grafica de SNOW: 0,03 vaivenes / s.
        - RAM al arrancar sin DIAG ni PRUEBA: 483K libres (datos clasicos), `VOZ: VOCES.DAT, 35 muestras`, sin "Out of memory".
+    6) Correccion 3 (pedido del jefe): el "tunel" de SEQU s 1107-1156 (techo de troncos caidos bajo los arboles gigantes)
+       encendia la franja de las lamparas: justo la queja del usuario. Ahora el tunel (rayo del techo y de la pared, franja,
+       oscurecido de tunel y deslumbre) solo existe en las etapas con tuneles de verdad, por la zona de CURSO.DAT (tun_zona):
+       LASV y SNOW (medidos), ALAS y MAYA (tuneles de los datos). En las demas, un techo tapa el sol y cuenta como sombra
+       normal, con el filtro y el tope de 4/256; ademas, el rayo del tunel lejano ya no se lanza alli (mas barato).
+       Medido en Flycast: SEQU s 700-1500 salto maximo por cuadro 4/256 (trozos 4/16/28), 0 cuadros de tunel, 0 rayos del
+       tunel, vaivenes >= 6 % 0,22 / s (82c904f 0,87, f2ad549 0,76), 0 saltos >= 4 %; LASV: tunel s 3110-3401 (f2ad549
+       3111-3400). RAM sin DIAG ni PRUEBA 483K libres. PALM s 4200-4500 sigue en 0,953 ms (aceptado por el jefe frente a
+       1,228 de antes). TUNEL_MIN se queda en 30 (probado 75: no quitaba el de SEQU y retrasaba 110 m el de LASV).
     4) Las palmeras de recorte sueltas de PALM siguen sin oscurecer, a proposito (como en la correccion 1).
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
