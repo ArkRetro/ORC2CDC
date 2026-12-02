@@ -9857,7 +9857,11 @@ afecte a la carroceria". Sigue la DESVIACION de "Sombras y luces de tunel sobre 
      0,85, TUNEL_FRANJA 1,0 -> 1,1, color TUNEL_COLOR FFE6BE -> FFD49A (calido). Con 16 m entre lamparas cada franja
      recorre el coche de delante atras y entre dos hay ~13 m de hueco oscuro (antes, con 8 m y 1,9 m, casi siempre habia
      una franja encima y no se distinguia cada lampara).
-MEDIDAS
+3) Medido en Flycast (rama luces5): LASV arbol 1 clave 7, tunel s 3100-3380: 104 cuadros con DIAG_SOMB, tun_f > 0,5 en
+   92, rayos de luces_rayos 0,17 ms de media; capturas cada 0,1 s ampliadas al coche: la franja calida de cada lampara
+   pasa por la carroceria con el coche apagado (x 0,66) entre una y otra. LAMPARAS.DAT leido al arrancar ("55 etapas,
+   668 bytes"); RAM de arranque con PRUEBA y DIAG_SOMB 508K libres. PENDIENTE: PALM / SEQU antes y despues y LUZMS de
+   PALM con DIAG_MS (lanzadas; la cola de Flycast la ocupaban otras ramas), y la RAM sin DIAG de la clasica y del Mod.
 
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
