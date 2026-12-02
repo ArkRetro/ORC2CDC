@@ -26,6 +26,8 @@ typedef struct {
 } meta_t;
 
 int  meta_carga(void);                              /* lee META.DAT; 0 = bien */
+int  meta_carga_en(uint8_t *buf, uint32_t cap);    /* lo mismo en buf (cap bytes; NULL: del monton) */
+int  meta_prestada(void);                           /* META.DAT esta en un hueco ajeno (meta_carga_en) */
 int  meta_lista(void);
 void meta_suelta(void);                             /* libera META.DAT (fuera de la carrera) */
 int  meta_escena(int variante, int preset, int meta);   /* 49C9C0: la escena (meta = 450380(8) - 0xA) */
