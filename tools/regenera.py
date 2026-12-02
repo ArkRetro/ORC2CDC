@@ -385,7 +385,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     6. tools/conv_cascadas.py: CASCADAS.DAT (agua que corre: las UV de las cascadas de NIAG...), con la ISO de OR2_ISO.
     7. tools/pvs_original.py (Rev 3.9.11), con la ISO: EAST y EAST_R (SEG33, SEG65 sueltos), MAYA y MAYA_R (SEG29,
        SEG61) y MACH y su variante de mision (SEG27, SEG59; Rev 3.9.13), con los fondos grandes solo en las secciones
-       del original y sus entradas de VISO.DAT con los nodos de ahora.
+       del original y sus entradas de VISO.DAT con los nodos de ahora; en MAYA / MAYA_R tambien la piramide del cerro y
+       el cerro (pvs_original.GRUPOS, Rev 3.9.14).
     8. tools/sombra_ruta.py (Rev 3.9.12): SOMBRA.DAT, la sombra del sol horneada en la ruta de cada etapa de OUTRUN2SP
        (y sus variantes de mision), contra la geometria ya hecha (por eso la ultima: despues de las vallas y de EAST).
     9. tools/lamparas_tunel.py (Rev 3.9.13): LAMPARAS.DAT, la s de cada lampara de los tuneles (LASV, SNOW, ALAS, MAYA)
@@ -466,6 +467,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     #    Rev 3.9.13): los fondos de mas de 200 m de radio solo en las secciones en las que los dibuja el original y
     #    VISO.DAT de esas etapas con los nodos de ahora (tools/pvs_original.py; las losas de EAST, las estructuras sueltas
     #    a la entrada de MAYA y los cilindros azules del cielo de MACH). Despues del paso 3 (la piramide de SEG29).
+    #    Rev 3.9.14: tambien la piramide del cerro y el cerro de MAYA / MAYA_R (pvs_original.GRUPOS), que el original no
+    #    dibuja desde la entrada: sin la piramide flotando con huecos de cielo debajo
     #    Repetible: sobre datos ya hechos sale lo mismo; necesita la ISO
     if iso and os.path.isfile(iso):
         informe('== EAST, MAYA y MACH: fondos y VISO.DAT con las mascaras del original (tools/pvs_original.py)')
