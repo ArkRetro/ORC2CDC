@@ -98,7 +98,8 @@ o igual; cada entrada suena y ocupa 120 cuadros. Las voces de asustada (0x16d, 0
 dice en Coast 2 Coast (variantes 3 y 4). El id lleva a veces 0x800 o 0x5000 encima (banderas del controlador de sonido
 del IOP, sin estudiar): se usan los 9 bits bajos. No hay voces en los menus principales (Fe.pak y MENU.pak son
 efectos; la voz de ranking 0x158 es de SPRANK.pak).
-SUPUESTO: una voz nueva corta la que suena (un canal para voces y otro para los efectos de carrera). El volumen de las
+SUPUESTO: una voz nueva corta la que suena (un canal para voces y otro para los efectos de carrera; los efectos de
+los bancos de voz, sfx_voz_se, ya no: ver INFARTO: sonido del recuento de corazones). El volumen de las
 voces sale de la tabla SE (0x3fff) por el general como en el IRX (ver Pausa y mezcla). Sin la voz de GAME OVER 0x154
 (no hay modo GAME OVER).
 
@@ -9637,3 +9638,53 @@ Queja (Rev 3.9.9): "hay mucho popping al principio de San Francisco" (SEG25, arb
   140 desapariciones y 60 apariciones por segundo al tomar SANF el relevo de la union, 27-30 fps.
   Despues: falta 0,2-4 %, clase de LOD 35-42, apariciones de 32 px o mas por "tope" 42 / 14 / 25 por segundo -> 0, y
   29-29,5 fps (antes 27,5-30).
+
+## INFARTO: sonido del recuento de corazones (rama sonido_corazones, 2026-12-02)
+
+Queja del usuario: "hay fallos en el sonido cuando salta el recuento de los corazones". Todo medido en Flycast (nivel
+E), no en la consola.
+
+**Que suena mal y por que (medido).** `-DDIAG_SND` (nuevo: cada efecto y voz de los bancos de voz con su hora, su canal
+del AICA y si corta a otro que aun suena por la duracion de su muestra; y el principio y fin de cada recuento) con
+`-DPRUEBA_AUTO -DPRUEBA_VARIANTE=2 -DPRUEBA_SIN_TIEMPO -DDIAG_MS -DPRUEBA_MEZCLA=3` (sin musica ni motor), 200 s de
+INFARTO en PALM con el piloto:
+- El recuento (7F8B30, el efecto 0xD5 cada 10 pasos mientras el contador baja, 45FB80) duraba 0,302 s por golpe y se
+  pedia cada 0,167 s por un solo canal (`canal_voz_se`): cada golpe se cortaba al 49..64 % con `snd_sfx_stop` y el
+  siguiente arrancaba encima. En los 4 recuentos grandes (+211, +70, +225 y +61 corazones: 17, 10, 17 y 8 golpes),
+  48 de 52 golpes cortados (16/16, 9/9, 16/16, 7/7). En el audio (SDL disk) se ven los golpes truncados en bloques con
+  bordes rectos y huecos: chasquidos.
+- En cada adelantamiento de la peticion de adelantar (contador 10): 0x50 (1,06 s), 0xD7 (el corazon nuevo del anillo)
+  y 0xD5 llegan en el mismo cuadro: 0xD7 cortaba a 0x50 al 1 % y 0xD5 a 0xD7 al 1 % (27 + 27 veces): solo se oia el
+  0xD5 y un chasquido; el 0x50 y el 0xD7 no sonaban nunca. 22 veces mas 0xD5 cortaba a 0x50.
+- En total 132 de 269 efectos o voces cortaban a otro que aun sonaba.
+
+**Como lo hace el original (CONFIRMADO, capstone).** 0x11C090 (= 424940 del PC) no toca el sonido: pone el id en una
+cola de 32 (0x531548, cabeza 0x5315C8, cola 0x5315CC) y no lo mete si el mismo id ya espera en ella; 0x11C138 la vacia
+cada cuadro, hasta 6 por llamada, con 0x11B2B0 -> 0x11ABA8(4, id) (orden 4 al IOP). En SOUNDCD.IRX la orden 4 (0x1DC4)
+va a 0x2070, que pide una voz libre a 0x3AF4 (48 voces de la SPU2, 16 bytes en 0x6F60; las impares primero) y la toca
+sin parar ninguna otra (0x8000: parar, 0x4000: par estereo, 0x800: con retraso, en 4 huecos). O sea: los efectos se
+solapan, nada corta al anterior; el mismo id dos veces en un cuadro suena una vez.
+
+**Arreglo (comun/sfx.c).** `sfx_voz_se` ya no va por un canal: `elige_se` le da uno de 6 canales propios del AICA
+(`N_CANAL_SE`), el primero cuya muestra ya acabo (por muestras / frecuencia) o, si suenan todos, el que antes acaba;
+el mismo id pedido otra vez antes de 8 ms no vuelve a sonar (la cola de 0x11C090; varios pasos de 60 Hz pueden ir en
+el mismo cuadro de la DC). `sfx_voz_calla` (cambio de juego de voces, VOCESM.DAT) para tambien esos 6. Las voces de la
+acompanante (`sfx_voz`, `canal_voz`), 0x4D / 0x18D y la muestra de la meta (`canal_voz_se`) siguen como estaban.
+Despues, la misma prueba: 5 cortes de 268 (ninguno en un recuento ni de un efecto: 0xCA<-0xCA, 0xC6<-0xC6,
+0xC7<-0xC6 por el canal de voces y 2 de la escena de salida 0x3ff); los 4 recuentos grandes, 0 de 52; los
+adelantamientos suenan 0x50, 0xD7 y 0xD5 enteros. En el audio, paradas de golpe que no son huecos del SDL de Flycast
+(maquina cargada): 19 -> 9 en toda la carrera, y 6 -> 0 en los dos primeros trenes de 0xD5 (hoja_recuento.png, buscados
+por correlacion con la muestra 0xD5 de VOCESH.DAT).
+
+Coste: 6 canales del AICA de 64 (sin RAM del AICA: comparten las muestras de VOCESH.DAT) y unos bytes; un
+`timer_us_gettime64` por efecto. fps de la misma prueba 38,34 -> 38,31, logica 3,197 -> 3,204 ms (ruido: la otra
+Flycast de otro agente corria a la vez). RAM de arranque (version normal, datos clasicos): 491K libres antes y
+despues, "VOZ: VOCES.DAT, 35 muestras", sin "Out of memory".
+
+Pruebas (scratchpad wf/sonido_corazones_t): antes/ y despues/ (flycast.txt, cortes.txt, capturas cada 10 s),
+hoja_recuento.png (onda de los recuentos antes y despues), hoja_antes_despues.png, cortes.py, tren.py, paradas2.py,
+aud.sh (audio de Flycast con SDL_AUDIODRIVER=disk).
+
+PENDIENTE: las voces (`canal_voz`) se siguen cortando unas a otras (0xC6 / 0xCA de animo del adelantamiento, al
+69..96 %): en el original van por la misma orden 4 y se solaparian, pero eso cambia el modo OutRun (cola de 120
+cuadros de voces.c) y no era la queja; 0x4D / 0x18D (EXTEND TIME y poco tiempo) tambien van por su canal unico.
