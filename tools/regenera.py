@@ -385,6 +385,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     6. tools/conv_cascadas.py: CASCADAS.DAT (agua que corre: las UV de las cascadas de NIAG...), con la ISO de OR2_ISO.
     7. tools/pvs_original.py (Rev 3.9.11), con la ISO: EAST y EAST_R (SEG33, SEG65 sueltos) con los fondos grandes solo
        en las secciones del original y sus entradas de VISO.DAT con los nodos de ahora.
+    8. tools/sombra_ruta.py (Rev 3.9.12): SOMBRA.DAT, la sombra del sol horneada en la ruta de cada etapa de OUTRUN2SP
+       (y sus variantes de mision), contra la geometria ya hecha (por eso la ultima: despues de las vallas y de EAST).
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     if env is None:
@@ -467,6 +469,17 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
         for f in os.listdir(t): os.replace(os.path.join(t, f), os.path.join(D, f))
         borra(t)
     else: informe('AVISO: sin la ISO (OR2_ISO) EAST sigue con las losas sobre la carretera (tools/pvs_original.py)')
+    # 8. la sombra horneada (tools/sombra_ruta.py, Rev 3.9.12; DESVIACION pedida, docs/PARIDAD.md "Sombra horneada en la
+    #    ruta"): SOMBRA.DAT con la luz del sol en la ruta de cada etapa de OUTRUN2SP contra su geometria opaca y de recorte;
+    #    la ultima, porque mira la geometria ya hecha. Repetible: con los mismos datos sale el mismo fichero
+    informe('== sombra del sol horneada en la ruta de OUTRUN2SP: SOMBRA.DAT (tools/sombra_ruta.py)')
+    t = os.path.join(W, 'sombra'); borra(t)
+    post('sombra', py(os.path.join(TOOLS, 'sombra_ruta.py'), D, t, '--jobs', max(1, jobs)), 1)
+    if os.path.isfile(os.path.join(t, 'SOMBRA.DAT')):
+        if os.path.isfile(os.path.join(D, 'SOMBRA.DAT')) and open(os.path.join(D, 'SOMBRA.DAT'), 'rb').read() == open(os.path.join(t, 'SOMBRA.DAT'), 'rb').read():
+            informe('  ya estaba')
+        else: os.replace(os.path.join(t, 'SOMBRA.DAT'), os.path.join(D, 'SOMBRA.DAT'))
+    borra(t)
 
 
 def menu_config(iso, D, W, informe=print, post=None):
