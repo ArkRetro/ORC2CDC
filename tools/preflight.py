@@ -80,7 +80,9 @@ def fuentes_paquete(c, mod=False, con_iso=True):
             if not f.getbbox('\U0001F695'): raise ValueError('no dibuja el taxi')
             _ok(c, 'fuente del sistema del Mod (ALL I WANT, tools/menu_allwant.py): %s' % p)
         except ImportError: pass
-        except Exception as e: _mal(c, 'fuente del sistema del Mod (ALL I WANT): %s' % e)
+        except Exception as e:                           # (en Windows tiene que estar; fuera, la PAUSA no se pondria)
+            (_mal if WIN else _aviso)(c, 'fuente del sistema del Mod (Segoe UI Emoji, ALL I WANT de tools/menu_allwant.py, '
+                                         'que usa la PAUSA de tools/menu_config.py): %s' % e)
 
 
 def nativos(c, d=None):
