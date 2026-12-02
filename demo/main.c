@@ -14675,12 +14675,15 @@ static void luz_aplica(void)
        (dejaban escalones de 8-14 % por vertice y trama): cada vertice se mueve 4/256 como mucho por cuadro y la rampa sale
        continua (sombra entera, 0,6, en ~2 s; la de las ramas de SEQU, 0,1-0,2, en 0,3-0,7 s). Rehacerlos en todos los cuadros
        costaba 0,81 ms en PALM s 4200-4500 (medido) */
-    int lim;
+    int lim, pend = 0;   /* (Rev 3.9.12) pend: alguna casilla se quedo a medio camino por el tope (sigue sucio) */
     const uint8_t *bn = luz_bin, *up = luz_bin + luz_tot, *cl = luz_bin + 2 * luz_tot;
     if (!luz_bin || !refl_ofs0 || !refl_pos || !refl_esp || !coche.ofs || (!lu && !luz_sucio)) return;
-    if ((luz_cuadro & 1) && lu && luz_lut_ok && tf <= 0.0f && tun_sal <= 0.0f) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
+    if ((luz_cuadro & 1) && (lu || luz_sucio) && luz_lut_ok && tf <= 0.0f && tun_sal <= 0.0f) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
     t0 = timer_us_gettime64();
-    t1 = 1; dlv = !luz_lut_ok; lim = luz_lut_ok && lu;   /* (correccion 2: tambien con tunel; la franja (lf) y lo que sale de ella (0x8000), sin limite) */
+    t1 = 1; dlv = !luz_lut_ok; lim = luz_lut_ok && (lu || luz_sucio);   /* (correccion 2: tambien con tunel; la franja (lf) y lo que sale de ella (0x8000), sin limite.
+                 Rev 3.9.12: tambien la vuelta a la luz entera (!lu): antes se saltaba a 256 de golpe en cuanto somb_f pasaba de
+                 0,995, con la tabla aun a medio camino: escalones de 13-15/256 al salir de la sombra con la tabla horneada y de
+                 hasta 68/256 con los rayos, medidos con -DDIAG_SOMB en SANF y NEWY) */
     for (k = 0; k < LUZ_NCL; k++) { dl[k] = 1.0f / (1.0f + luz_dl[k]); dlv |= luz_dl[k] != ap_dl[k]; ap_dl[k] = luz_dl[k]; }   /* (el lado del sol ya va en refl_ofs0: coche_color) */
     for (b = 0; b < LUZ_NB; b++) {
         const float z = luz_z0 + (b + 0.5f) * dz, zz = z < zf ? zf : z > zt ? zt : z, zn = (b + 0.5f) * (1.0f / LUZ_NB);
@@ -14717,7 +14720,7 @@ static void luz_aplica(void)
             /* cambia si se mueve 3/256 o mas, o vuelve a 1 (256), o hay franja; si no, se queda lo aplicado (luz_lut_ant) */
             dd = (int)lb[j] - (int)(luz_lut_ant[j] & 0x7FFF);
             if (lim && !lf[b] && !(luz_lut_ant[j] & 0x8000) && (dd > LUZ_PASO || dd < -LUZ_PASO)) {   /* (solo sombra: LUZ_PASO por llamada) */
-                lb[j] = (uint16_t)((int)(luz_lut_ant[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF;
+                lb[j] = (uint16_t)((int)(luz_lut_ant[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF; pend = 1;
             }
             c = !luz_lut_ok || dd >= 3 || dd <= -3 || (dd && lb[j] == 256) || lf[b] || (luz_lut_ant[j] & 0x8000);
             if (c) { luz_lut_ant[j] = lb[j] | (lf[b] ? 0x8000 : 0); mc0 |= 1u << b; }
@@ -14725,7 +14728,7 @@ static void luz_aplica(void)
             if (t1) {                                           /* (el tipo 1, con su propia tabla) */
                 dd = (int)lb[j] - (int)(luz_lut1[j] & 0x7FFF);
                 if (lim && !lf[b] && !(luz_lut1[j] & 0x8000) && (dd > LUZ_PASO || dd < -LUZ_PASO)) {   /* (lb ya va limitado: luz_lut1 se queda atras solo si lo dejo) */
-                    lb[j] = (uint16_t)((int)(luz_lut1[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF;
+                    lb[j] = (uint16_t)((int)(luz_lut1[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF; pend = 1;
                 }
                 c = !luz_lut_ok || dd >= 3 || dd <= -3 || (dd && lb[j] == 256) || lf[b] || (luz_lut1[j] & 0x8000);
                 if (c) { luz_lut1[j] = lb[j] | (lf[b] ? 0x8000 : 0); mc1 |= 1u << b; cb[j] |= 2; }
@@ -14733,7 +14736,7 @@ static void luz_aplica(void)
             nc += cb[j] != 0;
         }
     }
-    luz_lut_ok = 1; luz_sucio = lu;
+    luz_lut_ok = 1; luz_sucio = lu || pend;                    /* (Rev 3.9.12: hasta que la tabla llegue a la luz entera) */
 #ifdef DIAG_SOMB
     sb_ap++; sb_nc = nc; { sb_lb[0] = lb[4 * LUZ_NCL]; sb_lb[1] = lb[16 * LUZ_NCL]; sb_lb[2] = lb[28 * LUZ_NCL]; }
 #endif

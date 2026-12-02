@@ -9697,6 +9697,29 @@ sin prisa, en lugar de adivinarla en cada cuadro con 2 rayos.
   * Luz media / sombra entera de la clasica tras la correccion: BEAC 0,91 / 3 %, SANF 0,82 / 7 %, YOSE 0,56 / 38 %,
     NIAG 0,78 / 21 %, SEQU 0,35 / 45 %, GRAN 0,95 / 4 %, MACH 0,96 / 3 %, LASV 0,85 / 10 %, ALAS 0,69 / 28 %, AMAZ
     0,48 / 26 %, EAST 0,90 / 7 %, MAYA 0,77 / 16 %, PRIN 0,95 / 0 %, FLOR 0,99 / 0 %, NEWY 0,60 / 27 %.
+- Correccion 2 (prueba y medida SOLO en Flycast de la rama, con somb/datos y somb/datos_mod; antes = 2e04ab0 con
+  wf/east_graf_datos; -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO, el mismo recorrido antes y despues: Flycast repite la carrera):
+  * FALLO encontrado y corregido (demo/main.c luz_aplica): al volver a la luz entera (somb_f de las 3 zonas >= 0,995)
+    `lu` pasaba a 0, `lim` tambien, y la tabla del coche saltaba a 256 de golpe aunque estuviera a medio camino: con la
+    tabla horneada, escalones de 13-15/256 al salir de cada sombra (SANF 2503 m, NEWY 145, 1189, 3804, 4457 m); con los
+    rayos de antes, hasta 68/256 (NEWY 80 m) y 28/256 (SEQU). Ahora el tope de LUZ_PASO tambien vale para esa vuelta
+    (lim = luz_lut_ok && (lu || luz_sucio)), en cuadros alternos como la sombra, y luz_sucio sigue a 1 mientras alguna
+    casilla se haya quedado a medio camino por el tope (pend). Sin cambios con tunel (tf / tun_sal > 0 ya daban lu).
+  * Factor aplicado al coche (trozo 16, por cuadro, DIAG_SOMB), etapa entera antes -> despues: mayor cambio en un cuadro
+    SEQU 28 -> 4/256, SANF 19 -> 4, NEWY 68 -> 4, MACH 7 -> 4 (el tope). Vaivenes de 6 % o mas por segundo: SEQU 0,26 ->
+    0,39 (24 en 62 s, uno cada ~2,6 s, rampas de 1-3 s; la tabla pide cambios a cada copa y el filtro no los sigue), SANF
+    0,15 -> 0,22, NEWY 0,17 -> 0,17, MACH 0 -> 0,02. Cuadros con factor < 0,75: SEQU 35 -> 88 %, SANF 0 -> 23 % (la ladera
+    de 150 m del nodo 177 al noroeste, con el coche por los carriles de la izquierda, 2100-2220 m: sombra real), NEWY 13 ->
+    43 %, MACH 0 -> 4 % (4000-4300 m). Los rayos de antes no veian casi nada de eso (SEQU, el tronco caido de 2480 m: el
+    coche a pleno sol debajo; ahora oscurece en ~2 s al acercarse).
+  * Coste (DIAG_MS, LUZMS, etapa entera): SEQU rayos 0,085 -> 0,021 ms, aplica 0,375 -> 0,432 ms (mas cuadros en sombra
+    que cambian), total 0,460 -> 0,453 ms, peor bloque de 30 cuadros 1,28 -> 1,22 ms, fps 39,5 -> 39,5, "tabla 30" en
+    88 de 89 bloques. PALM (OR2, sin tabla): 0,226 -> 0,237 ms (s 4100-4600: 0,780 -> 0,783), fps 39,0 -> 39,1: igual.
+  * Tunel de LASV (3116-3400 m): la misma curva que la Rev 3.9.11 (entrada y salida, franja y deslumbre).
+  * RAM: entrega sin defines 482K de arranque (Mod 480K), `VOZ: VOCES.DAT, 35 muestras`, sin `Out of memory` en ninguna
+    prueba. En carrera en SANF (la tabla mayor, SEG25, 2723 filas, 12 KB): libre 831K al empezar y 799K como minimo
+    (antes 843K y 812K).
+  * Graficas, hojas de capturas (cada 0,1 s) y registros: scratchpad somb/v (graf, hojas, logs).
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).
