@@ -42,6 +42,9 @@
 #include "infarto.h"
 #include "robot.h"
 #include "haobj.h"
+#ifdef DIAG_SND_MUS
+#include "musica.h"
+#endif
 
 #define NIV 15
 static uint8_t *dat;
@@ -1086,6 +1089,9 @@ void infarto_carrera(int clave, int nivel)          /* 45E0F0 */
     cuenta_peticiones(mision(clave, nivel)); k19_cb = 0; k19_cog = 0;
     haobj_mision(inf_preset, mision(clave, nivel)); /* 45C470: los objetos de la mision */
     if (dat) voz_banco(clave, nivel);
+#ifdef DIAG_SND_MUS
+    musica_pon(DIAG_SND_MUS);                       /* prueba: musica en la carrera del piloto (sin menu) */
+#endif
 }
 void infarto_etapa(int clave, int nivel)            /* 464350, stage clear */
 {
