@@ -336,12 +336,27 @@ void sfx_motor(float rpm, float acelerador, int marcha)
     pon_grupo(G_MOTOR_SUELTA, x, vb * (1.0f / CANAL_MAX));
 }
 
+/* (sonido2) el derrape ya no se enciende ni se apaga de golpe: antes, con intensidad <= 0,01 calla_grupo paraba los
+   bucles de ruido en mitad de la onda y al volver arrancaban a todo volumen (rafagas rectangulares de 0,1-0,15 s en la
+   grabacion de Flycast, con el recuento de corazones encima). Ahora el volumen del canal sube en DER_SUBE cuadros y
+   baja en DER_BAJA; el grupo se para solo cuando ya esta a 0. El tono (x) se queda en el ultimo mientras baja. */
+#define DER_SUBE 4.0f           /* ~67 ms a 60 Hz */
+#define DER_BAJA 9.0f           /* ~150 ms */
+static float der_g, der_x;
 void sfx_derrape(float intensidad)
 {
+    float obj;
     if (!listo) return;
-    if (intensidad <= 0.01f) { calla_grupo(G_DERRAPE); return; }
     if (intensidad > 1.0f) intensidad = 1.0f;
-    pon_grupo(G_DERRAPE, intensidad * 126.0f, sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * (1.0f / CANAL_MAX));
+    obj = intensidad > 0.01f ? 1.0f : 0.0f;
+    if (obj > 0.0f) der_x = intensidad * 126.0f;
+    if (der_g < obj) { der_g += 1.0f / DER_SUBE; if (der_g > obj) der_g = obj; }
+    else if (der_g > obj) { der_g -= 1.0f / DER_BAJA; if (der_g < obj) der_g = obj; }
+#ifdef DIAG_SND
+    { static int ant; int on = der_g > 0.0f; if (on != ant) dbglog(DBG_INFO, "DIAGSND %u ms derrape %s\n", (unsigned)(timer_us_gettime64() / 1000), on ? "si" : "no"); ant = on; }
+#endif
+    if (der_g <= 0.0f) { calla_grupo(G_DERRAPE); return; }
+    pon_grupo(G_DERRAPE, der_x, der_g * sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * (1.0f / CANAL_MAX));
 }
 
 void sfx_golpe(float fuerza)
@@ -361,7 +376,7 @@ void sfx_para(void)
     int g;
     if (!listo) return;
     for (g = 0; g < N_GRUPOS; g++) calla_grupo(g);
-    golpe_x = -1.0f;
+    golpe_x = -1.0f; der_g = 0.0f;
 }
 
 int sfx_hay(int id)

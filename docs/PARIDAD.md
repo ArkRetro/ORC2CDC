@@ -10313,6 +10313,35 @@ Pruebas (scratchpad wf/sonido_corazones_t): antes/ y despues/ (flycast.txt, cort
 hoja_recuento.png (onda de los recuentos antes y despues), hoja_antes_despues.png, cortes.py, tren.py, paradas2.py,
 aud.sh (audio de Flycast con SDL_AUDIODRIVER=disk).
 
+**Rev 3.9.14, rama sonido2: "cambios bruscos en la musica y en el efecto del recuento".** Medido en Flycast (SDL disk;
+los huecos del SDL por la maquina cargada, tramos de ceros exactos de 1024 muestras, quitados antes de medir;
+`-DDIAG_SND`, INFARTO en PALM con el piloto, recuentos de 171 y 102):
+- La musica no tiene ducking ni fundido: en el port `musica_nivel` solo cambia con la opcion de AUDIO, y en el original
+  el fundido (0x1001d8) no cambia el volumen (ver Fin de la carrera). Nada que portar.
+- Los 0xD5 del recuento (volumen de la tabla 0x7FF -> 36 de 255, -17 dB) van por 2 de los 6 canales y acaban antes de
+  reutilizarse: 0 cortes. Las muestras 0xD5, 0xD4, 0xD7 y 0x50 de VOCESH.DAT empiezan y acaban en ~0 (ADPCM
+  decodificado), asi que su key-on / key-off instantaneo (KallistiOS pone AR = RR = 0x1F) no da chasquido.
+- Lo brusco que si sale en la onda: rafagas de ruido de 0,1-0,15 s con bordes rectos durante y justo tras el recuento:
+  el grupo del derrape (bucles de ruido) parado con `calla_grupo` en cuanto la intensidad bajaba de 0,01 y vuelto a
+  arrancar a todo volumen (sin rampa, en mitad de la onda).
+Arreglo (comun/sfx.c, `sfx_derrape`): el volumen del canal del derrape sube en 4 cuadros (~67 ms) y baja en 9 (~150
+ms); el grupo se para solo a 0 y el tono se queda en el ultimo mientras baja. Coste: unas sumas por cuadro (sfx.c
+sigue en -O2). El recuento sigue por los 6 canales de la 3.9.11. PROBABLE (no CONFIRMADO en consola). Pruebas:
+scratchpad snd2 (antes.png: onda, RMS por cuadro y saltos de los dos recuentos; py/compacta.py, rec.py, zoom.py).
+
+**Rev 3.9.14, rama sonido2: "la musica se corta de golpe cuando se recuentan los corazones".** `-DDIAG_SND` registra
+ahora tambien la musica (DIAGMUS: pon, para, nivel, anillo sin datos, huecos de mas de 100 ms entre llamadas a
+`musica_poll`) y `-DDIAG_SND_MUS=n` pone MUSn.ADP en la carrera del piloto (sin menu no sonaba musica: la prueba de
+arriba era solo motor y efectos). INFARTO en PALM, MUS1: en toda la carrera ninguna orden de parar, cambiar ni bajar
+la musica y ningun anillo vacio; los recuentos (171 y 102) no coinciden con el final de la etapa. Lo que si sale:
+tras la hoja de resultados del nivel (la del recuento de la etapa), el cambio de etapa (liberar la etapa, recentrar,
+leer SEG03) deja el bucle 3,4 s sin llamar a `musica_poll` y sin `musica_pausa_lectura`, mas que el bufer ADPCM del
+flujo en el AICA (KallistiOS lo limita a 32 KB por canal = 1,48 s): el AICA repite lo que tiene y la musica salta.
+El original no hace nada con la musica ahi (0x1001d8 no cambia el volumen): sigue sonando, sin fundido.
+Arreglo (comun/musica.c): el hilo lector llama a `snd_stream_poll` cuando el bucle lleva mas de 150 ms sin hacerlo
+(antes solo con la pausa de lectura); bajo el mutex de siempre, sin coste en el bucle. PROBABLE: en la grabacion de
+Flycast (con los huecos del SDL quitados) el salto no se distingue con claridad de la propia musica.
+
 PENDIENTE: las voces (`canal_voz`) se siguen cortando unas a otras (0xC6 / 0xCA de animo del adelantamiento, al
 69..96 %): en el original van por la misma orden 4 y se solaparian, pero eso cambia el modo OutRun (cola de 120
 cuadros de voces.c) y no era la queja; 0x4D / 0x18D (EXTEND TIME y poco tiempo) tambien van por su canal unico.
