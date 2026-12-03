@@ -20,7 +20,17 @@ static snd_stream_hnd_t hs = SND_STREAM_INVALID;
 static kthread_t *hilo;
 static int volumen = 255, adpcm;                            /* musica_nivel: el de la opcion de musica */
 static mutex_t m_poll = MUTEX_INITIALIZER;                   /* snd_stream_poll desde el bucle o desde el lector */
+#ifdef DIAG_SND
+/* prueba (-DDIAG_SND): las ordenes de la musica, el anillo sin datos y los huecos entre llamadas a musica_poll */
+#define DGM(...) dbglog(DBG_INFO, "DIAGMUS %u ms " __VA_ARGS__)
+#define DGT ((unsigned)(timer_us_gettime64() / 1000))
+static volatile int dg_vacio, dg_lector; static uint64_t dg_poll;
+#else
+#define DGM(...) ((void)0)
+#endif
 
+#define POLL_TARDE_US 150000u
+static volatile uint64_t t_poll;                             /* la ultima llamada a musica_poll del bucle */
 static void *lector(void *arg)
 {
     (void)arg;
@@ -30,8 +40,15 @@ static void *lector(void *arg)
            menos de 300 ms) no se lee; con el anillo casi vacio se lee igualmente */
         int vacio = escrito - leido < 128 * 1024;
         registro_guarda();                                      /* la consola serie, si el bucle se ha parado */
-        if (activa && !arranca && pausa_lectura) {              /* carga larga: el bucle no llama a musica_poll */
+        /* carga larga (el bucle no llama a musica_poll) o (sonido2) el bucle parado mas de POLL_TARDE_US sin pausa de
+           lectura: el cambio de etapa del INFARTO tras la hoja del recuento (libera la etapa, recentra, lee SEG) estuvo
+           3,4 s sin llamar (-DDIAG_SND), mas que el bufer ADPCM del AICA (32 KB por canal = 1,48 s): el AICA repetia
+           lo que tenia y la musica se cortaba y volvia en otro sitio */
+        if (activa && !arranca && (pausa_lectura || timer_us_gettime64() - t_poll > POLL_TARDE_US)) {
             mutex_lock(&m_poll); if (activa && !arranca) snd_stream_poll(hs); mutex_unlock(&m_poll);
+#ifdef DIAG_SND
+            if (!pausa_lectura) dg_lector++;
+#endif
         }
         if (!activa || leida || ANILLO - (escrito - leido) < TROZO || (!vacio && (pausa_lectura || gd_ocupado(300)))) { thd_sleep(10); continue; }
         {
@@ -57,7 +74,11 @@ static void *datos(snd_stream_hnd_t h, int pide, int *dados)
     (void)h;
     if (n > 2 * TROZO) n = 2 * TROZO;
     if (n > hay) n = hay & ~31u;
-    if (!n) { *dados = 0; return NULL; }
+    if (!n) { *dados = 0;
+#ifdef DIAG_SND
+        dg_vacio++;
+#endif
+        return NULL; }
     for (i = 0; i < n; ) {
         uint32_t o = (leido + i) % ANILLO, k = n - i;
         if (k > ANILLO - o) k = ANILLO - o;
@@ -93,6 +114,7 @@ int musica_pon(int n)
         if (gd_busca(nom, &lba0, &tam)) return -1;
     }
     dbglog(DBG_INFO, "musica: %s (%u KB)\n", nom, (unsigned)(tam >> 10));
+    DGM("pon %s\n", DGT, nom);
     pos = 0; escrito = leido = 0; arranca = 1; t_arranca = 0; activa = 1;
     /* empieza a sonar en musica_poll cuando el lector tiene colchon: antes se esperaba aqui hasta 3 s y el menu se
        quedaba sin dibujar (pantalla de musica en blanco al cambiar de tema) */
@@ -110,10 +132,17 @@ static void empieza(void)
 }
 void musica_para(void)
 {
+    DGM("para (activa %d)\n", DGT, activa);
     if (activa) { mutex_lock(&m_poll); if (!arranca) snd_stream_stop(hs); activa = 0; arranca = 0; mutex_unlock(&m_poll); }
 }
 void musica_poll(void)
 {
+#ifdef DIAG_SND
+    { uint64_t t = timer_us_gettime64(); if (activa && dg_poll && t - dg_poll > 100000) DGM("poll tras %u ms sin llamar (anillo %u KB)\n", DGT, (unsigned)((t - dg_poll) / 1000), (unsigned)((escrito - leido) >> 10));
+      if (dg_lector) { DGM("el lector llamo %d veces por el bucle parado\n", DGT, dg_lector); dg_lector = 0; }
+      dg_poll = t; if (dg_vacio) { DGM("anillo sin datos %d veces (anillo %u KB, leida %d)\n", DGT, dg_vacio, (unsigned)((escrito - leido) >> 10), leida); dg_vacio = 0; } }
+#endif
+    t_poll = timer_us_gettime64();
     if (!activa) return;
     mutex_lock(&m_poll);
     if (arranca) {                                              /* colchon antes de sonar (con tope si el GD falla) */
@@ -133,6 +162,7 @@ void musica_nivel(float n)
     if (PRUEBA_MEZCLA & 1) v = 0;
     v = v < 0 ? 0 : v > 255 ? 255 : v;
     if (v == volumen) return;
+    DGM("nivel %d -> %d\n", DGT, volumen, v);
     volumen = v;
     mutex_lock(&m_poll); if (activa && !arranca) snd_stream_volume(hs, volumen); mutex_unlock(&m_poll);
 }
