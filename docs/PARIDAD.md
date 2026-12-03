@@ -10022,6 +10022,41 @@ y "Sombra mas clara y lamparas" (SOMB_OSCURO 0,68 y la penumbra de la tabla no c
      ms y 39,5 fps). RAM de arranque con PRUEBA: 497K libres (antes
      498K).
 
+## Sombra nitida a velocidad: rayos por delante y barrido (rama sombra7, Rev 3.9.16, 2026-12-03; DESVIACION pedida)
+
+Queja del usuario (Rev 3.9.15): la sombra de arboles, palmeras y la pancarta CHECK POINT sobre el coche "no se aprecia a
+velocidad normal". Sigue la DESVIACION de "Sombra de objetos cercanos sobre el coche".
+1) Causa: a ~230 km/h del marcador (yo.v ~100 por segundo de ruta) el coche cruza la sombra de la pancarta o de una copa en
+   menos de 0,1 s (2-3 cuadros); la media de 0,7 s por zona y el tope LUZ_PASO = 4/256 por llamada tardan ~1 s en oscurecer.
+   En PARIDAD de la Rev 3.9.15: pancarta "a 250 km/h, nada".
+2) Arreglo (demo/main.c; sin datos nuevos ni RAM fija: ~100 bytes de estado; se descarto hornear una capa nitida a 0,25 m:
+   ~20 KB por etapa en la RAM, con 19K de margen):
+   - Deprisa (yo.v >= SOMB_LENTO): un rayo corto (SOMB_CERCA = 18 m, con silueta por alfa) cada SOMB_AD_CADA = 2 cuadros
+     -en los que no va el rayo largo- desde un punto POR DELANTE del morro (lo que recorre en SOMB_AD_T = 0,1 s; a un lado,
+     en medio o al otro) y lo que ve se guarda en las mismas celdas de la ruta de la Rev 3.9.15 (0,25 m, 256 en anillo).
+   - BARRIDO: cuando el morro pasa por una celda tapada, la sombra nitida entra por la zona de delante y recorre las 6
+     zonas hacia atras a la velocidad del coche, pero como poco en SOMB_BARRE = 0,16 s (persistencia: la de verdad cruza en
+     0,05 s); cada zona se queda oscura mientras dure la sombra y al menos SOMB_AGUANTA = 0,07 s y sale en SOMB_N_SALE =
+     0,32 s. Entra sin el tope de 4/256 (solo los trozos con barrido; luz_aplica en todos los cuadros mientras entra).
+     Contraste: somb_osc x SOMB_NITIDO (0,68 -> 0,58), como antes.
+   - Con mas de ~SOMB_RITMO = 4 barridos por segundo (media de 1 s) el barrido se apaga (peso de 1 a 0 entre 3 y 5 por
+     segundo) y queda la penumbra de siempre (la parte tapada de los rayos de delante en 0,7 s): ritmo regular o penumbra,
+     no parpadeo. Una sombra cercana larga (edificios) es un solo barrido que se queda.
+   - Con la tabla horneada (OR2SP), deprisa, el rayo corto de las zonas ya no se tira (lo sustituye el de delante: los
+     mismos rayos que antes). Sin cambios: despacio (celdas por zona), la penumbra de la tabla y de los rayos largos con su
+     filtro y su tope, tuneles y lamparas.
+   - Limite conocido: un rayo cada 2 cuadros muestrea la ruta cada ~3-5 m a esa velocidad; una sombra mas estrecha (el
+     tronco de una palmera, ~0,3 m) solo se ve a veces; las copas, la pancarta y los edificios, si. Dos rayos por cuadro
+     (-DSOMB_AD_N=2 -DSOMB_AD_CADA=1) costaban 0,53 ms solo los rayos (medido).
+   - Prueba nueva: -DPRUEBA_AVISA_ABS=s ('PARA:' al pasar por s, sin frenar); -DDIAG_SOMB escribe la linea SZ (los 6
+     factores y lo aplicado en 6 trozos) y SN (peso, ritmo, parte tapada, barrido abierto).
+3) Medido en Flycast (PALM, piloto automatico, 228 km/h en el marcador):
+   - Pancarta CHECK POINT (s 6650): lo aplicado pasa de 256 a 148 (0,58) en el morro y llega a la cola 4 cuadros despues
+     (~0,2 s); a los ~0,25 s empieza a salir y vuelve a 256 en ~0,35 s. Antes: sin cambio apreciable.
+   - Arboles de s 3856-3890: dos barridos seguidos (0,58 de morro a cola, salida entre medias hasta ~0,85).
+   - Coste (-DDIAG_MS, LUZMS, media de 2,5 minutos de PALM): rayos 0,25 + aplica 0,19 = 0,44 ms (antes 0,14 + 0,10 = 0,23;
+     lo peor de un segundo 1,7 ms, antes 1,1); 39,3 fps (antes 39,3). RAM de arranque con PRUEBA: 497K libres (igual).
+
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).
