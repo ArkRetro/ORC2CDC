@@ -9863,6 +9863,46 @@ afecte a la carroceria". Sigue la DESVIACION de "Sombras y luces de tunel sobre 
    668 bytes"); RAM de arranque con PRUEBA y DIAG_SOMB 508K libres. PENDIENTE: PALM / SEQU antes y despues y LUZMS de
    PALM con DIAG_MS (lanzadas; la cola de Flycast la ocupaban otras ramas), y la RAM sin DIAG de la clasica y del Mod.
 
+## Sombra de objetos cercanos sobre el coche (rama sombra6, Rev 3.9.15, 2026-12-03; DESVIACION pedida)
+
+Queja del usuario (Rev 3.9.14): "no se aprecia la sombra pasar encima de la carroceria cuando se para bajo palmeras,
+arboles, el checkpoint". Sigue la DESVIACION de "Sombras y luces de tunel sobre el coche", "Sombra horneada en la ruta"
+y "Sombra mas clara y lamparas" (SOMB_OSCURO 0,68 y la penumbra de la tabla no cambian).
+1) Causas, medidas en Flycast (-DDIAG_SOMB, coche parado con -DPRUEBA_PARADO -DPRUEBA_PARA_ABS=s):
+   - Palmera de PALM (s 3598, nodo 1489, lista 1 a 10,7 m): los rayos chocan, pero un recorte cuenta 0,45 (su
+     rectangulo entero) y por debajo de SOMB_BAJO apenas oscurece: zonas 1,00 / 0,965 / 0,959 (un 4 %).
+   - Pancarta CHECK POINT al final de PALM (s ~6646-6650; modelo de la etapa siguiente, lista 0, un nodo grande): parado
+     en s 6658 ningun rayo la ve (su sombra cae unos metros antes); al pasar despacio (12-27 km/h) la ven 5-6 rayos
+     sueltos, cada zona uno, y la media en el tiempo de 0,7 s por zona deja 0,87 / 0,88 / 0,95. A 250 km/h, nada.
+   - SEQU (tabla, s 3800): las copas altas a 0,78 en todo el coche, igual en las 6 zonas; en todo SEQU los rayos no ven
+     nada a menos de 18 m (las secuoyas tapan a 25-60 m): ahi la tabla ya era lo correcto y no cambia.
+   - Solo 3 zonas (a 1,7 m): una sombra de medio coche se repartia entre dos.
+2) Arreglo (demo/main.c, todas las etapas; sin datos nuevos):
+   - SOMB_N = 6 zonas a lo largo (SOMB_ZP: del 8 al 92 % del largo); luz_aplica interpola entre ellas por trozo.
+   - Silueta: en lo de recorte y lo translucido (listas 1 y 2) el choque solo cuenta si el alfa de la textura en la UV del
+     punto tapa (somb_alfa: texel_de del nivel mayor, ARGB1555 / ARGB4444, con VQ; los texeles de la etapa siguen en la
+     RAM en hueco_etapa). Entonces cuenta como opaco. Sin texeles (la union), lo de antes (0,45; lo translucido, nada).
+   - Lo que tapa a menos de SOMB_CERCA = 18 m es un objeto cercano: su sombra, nitida, llega a somb_osc x SOMB_NITIDO
+     (0,68 -> 0,58) en las zonas que tapa (somb_ne, la parte cercana de la sombra de cada zona); la penumbra de las copas
+     altas, como antes.
+   - Con la tabla horneada (OR2SP) tambien hay rayo del sol, corto (SOMB_CERCA): lo cercano se suma a lo pedido por la
+     tabla (el maximo), que sigue con su media de 140 m para las copas.
+   - Parado o lento (yo.v < SOMB_LENTO = 9 m/s): el rayo va en todos los cuadros y lo que ve se guarda EN LA RUTA
+     (celdas de 0,25 m, 256 en anillo, 3 lados por celda); cada zona lee las celdas bajo su punto. La sombra quieta en el
+     suelo la ven primero las zonas de delante y luego las de detras. Deprisa, la media en el tiempo de siempre.
+   - Sin cambios: el filtro (SOMB_ENTRA / SALE, histeresis), el tope LUZ_PASO = 4/256 por llamada, los tuneles y las
+     lamparas. Hornear tambien las etapas de OR2 no hace falta: el rayo con silueta es barato (abajo).
+   - Prueba nueva: -DPRUEBA_LENTO=kmh con -DPRUEBA_PARA_ABS=s: el piloto a esa velocidad de s - 500 a s + 40 m.
+3) Medido en Flycast (rama sombra6):
+   - Palmera de PALM, parado: zonas 1,00 / 0,60 / 0,60 (delante al sol, detras en la sombra; aplicado 240 / 153 / 153).
+   - Pancarta de PALM a 12-27 km/h: la sombra entra por delante y sale por detras (minimos por zona 0,66 / 0,62 / 0,64;
+     aplicado hasta 204 / 200 / 200 con el tope de 4/256); antes 0,87 / 0,88 / 0,95.
+   - SEQU s 3800: 0,785 / 0,778 / 0,782 (antes 0,777 / 0,777 / 0,783). SEQU en la salida: sin sombra (al sol, igual).
+   - Coste (-DDIAG_MS, LUZMS, media de 2 minutos): PALM rayos 0,14 + aplica 0,10 = 0,23 ms; SEQU 0,11 + 0,23 = 0,34
+     ms (lo peor de un segundo: 1,08 y 0,92 ms); 39,3 y 38,9 fps (antes, igual medido: PALM 0,15 ms y 39,3 fps; SEQU 0,20
+     ms y 39,5 fps). RAM de arranque con PRUEBA: 497K libres (antes
+     498K).
+
 ## Vallas de patrocinadores (DESVIACION pedida por el usuario)
 Rama vallas, 2026-11-30. Peticion del usuario: quitar todas las vallas de patrocinadores de los margenes salvo las de
 SEGA, y en las de AMD poner el logo del usuario en lugar del de AMD. NO es como el original (DESVIACION).
