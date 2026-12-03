@@ -14291,6 +14291,45 @@ static float somb_on[SOMB_N], somb_ne[SOMB_N];                  /* (Rev 3.9.15) 
 static int32_t somb_cs[SOMB_CEL]; static uint8_t somb_cm[SOMB_CEL], somb_ch[SOMB_CEL], somb_cn[SOMB_CEL];
 static float somb_sgn = 1.0f, somb_sp, somb_pp[2];               /* la s crece hacia +z (1) o -z (-1) del coche; s y sitio del cuadro anterior */
 static inline int32_t somb_celda(float s) { return (int32_t)floorf(s * (1.0f / SOMB_CEL_M)); }
+/* Rev 3.9.16 (rama sombra7): DEPRISA (yo.v >= SOMB_LENTO) la sombra de un objeto cercano dura menos que el filtro (a 250
+   km/h el coche cruza la de una palmera o la de la pancarta en < 0,1 s; la media de 0,7 s y el tope de 4/256 no la
+   dejaban ver). Ahora se mira hacia DELANTE: SOMB_AD_N rayos cortos (SOMB_CERCA) cada SOMB_AD_CADA cuadros desde puntos de la ruta por
+   delante del morro (lo que recorre en SOMB_AD_T s, repartidos en lo que avanza en un cuadro) y lo que ven se guarda en las
+   mismas celdas de la ruta. Cuando el morro pasa por una celda tapada empieza un BARRIDO: la sombra entra por la zona de
+   delante y recorre el coche hacia atras a la velocidad del coche, pero como mucho en SOMB_BARRE s (a 250 km/h la de
+   verdad lo cruza en 0,06 s: persistencia), cada zona se queda oscura mientras dure la sombra y al menos SOMB_AGUANTA s, y
+   sale en SOMB_N_SALE s. Entra sin el tope de LUZ_PASO (luz_aplica, en todos los cuadros mientras entra). Con mas de ~4
+   barridos por segundo (somb_ritmo) se apagan (somb_g) y queda la penumbra de siempre (la media, somb_dens): un ritmo
+   regular o nada, no parpadeo. La penumbra de la tabla y de los rayos largos, igual que antes */
+#ifndef SOMB_AD_N
+#define SOMB_AD_N 1                                             /* rayos cortos por delante cada vez */
+#endif
+#ifndef SOMB_AD_CADA
+#define SOMB_AD_CADA 2                                          /* cada cuantos cuadros (potencia de 2; los rayos cuestan ~0,3 ms cada uno en PALM) */
+#endif
+#ifndef SOMB_AD_T
+#define SOMB_AD_T 0.10f                                         /* s por delante del morro */
+#endif
+#ifndef SOMB_AD_TRI
+#define SOMB_AD_TRI 70                                          /* triangulos de cada uno como mucho (si no, no cuenta) */
+#endif
+#ifndef SOMB_BARRE
+#define SOMB_BARRE 0.16f                                        /* s que tarda el barrido en recorrer el coche como poco */
+#endif
+#ifndef SOMB_AGUANTA
+#define SOMB_AGUANTA 0.07f                                      /* s que dura la sombra nitida en cada zona como poco */
+#endif
+#ifndef SOMB_N_SALE
+#define SOMB_N_SALE 0.32f                                       /* s de la salida de la nitida */
+#endif
+#ifndef SOMB_RITMO
+#define SOMB_RITMO 4.0f                                         /* barridos por segundo: a +-1 de esto se funden en penumbra */
+#endif
+#define SOMB_EV 4
+#define LUZ_NR (2 + SOMB_AD_N)                                  /* rayos por cuadro: el del sol, el del tunel y los de delante */
+static float somb_nz[SOMB_N], somb_ev0[SOMB_EV], somb_ev1[SOMB_EV];   /* lo nitido del barrido por zona; cada barrido: empieza y acaba (s de somb_rel; < 0: sigue) */
+static float somb_rel = 100.0f, somb_ev_ult, somb_dens, somb_ritmo, somb_g = 1.0f;   /* el reloj; la ultima celda tapada; la parte tapada de los rayos de delante; barridos por s; su peso */
+static int somb_evn, somb_ev_ab, somb_cf_ok, somb_urg; static int32_t somb_cf; static uint32_t somb_ad_turno;   /* el ultimo barrido; abierto; la celda del morro; entrando (luz_aplica en todos los cuadros) */
 static float somb_oc[SOMB_N], somb_oo[SOMB_N], somb_d[SOMB_N];  /* ocupacion (toda y la opaca) y lo oscuro de cada zona (Rev 3.9.11) */
 static int somb_est;                                            /* (correccion 2) las 3 zonas quietas en lo pedido */
 static uint32_t somb_turno, tun_turno;                          /* rayos NUEVOS del sol y del tunel: su zona, su lado y su tipo (no
@@ -14413,6 +14452,13 @@ static void somb_diag(int res, int zs, int tk, int tr)
     if (sb_hn && res > 0) printf("SH %.1f modelo %d lista %d nodo %d malla %d r %.1f t %.1f alto %.1f lejos %.1f tri %d\n", (double)yo.s, sb_hm, sb_hl, sb_hd, sb_hk,
                                 (double)sb_hv[0], (double)sb_hv[1], (double)sb_hv[2], (double)sb_hv[3], (int)sb_hv[4]);
     sb_hn = 0;
+    printf("SZ %u %.1f %.1f %.3f %.3f %.3f %.3f %.3f %.3f %u %u %u %u %u %u\n", (unsigned)timer_ms_gettime64(), (double)yo.s, (double)yo.v,
+           (double)somb_f[0], (double)somb_f[1], (double)somb_f[2], (double)somb_f[3], (double)somb_f[4], (double)somb_f[5],
+           (unsigned)(luz_lut_ant[2 * LUZ_NCL] & 0x7FFF), (unsigned)(luz_lut_ant[8 * LUZ_NCL] & 0x7FFF), (unsigned)(luz_lut_ant[13 * LUZ_NCL] & 0x7FFF),
+           (unsigned)(luz_lut_ant[18 * LUZ_NCL] & 0x7FFF), (unsigned)(luz_lut_ant[24 * LUZ_NCL] & 0x7FFF), (unsigned)(luz_lut_ant[29 * LUZ_NCL] & 0x7FFF));
+#ifdef SOMB_AD_N
+    printf("SN %.2f %.2f %.2f %d %d\n", (double)somb_g, (double)somb_ritmo, (double)somb_dens, somb_ev_ab, somb_urg);
+#endif
     printf("SB %u %.1f %d %d %.3f %.3f %.3f %u %u %u %.2f %.2f %d %d %d %u %u %u\n", (unsigned)timer_ms_gettime64(), (double)yo.s, zs, res,
            (double)somb_f[0], (double)somb_f[SOMB_N / 2], (double)somb_f[SOMB_N - 1], (unsigned)(luz_lut_ant[4 * LUZ_NCL] & 0x7FFF),
            (unsigned)(luz_lut_ant[16 * LUZ_NCL] & 0x7FFF), (unsigned)(luz_lut_ant[28 * LUZ_NCL] & 0x7FFF), (double)somb_osc, (double)tun_f,
@@ -14587,18 +14633,20 @@ static void somb_tab_paso(const float *q, float dt, uint64_t t0)
 /* los rayos del cuadro (tras nodos_visibles_todos) y los factores filtrados que usa luz_aplica */
 static void luces_rayos(matrix_t mc, int on)
 {
-    lrayo_t R[2]; int nr = 0, ns = 0, i, j, sin = 0, rq[2] = { 0, 0 }, np[2] = { 0, 0 }, ag[2] = { 0, 0 }, zr; uint64_t t0 = timer_us_gettime64();
+    lrayo_t R[LUZ_NR]; int nr = 0, ns = 0, i, j, sin = 0, rq[LUZ_NR] = { 0 }, np[LUZ_NR] = { 0 }, ag[LUZ_NR] = { 0 }, zr, na0, rap, nad = 0, had = 0; float ad_l = 0; uint64_t t0 = timer_us_gettime64();
     uint32_t c, cq, tot = 0, b0, b1; const modelo_t *const T[3] = { &etapa, &uni, &sig }; float alc = 0, dt; int salta = 0;
     const int zs = (int)(somb_turno % SOMB_N), zt = (int)(tun_turno % 3);   /* (Rev 3.9.11: por rayo nuevo, no por cuadro) */
     float qz[SOMB_N]; int tab = 0, salta_r = 0, sol_on = 0;                /* (Rev 3.9.12) lo oscuro pedido por la tabla; 1 con la tabla */
     if (!on || cur_nodo < 0) {
         for (i = 0; i < SOMB_N; i++) { somb_f[i] = 1; somb_oc[i] = somb_oo[i] = somb_d[i] = somb_qf[i] = somb_on[i] = somb_ne[i] = 0; somb_tz[i] = 0; }
         somb_tab_k = -1; somb_tab_ant = 0; somb_tab_seg = -1;
+        memset(somb_nz, 0, sizeof somb_nz); memset(somb_ev0, 0, sizeof somb_ev0); memset(somb_ev1, 0, sizeof somb_ev1);
+        somb_rel = 100.0f; somb_dens = somb_ritmo = 0; somb_g = 1.0f; somb_ev_ab = somb_cf_ok = somb_urg = 0;
         tun_f = 0; tun_sal = 0; tun_bits = 0; tun_cand = tun_si = tun_no = 0; tun_tl = tun_tr = tun_wl = tun_wr = 0; luz_ncand[0] = luz_ncand[1] = 0; luz_barre = 0;
         luz_t_ult = 0; memset(luz_pend, 0, sizeof luz_pend); return;
     }
     dt = luz_t_ult ? (float)(t0 - luz_t_ult) * 1e-6f : 0.0f; dt = dt < 0 ? 0 : dt > 0.1f ? 0.1f : dt; luz_t_ult = t0;   /* (en tiempo, no por cuadro) */
-    luz_cuadro++; zr = zs;
+    luz_cuadro++; zr = zs; rap = yo.v >= SOMB_LENTO; somb_rel += dt;
     {   /* (Rev 3.9.15) hacia donde crece la s en el coche (para somb_celda) */
         const float ds = yo.s - somb_sp, dx = mc[3][0] - somb_pp[0], dz = mc[3][2] - somb_pp[1], d = dx * mc[2][0] + dz * mc[2][2];
         if (fabsf(ds) > 0.05f) { if (fabsf(d) > 0.02f && fabsf(ds) < 5.0f) somb_sgn = (d > 0) == (ds > 0) ? 1.0f : -1.0f; somb_sp = yo.s; somb_pp[0] = mc[3][0]; somb_pp[1] = mc[3][2]; }
@@ -14636,6 +14684,7 @@ static void luces_rayos(matrix_t mc, int on)
     salta = (!(luz_cuadro & 1) || (somb_est && (luz_cuadro & 2))) && !luz_pend[0].act && !tun_cand && tun_f <= 0.0f;   /* (quieta: 1 de cada 4) */
     if (yo.v < SOMB_LENTO && !tun_cand && tun_f <= 0.0f) salta = luz_pend[0].act ? salta : 0;   /* (Rev 3.9.15: lento, el rayo del sol en todos los cuadros) */
     salta_r = salta;                                            /* (Rev 3.9.15: con la tabla, el rayo corto en los mismos cuadros) */
+    if (tab && rap) salta_r = 1;                                /* (Rev 3.9.16: deprisa, lo cercano lo ven los rayos de delante) */
     if (tab) { salta = 0; for (i = 0; i < SOMB_N; i++) qz[i] = (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f)) ? qz[i] : 0.0f; }   /* (sin sol: luz) */
     if (sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f) && !salta) {  /* (en el tunel no hay sol: sin el rayo) */
         float v[16], d[3], lq, sd, sa, so;
@@ -14675,7 +14724,26 @@ static void luces_rayos(matrix_t mc, int on)
     }
     luz_pend[1].act = 0;
 #endif
-    for (i = 0; i < nr; i++) alc = R[i].tmax > alc ? R[i].tmax : alc;
+    na0 = nr;
+#ifndef SIN_SOMBRA_COCHE
+    if (rap && !(luz_cuadro & (SOMB_AD_CADA - 1)) && sol_ok && sol_int > 0 && !(tun_si && tun_f > 0.9f)) {   /* (Rev 3.9.16) los rayos cortos de delante, en los cuadros sin el rayo largo */
+        float v[16], d[3], lq;
+        luz_actual(1, v, d); lq = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (lq > 0 && -d[1] / lq > 0.08f) {
+            const float za = somb_sgn * (luz_z0 + (luz_z1 - luz_z0) * SOMB_ZP(0)), zb = somb_sgn * (luz_z0 + (luz_z1 - luz_z0) * SOMB_ZP(SOMB_N - 1));
+            const float ff = za > zb ? za : zb;                 /* (el morro: la zona de delante) */
+            int q;
+            for (q = 0; q < SOMB_AD_N; q++, nr++) {
+                const float lf = ff + 0.6f + yo.v * (SOMB_AD_T + dt * (float)(q * SOMB_AD_CADA) * (1.0f / SOMB_AD_N)); const uint32_t lb = somb_ad_turno++ % 3;
+                const float x = (float)((int)lb - 1) * SOMB_LADO;
+                for (j = 0; j < 3; j++) { R[nr].o[j] = mc[3][j] + 1.05f * mc[1][j] + somb_sgn * lf * mc[2][j] + x * mc[0][j]; R[nr].d[j] = -d[j] / lq; }
+                R[nr].tmax = SOMB_CERCA; R[nr].c0 = R[nr].k0 = R[nr].j0 = 0; R[nr].rs = 0; R[nr].res = 0; R[nr].tri = SOMB_AD_TRI;
+                R[nr].sc = somb_celda(yo.s + lf); R[nr].lb = (uint8_t)lb; rq[nr] = 0; ad_l = lf > ad_l ? lf : ad_l;
+            }
+        }
+    }
+#endif
+    for (i = 0; i < nr; i++) { const float a = R[i].tmax + (i >= na0 ? ad_l : 0.0f); alc = a > alc ? a : alc; }
     for (cq = ~0u, i = 0; i < nr; i++) { const uint32_t q = R[i].rs ? R[i].c0 : 0; cq = q < cq ? q : cq; }   /* (siguiendo: desde alli) */
     alc += 3.0f;
     luz_dg_cand += luz_ncand[luz_cu];
@@ -14720,7 +14788,7 @@ static void luces_rayos(matrix_t mc, int on)
                 if (!h) continue;
                 R[j].res = l && !alfa ? 2 : 1;                  /* (2: un arbol de recorte sin su silueta, sombra parcial) */
 #ifdef DIAG_SOMB
-                if (h && !rq[j]) {                              /* (lo que tapa el sol: el nodo, su distancia y su altura sobre el origen) */
+                if (h && !rq[j] && j < na0) {                   /* (lo que tapa el sol: el nodo, su distancia y su altura sobre el origen) */
                     sb_hn = 1; sb_hm = (int)(luz_cand[luz_cu][c] >> 16); sb_hl = (int)l; sb_hk = (int)k; sb_hd = (int)nd;
                     sb_hv[0] = n->r; sb_hv[1] = tt; sb_hv[2] = n->cy - R[j].o[1]; sb_hv[3] = sqrtf(c0 * c0 + c2 * c2); sb_hv[4] = (float)m->n;
                 }
@@ -14735,6 +14803,7 @@ static void luces_rayos(matrix_t mc, int on)
        no contaban, casi todos los libres); tras LUZ_SIGUE cuadros, no cuenta */
     for (j = 0; j < nr; j++) if (ag[j] && !R[j].res) {
         lpend_t *q = luz_pend + (rq[j] ? 1 : 0);
+        if (j >= na0) { R[j].res = -1; continue; }              /* (los de delante no siguen: no cuentan) */
         if (np[j] + 1 < LUZ_SIGUE) { q->R = R[j]; q->act = 1; q->n = (uint8_t)(np[j] + 1); q->z = (uint8_t)zr; q->q = (uint8_t)rq[j]; q->cu = luz_cu; R[j].res = -3; }
         else { R[j].res = -1; sin = 1; }
     }
@@ -14753,6 +14822,47 @@ static void luces_rayos(matrix_t mc, int on)
             somb_cn[ci] = (uint8_t)((somb_cn[ci] & ~bt) | (R[0].res == 1 && R[0].th < SOMB_CERCA ? bt : 0));
         }
         luz_dg_hit[0] += R[0].res != 0;
+    }
+    for (j = na0; j < nr; j++) if (R[j].res >= 0) {            /* (Rev 3.9.16) los de delante: a su celda de la ruta */
+        const uint32_t ci = (uint32_t)R[j].sc & (SOMB_CEL - 1); const uint8_t bt = (uint8_t)(1u << R[j].lb), h = R[j].res == 1 ? bt : 0;
+        if (somb_cs[ci] != R[j].sc) { somb_cs[ci] = R[j].sc; somb_cm[ci] = somb_ch[ci] = somb_cn[ci] = 0; }
+        somb_cm[ci] |= bt; somb_ch[ci] = (uint8_t)((somb_ch[ci] & ~bt) | h); somb_cn[ci] = (uint8_t)((somb_cn[ci] & ~bt) | h);
+        nad++; had += h != 0;
+    }
+    somb_urg = 0;
+    if (rap) {   /* (Rev 3.9.16) deprisa: las celdas tapadas por las que ha pasado el morro en este cuadro abren (o alargan) un barrido */
+        const float za = somb_sgn * (luz_z0 + (luz_z1 - luz_z0) * SOMB_ZP(0)), zb = somb_sgn * (luz_z0 + (luz_z1 - luz_z0) * SOMB_ZP(SOMB_N - 1));
+        const float ff = za > zb ? za : zb, lc = fabsf(za - zb), um = lc * (1.0f / SOMB_BARRE), u = yo.v < um ? yo.v : um;
+        const float hm = (2.5f * SOMB_AD_CADA / SOMB_AD_N) * dt, hueco = 1.0f / yo.v > hm ? 1.0f / yo.v : hm;   /* (s sin celdas tapadas: 1 m, o 2,5 rayos) */
+        const int32_t cf = somb_celda(yo.s + ff); int32_t cc; int hay = 0; float gt;
+        if (!somb_cf_ok || cf < somb_cf || cf - somb_cf > SOMB_CEL / 3) { somb_cf = cf; somb_cf_ok = 1; }
+        for (cc = somb_cf + 1; cc <= cf; cc++) { const uint32_t ci = (uint32_t)cc & (SOMB_CEL - 1); hay |= somb_cs[ci] == cc && somb_cn[ci]; }
+        somb_cf = cf;
+        if (nad) somb_dens += ((float)had / (float)nad - somb_dens) * luz_k(dt * (1.0f / SOMB_VENTANA));
+        somb_ritmo -= somb_ritmo * luz_k(dt);                   /* (barridos por segundo: media de ~1 s) */
+        if (hay) {
+            if (!somb_ev_ab) { somb_evn = (somb_evn + 1) % SOMB_EV; somb_ev0[somb_evn] = somb_rel; somb_ev1[somb_evn] = -1.0f; somb_ev_ab = 1; somb_ritmo += 1.0f; }
+            somb_ev_ult = somb_rel;
+        } else if (somb_ev_ab && somb_rel - somb_ev_ult > hueco) { somb_ev1[somb_evn] = somb_ev_ult + dt; somb_ev_ab = 0; }
+        gt = (SOMB_RITMO + 1.0f - somb_ritmo) * 0.5f; gt = gt < 0 ? 0 : gt > 1 ? 1 : gt;
+        somb_g += (gt - somb_g) * luz_k(dt * 4.0f);
+        for (i = 0; i < SOMB_N; i++) {
+            const float de = (ff - somb_sgn * (luz_z0 + (luz_z1 - luz_z0) * SOMB_ZP(i))) / (u > 1.0f ? u : 1.0f), t = somb_rel - de; int e = 0, k;
+            for (k = 0; k < SOMB_EV; k++) if (somb_ev0[k] > 0.0f && t >= somb_ev0[k]) {
+                const float fin = somb_ev1[k] > somb_ev0[k] + SOMB_AGUANTA ? somb_ev1[k] : somb_ev0[k] + SOMB_AGUANTA;
+                e |= somb_ev1[k] < 0.0f || t < fin;
+            }
+#ifndef SOMB_SIN_URG
+            if (e) somb_urg |= somb_nz[i] < 1.0f && somb_g > 0.05f;
+#endif
+            if (e) somb_nz[i] = 1.0f;
+            else { somb_nz[i] -= dt * (1.0f / SOMB_N_SALE); somb_nz[i] = somb_nz[i] < 0 ? 0 : somb_nz[i]; }
+            somb_on[i] = somb_dens;                             /* (lo cercano de la penumbra: la media de los de delante) */
+        }
+    } else {
+        somb_ev_ab = somb_cf_ok = 0; somb_dens -= somb_dens * luz_k(dt * 2.0f); somb_g = 1.0f; somb_ritmo = 0;
+        for (i = 0; i < SOMB_N; i++) { somb_nz[i] -= dt * (1.0f / SOMB_N_SALE); somb_nz[i] = somb_nz[i] < 0 ? 0 : somb_nz[i]; }
+        for (i = 0; i < SOMB_EV; i++) somb_ev0[i] = 0;
     }
     if (yo.v < SOMB_LENTO) for (i = 0; i < SOMB_N; i++) {       /* (Rev 3.9.15) lento: lo que hay en la ruta bajo cada zona */
         const int32_t c0 = somb_celda(yo.s + somb_sgn * (luz_z0 + (luz_z1 - luz_z0) * SOMB_ZP(i))); int32_t cc; int nm = 0, nh = 0, nn = 0;
@@ -14794,8 +14904,12 @@ static void luces_rayos(matrix_t mc, int on)
     }
     if (!tab) somb_paso(dt);
     somb_tab_ant = tab;
+    for (i = 0; i < SOMB_N; i++) {                              /* (Rev 3.9.16) la nitida del barrido, sobre lo anterior */
+        const float fn = 1.0f - (1.0f - somb_osc * SOMB_NITIDO) * somb_nz[i] * somb_g;
+        somb_f[i] = fn < somb_f[i] ? fn : somb_f[i];
+    }
 #ifndef SIN_LUZ_TUNEL
-    if (nr > ns && R[ns].res >= 0) {   /* bits 0-1: techo a la izquierda y a la derecha; 2-3: pared a la izquierda y a la derecha (lo ultimo de cada
+    if (na0 > ns && R[ns].res >= 0) {   /* bits 0-1: techo a la izquierda y a la derecha; 2-3: pared a la izquierda y a la derecha (lo ultimo de cada
            uno). Tunel (Rev 3.9.11): el techo a CADA lado y la pared de un lado en TUNEL_TAPA de los rayos (media en la ruta de
            TUNEL_TRAMO m; asi las ramas o un saliente que tapan a ratos no cuentan; solo lo opaco, lista 0), durante TUNEL_MIN
            m de ruta seguidos; se deja con el techo de un lado o las paredes por debajo de TUNEL_DEJA en 6 cuadros seguidos
@@ -14817,7 +14931,7 @@ static void luces_rayos(matrix_t mc, int on)
         } else if (++tun_no >= 6) tun_cand = tun_si = 0;
         if (!tun_si && tun_f > 0.5f && tun_sal < 0.5f) tun_sal = 1.0f;   /* saliendo: el deslumbre (luz_aplica) */
     }
-    if (nr > ns || tun_f > 0.0f) {                              /* (Rev 3.9.11: en tiempo; antes 0,06 / 0,045 por rayo) */
+    if (na0 > ns || tun_f > 0.0f) {                              /* (Rev 3.9.11: en tiempo; antes 0,06 / 0,045 por rayo) */
         tun_f += ((tun_si ? 1.0f : 0.0f) - tun_f) * luz_k(dt * (tun_si ? 2.0f : 1.5f));
         if (tun_f < 0.002f) tun_f = 0;
     }
@@ -14825,7 +14939,7 @@ static void luces_rayos(matrix_t mc, int on)
 #endif
 #ifdef DIAG_SOMB
     luz_us += luz_us_ult = (uint32_t)(timer_us_gettime64() - t0);
-    somb_diag(ns ? R[0].res : -2, zr, nr > ns ? rq[ns] - 1 : -1, nr > ns ? R[ns].res : -1);
+    somb_diag(ns ? R[0].res : -2, zr, na0 > ns ? rq[ns] - 1 : -1, na0 > ns ? R[ns].res : -1);
 #else
     luz_us += (uint32_t)(timer_us_gettime64() - t0);
 #endif
@@ -14859,7 +14973,7 @@ static void luz_aplica(void)
     if (!luz_bin || !refl_ofs0 || !refl_pos || !refl_esp || !coche.ofs || (!lu && !luz_sucio)) return;
     if (lp) { const uint32_t s8 = yo.s > 8.0f ? (uint32_t)((yo.s - 8.0f) * 8.0f) : 0; uint32_t a = 0, z = ln;   /* (busqueda binaria) */
               while (a < z) { const uint32_t m = (a + z) >> 1; if (lp[m] < s8) a = m + 1; else z = m; } lk = a; }
-    if ((luz_cuadro & 1) && (lu || luz_sucio) && luz_lut_ok && tf <= 0.0f && tun_sal <= 0.0f) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
+    if ((luz_cuadro & 1) && (lu || luz_sucio) && luz_lut_ok && tf <= 0.0f && tun_sal <= 0.0f && !somb_urg) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
     t0 = timer_us_gettime64();
     t1 = 1; dlv = !luz_lut_ok; lim = luz_lut_ok && (lu || luz_sucio);   /* (correccion 2: tambien con tunel; la franja (lf) y lo que sale de ella (0x8000), sin limite.
                  Rev 3.9.12: tambien la vuelta a la luz entera (!lu): antes se saltaba a 256 de golpe en cuanto somb_f pasaba de
@@ -14869,9 +14983,14 @@ static void luz_aplica(void)
     for (b = 0; b < LUZ_NB; b++) {
         const float z = luz_z0 + (b + 0.5f) * dz, zn = (b + 0.5f) * (1.0f / LUZ_NB);
         float zp = (zn - SOMB_ZP(0)) * ((float)(SOMB_N - 1) / (SOMB_ZP(SOMB_N - 1) - SOMB_ZP(0))), fa, fb = 0, fs = 0, sv, tb = tf + tg * (zn - 0.5f), fg;
-        int iz;
+        int iz, ps;
         zp = zp < 0 ? 0 : zp > (float)(SOMB_N - 1) ? (float)(SOMB_N - 1) : zp; iz = (int)zp; iz = iz > SOMB_N - 2 ? SOMB_N - 2 : iz;
         fa = somb_f[iz] + (somb_f[iz + 1] - somb_f[iz]) * (zp - (float)iz);   /* (Rev 3.9.15: entre las SOMB_N zonas) */
+        {   /* (Rev 3.9.16) la nitida del barrido, sin el tope (y 3 llamadas mas: que lo aplicado acabe de salir con ella) */
+            static uint8_t ph[LUZ_NB];
+            if ((somb_nz[iz] > 0.004f || somb_nz[iz + 1] > 0.004f) && somb_g > 0.02f) ph[b] = 3; else if (ph[b]) ph[b]--;
+            ps = ph[b] ? 255 : LUZ_PASO;
+        }
         tb = tf > 0.0f ? (tb < 0 ? 0 : tb > 1 ? 1 : tb) : 0;
         sv = (fa - somb_osc) * ds; sv = sv < 0 ? 0 : sv > 1 ? 1 : sv;   /* lo que le da el sol a este trozo (0 en la sombra) */
         sv *= 1.0f - tb;
@@ -14908,16 +15027,16 @@ static void luz_aplica(void)
             lb[j] = (uint16_t)(f > 1.9f ? 486 : f * 256.0f + 0.5f);
             /* cambia si se mueve 3/256 o mas, o vuelve a 1 (256), o hay franja; si no, se queda lo aplicado (luz_lut_ant) */
             dd = (int)lb[j] - (int)(luz_lut_ant[j] & 0x7FFF);
-            if (lim && !lf[b] && !(luz_lut_ant[j] & 0x8000) && (dd > LUZ_PASO || dd < -LUZ_PASO)) {   /* (solo sombra: LUZ_PASO por llamada) */
-                lb[j] = (uint16_t)((int)(luz_lut_ant[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF; pend = 1;
+            if (lim && !lf[b] && !(luz_lut_ant[j] & 0x8000) && (dd > ps || dd < -ps)) {   /* (solo sombra: LUZ_PASO por llamada) */
+                lb[j] = (uint16_t)((int)(luz_lut_ant[j] & 0x7FFF) + (dd > 0 ? ps : -ps)); dd = dd > 0 ? ps : -ps; ap_f[b] = 0xFFFF; pend = 1;
             }
             c = !luz_lut_ok || dd >= 3 || dd <= -3 || (dd && lb[j] == 256) || lf[b] || (luz_lut_ant[j] & 0x8000);
             if (c) { luz_lut_ant[j] = lb[j] | (lf[b] ? 0x8000 : 0); mc0 |= 1u << b; }
             cb[j] = (uint8_t)c;
             if (t1) {                                           /* (el tipo 1, con su propia tabla) */
                 dd = (int)lb[j] - (int)(luz_lut1[j] & 0x7FFF);
-                if (lim && !lf[b] && !(luz_lut1[j] & 0x8000) && (dd > LUZ_PASO || dd < -LUZ_PASO)) {   /* (lb ya va limitado: luz_lut1 se queda atras solo si lo dejo) */
-                    lb[j] = (uint16_t)((int)(luz_lut1[j] & 0x7FFF) + (dd > 0 ? LUZ_PASO : -LUZ_PASO)); dd = dd > 0 ? LUZ_PASO : -LUZ_PASO; ap_f[b] = 0xFFFF; pend = 1;
+                if (lim && !lf[b] && !(luz_lut1[j] & 0x8000) && (dd > ps || dd < -ps)) {   /* (lb ya va limitado: luz_lut1 se queda atras solo si lo dejo) */
+                    lb[j] = (uint16_t)((int)(luz_lut1[j] & 0x7FFF) + (dd > 0 ? ps : -ps)); dd = dd > 0 ? ps : -ps; ap_f[b] = 0xFFFF; pend = 1;
                 }
                 c = !luz_lut_ok || dd >= 3 || dd <= -3 || (dd && lb[j] == 256) || lf[b] || (luz_lut1[j] & 0x8000);
                 if (c) { luz_lut1[j] = lb[j] | (lf[b] ? 0x8000 : 0); mc1 |= 1u << b; cb[j] |= 2; }
@@ -17761,6 +17880,12 @@ int main(int argc, char **argv)
                 }
 #elif defined(PRUEBA_PARADO)
                 if (auto_) { giro = 0; gas = 0; freno = 1; }   /* prueba (diagnostico): parado en la salida */
+#endif
+#ifdef PRUEBA_AVISA_ABS
+                {   /* prueba (diagnostico): 'PARA:' al pasar por PRUEBA_AVISA_ABS, sin frenar (las capturas a velocidad) */
+                    static int av2_;
+                    if (auto_ && !av2_ && yo.s >= (PRUEBA_AVISA_ABS)) { av2_ = 1; printf("PARA: crono %d s %.1f kmh %.0f\n", (int)crono, (double)yo.s, (double)(yo.v * 3.6f)); }
+                }
 #endif
 #if defined(PRUEBA_LENTO) && defined(PRUEBA_PARA_ABS)
                 {   /* prueba (diagnostico): a PRUEBA_LENTO km/h desde 500 m antes de PRUEBA_PARA_ABS hasta 40 m despues
