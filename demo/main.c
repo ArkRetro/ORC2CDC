@@ -2328,8 +2328,11 @@ static int cn_previo; static const void *cn_dat[3];
 #ifndef CORTE_VTX_HOLGURA
 #define CORTE_VTX_HOLGURA 32                                    /* /256: 12,5 % */
 #endif
-#define CN_MAXN 4096                                            /* (nodos por tramo; como LQ_MAXN) */
-static uint16_t cn_ult[3][CN_MAXN]; static uint16_t cn_vult[3][CN_MAXN];   /* bytes del TA (/32) y vertices de cada nodo en el
+#define CN_MAXN 3456     /* (Rev 3.9.17: la etapa con mas nodos tiene 3326, METR; la union con mas, 596) */
+#define CN_UNI 1024                                            /* (nodos por tramo; como LQ_MAXN) */
+static uint16_t cn_ult_m[2 * CN_MAXN + CN_UNI], cn_vult_m[2 * CN_MAXN + CN_UNI];
+static uint16_t *const cn_ult[3] = { cn_ult_m, cn_ult_m + CN_MAXN, cn_ult_m + CN_MAXN + CN_UNI }, *const cn_vult[3] = { cn_vult_m, cn_vult_m + CN_MAXN, cn_vult_m + CN_MAXN + CN_UNI };
+static const uint16_t cn_cap[3] = { CN_MAXN, CN_UNI, CN_MAXN };   /* bytes del TA (/32) y vertices de cada nodo en el
                                                                    cuadro (dibuja_etapa; corte_nodos los usa en el siguiente) */
 static int ta_en_bo;                                     /* lo que se envia ahora es de bo_dibuja */
 static uint32_t ta_bo, ta_bo_pide, ta_bo_ult, ta_bo_tope, ta_res_otros;   /* lo de bo_dibuja en este cuadro (enviado y
@@ -3123,7 +3126,7 @@ static void dibuja_etapa(const modelo_t *mo, int l)
     /* (Rev 2.9.9, CORTE_NODO: lo que cuesta cada nodo en este cuadro, para corte_nodos en el siguiente) */
     uint16_t *const cnu = mo == &etapa ? cn_ult[0] : mo == &uni ? cn_ult[1] : mo == &sig ? cn_ult[2] : NULL;
     uint16_t *const cnv = mo == &etapa ? cn_vult[0] : mo == &uni ? cn_vult[1] : mo == &sig ? cn_vult[2] : NULL;
-    const uint32_t cnn = mo->nnodos <= CN_MAXN ? mo->nnodos : 0;
+    const uint32_t cnn = mo->nnodos <= (mo == &uni ? CN_UNI : CN_MAXN) ? mo->nnodos : 0;
     ta_ofs = mo->ofs != NULL;
     /* Rev 1.5b: dos pasadas, primero lo cercano y lo enorme en la pantalla (clase de distancia <= PRIMERO_CD o de LOD 0:
        el suelo, la calzada y lo que rodea la camara) y despues el resto. Si el cuadro llega al tope del TA o de vertices
@@ -10627,7 +10630,7 @@ static void nodos_visibles(modelo_t *mo)
     const uint32_t *const LQ_ANT = lq_tramo(mo) >= 0 && nnod <= LQ_MAXN ? lq_ant[lq_tramo(mo)] : NULL;   /* (Rev 2.9.9) */
     /* (Rev 3.9.9.t: lo medido de cada nodo en el cuadro anterior, si vale, como en corte_nodos; y la marca de la calzada) */
     const int tr_ = lq_tramo(mo);
-    const uint16_t *const CU = REPARTO_REAL && !precalentando && tr_ >= 0 && nnod <= CN_MAXN && cn_previo && cn_dat[tr_] == (const void *)mo->datos ? cn_ult[tr_] : NULL;
+    const uint16_t *const CU = REPARTO_REAL && !precalentando && tr_ >= 0 && nnod <= cn_cap[tr_] && cn_previo && cn_dat[tr_] == (const void *)mo->datos ? cn_ult[tr_] : NULL;
     const uint16_t *const CVU = CU ? cn_vult[tr_] : NULL;
     uint32_t *const RC = REPARTO_CALZADA && rc_n && tr_ >= 0 && nnod <= LQ_MAXN ? rc_marca[tr_] : NULL;
 #ifdef REPARTO_GRUPO_VOL
@@ -11349,7 +11352,7 @@ static void corte_nodos(void)
        ta_f (y por el factor de lo que no va por la directa si esta cerca) */
     for (t = 0; t < 3; t++) {
         const modelo_t *mo = tramos[t]; uint32_t w, nw; uint16_t *cu = cn_ult[t]; uint16_t *cvu = cn_vult[t]; int fiable;
-        if (!geo_visible(mo) || !mo->tr || !mo->vis || mo->nnodos > LQ_MAXN) { cn_dat[t] = NULL; continue; }
+        if (!geo_visible(mo) || !mo->tr || !mo->vis || mo->nnodos > LQ_MAXN || mo->nnodos > cn_cap[t]) { cn_dat[t] = NULL; continue; }
         fiable = previo && cn_dat[t] == (const void *)mo->datos; cn_dat[t] = mo->datos; nofiable |= !fiable;
         nw = (mo->nnodos + 31) / 32;
         for (w = 0; w < nw; w++) {
@@ -11466,7 +11469,7 @@ static void corte_nodos(void)
             if (!cj || cj > c0 || v + vj > vtope) continue;
             c0 -= cj; v += vj;
             mo->vis[jl >> 5] |= 1u << (jl & 31); lq_pon(mo, jl);
-            if (jl < CN_MAXN) { cn_ult[t][jl] = 0; cn_vult[t][jl] = 0; }   /* (revision: entra tras la pasada que los pone a 0) */
+            if (jl < cn_cap[t]) { cn_ult[t][jl] = 0; cn_vult[t][jl] = 0; }   /* (revision: entra tras la pasada que los pone a 0) */
             mo->nodos[jl].relleno[1] = (mo->nodos[jl].relleno[1] & ~4095u) | (mo->nodos[i].relleno[1] & 4095u);
 #ifdef DIAG_POPPING
             {   pop_slot_t *ps = pop_slot(mo); if (ps) ps->cur[i] = PR_DIB; }
