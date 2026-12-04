@@ -10429,3 +10429,10 @@ comparado con el ISO (tiras del VIF, material de la tabla 5, textura).
   (122, 122, 128): es el telon lejano de la ciudad, asi en el original. ALPI s 8087, pieza oscura y plana: el nodo 1943
   es la version lejana de la vegetacion (tools/lod_veg.py, textura 156 de la lista transparente) de los nodos 138 / 275
   dibujada de cerca cuando la PVS / el tope quitan el nodo entero: es del reparto, no de texturas.
+
+Verificado solo en Flycast (recorridos completos sp 0 hasta la meta de EAST y
+sp 1 hasta la de MAYA con los datos corregidos): las matas de NIAG y los neones
+de LASV salen con su color; RAM libre al arranque 474K, "VOZ: VOCES.DAT, 35
+muestras", 0 texturas rebajadas y ningun "Out of memory". Sigue oscuro, como en
+el original, el edificio sin textura de LASV s 25800 (nodo 553). El recorrido
+sp 2 no se repitio (PRIN no cambia de aspecto: su fallo es del original).
