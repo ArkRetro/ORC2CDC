@@ -10380,3 +10380,48 @@ Flycast (con los huecos del SDL quitados) el salto no se distingue con claridad 
 PENDIENTE: las voces (`canal_voz`) se siguen cortando unas a otras (0xC6 / 0xCA de animo del adelantamiento, al
 69..96 %): en el original van por la misma orden 4 y se solaparian, pero eso cambia el modo OutRun (cola de 120
 cuadros de voces.c) y no era la queja; 0x4D / 0x18D (EXTEND TIME y poco tiempo) tambien van por su canal unico.
+
+## Reparto del TA: la calzada del puente de NEWY y lo cercano que caia por `tope` (rama fx_tope, Rev 3.9.9.t, 2026-12-04)
+
+Solo probado en Flycast (que no emula el coste de relleno de la PVR). PROBABLE, no CONFIRMADO en consola.
+
+**Causa (demostrada con `-DDIAG_BARRIDO`, linea nueva BHUECOQ, y `-DDIAG_FXT`).** NEWY SEG30, s 29019 (sp ruta 4): la
+calzada a 70 m son los nodos 25 (r 30,4) y 163 (r 26,2), del grupo 26, fuera por `tope` con clase cd 24 / cp 16 y el
+corte en prio_d 4 / prio_p 9, mientras el cuadro enviaba 6491 vertices de 23280 y 271K de 940K. Dos fallos sumados:
+- El reparto cuenta el coste teorico de cada nodo entero (todas sus mallas, sin recorte): estimaba 30353 vertices
+  para un cuadro que dibujaba 14027. Los nodos enormes de clase 0 (206: r 848, 3950 estimados, 0 dibujados; 209: 2461
+  estimados, 950 dibujados) se comian el presupuesto y el corte caia en lo cercano con medio TA vacio.
+- La regla de grupo da a todos los miembros la clase del que antes se quita: la losa heredaba la de las vallas.
+El hueco de s 28764-28787 (carril c0, 25 m) NO es del reparto: el nodo 181 esta visible y dibujado; sigue igual.
+
+**Cambio (demo/main.c, solo `nodos_visibles` / `nodos_visibles_todos`).**
+- `REPARTO_CALZADA`: 13 puntos del eje de la ruta (de -8 a +184 m, cada 16); el nodo cuya esfera contiene uno a la
+  altura de la calzada (|dy| <= max(3 m, 0,35 r)) va a la clase 0/0 y sale de la regla de grupo.
+- `REPARTO_REAL`: el coste de un nodo que se dibujo el cuadro anterior es el medido (`cn_ult` / `cn_vult`), con suelo
+  en 1/8 del teorico; `prio_alfa` se sigue midiendo contra el teorico (`prio_teo`). Con eso el reparto llena mas, y su
+  tope de vertices baja a `REPARTO_VTX` 20000 (el del corte sigue en VTX_ETAPA_MAX 24000: no se envia mas que antes).
+- `REPARTO_BONO`: lo cercano (cd < 26) gana 2 clases de pantalla por clase de distancia: cae antes lo lejano pequeño.
+Se apagan con `-DREPARTO_REAL=0`, `-DREPARTO_CALZADA=0`, `-DREPARTO_BONO=0`.
+
+**Antes / despues** (fps = cuadros por segundo emulado; vtx medio; falta = % de coste que no cabe; BPOP `tope`:
+total / >=100 px / cercanos z<150 / cercanos >=100 px):
+
+| etapa | fps | vtx | falta % | BPOP tope |
+|---|---|---|---|---|
+| NEWY (sp 4) | 26,8 -> 26,0 | 15244 -> 16122 | 11,7 -> 2,4 | 163/35/25/6 -> 16/2/0/0 |
+| AMAZ (sp 4) | 30,8 -> 30,7 | 12480 -> 12516 | 0,7 -> 0,2 | 14/1/1/0 -> 1/0/0/0 |
+| BEAC (sp 4) | 32,0 -> 31,8 | 12011 -> 11853 | 1,4 -> 3,2 | 0 -> 43/0/0/0 |
+| CAST (or2 0) | 30,7 -> 30,2 | 13111 -> 13765 | 7,6 -> 2,0 | 167/6/61/6 -> 37/0/3/0 |
+| CLOU (or2 0) | 27,5 -> 27,4 | 14047 -> 13726 | 6,4 -> 6,8 | 81/4/0/0 -> 104/9/0/0 |
+| PALM (or2 0) | 27,4 -> 27,2 | 14501 -> 14502 | 2,4 -> 4,1 | 18/0/18/0 -> 54/0/26/0 |
+| LAKE / TULI | 29,2 -> 28,6 / 28,6 -> 28,0 | | 0,3 -> 0,1 / 0,6 -> 0,5 | 7 -> 3 / 7 -> 0 |
+
+BHUECO en NEWY 13 -> 10: desaparecen los de s 29019; quedan 3 en el carril c0 (s 30579, 30929, 30976: nodos visibles
+y dibujados, no son del reparto) y 7 falsos tras la meta. En el puente la falta pasa del 54-136 % al 0-0,3 % con
+17-20K vertices (antes 12-14K, siempre <= 24000) y unos 2 fps menos en ese tramo (14-15 frente a 16-17).
+Coste: text +1856, bss +7872; RAM libre al arrancar 490K; "VOZ: VOCES.DAT, 35 muestras"; ningun "Out of memory".
+
+PENDIENTE: PALM, CLOU y BEAC tienen algo mas de `tope` (lejano, ninguno cercano >= 100 px) por el tope de 20000;
+los huecos del carril c0 de NEWY (28764, 305xx-309xx) y TULI (288xx) con el nodo visible (PVS por malla, otra rama);
+LEJ_PRESION no se extendio (el lowpoly es de color plano: solo vale a > 900 m y en NEWY lo que compite esta a
+86-480 m); IMPE sin medir. Las tablas se midieron con `prio_teo` de 32 bits; el commit lo lleva en 16 (/32).
