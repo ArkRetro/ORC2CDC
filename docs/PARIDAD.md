@@ -10436,3 +10436,19 @@ de LASV salen con su color; RAM libre al arranque 474K, "VOZ: VOCES.DAT, 35
 muestras", 0 texturas rebajadas y ningun "Out of memory". Sigue oscuro, como en
 el original, el edificio sin textura de LASV s 25800 (nodo 553). El recorrido
 sp 2 no se repitio (PRIN no cambia de aspecto: su fallo es del original).
+
+### Alcance acotado: `--umbral 24` (2026-12-04)
+
+Sin umbral la herramienta cambiaba 208.415 mallas en las 62 etapas; la mayoria son retoques que no se ven. Recuento
+(`luz_horneada.py tu.iso datos/ --cuenta`, no escribe) por cambio medio de la malla (media por vertice de la mayor
+diferencia de canal), `<= 8 / 8-24 / > 24`: ESCALA 45.800 / 35.276 / 32.074; EMISION 64.558 / 5.754 / 24.953. Las
+pequenas no son redondeo ni otra formula: en la escala son los nodos con escala cercana a 1 (0,8-1,2) o caras donde
+manda el ambiente; en la emision, vertices que ya estaban saturados (2 x color >= 255: sumar no cambia nada).
+
+`--umbral N` solo reescribe las mallas rotas de verdad y deja el resto byte a byte: cambio medio > N y, para la
+emision, ademas la malla EN NEGRO (la mitad o mas de sus vertices por debajo de 24). Lo segundo sale de una prueba en
+Flycast: sumar la emision a vertices que ya traen color aclara las copas de AMAZ (textura 35: 102 -> 178, 3.949
+mallas) y dejaria casi blancas las luces de METR (textura 124: 155, 103, 138 -> 229, 215, 234), sin prueba de que el
+original lo haga; se deja como estaba. Con `--umbral 24` (lo que pasa regenera.py): 36.179 mallas (32.074 de escala +
+4.105 de emision en negro); las que mas: BEAC 3.788 (y BEAC_T 3.750), GRAN 2.550 (GRAN_R 2.485), MAYA 1.938, LASV
+1.724 (LASV_R 1.658), BEAC_R 1.363, AMAZ_R 819; METR, FORE y SNOW_R, ninguna.
