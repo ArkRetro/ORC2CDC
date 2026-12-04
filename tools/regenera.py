@@ -548,7 +548,7 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
         if not con_iso: informe('AVISO: sin la ISO (OR2_ISO) las matas de NIAG y los neones de LASV siguen en negro (tools/luz_horneada.py)'); return
         informe('== luz horneada de las etapas: escala de los nodos y emision del material (tools/luz_horneada.py)')
         t = os.path.join(W, 'luzhorneada'); borra(t)
-        post('luzhorneada', py(T('luz_horneada.py'), iso, D, '--trabajo', t), 1); borra(t)
+        post('luzhorneada', py(T('luz_horneada.py'), iso, D, '--umbral', '24', '--trabajo', t), 1); borra(t)
     import fuentes
     v_iso = marcas.version_fichero(iso) if con_iso else 'sin iso'
     V = lambda scripts, *x: marcas.version(scripts + COMUNES + ['regenera.py'], *x)

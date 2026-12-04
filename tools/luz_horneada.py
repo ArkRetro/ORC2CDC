@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""luz_horneada.py tu.iso <datos/> [--solo SEG21,SEG22] [--trabajo DIR] | tu.iso --info [--solo ...]: corrige dos fallos
+"""luz_horneada.py tu.iso <datos/> [--umbral N] [--cuenta] [--solo SEG21,SEG22] [--trabajo DIR] | tu.iso --info [--solo ...]: corrige dos fallos
 de la luz horneada en los colores de los vertices de las etapas, en una carpeta de datos YA HECHA (sin convertirla de
 nuevo). Ver docs/PARIDAD.md, "Mallas en negro: luz horneada".
 
@@ -19,7 +19,13 @@ conversion), el color de antes (el mal calculado) y el bueno; en SEGnn.DAT (suel
 la posicion de sus vertices y su color de antes y le pone el bueno. No toca nada mas (ni mallas, ni texturas, ni nodos:
 mismo tamano, misma RAM y misma VRAM). Idempotente: una malla ya corregida no coincide con el color de antes y se deja.
 Las mallas que algun paso posterior rehizo (versiones lejanas de lod_veg / lod_grande) no coinciden y se quedan como
-estaban. Vale igual para la carpeta de la version Mod (mismas etapas). tools/regenera.py lo pasa en la entrega (paso
+estaban.
+--umbral N: solo reescribe las mallas cuyo cambio medio (media, por vertice, de la mayor diferencia de canal entre el
+color de antes y el bueno) supera N niveles de 255: las rotas de verdad (negras o saturadas); el resto queda byte a
+byte. Con umbral, ademas, la EMISION solo se suma a las mallas EN NEGRO (la mitad o mas de sus vertices por debajo de
+24): sumarla a vertices que ya traen color aclara mucho AMAZ (copas de los arboles: 102 -> 178) y blanquea las luces
+de METR, sin prueba de que el original lo haga (Flycast, hoja2). regenera.py lo pasa con --umbral 24. --cuenta: no escribe nada; cuenta por etapa y por causa (escala / emision)
+las mallas que cambiarian, por tramos de cambio medio (<= 8, 8-24, > 24). Vale igual para la carpeta de la version Mod (mismas etapas). tools/regenera.py lo pasa en la entrega (paso
 'luzhorneada')."""
 import os, struct, sys
 import numpy as np
@@ -81,7 +87,7 @@ def tiras_bloque(blq, luz, registros=None, vis=None):
                                 if not dib[a]: a += 1; continue
                                 b = a
                                 while b < n and dib[b]: b += 1
-                                res.append((Pw[a:b + 2], antes[a:b + 2], bueno[a:b + 2])); a = b
+                                res.append((Pw[a:b + 2], antes[a:b + 2], bueno[a:b + 2], 2 if 0x6e in tr and len(tr[0x6e]) == nn else 1)); a = b
     return res
 
 
@@ -105,12 +111,27 @@ def tabla_etapa(A, n):
 def clave(p): return tuple(np.round(np.asarray(p, float) * MM).astype(np.int64))
 
 
-def aplica_bytes(b, T):
-    """el ORD7 b con los colores buenos de la tabla T (tabla_etapa): (bytes, mallas corregidas, mallas ya buenas)"""
+def cambio_medio(a, b):
+    """media por vertice de la mayor diferencia de canal entre dos colores 0xRRGGBB"""
+    a = np.asarray(a, np.int64); b = np.asarray(b, np.int64)
+    d = [np.abs(((a >> s_) & 255) - ((b >> s_) & 255)) for s_ in (16, 8, 0)]
+    return float(np.maximum(np.maximum(d[0], d[1]), d[2]).mean())
+
+
+def negra(c):
+    """la mitad o mas de los vertices (0xRRGGBB) en negro: su canal mayor por debajo de 24"""
+    c = np.asarray(c, np.int64)
+    return bool((np.maximum(np.maximum(c >> 16, (c >> 8) & 255), c & 255) < 24).mean() >= 0.5)
+
+
+def aplica_bytes(b, T, umbral=0.0, cuenta=None):
+    """el ORD7 b con los colores buenos de la tabla T (tabla_etapa): (bytes, mallas corregidas, mallas ya buenas). Con
+    umbral, solo las de cambio medio mayor. cuenta: lista a la que se anade (causa, cambio medio, nodo, textura, vertices) de cada malla con el
+    color de antes"""
     if b[:4] != b'ORD7' or not T: return b, 0, 0
     d = remip.parte(b); M = d['M']; V = d['V']
     idx = {}                                                     # posicion -> [(trozo, vertice)]
-    for t, (P, _, _) in enumerate(T):
+    for t, (P, _, _, _) in enumerate(T):
         for i, p in enumerate(P): idx.setdefault(clave(p), []).append((t, i))
     pv = 56 + 24 * len(d['texs']) + 32 * len(M)
     nb = bytearray(b); col = np.frombuffer(nb, remip.VERT, len(V), pv)['c']; hechas = buenas = 0
@@ -121,10 +142,14 @@ def aplica_bytes(b, T):
         if not cand: continue
         rgb = V['c'][i0:i0 + n] & 0xFFFFFF; ks = [clave(p) for p in V['p'][i0:i0 + n]]
         for t, i in cand:                                        # la malla es un tramo seguido del trozo t desde i
-            P, antes, bueno = T[t]
+            P, antes, bueno, caso = T[t]
             if i + n > len(P) or any(clave(P[i + j]) != ks[j] for j in range(n)): continue
             if (rgb == bueno[i:i + n]).all(): buenas += 1; break
             if (rgb == antes[i:i + n]).all():
+                cm = cambio_medio(antes[i:i + n], bueno[i:i + n])
+                if cuenta is not None: cuenta.append((caso, cm, int(m['nodo']) & 0xffff, int(m['ti']), n, negra(antes[i:i + n])))
+                if cm <= umbral: break
+                if umbral > 0 and caso == 2 and not negra(antes[i:i + n]): break
                 col[i0:i0 + n] = (col[i0:i0 + n] & 0xFF000000) | bueno[i:i + n]; hechas += 1; break
     return bytes(nb), hechas, buenas
 
@@ -140,17 +165,24 @@ def info(A, segs):
                  int((lum(bu) < 24).sum())))
 
 
-def datos(iso, D, solo=None, W=None):
+def datos(iso, D, solo=None, W=None, umbral=0.0, seco=False):
     """corrige los SEGnn.DAT de la carpeta D (sueltos y los de SEGS.PAK, reempaquetado como grupos_nodos.datos)"""
     import grupos_nodos
     from ps2.assets import Assets
     A = Assets(iso); tablas = {}; tot = [0, 0]
+    def nombre(n):
+        import conv_union
+        d0 = conv_union.descriptor_de_segmento(A, A.segmentos()[n])
+        return '?' if d0 is None else str(conv_union.cadena(A.elf, d0 + 0x0c))
     def tr_de(n):
         def tr(b):
             if n not in tablas: tablas[n] = tabla_etapa(A, n)
-            nb, h, bu = aplica_bytes(b, tablas[n]); tot[0] += h; tot[1] += bu
-            if tablas[n]: print('SEG%02d: %d trozos en la tabla, %d mallas corregidas, %d ya estaban' % (n, len(tablas[n]), h, bu))
-            return nb
+            cu = []; nb, h, bu = aplica_bytes(b, tablas[n], umbral, cu); tot[0] += h; tot[1] += bu
+            if tablas[n]:
+                tr_ = lambda c_: tuple(sum(1 for k_, x, *_ in cu if k_ == c_ and lo < x <= hi) for lo, hi in ((-1, 8), (8, 24), (24, 256)))
+                print('SEG%02d %s: %d mallas corregidas, %d ya estaban; con el color de antes, por cambio medio (<=8, 8-24, >24): escala %d %d %d, emision %d %d %d (en negro %d)'
+                      % ((n, nombre(n), h, bu) + tr_(1) + tr_(2) + (sum(1 for x in cu if x[0] == 2 and x[1] > 24 and x[5]),)))
+            return b if seco else nb
         return tr
     # grupos_nodos.datos aplica una funcion de bytes a cada SEG / BK; aqui hace falta saber de que etapa es cada uno:
     # los sueltos por su nombre y los del paquete por su descriptor
@@ -180,7 +212,7 @@ def datos(iso, D, solo=None, W=None):
             if d_[:4] != b'PAKD' or d_[20:36].rstrip(b'\0').decode() != pak: continue
             b = pak_union.recompone(d_, P); nb = tr_de(int(f[len(pre):-4]))(b) if f in paks[pak] else b; cambia += nb != b
             with open(os.path.join(e, f), 'wb') as fp: fp.write(nb)
-        if cambia:
+        if cambia and not seco:
             subprocess.run([sys.executable, '-u', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pak_union.py'), e, s] + op,
                            check=True, stdout=subprocess.DEVNULL)
             for f in os.listdir(s):
@@ -196,11 +228,14 @@ def main():
     solo = None; W = None
     if '--solo' in a: i = a.index('--solo'); solo = set(a[i + 1].split(',')); del a[i:i + 2]
     if '--trabajo' in a: i = a.index('--trabajo'); W = a[i + 1]; del a[i:i + 2]
+    umbral = 0.0; seco = '--cuenta' in a
+    if seco: a.remove('--cuenta')
+    if '--umbral' in a: i = a.index('--umbral'); umbral = float(a[i + 1]); del a[i:i + 2]
     if '--info' in a:
         from ps2.assets import Assets
         A = Assets(a[0]); a.remove('--info')
         return info(A, [int(x[3:]) for x in sorted(solo)] if solo else range(len(A.segmentos())))
-    datos(a[0], a[1], solo, W)
+    datos(a[0], a[1], solo, W, umbral, seco)
 
 
 if __name__ == '__main__':
