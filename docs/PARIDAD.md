@@ -10539,6 +10539,7 @@ Medido (barrido entero de cada ruta con el piloto, antes = integra 084dff2; BPOP
 | or2 0 PALM LAKE CAST CLOU TULI | 32 / 19 | 141 / 126 | CLOU 27,5 / 26,8 | LAKE 0,32 / 1,37; CAST 7,61 / 5,02; resto igual |
 | or2 1 PALM ALPI FORE INDU METR | 73 / 36 | 260 / 192 | METR 25,3 / 25,0 | igual o menor |
 | or2 3 PALM ALPI DESE SNOW IMPE | 55 / 36 | 209 / 150 | ALPI 32,9 / 32,5 | igual o menor |
+| sp 0 BEAC SANF NIAG MACH EAST | 101 / 89 (MACH 54 / 48, EAST 17 / 21) | 283 / 279 | BEAC 31,7 / 31,4 | SANF 0,53 / 1,30; MACH 0,25 / 0,50; EAST 0,93 / 0,00 |
 | sp 1 BEAC YOSE SEQU LASV MAYA | 107 / 86 | 383 / 341 | MAYA 27,9 / 27,5 | MAYA 0,00 / 1,11; resto igual |
 | sp 4 BEAC YOSE GRAN AMAZ NEWY | 74 / 52 | 238 / 186 | NEWY 26,9 / 26,6 | NEWY 11,62 / 10,06 |
 
