@@ -267,6 +267,39 @@ typedef struct { float cx, cy, cz, r; uint32_t fl; int32_t cartel; uint32_t rell
 #ifndef PVS_VENTANA
 #define PVS_VENTANA 3
 #endif
+/* Adelanto de la PVS para los nodos grandes (rama fx_pvs, DESVIACION; docs/PARIDAD.md, "Nodos grandes que aparecen de
+   golpe al cambiar de seccion"): una tercera mascara, la de la seccion s + PVS_ADELANTO (12: 96 m por delante del ojo),
+   solo con las mallas de los nodos de PVS_ADEL_R m de radio o mas (y sus lejanos). La tabla (tools/pvs.py) enciende un
+   nodo en la primera seccion desde la que lo ve alguna muestra, con los oclusores del LOD del original; en la demo lo
+   que lo tapaba puede ser ya un impostor o no caber en el TA, y el nodo (grupos de arboles de 150 m, tramos de puente,
+   edificios de 350 m) aparecia de golpe a 130-300 m con el centro en la pantalla. El original hace lo mismo (su mascara
+   de nodos por seccion los enciende en la misma seccion o despues: tools/pvs_original.py). Con el adelanto entran 96 m
+   antes: tapados o mas pequenos. Va por la gracia de la PVS si la racha de la tabla es corta. -DPVS_ADELANTO=0: lo de
+   antes (sin la mascara ni su RAM) */
+#ifndef PVS_ADELANTO
+#define PVS_ADELANTO 12
+#endif
+#ifndef PVS_ADEL_R
+#define PVS_ADEL_R 60.0f
+#endif
+#define PVS_NV ((PVS_VENTANA) && (PVS_ADELANTO) ? 3 : 2)        /* mascaras de la ventana */
+/* Solo adelanta nodos ENTEROS (los que ninguna de las tres mascaras de siempre deja ver: pvs_solo_adel); a los que ya
+   se ven no les anade mallas (medido: en la salida de PALM, parado, la falta del reparto subia de 106 a 139 %). Y el
+   nodo adelantado solo ENTRA (nodos_visibles) si el corte por nodos lleva PVS_ADEL_CABE cuadros seguidos sin quitar
+   nada y su coste teorico por PVS_ADEL_F cabe en la mitad de lo que sobro del tope de lo pequeno en el cuadro anterior
+   (corte_nodos: pvs_adel_resto): con el TA justo no entra y aparece donde antes. Una vez dentro es un nodo mas (con
+   una clase aparte que el reparto quitara primero, medido, entraba y salia: en la ruta 0 de OutRun 2 los saltos "pvs"
+   de 100 px pasaban de 32 a 57 apariciones y de 1 a 36 desapariciones) */
+#ifndef PVS_ADEL_CABE
+#define PVS_ADEL_CABE 40
+#endif
+#ifndef PVS_ADEL_F
+#define PVS_ADEL_F 3
+#endif
+static int pvs_adel_cabe;                                       /* cuadros seguidos en los que ha cabido todo (de cero: en la
+                                                                   parrilla de PALM, antes del primer corte, entraban y la
+                                                                   falta del reparto subia de 106 a 113 %) */
+static uint32_t pvs_adel_resto;                                 /* bytes del TA para los que entren en este cuadro */
 typedef struct {
     tex_t *texs; malla_t *mallas; vert_t *verts; float *ruta;
     uint32_t nmallas, nvert, nruta, paso_ruta, ntex, inicio[5];
@@ -289,7 +322,7 @@ typedef struct {
                                                                      pvs_dibujo y los cuadros que le quedan (pvs_gra) */
     uint8_t *pvs_gra;
     uint32_t *pvs_dibujo;                                       /* tiras de la ultima seccion visible de cada nodo */
-    uint32_t *pvs_mv; uint16_t *pvs_cv; int32_t pvs_sv[2];                 /* ventana de la PVS (Rev 2.9.5, pvs_ventana): las mascaras
+    uint32_t *pvs_mv; uint16_t *pvs_cv; int32_t pvs_sv[3];                 /* ventana de la PVS (Rev 2.9.5, pvs_ventana): las mascaras
                                                                      de las secciones s - PVS_VENTANA y s + PVS_VENTANA, los
                                                                      bytes teoricos de cada nodo en ellas y sus secciones */
     uint16_t *grp;                                                /* grupos de nodos (tools/grupos_nodos.py: bits 16-31 de
@@ -827,7 +860,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
     m->carteles = (float (*)[4][4])p; p += m->ncarteles * 64;
     m->sec_ini = m->nsec ? (const uint32_t *)p : NULL; p += m->nsec ? (m->nsec + 1) * 4 : 0;
     m->pvs_l = NULL; m->pvs_m = m->pvs_teo = NULL; m->pvs_s = -1; m->pvs_i = 0; m->pvs_on = 0;
-    m->pvs_mv = NULL; m->pvs_cv = NULL; m->pvs_sv[0] = m->pvs_sv[1] = -1;
+    m->pvs_mv = NULL; m->pvs_cv = NULL; m->pvs_sv[0] = m->pvs_sv[1] = m->pvs_sv[2] = -1;
     if (m->nsec && (h[12] >> 31)) {                               /* PVS: listas XOR en bytes (pvs_aplica) */
         m->pvs_l = p; m->sec_lista = NULL; p += m->sec_ini[m->nsec]; p = b + ((p - b + 1) & ~1);
     } else { m->sec_lista = m->nsec ? (const uint16_t *)p : NULL; p += m->nsec ? m->sec_ini[m->nsec] * 2 : 0; }
@@ -1002,7 +1035,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
 #if PVS_VENTANA
         /* (Rev 2.9.5: los costes de la ventana en 16 bits, en unidades de 32 bytes: la mitad de RAM; con 8 bytes por nodo
            el menu quedaba con 54 KB menos y fallaba una peticion de 217 KB al arrancar) */
-        if ((m->pvs_mv = calloc(1, 8 * palabras + 4 * m->nnodos))) m->pvs_cv = (uint16_t *)(m->pvs_mv + 2 * palabras);
+        if ((m->pvs_mv = calloc(1, PVS_NV * (4 * palabras + 2 * m->nnodos)))) m->pvs_cv = (uint16_t *)(m->pvs_mv + PVS_NV * palabras);   /* (rama fx_pvs: + la del adelanto) */
 #endif
     }
     casc_busca(m, nombre);                                       /* agua que corre (CASCADAS.DAT) */
@@ -10118,7 +10151,7 @@ static void pvs_aplica(modelo_t *mo, int s)                     /* XOR de la lis
    toda la ventana de s - 3 a s + 3, +-24 m): lo que va a verse ya esta dibujado (tapado) un poco antes y lo que se
    deja de ver se va un poco despues. Las dos mascaras se mueven como la de la seccion (pvs_aplica_v) y llevan los bytes
    teoricos de cada nodo (pvs_cv) para el reparto del TA (pvs_coste: el mayor de los tres) */
-static void pvs_aplica_v(modelo_t *mo, int s, uint32_t *mk, uint16_t *cv)
+static void pvs_aplica_v(modelo_t *mo, int s, uint32_t *mk, uint16_t *cv, int grandes)
 {
     const uint8_t *p = mo->pvs_l + mo->sec_ini[s], *f = mo->pvs_l + mo->sec_ini[s + 1];
     int32_t i = -1;
@@ -10129,6 +10162,11 @@ static void pvs_aplica_v(modelo_t *mo, int s, uint32_t *mk, uint16_t *cv)
         if ((uint32_t)i >= mo->nmallas) break;
         ma = mo->mallas + i;
         if (ma->nodo < 0 || (uint32_t)ma->nodo >= mo->nnodos || ma->n < 3) continue;
+        if (grandes) {                                          /* (rama fx_pvs, PVS_ADELANTO: solo los nodos grandes y sus lejanos) */
+            uint32_t nd = (uint32_t)ma->nodo;
+            if (nd >= mo->nn0 && mo->lej_de) nd = mo->lej_de[nd - mo->nn0];
+            if (nd >= mo->nnodos || mo->nodos[nd].r < PVS_ADEL_R || (mo->nodos[nd].fl & 0x10)) continue;
+        }
         w = 1u << (i & 31); mk[i >> 5] ^= w;
         {   uint16_t c = (uint16_t)((ta_teo(ma->n > 256 ? 256 : ma->n, 0) + 31) >> 5);   /* (unidades de 32 bytes) */
             if (mk[i >> 5] & w) cv[ma->nodo] += c; else cv[ma->nodo] -= c; }
@@ -10138,13 +10176,13 @@ static int pvs_ventana(modelo_t *mo)                            /* mueve las dos
 {
     int k, cambia = 0; uint32_t pal = (mo->nmallas + 31) / 32;
     if (!mo->pvs_mv || mo->pvs_s < 0) return 0;
-    for (k = 0; k < 2; k++) {
-        int32_t t = mo->pvs_s + (k ? PVS_VENTANA : -PVS_VENTANA);
+    for (k = 0; k < PVS_NV; k++) {
+        int32_t t = mo->pvs_s + (k == 2 ? PVS_ADELANTO : k ? PVS_VENTANA : -PVS_VENTANA);
         uint32_t *mk = mo->pvs_mv + k * pal; uint16_t *cv = mo->pvs_cv + k * mo->nnodos;
         t = t < 0 ? 0 : t >= (int32_t)mo->nsec ? (int32_t)mo->nsec - 1 : t;
         if (mo->pvs_sv[k] != t) cambia = 1;
-        while (mo->pvs_sv[k] < t) pvs_aplica_v(mo, ++mo->pvs_sv[k], mk, cv);
-        while (mo->pvs_sv[k] > t) pvs_aplica_v(mo, mo->pvs_sv[k]--, mk, cv);
+        while (mo->pvs_sv[k] < t) pvs_aplica_v(mo, ++mo->pvs_sv[k], mk, cv, k == 2);
+        while (mo->pvs_sv[k] > t) pvs_aplica_v(mo, mo->pvs_sv[k]--, mk, cv, k == 2);
     }
     return cambia;
 }
@@ -10174,6 +10212,10 @@ static void sig_pano_busca(const modelo_t *mo)
         }
     }
 }
+static inline int pvs_solo_adel(const modelo_t *mo, uint32_t i)   /* al nodo solo lo deja ver la mascara del adelanto */
+{
+    return PVS_NV > 2 && mo->pvs_cv && !mo->pvs_teo[2 * i] && !mo->pvs_cv[i] && !mo->pvs_cv[mo->nnodos + i];
+}
 static inline uint32_t pvs_coste(const modelo_t *mo, uint32_t i)   /* bytes teoricos del nodo en la ventana */
 {
     uint32_t c = mo->pvs_teo[2 * i];
@@ -10181,6 +10223,9 @@ static inline uint32_t pvs_coste(const modelo_t *mo, uint32_t i)   /* bytes teor
         uint32_t a = (uint32_t)mo->pvs_cv[i] << 5, b = (uint32_t)mo->pvs_cv[mo->nnodos + i] << 5;
         if (a > c) c = a;
         if (b > c) c = b;
+#if PVS_NV > 2
+        if (!c) c = (uint32_t)mo->pvs_cv[2 * mo->nnodos + i] << 5;   /* (rama fx_pvs: la del adelanto, solo si no se ve) */
+#endif
     }
     return c;
 }
@@ -10194,7 +10239,7 @@ static inline uint32_t pvs_coste(const modelo_t *mo, uint32_t i)   /* bytes teor
 #define PVS_RACHAS 1
 #endif
 #if PVS_RACHAS
-static void pvs_copia(modelo_t *mo, uint32_t k, uint32_t fin)   /* pvs_dibujo = mascara (con la ventana) en [k, fin) */
+static void pvs_copia(modelo_t *mo, uint32_t k, uint32_t fin, int adel)   /* pvs_dibujo = mascara (con la ventana; adel: y la del adelanto) en [k, fin) */
 {
     const uint32_t pal = (mo->nmallas + 31) / 32; uint32_t *const D = mo->pvs_dibujo;
     const uint32_t *const P = mo->pvs_m, *const V = mo->pvs_mv;
@@ -10202,7 +10247,7 @@ static void pvs_copia(modelo_t *mo, uint32_t k, uint32_t fin)   /* pvs_dibujo = 
         uint32_t w = k >> 5, sig = (w + 1) << 5;
         uint32_t hasta = fin < sig ? fin : sig;
         uint32_t bits = (~0u << (k & 31)) & (~0u >> (31 - ((hasta - 1) & 31)));
-        uint32_t m = P[w] | (V ? V[w] | V[pal + w] : 0);
+        uint32_t m = P[w] | (V ? V[w] | V[pal + w] | (adel ? V[(PVS_NV - 1) * pal + w] : 0) : 0);
 #ifdef DIAG_POPPING
         {   uint32_t cb = (D[w] ^ m) & bits;                    /* mallas que se encienden o apagan al dibujar */
             while (cb && !precalentando && pop_ra) {
@@ -10230,11 +10275,14 @@ static void pvs_recuerda(modelo_t *mo)
         if (mo->inicio[0] != 0 || !nt || (tr[nt - 1] & 0xffff) != mo->inicio[3]) goto viejo;   /* (no pasa: tramos_nodo) */
         for (it = 0; it < nt; it++) {
             uint32_t tramo = tr[it], nd = (tramo >> 16) - 1; int copia = 0;
-            if (nd < nn) copia = pvs_coste(mo, nd >= nn0 && lej ? lej[nd - nn0] : nd) != 0;
-            if (copia != racha) { if (racha) pvs_copia(mo, k0, k); else k0 = k; racha = copia; }
+            if (nd < nn) {                                      /* (2: nodo que solo se ve por el adelanto) */
+                uint32_t p_ = nd >= nn0 && lej ? lej[nd - nn0] : nd;
+                copia = pvs_coste(mo, p_) ? 1 + pvs_solo_adel(mo, p_) : 0;
+            }
+            if (copia != racha) { if (racha) pvs_copia(mo, k0, k, racha == 2); k0 = k; racha = copia; }
             k = tramo & 0xffff;
         }
-        if (racha) pvs_copia(mo, k0, k);
+        if (racha) pvs_copia(mo, k0, k, racha == 2);
         return;
     }
 viejo:
@@ -10256,7 +10304,7 @@ viejo:
                     uint32_t w = k >> 5, sig = (w + 1) << 5;
                     uint32_t hasta = fin < sig ? fin : sig;
                     uint32_t bits = (~0u << (k & 31)) & (~0u >> (31 - ((hasta - 1) & 31)));
-                    uint32_t m = mo->pvs_m[w] | (mo->pvs_mv ? mo->pvs_mv[w] | mo->pvs_mv[pal + w] : 0);   /* (con la ventana) */
+                    uint32_t m = mo->pvs_m[w] | (mo->pvs_mv ? mo->pvs_mv[w] | mo->pvs_mv[pal + w] | (pvs_solo_adel(mo, padre) ? mo->pvs_mv[(PVS_NV - 1) * pal + w] : 0) : 0);   /* (con la ventana) */
 #ifdef DIAG_POPPING
                     {   uint32_t cb = (mo->pvs_dibujo[w] ^ m) & bits;   /* mallas que se encienden o apagan al dibujar */
                         while (cb && !precalentando && pop_ra && pop_ra[padre] == PR_DIB) {
@@ -10622,6 +10670,13 @@ static void nodos_visibles(modelo_t *mo)
             if (mo->pvs_cv) {                                   /* (Rev 2.9.5: con la ventana, el mayor; los vertices en
                                                                    proporcion) */
                 uint32_t cw = pvs_coste(mo, i);
+#if PVS_NV > 2
+                /* (rama fx_pvs: solo lo ve la mascara del adelanto; entra si el TA va holgado: PVS_ADEL_CABE) */
+                if (cw && !ya && !c_teo && !mo->pvs_cv[i] && !mo->pvs_cv[mo->nnodos + i]) {   /* (el TA va justo: no entra) */
+                    if (pvs_adel_cabe < PVS_ADEL_CABE || pvs_adel_resto < PVS_ADEL_F * cw) { POPR(i, PR_PVS); continue; }
+                    pvs_adel_resto -= PVS_ADEL_F * cw;
+                }
+#endif
                 if (cw > c_teo) { c_v = d->relleno[0] ? (uint32_t)((uint64_t)(d->relleno[1] >> 12) * cw / d->relleno[0]) : c_v; c_teo = cw; }
             }
 #ifdef DIAG_VTX
@@ -10961,6 +11016,9 @@ static void pop_mide(void)
                 pop_falta += 3.14159f * px * px;                /* lo que falta por el tope (con solapes) */
             if ((a == PR_DIB) == (c == PR_DIB)) continue;
             d = mo->nodos + i;
+            if (!d->relleno[0]) continue;                       /* (rama fx_pvs: un nodo sin mallas, vaciado por el aligerado, no
+                                                                   dibuja nada: en las uniones los 31-39 de la isleta
+                                                                   "desaparecian por pvs" al acabar su gracia) */
             if (!pop_en_pantalla(d->cx, d->cy, d->cz, d->r, &px, &z)) continue;
             pop_veg_ev = ps->veg[i];
             if (c == PR_DIB) pop_evento(t, (int)i, a, 1, px, z, d->r);   /* aparece: la razon de antes */
@@ -11186,7 +11244,7 @@ static inline int cn_clave(const nodo_t *d)
 }
 static void corte_nodos(void)
 {
-    uint32_t tope, vtope, acum, v, nsf, c0, alfa_n; int t, cut, c, nq[3] = { 0, 0, 0 }, nqt = 0, previo = cn_previo, nofiable = 0;
+    uint32_t tope, vtope, acum, v, nsf, c0, alfa_n, adel_hueco = 0; int t, cut, c, nq[3] = { 0, 0, 0 }, nqt = 0, previo = cn_previo, nofiable = 0;
     cn_activo = 0; cn_previo = 1;
 #ifdef DIAG_FXT
     if (!precalentando && previo) { static int top_;
@@ -11249,7 +11307,7 @@ static void corte_nodos(void)
             (unsigned)(fxt_est_tot >> 10), (unsigned)(fxt_edib >> 10), (unsigned)(fxt_tope >> 10), (unsigned)(tr_ >> 10), (unsigned)(ta_tope_etapa >> 10), (unsigned)fxt_vtot, (unsigned)fxt_vdib, (unsigned)fxt_vmax, (unsigned)vr_, (unsigned)vtx_et_ult, (unsigned)(VTX_ETAPA_MAX * salto_ta / 256));
     }
 #endif
-    if (nofiable) return;
+    if (nofiable) { pvs_adel_cabe = 0; pvs_adel_resto = 0; return; }   /* (rama fx_pvs: sin medida, sin adelanto) */
     /* el tope de toda la etapa (las tres listas), sin el cielo del cuadro anterior y con un margen */
     tope = ta_tope_etapa > cn_cielo_ult ? ta_tope_etapa - cn_cielo_ult : 0; tope -= tope / 100 * CORTE_MARGEN;
     vtope = (uint32_t)VTX_ETAPA_MAX * salto_ta / 256; vtope -= vtope / 100 * CORTE_MARGEN;
@@ -11271,6 +11329,8 @@ static void corte_nodos(void)
             if (acum + gc > tope || v + gv > vtope) break;
             acum += gc; v += gv; cn_cut_g = c;
         }
+        /* (rama fx_pvs, PVS_ADELANTO: lo que sobra del tope de lo pequeno; nada con menos de 1/8 de sus vertices libres) */
+        adel_hueco = peq && tope_p > acum && v + vtope_p / 8 <= vtope_p ? tope_p - acum : 0;
     }
 #ifdef DIAG_POPPING
     if (++cn_dg_cuad % 120 == 0) {                             /* (linea CORTE cada 120 cuadros: los contadores desde el arranque) */
@@ -11285,7 +11345,8 @@ static void corte_nodos(void)
                (unsigned)v, (unsigned)vtope, (unsigned)nsf, (unsigned)(cn_cielo_ult >> 10), (unsigned)ta_f, (unsigned)(ta_lim >> 10), (unsigned)(ta_res_otros >> 10), (unsigned)(ta_bo_ult >> 10));
     }
 #endif
-    if (cut == NB_PRIO - 1) { cn_activo = 1; return; }          /* cabe todo */
+    if (cut == NB_PRIO - 1) { cn_activo = 1; if (pvs_adel_cabe < PVS_ADEL_CABE) pvs_adel_cabe++; pvs_adel_resto = adel_hueco / 2; return; }   /* cabe todo */
+    pvs_adel_cabe = 0; pvs_adel_resto = 0;                      /* (rama fx_pvs, PVS_ADELANTO) */
     /* (lo cercano en el modo 0 tiene la clave 0: nunca pasa de cut) */
 #ifdef DIAG_POPPING
     cn_dg_corta++;
@@ -13803,8 +13864,8 @@ FRIO static void etapa_precalienta(void)
         memset(etapa.pvs_m, 0, (etapa.nmallas + 31) / 32 * 4);
         if (etapa.pvs_teo) memset(etapa.pvs_teo, 0, (2 * etapa.nnodos + 1) * 4);
         if (etapa.pvs_ult) memset(etapa.pvs_ult, 0, etapa.nnodos * 5 + (etapa.nmallas + 31) / 32 * 4);
-        if (etapa.pvs_mv) memset(etapa.pvs_mv, 0, 8 * ((etapa.nmallas + 31) / 32) + 4 * etapa.nnodos);
-        etapa.pvs_sv[0] = etapa.pvs_sv[1] = -1;
+        if (etapa.pvs_mv) memset(etapa.pvs_mv, 0, PVS_NV * (4 * ((etapa.nmallas + 31) / 32) + 2 * etapa.nnodos));
+        etapa.pvs_sv[0] = etapa.pvs_sv[1] = etapa.pvs_sv[2] = -1;
         etapa.pvs_s = -1; etapa.pvs_i = 0; etapa.pvs_on = 0;
     }
     prio_d = ND_PRIO - 1; prio_p = NB_PRIO - 1; prio_esp_d = prio_esp_p = 0; prio_alfa = PRECALIENTA_ALFA;
@@ -18886,7 +18947,7 @@ int main(int argc, char **argv)
 #endif
 #if CORTE_NODO
         cn_cielo_ult = cn_cielo; cn_cielo = 0;
-        if (estado != TITULO && !mundo_fuera && !en_cuenta) corte_nodos(); else cn_activo = cn_previo = 0;   /* (Rev 2.9.9) */
+        if (estado != TITULO && !mundo_fuera && !en_cuenta) corte_nodos(); else { cn_activo = cn_previo = 0; pvs_adel_cabe = 0; pvs_adel_resto = 0; }   /* (Rev 2.9.9) */
 #endif
         PRF(1);
         if (estado != TITULO && !mundo_fuera) sol_prepara();                    /* el rayo hacia el sol de este cuadro */

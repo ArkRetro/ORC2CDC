@@ -10496,3 +10496,61 @@ PENDIENTE: PALM, CLOU y BEAC tienen algo mas de `tope` (lejano, ninguno cercano 
 los huecos del carril c0 de NEWY (28764, 305xx-309xx) y TULI (288xx) con el nodo visible (PVS por malla, otra rama);
 LEJ_PRESION no se extendio (el lowpoly es de color plano: solo vale a > 900 m y en NEWY lo que compite esta a
 86-480 m); IMPE sin medir. Las tablas se midieron con `prio_teo` de 32 bits; el commit lo lleva en 16 (/32).
+## Nodos grandes que aparecen de golpe al cambiar de seccion de la PVS (rama fx_pvs, 2026-12-04; DESVIACION)
+
+Queja (barrido -DDIAG_BARRIDO, BPOP con razon `pvs`): nodos grandes que aparecen de golpe estando ya a la vista (FORE
+s 15290: grupos de arboles 70-72, 166, 167 de 150 m; NIAG: tramos del puente; NEWY: edificios de 350 m; LAKE, CAST, ALPI,
+TULI...). Todo medido SOLO en Flycast. Tres hipotesis, comprobadas con datos antes de tocar nada:
+- (a) "nuestra PVS difiere de la del original": SI difiere, pero al reves de lo que arreglaria algo. Comparadas por
+  nodo y seccion las mascaras del original (tools/pvs_original.py, cs_CS_<zona>_bin) con la PVS de tools/pvs.py en las 30
+  etapas (nodos de 100 m o mas): la del original es casi un subconjunto de la nuestra (lo que el original ve y nosotros
+  no: 0-2000 nodos-seccion por etapa, frente a 4000-52000 al reves) y donde las dos encienden un nodo el original lo
+  hace 1-6 secciones (8-48 m) DESPUES (mediana por etapa). De los 660 BPOP `pvs` de 100 px o mas de las 10 rutas del
+  barrido, en 260 el original lo enciende en la misma seccion (+-7) y en 370 ni siquiera lo dibuja ahi (lo enciende mas
+  tarde o nunca). Recortar a la mascara del original mas etapas (lo de EAST / MAYA / MACH) no quita saltos, los mueve
+  mas cerca: simulado sobre las 24 etapas sin tratar, 483 -> 666 apariciones de 100 px o mas (-4,8 % de vertices).
+  DESCARTADO.
+- (b) "cambiamos de seccion tarde": NO. pvs_paso elige la seccion por el punto de la ruta mas cercano al OJO (como
+  muestrea pvs.py) y los saltos caen justo en (inicio de la racha de la tabla - PVS_VENTANA): FORE empieza en s 13853,
+  los nodos 70-72 aparecen en s 15290 = seccion 179,6 y su racha empieza en la 182-183.
+- (c) "el original tambien lo hace": SI (su mascara los enciende en la 179-180; es el popping que el ajuste
+  DrawDistanceIncrease de OutRun2006Tweaks quita uniendo las listas de las secciones siguientes). En la demo se nota mas
+  porque lo que tapaba al nodo segun la tabla puede ser ya un impostor (lod_veg / lod_grande) o no caber en el TA.
+- La isleta de las uniones (nodos 31-39 que "desaparecen por pvs a 17-20 m"): no es un salto. Son nodos sin mallas
+  (vaciados por el aligerado; BK00: 31, 33, 35, 37, 38, 39 con 0 mallas de 3 o mas vertices) que contaban como dibujados
+  y "desaparecian" al acabar su gracia de la PVS. CORREGIDA LA MEDIDA (pop_mide no cuenta nodos sin coste).
+
+Arreglo (demo/main.c, sin tocar datos: vale igual para datos_mod y no cambia el GDI): PVS_ADELANTO (12 secciones, 96 m)
+y PVS_ADEL_R (60 m). Una tercera mascara de la ventana de la PVS, la de la seccion s + 12, solo con las mallas de los
+nodos de 60 m de radio o mas (y sus lejanos). Solo adelanta nodos ENTEROS que ninguna de las otras tres mascaras deja
+ver (pvs_solo_adel); a los que ya se ven no les anade mallas. Y solo ENTRA si el corte por nodos (corte_nodos) lleva
+PVS_ADEL_CABE (40) cuadros seguidos sin quitar nada y su coste teorico x PVS_ADEL_F (3) cabe en la mitad de lo que
+sobro del tope de lo pequeno en el cuadro anterior (tope_p - acum; nada si quedan menos de 1/8 de sus vertices): con el
+TA justo no entra y el nodo aparece donde antes. Una vez dentro es un nodo mas del reparto. `-DPVS_ADELANTO=0`: lo de
+antes. Probado y descartado por el camino: sumar la mascara a todos los nodos (la falta de la parrilla de PALM, 106 ->
+139 %); una clase del reparto aparte que se quitara primero (entraban y salian: ruta 0, 32 -> 57 apariciones y 1 -> 36
+desapariciones de 100 px); adelantos mayores (simulado: con 40 secciones mas saltos que sin adelanto, porque el nodo
+entra con el centro en la pantalla en vez de por el borde).
+
+Medido (barrido entero de cada ruta con el piloto, antes = integra 084dff2; BPOP `pvs` de la etapa, apariciones):
+
+| Ruta | >= 100 px antes / despues | >= 50 px | cuadros/s (peor etapa) | falta del reparto |
+|---|---|---|---|---|
+| or2 0 PALM LAKE CAST CLOU TULI | 32 / 19 | 141 / 126 | CLOU 27,5 / 26,8 | LAKE 0,32 / 1,37; CAST 7,61 / 5,02; resto igual |
+| or2 1 PALM ALPI FORE INDU METR | 73 / 36 | 260 / 192 | METR 25,3 / 25,0 | igual o menor |
+| or2 3 PALM ALPI DESE SNOW IMPE | 55 / 36 | 209 / 150 | ALPI 32,9 / 32,5 | igual o menor |
+| sp 1 BEAC YOSE SEQU LASV MAYA | 107 / 86 | 383 / 341 | MAYA 27,9 / 27,5 | MAYA 0,00 / 1,11; resto igual |
+| sp 4 BEAC YOSE GRAN AMAZ NEWY | 74 / 52 | 238 / 186 | NEWY 26,9 / 26,6 | NEWY 11,62 / 10,06 |
+
+Puntos citados (>= 100 px): FORE s 15033-15337 8 -> 0; ALPI s 8037-8423 11 -> 0; LAKE s 10797 3 -> 0; TULI s 32077
+7 -> 0; NEWY s 30159-30212 3 -> 0; NIAG catarata 2 -> 0; NIAG puente 12 -> 4; CAST s 16261-16925 14 -> 7; DESE 7 -> 4;
+IMPE 3 -> 2. Sin cambio: TULI s 31000 (514, 516), PALM s 4300-4415 (nodos de 30 m, por debajo de PVS_ADEL_R), NEWY nodo
+58, MAYA salida del tunel. Coste: cuadros/s 0 a -0,7 (media -0,2); RAM libre al arrancar -9K (420K -> 411K en el
+binario del barrido: la tercera mascara y sus costes, 4 bytes por 32 mallas + 2 por nodo y modelo); en carrera -0 a
+-13K; sin "Out of memory"; "VOZ: VOCES.DAT, 35 muestras".
+
+Lo que queda y por que: (1) los nodos enormes y lejanos (r 300-600 m a 500-1500 m: MACH, YOSE, AMAZ, INDU, IMPE) siguen
+contando 100 px aunque entren 96 m antes; solo se irian dibujandolos siempre (coste). (2) Donde el TA va justo (CAST,
+NEWY, CLOU, parrillas) el adelanto no entra, a proposito. (3) Nodos de menos de 60 m. (4) Los pares de capturas antes /
+despues por s no son fiables (el piloto no repite la carrera al cuadro y ffmpeg pierde cuadros): la verificacion es por
+el registro. SUPUESTO sin comprobar en consola real: el coste (Flycast no mide el tiempo del TA).
