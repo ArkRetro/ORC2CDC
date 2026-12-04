@@ -437,6 +437,9 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
        (y sus variantes de mision), contra la geometria ya hecha (por eso la ultima: despues de las vallas y de EAST).
     9. tools/lamparas_tunel.py (Rev 3.9.13): LAMPARAS.DAT, la s de cada lampara de los tuneles (LASV, SNOW, ALAS, MAYA)
        sacada de las mallas de su resplandor.
+    10. tools/luz_horneada.py (fx_tex), con la ISO: la luz horneada de las etapas (SEGnn) con las normales de los nodos
+       con escala bien llevadas (matas de NIAG en negro) y la emision del material sumada al color de los vertices
+       (neones de LASV en negro). Solo cambia colores de vertices; una malla ya corregida no se toca.
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
     import marcas
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
@@ -539,6 +542,13 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     def lamparas():
         informe('== lamparas de los tuneles: LAMPARAS.DAT (tools/lamparas_tunel.py)')
         una('lamparas', 'lamparas_tunel.py', 'LAMPARAS.DAT')
+    # 10. la luz horneada (tools/luz_horneada.py; docs/PARIDAD.md "Mallas en negro: luz horneada"): colores de los
+    #     vertices de las etapas (escala de los nodos y emision del material). Repetible: lo ya corregido no cambia
+    def luzhorneada():
+        if not con_iso: informe('AVISO: sin la ISO (OR2_ISO) las matas de NIAG y los neones de LASV siguen en negro (tools/luz_horneada.py)'); return
+        informe('== luz horneada de las etapas: escala de los nodos y emision del material (tools/luz_horneada.py)')
+        t = os.path.join(W, 'luzhorneada'); borra(t)
+        post('luzhorneada', py(T('luz_horneada.py'), iso, D, '--trabajo', t), 1); borra(t)
     import fuentes
     v_iso = marcas.version_fichero(iso) if con_iso else 'sin iso'
     V = lambda scripts, *x: marcas.version(scripts + COMUNES + ['regenera.py'], *x)
@@ -550,7 +560,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
              ('cascadas', V(['conv_cascadas.py'], v_iso), cascadas),
              ('east', V(['pvs_original.py', 'pvs.py'], v_iso), east),
              ('sombra', V(['sombra_ruta.py']), sombra),
-             ('lamparas', V(['lamparas_tunel.py']), lamparas)]
+             ('lamparas', V(['lamparas_tunel.py']), lamparas),
+             ('luzhorneada', V(['luz_horneada.py', 'grupos_nodos.py'], v_iso), luzhorneada)]
     marcas.Marcas(D, W, 'entrega', informe).ejecuta(pasos)
 
 def menu_config(iso, D, W, informe=print, post=None):

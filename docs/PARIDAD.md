@@ -10380,3 +10380,52 @@ Flycast (con los huecos del SDL quitados) el salto no se distingue con claridad 
 PENDIENTE: las voces (`canal_voz`) se siguen cortando unas a otras (0xC6 / 0xCA de animo del adelantamiento, al
 69..96 %): en el original van por la misma orden 4 y se solaparian, pero eso cambia el modo OutRun (cola de 120
 cuadros de voces.c) y no era la queja; 0x4D / 0x18D (EXTEND TIME y poco tiempo) tambien van por su canal unico.
+
+## Mallas en negro: luz horneada (rama fx_tex, 2026-12-04)
+
+Del barrido grafico (scratchpad barr/hoja_sp.png, hoja_or2.png). Probado SOLO en Flycast. Para cada fallo se ha buscado
+QUE malla y que textura pintan los pixeles malos (un z-buffer por software sobre el SEGnn.DAT desde la ruta) y se ha
+comparado con el ISO (tiras del VIF, material de la tabla 5, textura).
+
+- **NIAG, matas de recorte en negro (s 15288-15640)**. Las pinta la textura 45 de SEG21 (128x128 de recorte: la 47 del
+  bloque del original, igual que la nuestra): 42 nodos de dos rectangulos en V, uno con los vertices a 0x000000 y el otro
+  a 0xFFFFFF. En el ISO esas tiras NO llevan color de vertice (no hay flujo 0x6E): se iluminan con la luz del entorno
+  (modelo.luz_vertices). CAUSA: la matriz de esos nodos lleva ESCALA (x 4,51; NIAG tiene 97 nodos asi) y modelo._tira
+  llevaba las normales con N @ M sin normalizar: n.l salia en [-4,5, 4,5] y la cara de sombra daba ambiente x (sombra +
+  (lado - sombra)(1 + n.l) / 2) < 0 = negro, y la de sol saturaba. No es conversion de textura, ni alfa, ni paleta.
+  ARREGLO: modelo.normal_nodo (inversa traspuesta y la longitud de antes; los nodos sin escala, igual que siempre).
+  PROBABLE (no CONFIRMADO en el microcodigo del VU1) que el original normalice: sin normalizar, la mitad de las matas
+  del original serian negras. Afecta a todos los nodos con escala de todas las etapas (arboles y rocas repetidos).
+- **LASV, neones, marquesinas y un edificio en negro (s 25140-25210, 25788-25812)**. Los pintan mallas de recorte con
+  textura buena (la 80 y la 99 de SEG22 = 83 y 102 del original, identicas: RMS 12-15 de la VQ) y los vertices a 0. En el
+  ISO esas tiras SI llevan color de vertice (0x6E) y vale 0; su material lleva EMISION (tabla 5, +0x30: 128 = 1).
+  Estadistica de LASV: las 32 tiras de ambiente 192 / emision 128 tienen el 100 % de los vertices a 0; las 477 de
+  emision 47, el 62 %. CAUSA: con color de vertice propio modelo._trozo ponia solo ese color y no sumaba la emision
+  (en las tiras sin color si se suma, como vs_15). Es "emisivo sin soporte", no la textura (0 texturas rebajadas).
+  ARREGLO: modelo.color_emision: color = vertice + emision (SUPUESTO: sin multiplicar por el ambiente del material). Por
+  encima de 1 se satura (el GS llega a 2). De paso salen las llamas / humos de INDU (textura 151, carteles con el
+  vertice a 0) y los rotulos de otras etapas.
+  NO son fallo: las losas oscuras sin textura (p. ej. nodo 553, material gris 64: en el original dan 128 x 0,14 = 17).
+- Datos ya hechos: `tools/luz_horneada.py tu.iso datos/` (paso 10 'luzhorneada' de regenera.entrega, con OR2_ISO):
+  saca del ISO cada tira afectada (posiciones, color de antes y color bueno) y corrige en SEGnn.DAT (sueltos y
+  SEGS.PAK) solo el color de los vertices de las mallas que coinciden. Idempotente. Carpeta normal: 198.835 mallas
+  corregidas en las 62 etapas (LASV 8.712, NIAG 868); la del Mod igual (probado SEG00/21/22). Mismo tamano de
+  ficheros: ni RAM ni VRAM ni fps cambian. NO se corrigen: las uniones (BK; cs_BK_*: 4-556 tiras con escala o emision
+  por modelo, ninguna en negro salvo 378 vertices de FLOR con una luz de prueba; con una conversion nueva salen bien
+  por modelo.py) ni las versiones lejanas ya horneadas (lod_veg / lod_grande: sus imagenes salieron de los colores de
+  antes).
+- **PRIN, sin asfalto bajo el coche en la escena de META**: ES ASI EN EL ORIGINAL, no se toca. En cs_BK_PRIN el asfalto
+  (textura 32, 512x512, que se funde a hierba) acaba 24 m despues de la pancarta; de -24 a -160 m el suelo bajo el eje
+  es el nodo 161: hierba (textura 38) con dos capas mas (36: motas de flores, aditiva ALPHA 0x48; 35: mascara de
+  sombra) y despues el 157, tambien hierba. De las 12 metas (cs_BK_CAPE, EAST, FLOR, IMPE, MAYA, METR, NEWY, PALM,
+  RUIN, SUMOEND, TULI, PRIN) es la unica con hierba bajo el eje a 40, 80 y 120 m; en EAST y MAYA la calzada se dibuja
+  (el BHUECO de EAST del barrido es falso). PENDIENTE menor: las capas 2 y 3 (flores) no se dibujan.
+- **Pancarta GOAL en espejo ("LAOG") en la camara de meta**: ES ASI EN EL ORIGINAL de PS2, no se toca. La pancarta es UNA
+  tira de 9 vertices (textura 256x64, u de 0 a 1 de un extremo a otro), sin cara trasera ni segunda textura; el GS de
+  la PS2 no descarta caras (docs/DREAMCAST.md, Culling) y la camara de meta la mira por detras.
+- Menores, sin tocar: INDU s ~21000, paso elevado negro: textura 146 de SEG04 = 148 del original (64x128, media
+  37, 37, 45: es negra en el original) con los vertices a 250. SANF s 9688, banda lila sobre el horizonte: nodo 382,
+  textura 71 = 73 del original (64x128, un edificio blanco, media 183, 177, 183) con el color de vertice del original
+  (122, 122, 128): es el telon lejano de la ciudad, asi en el original. ALPI s 8087, pieza oscura y plana: el nodo 1943
+  es la version lejana de la vegetacion (tools/lod_veg.py, textura 156 de la lista transparente) de los nodos 138 / 275
+  dibujada de cerca cuando la PVS / el tope quitan el nodo entero: es del reparto, no de texturas.
