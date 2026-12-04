@@ -10499,3 +10499,178 @@ Flycast (con los huecos del SDL quitados) el salto no se distingue con claridad 
 PENDIENTE: las voces (`canal_voz`) se siguen cortando unas a otras (0xC6 / 0xCA de animo del adelantamiento, al
 69..96 %): en el original van por la misma orden 4 y se solaparian, pero eso cambia el modo OutRun (cola de 120
 cuadros de voces.c) y no era la queja; 0x4D / 0x18D (EXTEND TIME y poco tiempo) tambien van por su canal unico.
+
+## Mallas en negro: luz horneada (rama fx_tex, 2026-12-04)
+
+Del barrido grafico (scratchpad barr/hoja_sp.png, hoja_or2.png). Probado SOLO en Flycast. Para cada fallo se ha buscado
+QUE malla y que textura pintan los pixeles malos (un z-buffer por software sobre el SEGnn.DAT desde la ruta) y se ha
+comparado con el ISO (tiras del VIF, material de la tabla 5, textura).
+
+- **NIAG, matas de recorte en negro (s 15288-15640)**. Las pinta la textura 45 de SEG21 (128x128 de recorte: la 47 del
+  bloque del original, igual que la nuestra): 42 nodos de dos rectangulos en V, uno con los vertices a 0x000000 y el otro
+  a 0xFFFFFF. En el ISO esas tiras NO llevan color de vertice (no hay flujo 0x6E): se iluminan con la luz del entorno
+  (modelo.luz_vertices). CAUSA: la matriz de esos nodos lleva ESCALA (x 4,51; NIAG tiene 97 nodos asi) y modelo._tira
+  llevaba las normales con N @ M sin normalizar: n.l salia en [-4,5, 4,5] y la cara de sombra daba ambiente x (sombra +
+  (lado - sombra)(1 + n.l) / 2) < 0 = negro, y la de sol saturaba. No es conversion de textura, ni alfa, ni paleta.
+  ARREGLO: modelo.normal_nodo (inversa traspuesta y la longitud de antes; los nodos sin escala, igual que siempre).
+  PROBABLE (no CONFIRMADO en el microcodigo del VU1) que el original normalice: sin normalizar, la mitad de las matas
+  del original serian negras. Afecta a todos los nodos con escala de todas las etapas (arboles y rocas repetidos).
+- **LASV, neones, marquesinas y un edificio en negro (s 25140-25210, 25788-25812)**. Los pintan mallas de recorte con
+  textura buena (la 80 y la 99 de SEG22 = 83 y 102 del original, identicas: RMS 12-15 de la VQ) y los vertices a 0. En el
+  ISO esas tiras SI llevan color de vertice (0x6E) y vale 0; su material lleva EMISION (tabla 5, +0x30: 128 = 1).
+  Estadistica de LASV: las 32 tiras de ambiente 192 / emision 128 tienen el 100 % de los vertices a 0; las 477 de
+  emision 47, el 62 %. CAUSA: con color de vertice propio modelo._trozo ponia solo ese color y no sumaba la emision
+  (en las tiras sin color si se suma, como vs_15). Es "emisivo sin soporte", no la textura (0 texturas rebajadas).
+  ARREGLO: modelo.color_emision: color = vertice + emision (SUPUESTO: sin multiplicar por el ambiente del material). Por
+  encima de 1 se satura (el GS llega a 2). De paso salen las llamas / humos de INDU (textura 151, carteles con el
+  vertice a 0) y los rotulos de otras etapas.
+  NO son fallo: las losas oscuras sin textura (p. ej. nodo 553, material gris 64: en el original dan 128 x 0,14 = 17).
+- Datos ya hechos: `tools/luz_horneada.py tu.iso datos/` (paso 10 'luzhorneada' de regenera.entrega, con OR2_ISO):
+  saca del ISO cada tira afectada (posiciones, color de antes y color bueno) y corrige en SEGnn.DAT (sueltos y
+  SEGS.PAK) solo el color de los vertices de las mallas que coinciden. Idempotente. Carpeta normal: 198.835 mallas
+  corregidas en las 62 etapas (LASV 8.712, NIAG 868); la del Mod igual (probado SEG00/21/22). Mismo tamano de
+  ficheros: ni RAM ni VRAM ni fps cambian. NO se corrigen: las uniones (BK; cs_BK_*: 4-556 tiras con escala o emision
+  por modelo, ninguna en negro salvo 378 vertices de FLOR con una luz de prueba; con una conversion nueva salen bien
+  por modelo.py) ni las versiones lejanas ya horneadas (lod_veg / lod_grande: sus imagenes salieron de los colores de
+  antes).
+- **PRIN, sin asfalto bajo el coche en la escena de META**: ES ASI EN EL ORIGINAL, no se toca. En cs_BK_PRIN el asfalto
+  (textura 32, 512x512, que se funde a hierba) acaba 24 m despues de la pancarta; de -24 a -160 m el suelo bajo el eje
+  es el nodo 161: hierba (textura 38) con dos capas mas (36: motas de flores, aditiva ALPHA 0x48; 35: mascara de
+  sombra) y despues el 157, tambien hierba. De las 12 metas (cs_BK_CAPE, EAST, FLOR, IMPE, MAYA, METR, NEWY, PALM,
+  RUIN, SUMOEND, TULI, PRIN) es la unica con hierba bajo el eje a 40, 80 y 120 m; en EAST y MAYA la calzada se dibuja
+  (el BHUECO de EAST del barrido es falso). PENDIENTE menor: las capas 2 y 3 (flores) no se dibujan.
+- **Pancarta GOAL en espejo ("LAOG") en la camara de meta**: ES ASI EN EL ORIGINAL de PS2, no se toca. La pancarta es UNA
+  tira de 9 vertices (textura 256x64, u de 0 a 1 de un extremo a otro), sin cara trasera ni segunda textura; el GS de
+  la PS2 no descarta caras (docs/DREAMCAST.md, Culling) y la camara de meta la mira por detras.
+- Menores, sin tocar: INDU s ~21000, paso elevado negro: textura 146 de SEG04 = 148 del original (64x128, media
+  37, 37, 45: es negra en el original) con los vertices a 250. SANF s 9688, banda lila sobre el horizonte: nodo 382,
+  textura 71 = 73 del original (64x128, un edificio blanco, media 183, 177, 183) con el color de vertice del original
+  (122, 122, 128): es el telon lejano de la ciudad, asi en el original. ALPI s 8087, pieza oscura y plana: el nodo 1943
+  es la version lejana de la vegetacion (tools/lod_veg.py, textura 156 de la lista transparente) de los nodos 138 / 275
+  dibujada de cerca cuando la PVS / el tope quitan el nodo entero: es del reparto, no de texturas.
+
+Verificado solo en Flycast (recorridos completos sp 0 hasta la meta de EAST y
+sp 1 hasta la de MAYA con los datos corregidos): las matas de NIAG y los neones
+de LASV salen con su color; RAM libre al arranque 474K, "VOZ: VOCES.DAT, 35
+muestras", 0 texturas rebajadas y ningun "Out of memory". Sigue oscuro, como en
+el original, el edificio sin textura de LASV s 25800 (nodo 553). El recorrido
+sp 2 no se repitio (PRIN no cambia de aspecto: su fallo es del original).
+
+### Alcance acotado: `--umbral 24` (2026-12-04)
+
+Sin umbral la herramienta cambiaba 208.415 mallas en las 62 etapas; la mayoria son retoques que no se ven. Recuento
+(`luz_horneada.py tu.iso datos/ --cuenta`, no escribe) por cambio medio de la malla (media por vertice de la mayor
+diferencia de canal), `<= 8 / 8-24 / > 24`: ESCALA 45.800 / 35.276 / 32.074; EMISION 64.558 / 5.754 / 24.953. Las
+pequenas no son redondeo ni otra formula: en la escala son los nodos con escala cercana a 1 (0,8-1,2) o caras donde
+manda el ambiente; en la emision, vertices que ya estaban saturados (2 x color >= 255: sumar no cambia nada).
+
+`--umbral N` solo reescribe las mallas rotas de verdad y deja el resto byte a byte: cambio medio > N y, para la
+emision, ademas la malla EN NEGRO (la mitad o mas de sus vertices por debajo de 24). Lo segundo sale de una prueba en
+Flycast: sumar la emision a vertices que ya traen color aclara las copas de AMAZ (textura 35: 102 -> 178, 3.949
+mallas) y dejaria casi blancas las luces de METR (textura 124: 155, 103, 138 -> 229, 215, 234), sin prueba de que el
+original lo haga; se deja como estaba. Con `--umbral 24` (lo que pasa regenera.py): 36.179 mallas (32.074 de escala +
+4.105 de emision en negro); las que mas: BEAC 3.788 (y BEAC_T 3.750), GRAN 2.550 (GRAN_R 2.485), MAYA 1.938, LASV
+1.724 (LASV_R 1.658), BEAC_R 1.363, AMAZ_R 819; METR, FORE y SNOW_R, ninguna.
+## Reparto del TA: la calzada del puente de NEWY y lo cercano que caia por `tope` (rama fx_tope, Rev 3.9.9.t, 2026-12-04)
+
+Solo probado en Flycast (que no emula el coste de relleno de la PVR). PROBABLE, no CONFIRMADO en consola.
+
+**Causa (demostrada con `-DDIAG_BARRIDO`, linea nueva BHUECOQ, y `-DDIAG_FXT`).** NEWY SEG30, s 29019 (sp ruta 4): la
+calzada a 70 m son los nodos 25 (r 30,4) y 163 (r 26,2), del grupo 26, fuera por `tope` con clase cd 24 / cp 16 y el
+corte en prio_d 4 / prio_p 9, mientras el cuadro enviaba 6491 vertices de 23280 y 271K de 940K. Dos fallos sumados:
+- El reparto cuenta el coste teorico de cada nodo entero (todas sus mallas, sin recorte): estimaba 30353 vertices
+  para un cuadro que dibujaba 14027. Los nodos enormes de clase 0 (206: r 848, 3950 estimados, 0 dibujados; 209: 2461
+  estimados, 950 dibujados) se comian el presupuesto y el corte caia en lo cercano con medio TA vacio.
+- La regla de grupo da a todos los miembros la clase del que antes se quita: la losa heredaba la de las vallas.
+El hueco de s 28764-28787 (carril c0, 25 m) NO es del reparto: el nodo 181 esta visible y dibujado; sigue igual.
+
+**Cambio (demo/main.c, solo `nodos_visibles` / `nodos_visibles_todos`).**
+- `REPARTO_CALZADA`: 13 puntos del eje de la ruta (de -8 a +184 m, cada 16); el nodo cuya esfera contiene uno a la
+  altura de la calzada (|dy| <= max(3 m, 0,35 r)) va a la clase 0/0 y sale de la regla de grupo.
+- `REPARTO_REAL`: el coste de un nodo que se dibujo el cuadro anterior es el medido (`cn_ult` / `cn_vult`), con suelo
+  en 1/8 del teorico; `prio_alfa` se sigue midiendo contra el teorico (`prio_teo`). Con eso el reparto llena mas, y su
+  tope de vertices baja a `REPARTO_VTX` 20000 (el del corte sigue en VTX_ETAPA_MAX 24000: no se envia mas que antes).
+- `REPARTO_BONO`: lo cercano (cd < 26) gana 2 clases de pantalla por clase de distancia: cae antes lo lejano pequeño.
+Se apagan con `-DREPARTO_REAL=0`, `-DREPARTO_CALZADA=0`, `-DREPARTO_BONO=0`.
+
+**Antes / despues** (fps = cuadros por segundo emulado; vtx medio; falta = % de coste que no cabe; BPOP `tope`:
+total / >=100 px / cercanos z<150 / cercanos >=100 px):
+
+| etapa | fps | vtx | falta % | BPOP tope |
+|---|---|---|---|---|
+| NEWY (sp 4) | 26,8 -> 26,0 | 15244 -> 16122 | 11,7 -> 2,4 | 163/35/25/6 -> 16/2/0/0 |
+| AMAZ (sp 4) | 30,8 -> 30,7 | 12480 -> 12516 | 0,7 -> 0,2 | 14/1/1/0 -> 1/0/0/0 |
+| BEAC (sp 4) | 32,0 -> 31,8 | 12011 -> 11853 | 1,4 -> 3,2 | 0 -> 43/0/0/0 |
+| CAST (or2 0) | 30,7 -> 30,2 | 13111 -> 13765 | 7,6 -> 2,0 | 167/6/61/6 -> 37/0/3/0 |
+| CLOU (or2 0) | 27,5 -> 27,4 | 14047 -> 13726 | 6,4 -> 6,8 | 81/4/0/0 -> 104/9/0/0 |
+| PALM (or2 0) | 27,4 -> 27,2 | 14501 -> 14502 | 2,4 -> 4,1 | 18/0/18/0 -> 54/0/26/0 |
+| LAKE / TULI | 29,2 -> 28,6 / 28,6 -> 28,0 | | 0,3 -> 0,1 / 0,6 -> 0,5 | 7 -> 3 / 7 -> 0 |
+
+BHUECO en NEWY 13 -> 10: desaparecen los de s 29019; quedan 3 en el carril c0 (s 30579, 30929, 30976: nodos visibles
+y dibujados, no son del reparto) y 7 falsos tras la meta. En el puente la falta pasa del 54-136 % al 0-0,3 % con
+17-20K vertices (antes 12-14K, siempre <= 24000) y unos 2 fps menos en ese tramo (14-15 frente a 16-17).
+Coste: text +1856, bss +7872; RAM libre al arrancar 490K; "VOZ: VOCES.DAT, 35 muestras"; ningun "Out of memory".
+
+PENDIENTE: PALM, CLOU y BEAC tienen algo mas de `tope` (lejano, ninguno cercano >= 100 px) por el tope de 20000;
+los huecos del carril c0 de NEWY (28764, 305xx-309xx) y TULI (288xx) con el nodo visible (PVS por malla, otra rama);
+LEJ_PRESION no se extendio (el lowpoly es de color plano: solo vale a > 900 m y en NEWY lo que compite esta a
+86-480 m); IMPE sin medir. Las tablas se midieron con `prio_teo` de 32 bits; el commit lo lleva en 16 (/32).
+## Nodos grandes que aparecen de golpe al cambiar de seccion de la PVS (rama fx_pvs, 2026-12-04; DESVIACION)
+
+Queja (barrido -DDIAG_BARRIDO, BPOP con razon `pvs`): nodos grandes que aparecen de golpe estando ya a la vista (FORE
+s 15290: grupos de arboles 70-72, 166, 167 de 150 m; NIAG: tramos del puente; NEWY: edificios de 350 m; LAKE, CAST, ALPI,
+TULI...). Todo medido SOLO en Flycast. Tres hipotesis, comprobadas con datos antes de tocar nada:
+- (a) "nuestra PVS difiere de la del original": SI difiere, pero al reves de lo que arreglaria algo. Comparadas por
+  nodo y seccion las mascaras del original (tools/pvs_original.py, cs_CS_<zona>_bin) con la PVS de tools/pvs.py en las 30
+  etapas (nodos de 100 m o mas): la del original es casi un subconjunto de la nuestra (lo que el original ve y nosotros
+  no: 0-2000 nodos-seccion por etapa, frente a 4000-52000 al reves) y donde las dos encienden un nodo el original lo
+  hace 1-6 secciones (8-48 m) DESPUES (mediana por etapa). De los 660 BPOP `pvs` de 100 px o mas de las 10 rutas del
+  barrido, en 260 el original lo enciende en la misma seccion (+-7) y en 370 ni siquiera lo dibuja ahi (lo enciende mas
+  tarde o nunca). Recortar a la mascara del original mas etapas (lo de EAST / MAYA / MACH) no quita saltos, los mueve
+  mas cerca: simulado sobre las 24 etapas sin tratar, 483 -> 666 apariciones de 100 px o mas (-4,8 % de vertices).
+  DESCARTADO.
+- (b) "cambiamos de seccion tarde": NO. pvs_paso elige la seccion por el punto de la ruta mas cercano al OJO (como
+  muestrea pvs.py) y los saltos caen justo en (inicio de la racha de la tabla - PVS_VENTANA): FORE empieza en s 13853,
+  los nodos 70-72 aparecen en s 15290 = seccion 179,6 y su racha empieza en la 182-183.
+- (c) "el original tambien lo hace": SI (su mascara los enciende en la 179-180; es el popping que el ajuste
+  DrawDistanceIncrease de OutRun2006Tweaks quita uniendo las listas de las secciones siguientes). En la demo se nota mas
+  porque lo que tapaba al nodo segun la tabla puede ser ya un impostor (lod_veg / lod_grande) o no caber en el TA.
+- La isleta de las uniones (nodos 31-39 que "desaparecen por pvs a 17-20 m"): no es un salto. Son nodos sin mallas
+  (vaciados por el aligerado; BK00: 31, 33, 35, 37, 38, 39 con 0 mallas de 3 o mas vertices) que contaban como dibujados
+  y "desaparecian" al acabar su gracia de la PVS. CORREGIDA LA MEDIDA (pop_mide no cuenta nodos sin coste).
+
+Arreglo (demo/main.c, sin tocar datos: vale igual para datos_mod y no cambia el GDI): PVS_ADELANTO (12 secciones, 96 m)
+y PVS_ADEL_R (60 m). Una tercera mascara de la ventana de la PVS, la de la seccion s + 12, solo con las mallas de los
+nodos de 60 m de radio o mas (y sus lejanos). Solo adelanta nodos ENTEROS que ninguna de las otras tres mascaras deja
+ver (pvs_solo_adel); a los que ya se ven no les anade mallas. Y solo ENTRA si el corte por nodos (corte_nodos) lleva
+PVS_ADEL_CABE (40) cuadros seguidos sin quitar nada y su coste teorico x PVS_ADEL_F (3) cabe en la mitad de lo que
+sobro del tope de lo pequeno en el cuadro anterior (tope_p - acum; nada si quedan menos de 1/8 de sus vertices): con el
+TA justo no entra y el nodo aparece donde antes. Una vez dentro es un nodo mas del reparto. `-DPVS_ADELANTO=0`: lo de
+antes. Probado y descartado por el camino: sumar la mascara a todos los nodos (la falta de la parrilla de PALM, 106 ->
+139 %); una clase del reparto aparte que se quitara primero (entraban y salian: ruta 0, 32 -> 57 apariciones y 1 -> 36
+desapariciones de 100 px); adelantos mayores (simulado: con 40 secciones mas saltos que sin adelanto, porque el nodo
+entra con el centro en la pantalla en vez de por el borde).
+
+Medido (barrido entero de cada ruta con el piloto, antes = integra 084dff2; BPOP `pvs` de la etapa, apariciones):
+
+| Ruta | >= 100 px antes / despues | >= 50 px | cuadros/s (peor etapa) | falta del reparto |
+|---|---|---|---|---|
+| or2 0 PALM LAKE CAST CLOU TULI | 32 / 19 | 141 / 126 | CLOU 27,5 / 26,8 | LAKE 0,32 / 1,37; CAST 7,61 / 5,02; resto igual |
+| or2 1 PALM ALPI FORE INDU METR | 73 / 36 | 260 / 192 | METR 25,3 / 25,0 | igual o menor |
+| or2 3 PALM ALPI DESE SNOW IMPE | 55 / 36 | 209 / 150 | ALPI 32,9 / 32,5 | igual o menor |
+| sp 0 BEAC SANF NIAG MACH EAST | 101 / 89 (MACH 54 / 48, EAST 17 / 21) | 283 / 279 | BEAC 31,7 / 31,4 | SANF 0,53 / 1,30; MACH 0,25 / 0,50; EAST 0,93 / 0,00 |
+| sp 1 BEAC YOSE SEQU LASV MAYA | 107 / 86 | 383 / 341 | MAYA 27,9 / 27,5 | MAYA 0,00 / 1,11; resto igual |
+| sp 4 BEAC YOSE GRAN AMAZ NEWY | 74 / 52 | 238 / 186 | NEWY 26,9 / 26,6 | NEWY 11,62 / 10,06 |
+
+Puntos citados (>= 100 px): FORE s 15033-15337 8 -> 0; ALPI s 8037-8423 11 -> 0; LAKE s 10797 3 -> 0; TULI s 32077
+7 -> 0; NEWY s 30159-30212 3 -> 0; NIAG catarata 2 -> 0; NIAG puente 12 -> 4; CAST s 16261-16925 14 -> 7; DESE 7 -> 4;
+IMPE 3 -> 2. Sin cambio: TULI s 31000 (514, 516), PALM s 4300-4415 (nodos de 30 m, por debajo de PVS_ADEL_R), NEWY nodo
+58, MAYA salida del tunel. Coste: cuadros/s 0 a -0,7 (media -0,2); RAM libre al arrancar -9K (420K -> 411K en el
+binario del barrido: la tercera mascara y sus costes, 4 bytes por 32 mallas + 2 por nodo y modelo); en carrera -0 a
+-13K; sin "Out of memory"; "VOZ: VOCES.DAT, 35 muestras".
+
+Lo que queda y por que: (1) los nodos enormes y lejanos (r 300-600 m a 500-1500 m: MACH, YOSE, AMAZ, INDU, IMPE) siguen
+contando 100 px aunque entren 96 m antes; solo se irian dibujandolos siempre (coste). (2) Donde el TA va justo (CAST,
+NEWY, CLOU, parrillas) el adelanto no entra, a proposito. (3) Nodos de menos de 60 m. (4) Los pares de capturas antes /
+despues por s no son fiables (el piloto no repite la carrera al cuadro y ffmpeg pierde cuadros): la verificacion es por
+el registro. SUPUESTO sin comprobar en consola real: el coste (Flycast no mide el tiempo del TA).
