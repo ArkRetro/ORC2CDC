@@ -10415,6 +10415,77 @@ static inline void lq_pon(const modelo_t *mo, uint32_t j)
     int t = lq_tramo(mo);
     if (t >= 0 && j < LQ_MAXN) lq_marca[t][j >> 5] |= 1u << (j & 31);
 }
+/* Rev 3.9.9.t (DESVIACION; docs/PARIDAD.md, "El reparto: la calzada protegida, lo cercano primero y el coste medido").
+   Medido en el final del puente de Brooklyn (NEWY, sp ruta 4, s 29019; -DDIAG_BARRIDO, lineas BHUECOQ y FXT): la calzada
+   a 70 m (nodos 25 y 163, del grupo 26) fuera por el reparto ("tope", clase d24 / p16 con el corte en d4 / p9) con 6491
+   vertices de 24000 y 271K de 940K enviados. Tres causas, tres cambios:
+   REPARTO_CALZADA: los nodos a ras de la calzada (el centro a menos de RC_ALTO, o RC_ALTO_R x radio, de su altura) cuya
+   esfera contiene un punto del eje de la ruta entre RC_ATRAS m por detras del coche y ~184 por delante (la losa del
+   asfalto, sus marcas, las barreras y vallas del borde) van en la clase 0 / 0 (lo que nunca se quita, tampoco en
+   corte_nodos) y fuera de la regla del grupo, que les daba la clase del miembro que antes se quita (en NEWY la losa iba
+   con la clase 16 de las vallas de su grupo). -DREPARTO_CALZADA=0: lo de antes.
+   REPARTO_BONO: lo cercano antes que lo lejano del mismo tamano en la pantalla. La clase de LOD (el tamano en la
+   pantalla) baja REPARTO_BONO clases por cada clase de distancia por debajo de REPARTO_BONO_CD (26: 90 m; a 45 m, 8
+   clases: como si midiera el doble): con el reparto agotado se va primero lo lejano y pequeno; antes una valla de 40 px
+   a 40 m y un edificio de 40 px a 400 m salian a la vez. -DREPARTO_BONO=0: lo de antes.
+   REPARTO_REAL: el reparto cuenta cada nodo por su coste teorico (lo que la PVS deja ver de el) x un factor global
+   (prio_alfa: bytes enviados / estimados de todo el cuadro, tambien para los vertices). Los nodos enormes que rodean la
+   camara (clase 0, siempre dentro: el puente de NEWY, r 170-850 m) tienen casi todo fuera de la vista y se contaban 2-4
+   veces por encima de lo que envian (el 206: 3950 vertices estimados, 0 enviados): el reparto se creia lleno con el
+   cuadro al 30-60 % y quitaba casi todo. Ahora el nodo que se dibujo en el cuadro anterior (o antes: cn_ult guarda lo
+   ultimo que envio) cuenta lo medido (cn_ult / cn_vult, lo que ya usa corte_nodos; en las unidades de la tabla: / k
+   los bytes, / prio_alfa los vertices; con un suelo de 1/8 del teorico: lo que entra en la vista al girar) si es
+   MENOS que el teorico; nunca mas: donde el teorico se queda corto todo sigue como antes (el reparto deja pasar y
+   corte_nodos corta con lo medido). prio_alfa se sigue midiendo contra el teorico de lo que el reparto deja pasar
+   (prio_teo, la misma tabla sin rebajar: con lo medido dentro, usado / prio_est ya no mediria nada). Como asi entra
+   mas donde antes sobraba sitio (mas trabajo en esos cuadros), el reparto cuenta con REPARTO_VTX vertices en vez de
+   VTX_ETAPA_MAX (corte_nodos y el envio, como antes): menos en los cuadros mas llenos, el mismo trabajo de media.
+   -DREPARTO_REAL=0: lo de antes */
+#ifndef REPARTO_REAL
+#define REPARTO_REAL 1
+#endif
+#ifndef REPARTO_VTX
+#define REPARTO_VTX 20000                                       /* vertices de la etapa por cuadro que reparte el reparto */
+#endif
+#ifndef REPARTO_CALZADA
+#define REPARTO_CALZADA 1
+#endif
+#ifndef REPARTO_BONO
+#define REPARTO_BONO 2
+#endif
+#define REPARTO_BONO_CD 26
+#define RC_N 13
+#define RC_ATRAS 8.0f
+#define RC_PASO 16.0f                                           /* (RC_LEJOS = RC_PASO x (RC_N - 1) - RC_ATRAS = 184 m) */
+#define RC_ALTO 3.0f
+#define RC_ALTO_R 0.35f
+static float rc_p[RC_N][3], rc_zmax; static int rc_n;           /* los puntos del eje en este cuadro (nodos_visibles_todos) */
+static uint32_t rc_marca[3][LQ_MAXN / 32];                      /* nodos de la calzada de este cuadro, por tramo */
+static float rr_ik = 1.0f, rr_ia = 1.0f;                        /* (1 / k, 1 / prio_alfa) */
+#if REPARTO_REAL
+static uint16_t prio_teo[ND_PRIO][NB_PRIO];                     /* bytes teoricos (/ 32) por clase, sin rebajar (para prio_alfa) */
+#endif
+/* el coste del nodo i en las unidades de la tabla del reparto (*c bytes teoricos, *v vertices): el medido si se dibujo */
+static inline void rep_real(const uint16_t *cu, const uint16_t *cvu, const uint32_t *VA, uint32_t i, uint32_t *c, uint32_t *v)
+{
+#if REPARTO_REAL
+    if (cu && ((VA[i >> 5] >> (i & 31) & 1) || cu[i])) {
+        uint32_t tb = *c, tv = *v, cb = (uint32_t)((float)((uint32_t)cu[i] << 5) * rr_ik), cv = (uint32_t)((float)cvu[i] * rr_ia);
+        if (cb < tb / 8) cb = tb / 8;
+        if (cv < tv / 8) cv = tv / 8;
+        if (cb < tb) *c = cb;
+        if (cv < tv) *v = cv;
+    }
+#else
+    (void)cu; (void)cvu; (void)VA; (void)i; (void)c; (void)v;
+#endif
+}
+/* (-DDIAG_FXT, con -DDIAG_BARRIDO: lineas FXT, el reparto estimado frente a lo medido, y FXTN, los nodos mas caros; el
+   registro por el puerto serie cuesta ~3 cuadros/s en Flycast: fuera de las medidas de cuadros/s) */
+#ifdef DIAG_FXT
+#define FXT_N 12
+static uint32_t fxt_c[FXT_N], fxt_cv[FXT_N], fxt_est_tot, fxt_tope, fxt_vtot, fxt_vmax, fxt_vdib, fxt_edib; static uint16_t fxt_i[FXT_N], fxt_cl[FXT_N]; static uint8_t fxt_t[FXT_N], fxt_ya[FXT_N]; static float fxt_z[FXT_N], fxt_k;
+#endif
 static void nodos_visibles(modelo_t *mo)
 {
     float tanh = 320.0f / FXH, tanv = 240.0f / fx, kh = sqrtf(1 + tanh * tanh), kv = sqrtf(1 + tanv * tanv), lod = fx / 240.0f;
@@ -10426,6 +10497,11 @@ static void nodos_visibles(modelo_t *mo)
     uint32_t *VIS = mo->vis; const uint32_t *VA = mo->vis_ant; const uint32_t nnod = mo->nnodos; (void)VA; const int regs = mo == &uni ? uni_mascara : 7;
     uint16_t *G = mo->relleno_propio ? NULL : mo->grp;          /* grupos de nodos (abajo) */
     const uint32_t *const LQ_ANT = lq_tramo(mo) >= 0 && nnod <= LQ_MAXN ? lq_ant[lq_tramo(mo)] : NULL;   /* (Rev 2.9.9) */
+    /* (Rev 3.9.9.t: lo medido de cada nodo en el cuadro anterior, si vale, como en corte_nodos; y la marca de la calzada) */
+    const int tr_ = lq_tramo(mo);
+    const uint16_t *const CU = REPARTO_REAL && !precalentando && tr_ >= 0 && nnod <= CN_MAXN && cn_previo && cn_dat[tr_] == (const void *)mo->datos ? cn_ult[tr_] : NULL;
+    const uint16_t *const CVU = CU ? cn_vult[tr_] : NULL;
+    uint32_t *const RC = REPARTO_CALZADA && rc_n && tr_ >= 0 && nnod <= LQ_MAXN ? rc_marca[tr_] : NULL;
 #ifdef REPARTO_GRUPO_VOL
     /* regla de grupo en runtime (prueba, 2026-11-15): un nodo pequeno (r < REPARTO_GRUPO_RMIN) no fija la clase del
        grupo si el grupo tiene algun nodo de volumen; asi una franja de ventanas de 5 KB no retiene al edificio entero.
@@ -10444,6 +10520,7 @@ static void nodos_visibles(modelo_t *mo)
     memcpy(mo->vis_ant, mo->vis, (mo->nnodos + 31) / 32 * 4);  /* lo dibujado en el cuadro anterior (REPARTO_HIST_*) */
     memset(mo->vis, 0, (mo->nnodos + 31) / 32 * 4);
     if (G) memset(G, 0, mo->nnodos * 2);                        /* (0, 0): la mas baja; abajo, la mayor de los suyos */
+    if (RC) memset(RC, 0, (mo->nnodos + 31) / 32 * 4);
     if (FF) memset(FF, 0, (mo->nnodos + 31) / 32 * 4);
     if (mo->pvs_ent) memset(mo->pvs_ent, 0, (mo->nnodos + 31) / 32 * 4);
 #ifdef DIAG_POPPING
@@ -10612,18 +10689,33 @@ static void nodos_visibles(modelo_t *mo)
             cp = cp < 0 ? 0 : cp > NB_PRIO - 1 ? NB_PRIO - 1 : cp;
             if (d->fl & NODO_LEJ) cp = 0;                       /* lejano: con lo que no se quita (cuesta casi nada) */
         }
+#if REPARTO_BONO
+        if (cp > 0 && cp < NB_PRIO - 1 && cd < REPARTO_BONO_CD) { cp -= REPARTO_BONO * (REPARTO_BONO_CD - cd); if (cp < 0) cp = 0; }   /* (Rev 3.9.9.t) */
+#endif
 #if REPARTO_HIST_P || REPARTO_HIST_D
         if (ya) {                                               /* ya se dibujaba: se queda hasta pasar el corte con holgura */
             cd = cd > REPARTO_HIST_D ? cd - REPARTO_HIST_D : 0;
             if (cp < NB_PRIO - 1) cp = cp > REPARTO_HIST_P ? cp - REPARTO_HIST_P : 0;
         }
 #endif
+        if (RC && zv - d->r < rc_zmax) {                         /* (Rev 3.9.9.t, REPARTO_CALZADA) */
+            const float r2 = d->r * d->r, ay = d->r * RC_ALTO_R > RC_ALTO ? d->r * RC_ALTO_R : RC_ALTO; int q_;
+            for (q_ = 0; q_ < rc_n; q_++) {
+                const float x_ = rc_p[q_][0] - d->cx, y_ = rc_p[q_][1] - d->cy, z_ = rc_p[q_][2] - d->cz;
+                if (x_ * x_ + y_ * y_ + z_ * z_ <= r2 && fabsf(y_) <= ay) break;
+            }
+            if (q_ < rc_n) { cd = cp = 0; RC[i >> 5] |= 1u << (i & 31); }
+        }
         d->relleno[1] = (d->relleno[1] & ~4095u) | (uint32_t)(cd << 6 | cp);
 #ifdef DIAG_TOPC
         if (mo == &etapa && !precalentando) { int q_, w_ = -1; for (q_ = 0; q_ < 16; q_++) if (w_ < 0 || dtc_c[q_] < dtc_c[w_]) w_ = q_;
             if (c_teo > dtc_c[w_]) { dtc_c[w_] = c_teo; dtc_i[w_] = i; dtc_z[w_] = zv; dtc_cl[w_] = cd << 8 | cp; } dtc_tot += c_teo; }
 #endif
-        if (G && (g = d->fl >> 16) && g <= nnod) {               /* de un grupo: la clase mas alta de los suyos visibles */
+#ifdef DIAG_FXT
+        if (!precalentando) { int q_, w_ = 0; for (q_ = 1; q_ < FXT_N; q_++) if (fxt_c[q_] < fxt_c[w_]) w_ = q_;   /* (FXT: los mas caros del reparto) */
+            if (c_teo > fxt_c[w_]) { fxt_c[w_] = c_teo; fxt_cv[w_] = c_v; fxt_i[w_] = (uint16_t)i; fxt_t[w_] = (uint8_t)lq_tramo(mo); fxt_z[w_] = zv; fxt_cl[w_] = (uint16_t)(cd << 6 | cp); fxt_ya[w_] = ya != 0; } }
+#endif
+        if (G && (g = d->fl >> 16) && g <= nnod && !(RC && (RC[i >> 5] >> (i & 31) & 1))) {   /* de un grupo: la clase mas alta de los suyos visibles */
             uint32_t o = G[g - 1], od = o >> 8, op = o & 255;
             G[g - 1] = (uint16_t)(((uint32_t)cd > od ? (uint32_t)cd : od) << 8 | ((uint32_t)cp > op ? (uint32_t)cp : op));
 #ifdef REPARTO_GRUPO_VOL
@@ -10634,6 +10726,10 @@ static void nodos_visibles(modelo_t *mo)
 #endif
             continue;                                           /* (su coste, abajo) */
         }
+#if REPARTO_REAL
+        prio_teo[cd][cp] += (uint16_t)((c_teo + 16) >> 5);
+#endif
+        rep_real(CU, CVU, VA, i, &c_teo, &c_v);                 /* (Rev 3.9.9.t: lo medido, si es menos) */
         prio_coste[cd][cp] += c_teo; prio_vtx[cd][cp] += c_v;
     }
 #if defined(DIAG_CULL_CMP) && NODOS_CULL
@@ -10668,6 +10764,7 @@ static void nodos_visibles(modelo_t *mo)
                 uint32_t i = w * 32 + (uint32_t)__builtin_ctz(b), g, o; nodo_t *d = ND + i;
                 b &= b - 1;
                 if (!(g = d->fl >> 16) || g > nnod) continue;
+                if (RC && (RC[i >> 5] >> (i & 31) & 1)) continue;   /* (de la calzada: ya contado, con su clase 0 / 0) */
                 o = G[g - 1];
 #ifdef REPARTO_GRUPO_VOL
                 if (gv_ok && GV[g - 1]) o = GV[g - 1];            /* el volumen manda; el pequeno no arrastra */
@@ -10676,9 +10773,19 @@ static void nodos_visibles(modelo_t *mo)
                 if (pvs_on_) {                              /* (con la gracia de la PVS, el ultimo coste que traia) */
                     uint32_t ct = pvs_coste(mo, i), cv = ct > mo->pvs_teo[2 * i] ? d->relleno[1] >> 12 : mo->pvs_teo[2 * i + 1];
                     if (!ct && mo->pvs_ult && mo->pvs_gra && mo->pvs_gra[i]) { ct = mo->pvs_ult[i]; cv = d->relleno[1] >> 12; }
+#if REPARTO_REAL
+                    prio_teo[o >> 8][o & 255] += (uint16_t)((ct + 16) >> 5);
+#endif
+                    rep_real(CU, CVU, VA, i, &ct, &cv);
                     prio_coste[o >> 8][o & 255] += ct; prio_vtx[o >> 8][o & 255] += cv;
                 }
-                else { prio_coste[o >> 8][o & 255] += d->relleno[0]; prio_vtx[o >> 8][o & 255] += d->relleno[1] >> 12; }
+                else {
+                    uint32_t ct = d->relleno[0], cv = d->relleno[1] >> 12;
+#if REPARTO_REAL
+                    prio_teo[o >> 8][o & 255] += (uint16_t)((ct + 16) >> 5);
+#endif
+                    rep_real(CU, CVU, VA, i, &ct, &cv); prio_coste[o >> 8][o & 255] += ct; prio_vtx[o >> 8][o & 255] += cv;
+                }
             }
         }
     }
@@ -11081,6 +11188,14 @@ static void corte_nodos(void)
 {
     uint32_t tope, vtope, acum, v, nsf, c0, alfa_n; int t, cut, c, nq[3] = { 0, 0, 0 }, nqt = 0, previo = cn_previo, nofiable = 0;
     cn_activo = 0; cn_previo = 1;
+#ifdef DIAG_FXT
+    if (!precalentando && previo) { static int top_;
+        if (prio_d <= 14 && (top_++ % 10) == 0) { int q_; printf("FXTN: s %.0f d %d p %d\n", (double)yo.s, prio_d, prio_p);
+            for (q_ = 0; q_ < FXT_N; q_++) if (fxt_c[q_]) { const modelo_t *mo_ = tramos[fxt_t[q_] < 3 ? fxt_t[q_] : 0]; const nodo_t *d_ = mo_->nodos + fxt_i[q_];
+                printf("FXTN: t %u nodo %u r %.0f zv %.0f cd %u cp %u ya %u vis %u est %uK real_ult %uK | vtx est %u real_ult %u\n", (unsigned)fxt_t[q_], (unsigned)fxt_i[q_], (double)d_->r, (double)fxt_z[q_], (unsigned)(fxt_cl[q_] >> 6), (unsigned)(fxt_cl[q_] & 63),
+                       (unsigned)fxt_ya[q_], (unsigned)(mo_->vis[fxt_i[q_] >> 5] >> (fxt_i[q_] & 31) & 1), (unsigned)((uint32_t)((float)fxt_c[q_] * fxt_k) >> 10), (unsigned)((uint32_t)cn_ult[fxt_t[q_] < 3 ? fxt_t[q_] : 0][fxt_i[q_]] << 5 >> 10), (unsigned)((float)fxt_cv[q_] / prio_alfa), (unsigned)cn_vult[fxt_t[q_] < 3 ? fxt_t[q_] : 0][fxt_i[q_]]); } }
+    }
+#endif
     /* el factor de lo que no va por la directa: lo medido en el cuadro anterior (sube en el acto, baja 1/32 por cuadro) */
     if (cn_ns_est > 4096) {
         uint32_t f = (uint32_t)((uint64_t)cn_ns_real * 256 / cn_ns_est) + 16;
@@ -11126,6 +11241,14 @@ static void corte_nodos(void)
        un tramo, no se corta: lo estimado se pasaba (BEAC, GO: 1091K para un tope de 1041K y 101 nodos fuera un cuadro;
        con lo medido en el siguiente, 846K). Ese cuadro va como antes de la Rev 2.9.9: el tope repartido por listas y
        ta_cabe, que ya protege el TA) */
+#ifdef DIAG_FXT
+    if (!precalentando && prio_d < ND_PRIO - 1) {             /* FXT: el reparto (estimado) frente a lo medido */
+        static int f_; uint32_t tr_ = 0;
+        uint32_t vr_ = 0; for (c = 0; c < NB_PRIO; c++) { tr_ += cn_cp[c] + cn_cg[c] + cn_c[c]; vr_ += cn_vp[c] + cn_vg[c] + cn_v[c]; }
+        if ((f_++ & 3) == 0) printf("FXT: s %.0f d %d p %d alfa %.2f est_todo %uK est_dib %uK tope_rep %uK | real_dib %uK tope_et %uK | vtx est_todo %u est_dib %u vmax %u | real_dib %u ult %u vtope %u\n", (double)yo.s, prio_d, prio_p, (double)prio_alfa,
+            (unsigned)(fxt_est_tot >> 10), (unsigned)(fxt_edib >> 10), (unsigned)(fxt_tope >> 10), (unsigned)(tr_ >> 10), (unsigned)(ta_tope_etapa >> 10), (unsigned)fxt_vtot, (unsigned)fxt_vdib, (unsigned)fxt_vmax, (unsigned)vr_, (unsigned)vtx_et_ult, (unsigned)(VTX_ETAPA_MAX * salto_ta / 256));
+    }
+#endif
     if (nofiable) return;
     /* el tope de toda la etapa (las tres listas), sin el cielo del cuadro anterior y con un margen */
     tope = ta_tope_etapa > cn_cielo_ult ? ta_tope_etapa - cn_cielo_ult : 0; tope -= tope / 100 * CORTE_MARGEN;
@@ -11216,11 +11339,14 @@ static void corte_nodos(void)
 static void nodos_visibles_todos(void)
 {
     static uint32_t fila_c[ND_PRIO], fila_v[ND_PRIO], col_c[NB_PRIO], col_v[NB_PRIO];
-    uint32_t i, tope = ta_tope_etapa / 100 * 95, acum, v, cerca_c, cerca_v, vmax = (uint32_t)(VTX_ETAPA_MAX * salto_ta / 256 / prio_alfa); int c, d, cabe;
+    uint32_t i, tope = ta_tope_etapa / 100 * 95, acum, v, cerca_c, cerca_v, vmax = (uint32_t)((REPARTO_REAL ? REPARTO_VTX : VTX_ETAPA_MAX) * salto_ta / 256 / prio_alfa); int c, d, cabe;
     int rs_d = -2, rs_p = -2, rs_tab = 0, rs_ok = 0, rs_hay;     /* (Rev 2.9.8 P2: el corte de la tabla) */
     /* (Rev 2.9.4: los vertices del reparto tambien x el tope del salto: en Flycast lo pesado de PALM llega a 30000
        vertices sin llenar el TA y el tope del TA solo no recortaba nada) */
     float k = (float)ta_f / 256.0f * prio_alfa;                 /* bytes enviados por byte teorico de los nodos */
+#ifdef DIAG_FXT
+    memset(fxt_c, 0, sizeof fxt_c);
+#endif
     memset(prio_coste, 0, sizeof prio_coste); memset(prio_vtx, 0, sizeof prio_vtx);
     memcpy(lq_ant, lq_marca, sizeof lq_ant); memset(lq_marca, 0, sizeof lq_marca);   /* (Rev 2.9.9) */
 #ifdef DIAG_VTX
@@ -11231,6 +11357,21 @@ static void nodos_visibles_todos(void)
     dg_sig_r = 0; dg_sig_n = -1; dg_sig_c = 0;
 #endif
     casc_paso();                                                /* agua que corre: sus UV */
+    /* (Rev 3.9.9.t) los factores de lo medido y los puntos del eje de la calzada de este cuadro */
+    rr_ik = 1.0f / k; rr_ia = 1.0f / prio_alfa;
+#if REPARTO_REAL
+    memset(prio_teo, 0, sizeof prio_teo);
+#endif
+    rc_n = 0;
+    if (REPARTO_CALZADA && cur_nodo >= 0 && ruta_n > 1 && longitud > 0) {
+        float th_; int q_;
+        for (q_ = 0; q_ < RC_N; q_++) {
+            float st_ = yo.s - RC_ATRAS + RC_PASO * (float)q_;
+            if (st_ < 0) st_ = 0; else if (st_ > longitud - 1.0f) st_ = longitud - 1.0f;
+            ruta_en(st_, rc_p[rc_n], &th_, NULL, NULL); rc_n++;
+        }
+        rc_zmax = RC_PASO * (float)(RC_N - 1) + 40.0f;         /* (z - r de un nodo que puede contener alguno: con la camara detras) */
+    }
     for (i = 0; i < 3; i++) if (geo_visible(tramos[i])) nodos_visibles(tramos[i]);
 #ifdef DIAG_SIGV
     {   static unsigned dg_f; if (sig.datos && (dg_f++ % 10) == 0) printf("SIGV: crono %d s %.0f pvs %d i %d viso %d nodos %d mayor %d (r/z %.2f) pr %d/%d\n", (int)crono, (double)yo.s, sig.pvs_on, (int)sig.pvs_i, sig.viso != NULL, dg_sig_c, dg_sig_n, (double)dg_sig_r, (int)sig.paso_ruta, (int)ruta_pr); }
@@ -11269,6 +11410,10 @@ static void nodos_visibles_todos(void)
        en el tope entero (el mismo 100 % que REPARTO_SCHMITT); si no cabe (emergencia: el coche, el trafico, la union o
        el tope real menor que el nominal), lo de siempre pero sin pasar de la tabla */
     rs_hay = rsec_corte(&rs_d, &rs_p);
+#ifdef DIAG_FXT
+    {   uint32_t tc_ = 0; for (c = 0; c < ND_PRIO; c++) tc_ += fila_c[c]; fxt_est_tot = (uint32_t)((float)tc_ * k); fxt_tope = tope; fxt_k = k;
+        for (fxt_vtot = 0, c = 0; c < ND_PRIO; c++) fxt_vtot += fila_v[c]; fxt_vmax = vmax; }
+#endif
 #ifdef DIAG_POPPING
     if (!precalentando) {
         uint32_t tc_ = 0; for (c = 0; c < ND_PRIO; c++) tc_ += fila_c[c];
@@ -11324,7 +11469,15 @@ static void nodos_visibles_todos(void)
         else if ((lej_pres_dg -= LEJ_PRESION_V) < LEJ_PRESION_D) lej_pres_dg = LEJ_PRESION_D;
     }
     else if (lej_pres_dg < 1e8f && (lej_pres_dg += LEJ_PRESION_V) > LEJOS_MAX) lej_pres_dg = 1e9f;
+#ifdef DIAG_FXT
+    for (fxt_vdib = cerca_v, fxt_edib = cerca_c, c = 0; c <= prio_p; c++) { fxt_vdib += col_v[c]; fxt_edib += col_c[c]; }
+    fxt_edib = (uint32_t)((float)fxt_edib * k);
+#endif
+#if REPARTO_REAL
+    for (prio_est = 0, d = 0; d < ND_PRIO; d++) for (c = 0; c < NB_PRIO; c++) if (d <= prio_d || c <= prio_p) prio_est += (uint32_t)prio_teo[d][c] << 5;   /* (el teorico de lo que pasa) */
+#else
     for (prio_est = cerca_c, c = 0; c <= prio_p; c++) prio_est += col_c[c];
+#endif
     prio_est = prio_est * ta_f >> 8;
 #ifdef DIAG_VTX
     diag_quitado_z = 1e9f; diag_quitado_r = 0; diag_quitado_n = 0;
@@ -12603,6 +12756,39 @@ static void barr_visto(int tipo, int r, float extra)
                barr_zona(), seg_jugador(), (double)yo.s, (double)y->sd, r % 3, y->mo[0], y->nd[0], y->k[0], y->tex[0], y->l[0], (double)(2.5f - y->t[0]),
                y->k[1], y->tex[1], y->l[1], (double)extra, barr_f);
 }
+/* BHUECOQ: las mallas (se dibujen o no) que hay bajo el punto del hueco, con su nodo y por que no esta (vis: tras el
+   reparto de este cuadro; ant: lo dibujado en el anterior, tras corte_nodos; pvs: la malla en la PVS de dibujo) */
+static void barr_hueco_quien(const barr_rayo_t *y)
+{
+    int t, n = 0;
+    for (t = 0; t < 3; t++) {
+        const modelo_t *mo = tramos[t]; uint32_t k;
+        if (!mo->datos || !mo->nodos || !mo->vis) continue;
+        for (k = mo->inicio[0]; k < mo->inicio[3] && k < mo->nmallas && n < 6; k++) {
+            const malla_t *m = mo->mallas + k; const vert_t *v = mo->verts + m->v0; uint32_t j; float e[3], tc, alto_ = 0; int da = 0;
+            if (m->n < 3 || m->nodo < 0 || (uint32_t)m->nodo >= mo->nnodos || mo->nodos[m->nodo].cartel >= 0) continue;
+            e[0] = m->cx - y->o[0]; e[1] = m->cy - y->o[1]; e[2] = m->cz - y->o[2];
+            tc = e[0] * y->d[0] + e[1] * y->d[1] + e[2] * y->d[2];
+            if (tc + m->r < 0.0f || tc - m->r > y->len || e[0] * e[0] + e[1] * e[1] + e[2] * e[2] - tc * tc > m->r * m->r) continue;
+            for (j = 2; j < m->n && !da; j++) {                 /* (rayo vertical: el punto dentro del triangulo en planta) */
+                float ax = v[j - 2].x - y->o[0], az = v[j - 2].z - y->o[2], bx = v[j - 1].x - y->o[0], bz = v[j - 1].z - y->o[2], cx = v[j].x - y->o[0], cz = v[j].z - y->o[2];
+                float c1 = ax * bz - az * bx, c2 = bx * cz - bz * cx, c3 = cx * az - cz * ax, ym = (v[j - 2].y + v[j - 1].y + v[j].y) / 3.0f;
+                if (((c1 >= 0 && c2 >= 0 && c3 >= 0) || (c1 <= 0 && c2 <= 0 && c3 <= 0)) && ym < y->o[1] && ym > y->o[1] - y->len - 1.0f) { da = 1; alto_ = ym - (y->o[1] - 2.5f); }
+            }
+            if (da) {
+                uint32_t nd = (uint32_t)m->nodo, cl = mo->nodos[nd].relleno[1] & 4095u; const nodo_t *d = mo->nodos + nd; pop_slot_t *ps = pop_slot(mo);
+                float zv = (d->cx - ojo[0]) * ade[0] + (d->cy - ojo[1]) * ade[1] + (d->cz - ojo[2]) * ade[2];
+                n++;
+                printf("BHUECOQ: alto %.2f calz %u modelo %d malla %u lista %d nodo %u r %.1f zv %.0f fl %x grupo %u vis %u ant %u razon %s/%s cd %u cp %u prio_d %d prio_p %d pvs_on %d pvs %u ent %u teo %u cn_modo %d cut_g %d\n",
+                       (double)alto_, (unsigned)(nd < LQ_MAXN ? rc_marca[t][nd >> 5] >> (nd & 31) & 1 : 0), t, (unsigned)k, k >= mo->inicio[2] ? 2 : k >= mo->inicio[1] ? 1 : 0, (unsigned)nd, (double)d->r, (double)zv, (unsigned)(d->fl & 0xffff), (unsigned)(d->fl >> 16),
+                       (unsigned)(mo->vis[nd >> 5] >> (nd & 31) & 1), (unsigned)(mo->vis_ant[nd >> 5] >> (nd & 31) & 1), ps ? pop_nom[ps->cur[nd]] : "?", ps ? pop_nom[ps->ant[nd]] : "?",
+                       (unsigned)(cl >> 6), (unsigned)(cl & 63), prio_d, prio_p, (int)mo->pvs_on, (unsigned)(mo->pvs_dibujo[k >> 5] >> (k & 31) & 1),
+                       (unsigned)(mo->pvs_ent ? mo->pvs_ent[nd >> 5] >> (nd & 31) & 1 : 0), (unsigned)(mo->pvs_teo ? mo->pvs_teo[2 * nd] : 0), cn_modo, cn_cut_g);
+            }
+        }
+    }
+    if (!n) printf("BHUECOQ: ninguna malla de los tres tramos bajo el punto\n");
+}
 static void barr_cuadro(void)
 {
     int r, i, k, nx; float xs[NASF], p[3], th, iz, de;
@@ -12619,6 +12805,7 @@ static void barr_cuadro(void)
             int *h = barr_hueco + r - BARR_NS;
             if (y->k[0] < 0) {
                 if (++*h == 4) printf("BHUECO: %.4s SEG%02d s %.0f sv %.0f c%d sin nada dibujado bajo la calzada (4 cuadros) cuadro %d\n", barr_zona(), seg_jugador(), (double)yo.s, (double)y->sd, r % 3, barr_f);
+                if (*h == 4) barr_hueco_quien(y);
             } else {
                 *h = 0;
                 if ((y->k[1] >= 0 && y->t[1] - y->t[0] >= (y->l[0] >= 2 ? BARR_CAPA_T : BARR_CAPA)) || y->t[0] < 2.5f - 0.35f)
