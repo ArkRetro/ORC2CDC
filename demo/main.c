@@ -6,6 +6,11 @@
    respecto a la carretera), con los bordes de la calzada como muros.
    Mando: stick o cruceta para girar, A o gatillo derecho acelera, B, X o gatillo izquierdo frena, START empieza o
    pausa, Y cambia la vista (en pausa ensena/oculta las cifras de rendimiento), cruceta arriba/abajo distancia de dibujo. Sin tocar nada, el titulo pasa a una demostracion automatica. */
+#ifdef DIAG_BARRIDO                                             /* barrido de popping y de lo que tapa la carretera */
+#ifndef DIAG_POPPING
+#define DIAG_POPPING
+#endif
+#endif
 #include <kos.h>
 /* Solo lo que el juego usa de KallistiOS (pedido del usuario, 2026-11-29: "quita lo que no se usa"): interrupciones,
    el GD-ROM (cdrom + iso9660 para /cd), el VFS (fs_null; /dev/urandom no: costaba 10 KB y el juego no lo usa), mandos, VMU y vibracion. Fuera la red
@@ -2748,6 +2753,11 @@ static int sol_rayo_malla(const modelo_t *mo, const malla_t *m, int cart);
 #ifdef DIAG_RAYO
 static void diag_rayo_malla(const modelo_t *mo, const malla_t *m, int cart, int l);
 #endif
+#ifdef DIAG_BARRIDO
+static void barr_malla(const modelo_t *mo, const malla_t *m, int cart, int l);
+static void barr_cuadro(void);
+static void barr_pop(int t, int nodo, int razon, int ap, float px, float z, float r, int veg);
+#endif
 /* fundido de entrada (fe_paso): color del que sale lo que aparece (niebla_pon) y cabecera de lo que se funde */
 #ifdef CON_FUNDIDO_ENTRADA
 static uint32_t fe_col = 0x8CB3EB;
@@ -2894,6 +2904,9 @@ static void dibuja_rango(const modelo_t *mo, int l, uint32_t k0, uint32_t k1, in
             sol_rayo_res = sol_rayo_malla(mo, m, cartel);       /* lo que tapa el sol (sol_prepara) */
 #ifdef DIAG_RAYO
         if (mo == &etapa || mo == &uni || mo == &sig) diag_rayo_malla(mo, m, cartel, l);
+#endif
+#ifdef DIAG_BARRIDO
+        if (mo == &etapa || mo == &uni || mo == &sig) barr_malla(mo, m, cartel, l);
 #endif
 #ifdef DIAG_MS
         if (recorta && seguro) { dg_dir++; dg_vdir += m->n; } else if (recorta) { dg_mal++; dg_vmal += m->n; }
@@ -3212,6 +3225,9 @@ static void dibuja_etapa(const modelo_t *mo, int l)
 #endif
 #ifdef DIAG_RAYO
             if (mo == &etapa || mo == &uni || mo == &sig) diag_rayo_malla(mo, m, cart, l);
+#endif
+#ifdef DIAG_BARRIDO
+            if (mo == &etapa || mo == &uni || mo == &sig) barr_malla(mo, m, cart, l);
 #endif
 #ifdef DIAG_MS
             if (seguro) { dg_dir++; dg_vdir += m->n; } else { dg_mal++; dg_vmal += m->n; }
@@ -10842,6 +10858,9 @@ static void pop_mide(void)
             pop_veg_ev = ps->veg[i];
             if (c == PR_DIB) pop_evento(t, (int)i, a, 1, px, z, d->r);   /* aparece: la razon de antes */
             else pop_evento(t, (int)i, c, 0, px, z, d->r);            /* desaparece: la de ahora */
+#ifdef DIAG_BARRIDO
+            barr_pop(t, (int)i, c == PR_DIB ? a : c, c == PR_DIB, px, z, d->r, ps->veg[i]);
+#endif
             pop_veg_ev = 0;
         }
         memcpy(ps->ant, ps->cur, mo->nnodos);
@@ -11324,6 +11343,9 @@ static void nodos_visibles_todos(void)
 #endif
 #ifdef DIAG_POPPING
     pop_mide();
+#endif
+#ifdef DIAG_BARRIDO
+    barr_cuadro();
 #endif
 #if defined(DIAG_NODO) && defined(DIAG_POPPING)
     {   static unsigned f_; pop_slot_t *ps = etapa.datos ? pop_slot(&etapa) : NULL;
@@ -12451,6 +12473,197 @@ static void diag_rayo_malla(const modelo_t *mo, const malla_t *m, int cart, int 
             vv = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) * inv; if (vv < 0 || u + vv > 1) continue;
             t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) * inv;
             if (t > 1.0f && t < dr_t[r]) { dr_t[r] = t; dr_mo[r] = mo == &etapa ? 0 : mo == &uni ? 1 : 2; dr_k[r] = (int)(m - mo->mallas); dr_nd[r] = m->nodo; dr_tex[r] = m->tex; dr_l[r] = l; }
+        }
+    }
+}
+#endif
+#ifdef DIAG_BARRIDO
+/* ---------------------------------------------------------------- barrido (-DDIAG_BARRIDO; solo medida, no cambia la imagen)
+   Tres cosas en el registro, con la zona, el SEGnn y la s del coche:
+   BPOP:   un nodo que aparece o desaparece de golpe con el centro en la pantalla y BARR_POP_PX o mas de radio (los
+           mismos sucesos de DIAG_POPPING, uno por linea y con su razon; como mucho BARR_POP_MAX por cuadro).
+   BTAPA:  una malla opaca o de recorte de las que se dibujan (etapa, union, siguiente; ni trafico ni coche) que corta
+           la linea del ojo a un punto de la calzada por delante (los carriles del asfalto de los extremos y el del
+           medio a BARR_D m de ruta, BARR_ALTO sobre el asfalto). Solo cuentan los rayos cuyo punto esta en la pantalla
+           y que van todo el camino sobre el asfalto (entre sus bordes) y a 0,3..BARR_TECHO m de el: sin cambios de
+           rasante, sin el interior de las curvas (taludes, muros, arboles del arcen), sin puentes ni techos de tunel.
+           Con histeresis: la misma malla BARR_HIST cuadros seguidos; BTAPAFIN al dejar de verla (cuadros que duro).
+   BCAPA / BHUECO: un rayo vertical sobre cada uno de esos carriles a BARR_V m: BCAPA si lo primero que hay desde
+           arriba esta BARR_CAPA m o mas por encima de lo siguiente (BARR_CAPA_T si es traslucido: las sombras y las
+           marcas pintadas van a 3-20 cm) o a mas de 0,35 m de la ruta: algo tumbado o puesto sobre la calzada; BHUECO si no se dibuja nada bajo el punto (la calzada no esta). */
+#ifndef BARR_POP_PX
+#define BARR_POP_PX 28.0f
+#endif
+#ifndef BARR_POP_MAX
+#define BARR_POP_MAX 6
+#endif
+#ifndef BARR_HIST
+#define BARR_HIST 5
+#endif
+#ifndef BARR_ALTO
+#define BARR_ALTO 0.5f
+#endif
+#ifndef BARR_TECHO
+#define BARR_TECHO 4.5f
+#endif
+#ifndef BARR_CAPA
+#define BARR_CAPA 0.06f
+#endif
+#ifndef BARR_CAPA_T
+#define BARR_CAPA_T 0.30f                                        /* lo traslucido (sombras y marcas pintadas van a 3-20 cm: no) */
+#endif
+#define BARR_ND 4
+#define BARR_NVD 2
+#define BARR_NS (3 * BARR_ND)                                    /* rayos de vista */
+#define BARR_NR (BARR_NS + 3 * BARR_NVD)                         /* + verticales */
+#define BARR_VLEN 4.0f
+static const float barr_d[BARR_ND] = { 20.0f, 40.0f, 80.0f, 150.0f }, barr_vd[BARR_NVD] = { 25.0f, 70.0f };
+typedef struct { float o[3], d[3], len, t[2], sd; int ok, mo[2], k[2], nd[2], tex[2], l[2]; const void *dat[2]; } barr_rayo_t;
+static barr_rayo_t barr_r[BARR_NR];
+typedef struct { const void *dat; int tipo, k, nd, tex, l, mo, n, tot, visto, dicho; float s0; } barr_cand_t;
+#define BARR_NCAND 24
+static barr_cand_t barr_c[BARR_NCAND];
+static int barr_f, barr_pop_n, barr_hueco[3 * BARR_NVD];
+static const char *barr_zona(void) { return cur_nodo >= 0 && cur_nodo < ncurso ? curso[cur_nodo].zona : "----"; }
+static void barr_pop(int t, int nodo, int razon, int ap, float px, float z, float r, int veg)
+{
+    if (px < BARR_POP_PX || barr_pop_n >= BARR_POP_MAX) return;
+    barr_pop_n++;
+    printf("BPOP: %.4s SEG%02d s %.0f %s nodo %d %s %s px %.0f z %.0f r %.1f%s cuadro %d\n", barr_zona(), seg_jugador(), (double)yo.s,
+           t == 0 ? "etapa" : t == 1 ? "union" : "sig", nodo, ap ? "aparece" : "desaparece", pop_nom[razon], (double)px, (double)z, (double)r,
+           veg ? " veg" : "", barr_f);
+}
+static void barr_malla(const modelo_t *mo, const malla_t *m, int cart, int l)
+{
+    const vert_t *v = mo->verts + m->v0; float RW[4][4], p[3][3], c[3], rr; uint32_t j; int r, n = 0, act[BARR_NR];
+    if (cart) { const nodo_t *nd = mo->nodos + m->nodo; c[0] = nd->cx; c[1] = nd->cy; c[2] = nd->cz; rr = nd->r; }
+    else { c[0] = m->cx; c[1] = m->cy; c[2] = m->cz; rr = m->r; }
+    for (r = 0; r < BARR_NR; r++) {                             /* la esfera contra cada rayo */
+        const barr_rayo_t *y = barr_r + r; float e[3], tc;
+        if (!y->ok || (r < BARR_NS && l >= 2)) continue;       /* (los de vista: solo opaco y recorte) */
+        e[0] = c[0] - y->o[0]; e[1] = c[1] - y->o[1]; e[2] = c[2] - y->o[2];
+        tc = e[0] * y->d[0] + e[1] * y->d[1] + e[2] * y->d[2];
+        if (tc + rr < 0.0f || tc - rr > y->len) continue;
+        if (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] - tc * tc > rr * rr) continue;
+        act[n++] = r;
+    }
+    if (!n) return;
+    if (cart) cartel_mundo((const float (*)[4])mo->carteles[mo->nodos[m->nodo].cartel], RW);
+    for (j = 0; j < m->n; j++) {
+        float *q = p[j % 3]; int a;
+        if (cart) {
+            q[0] = v[j].x * RW[0][0] + v[j].y * RW[1][0] + v[j].z * RW[2][0] + RW[3][0];
+            q[1] = v[j].x * RW[0][1] + v[j].y * RW[1][1] + v[j].z * RW[2][1] + RW[3][1];
+            q[2] = v[j].x * RW[0][2] + v[j].y * RW[1][2] + v[j].z * RW[2][2] + RW[3][2];
+        } else { q[0] = v[j].x; q[1] = v[j].y; q[2] = v[j].z; }
+        if (j >= 2) for (a = 0; a < n; a++) {
+            barr_rayo_t *y = barr_r + act[a]; const float *d = y->d; int h;
+            float e1[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] }, e2[3] = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
+            float pv[3] = { d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0] };
+            float det = e1[0] * pv[0] + e1[1] * pv[1] + e1[2] * pv[2], inv, tv[3], u, vv, qv[3], t;
+            if (fabsf(det) < 1e-9f) continue;
+            inv = 1.0f / det; tv[0] = y->o[0] - p[0][0]; tv[1] = y->o[1] - p[0][1]; tv[2] = y->o[2] - p[0][2];
+            u = (tv[0] * pv[0] + tv[1] * pv[1] + tv[2] * pv[2]) * inv; if (u < 0 || u > 1) continue;
+            qv[0] = tv[1] * e1[2] - tv[2] * e1[1]; qv[1] = tv[2] * e1[0] - tv[0] * e1[2]; qv[2] = tv[0] * e1[1] - tv[1] * e1[0];
+            vv = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) * inv; if (vv < 0 || u + vv > 1) continue;
+            t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) * inv;
+            if (t <= 0.0f || t >= y->len) continue;
+            if (y->k[0] == (int)(m - mo->mallas) && y->dat[0] == mo->datos) { if (t < y->t[0]) y->t[0] = t; continue; }
+            if (y->k[1] == (int)(m - mo->mallas) && y->dat[1] == mo->datos) {
+                if (t >= y->t[0]) { if (t < y->t[1]) y->t[1] = t; continue; }
+                y->t[1] = 1e30f; y->k[1] = -1; y->dat[1] = NULL;   /* (pasa a ser la primera: abajo) */
+            }
+            h = t < y->t[0] ? 0 : t < y->t[1] ? 1 : -1;
+            if (h < 0) continue;
+            if (h == 0) { y->t[1] = y->t[0]; y->mo[1] = y->mo[0]; y->k[1] = y->k[0]; y->nd[1] = y->nd[0]; y->tex[1] = y->tex[0]; y->l[1] = y->l[0]; y->dat[1] = y->dat[0]; }
+            y->t[h] = t; y->mo[h] = mo == &etapa ? 0 : mo == &uni ? 1 : 2; y->k[h] = (int)(m - mo->mallas); y->nd[h] = m->nodo; y->tex[h] = m->tex; y->l[h] = l; y->dat[h] = mo->datos;
+        }
+    }
+}
+/* candidato (tipo 0 tapa, 1 capa) visto en este cuadro por el rayo r: histeresis y una linea por malla */
+static void barr_visto(int tipo, int r, float extra)
+{
+    barr_rayo_t *y = barr_r + r; barr_cand_t *c = NULL; int i, v = 0;
+    for (i = 0; i < BARR_NCAND; i++) if (barr_c[i].dat == y->dat[0] && barr_c[i].k == y->k[0] && barr_c[i].tipo == tipo) { c = barr_c + i; break; }
+    if (!c) {
+        for (i = 1; i < BARR_NCAND; i++) if (barr_c[i].visto < barr_c[v].visto) v = i;
+        c = barr_c + v;
+        if (c->dat && c->dicho) printf("%s: malla %d nodo %d modelo %d duro %d cuadros desde s %.0f\n", c->tipo ? "BCAPAFIN" : "BTAPAFIN", c->k, c->nd, c->mo, c->tot, (double)c->s0);
+        memset(c, 0, sizeof *c); c->dat = y->dat[0]; c->k = y->k[0]; c->tipo = tipo; c->nd = y->nd[0]; c->mo = y->mo[0]; c->visto = -9;
+    }
+    if (c->visto == barr_f) return;                             /* (ya contado en este cuadro por otro rayo) */
+    c->n = c->visto == barr_f - 1 ? c->n + 1 : 1; c->visto = barr_f; c->tot++;
+    if (c->n != (tipo ? 3 : BARR_HIST) || c->dicho) return;
+    c->dicho = 1; c->s0 = yo.s;
+    if (!tipo)
+        printf("BTAPA: %.4s SEG%02d s %.0f rayo c%d d%.0f modelo %d nodo %d malla %d textura %d lista %d a %.1f m de %.1f alto %.1f cuadro %d\n", barr_zona(), seg_jugador(),
+               (double)yo.s, r % 3, (double)barr_d[r / 3], y->mo[0], y->nd[0], y->k[0], y->tex[0], y->l[0], (double)y->t[0], (double)y->len, (double)extra, barr_f);
+    else
+        printf("BCAPA: %.4s SEG%02d s %.0f sv %.0f c%d modelo %d nodo %d malla %d textura %d lista %d alto %.2f sobre malla %d textura %d lista %d (%.2f m debajo) cuadro %d\n",
+               barr_zona(), seg_jugador(), (double)yo.s, (double)y->sd, r % 3, y->mo[0], y->nd[0], y->k[0], y->tex[0], y->l[0], (double)(2.5f - y->t[0]),
+               y->k[1], y->tex[1], y->l[1], (double)extra, barr_f);
+}
+static void barr_cuadro(void)
+{
+    int r, i, k, nx; float xs[NASF], p[3], th, iz, de;
+    barr_pop_n = 0;
+    if (precalentando) return;
+    /* lo del cuadro anterior */
+    for (r = 0; r < BARR_NR; r++) {
+        barr_rayo_t *y = barr_r + r;
+        if (!y->ok) { if (r >= BARR_NS) barr_hueco[r - BARR_NS] = 0; continue; }
+        if (r < BARR_NS) {
+            if (y->k[0] >= 0 && y->t[0] > 1.0f && y->t[0] < y->len - 2.0f)
+                barr_visto(0, r, y->o[1] + y->d[1] * y->t[0] - (y->o[1] + y->d[1] * y->len - BARR_ALTO));
+        } else {
+            int *h = barr_hueco + r - BARR_NS;
+            if (y->k[0] < 0) {
+                if (++*h == 4) printf("BHUECO: %.4s SEG%02d s %.0f sv %.0f c%d sin nada dibujado bajo la calzada (4 cuadros) cuadro %d\n", barr_zona(), seg_jugador(), (double)yo.s, (double)y->sd, r % 3, barr_f);
+            } else {
+                *h = 0;
+                if ((y->k[1] >= 0 && y->t[1] - y->t[0] >= (y->l[0] >= 2 ? BARR_CAPA_T : BARR_CAPA)) || y->t[0] < 2.5f - 0.35f)
+                    barr_visto(1, r, y->k[1] >= 0 ? y->t[1] - y->t[0] : -1.0f);
+            }
+        }
+    }
+    barr_f++;
+    /* los rayos de este cuadro */
+    for (r = 0; r < BARR_NR; r++) { barr_rayo_t *y = barr_r + r; y->ok = 0; y->t[0] = y->t[1] = 1e30f; y->k[0] = y->k[1] = -1; y->dat[0] = y->dat[1] = NULL; }
+    if (cur_nodo < 0 || !ruta_n) return;
+    for (i = 0; i < BARR_ND + BARR_NVD; i++) {
+        int vert = i >= BARR_ND; float st = yo.s + (vert ? barr_vd[i - BARR_ND] : barr_d[i]), x3[3];
+        if (st > longitud - 2.0f) continue;
+        nx = asfalto_carriles(st, xs);
+        x3[0] = xs[0]; x3[1] = xs[nx / 2]; x3[2] = xs[nx - 1];
+        ruta_en(st, p, &th, &iz, &de);
+        for (k = 0; k < 3; k++) {
+            barr_rayo_t *y = barr_r + (vert ? BARR_NS + (i - BARR_ND) * 3 : i * 3) + k; float q[3], dx, dy, dz, zv, xv, yv, len; int j;
+            if (k && x3[k] == x3[k - 1]) continue;
+            q[0] = p[0] + x3[k] * cosf(th); q[2] = p[2] + x3[k] * sinf(th); q[1] = altura(st, x3[k]);
+            y->sd = st;
+            if (vert) {
+                y->o[0] = q[0]; y->o[1] = q[1] + 2.5f; y->o[2] = q[2]; y->d[0] = y->d[2] = 0; y->d[1] = -1.0f; y->len = BARR_VLEN; y->ok = 1;
+                continue;
+            }
+            q[1] += BARR_ALTO;
+            dx = q[0] - ojo[0]; dy = q[1] - ojo[1]; dz = q[2] - ojo[2];
+            zv = dx * ade[0] + dy * ade[1] + dz * ade[2]; xv = dx * der[0] + dy * der[1] + dz * der[2]; yv = dx * arr[0] + dy * arr[1] + dz * arr[2];
+            if (zv <= cerca * 2.0f || fabsf(xv) >= zv * 300.0f / FXH || fabsf(yv) >= zv * 225.0f / fx) continue;   /* fuera de la pantalla */
+            len = sqrtf(dx * dx + dy * dy + dz * dz); if (len < 5.0f) continue;
+            y->o[0] = ojo[0]; y->o[1] = ojo[1]; y->o[2] = ojo[2]; y->d[0] = dx / len; y->d[1] = dy / len; y->d[2] = dz / len; y->len = len;
+            for (j = 1; j <= 7; j++) {                           /* todo el camino sobre el asfalto y cerca de el */
+                float sj = yo.s + 3.0f + (st - yo.s - 3.0f) * (float)j / 8.0f, pj[3], thj, izj, dej, t, e[3], lat, hj;
+                ruta_en(sj, pj, &thj, &izj, &dej);
+                t = (pj[0] - ojo[0]) * y->d[0] + (pj[2] - ojo[2]) * y->d[2];
+                t /= y->d[0] * y->d[0] + y->d[2] * y->d[2] + 1e-9f;
+                if (t < 0.0f) t = 0.0f; else if (t > len) t = len;
+                e[0] = ojo[0] + y->d[0] * t; e[1] = ojo[1] + y->d[1] * t; e[2] = ojo[2] + y->d[2] * t;
+                lat = (e[0] - pj[0]) * cosf(thj) + (e[2] - pj[2]) * sinf(thj);
+                if (lat < -izj + 0.3f || lat > dej - 0.3f) break;
+                hj = e[1] - altura(sj, lat);
+                if (hj < 0.3f || hj > BARR_TECHO) break;
+            }
+            y->ok = j > 7;
         }
     }
 }
