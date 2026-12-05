@@ -7,6 +7,9 @@
 #include "gd.h"
 #include "musica.h"
 
+#ifndef MUS_FREC
+#define MUS_FREC 44100
+#endif
 #define ANILLO (1024 * 1024)
 #define TROZO (32 * 1024)
 static uint8_t anillo[ANILLO] __attribute__((aligned(32)));
@@ -125,7 +128,7 @@ static void empieza(void)
 {
     /* 44,1 kHz como el original: SOUNDCD.IRX (0x1640..0x1650) pone el pitch 0xEB3 (44100 / 48000 x 0x1000) a las
        dos voces del flujo de musica; a 48 kHz sonaba un 8,8 % acelerada */
-    if (adpcm) snd_stream_start_adpcm(hs, 44100, 1);
+    if (adpcm) snd_stream_start_adpcm(hs, MUS_FREC, 1);   /* (MUS_FREC: 18000 en el disco de CD-R, con la musica remuestreada) */
     else snd_stream_start(hs, 44100, 1);
     snd_stream_volume(hs, volumen);
     arranca = 0;
