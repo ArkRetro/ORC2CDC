@@ -10,6 +10,46 @@ orc2cdc, programa\dc\1ST_READ.BIN), los conversores y lo que necesitan (Python,
 numpy, scipy, Pillow, ffmpeg). Todo lo del juego sale de tu ISO, en tu PC.
 No hace falta nada de la version de PC del juego (ni la decompilacion ni el recomp).
 
+Que hace cada version
+---------------------
+Hay dos paquetes de este programa. Los dos tienen los mismos pasos de conversion
+(tools/regenera.py) y se diferencian en de donde sale cada fichero:
+
+- Clasica, Rev 3.9.7 (OutRun2DC.zip, OutRun2DC.bat): TODO sale de tu ISO de PS2. Despues de
+  convertir (etapas, uniones, coches, menus, musica, peliculas, COAST 2 COAST, INFARTO,
+  OUTRUN2SP) y de los mipmaps en lo lejano (tools/remip.py), hace en este orden los pasos de
+  la entrega de la Rev 3.9.7:
+   1. tools/aligera.py: decoracion -15 % en todas las etapas, fachadas de los edificios de
+      PALM nitidas (a su tamano, VQ de 256 entradas, sin mipmaps), y el recorte: carteles de
+      la carretera y farolas de las bifurcaciones -50 %, muros de las bifurcaciones a 32x32.
+   2. tools/cielos_bk.py: los cielos de las uniones de mas de 64 de lado a 64x32 en VQ.
+   3. tools/pvs_nodo_entero.py en MAYA (SEG29): la piramide entera, sin trozos en el cielo.
+   4. tools/vallas.py: fuera las vallas de Vodafone, Shell, Bridgestone y Olympus con su
+      trasera, su marco y sus palos; en las de AMD, el logo de programa\logo\ (si el paquete
+      lo lleva; si no, las de AMD se quedan como estan).
+   5. tools/matricula.py: la matricula BL-05-TE en los coches del jugador (solo los texeles
+      de la matricula).
+   6. (con extras\, opcional) tools/menu_musica.py: SPLASH WAVE REMASTER con el nivel nuevo
+      (+5 dB, el de los temas del original).
+   7. tools/menu_config.py: la pantalla de PAUSA con CONFIGURACION y CONTROLES y sus textos
+      en MENU.DAT (desde un MENU.DAT recien convertido de tu ISO; lo demas se queda).
+   8. Los campeonatos de COAST 2 COAST (CAMP.DAT, CAMPHUD, CAMPOBJ, VOCESM y MJHUD de los
+      minijuegos), como en la entrega.
+  Los Ferrari van con la conversion original (sin aligerar). Con una carpeta de una version
+  anterior, solo rehace lo que falta o lo que ha cambiado (minutos, no horas).
+- Mod Taxi, Rev 2.15.7 (OutRunMod_Taxi.zip, OutRunTaxi.bat): parte de TU GD-ROM de OutRun para
+  Dreamcast con el taxi (el taxi, Axel y sus canciones no estan en la ISO) y, con tu ISO,
+  hace los mismos pasos que la clasica sobre sus ficheros, salvo los mipmaps de lo lejano (el
+  Mod va sin ellos; solo los llevan las 11 uniones nuevas). Lo propio del Mod se queda el de
+  tu disco: el taxi en la ficha 7 (COCHE07.DAT, nunca se rehace, solo se le pinta la matricula;
+  no hay COCHE07L.DAT),
+  ALL I WANT y los MENU / SPFE / C2C / PARAM / SALON del Mod. Las uniones de las misiones de
+  COAST 2 COAST (BK498..BK508) van dentro de los paquetes del propio Mod (si tu disco las
+  traia rotas, apuntando al UNIONES.PAK de la clasica, se rehacen). Sin la ISO solo hace los
+  pasos que no la necesitan (1 a 5 de arriba) sobre los ficheros de tu disco.
+  Los pasos 4 y 5 (y el 7) se pueden repetir: sobre unos datos que ya los llevan no cambian
+  nada.
+
 Requisitos
 ----------
 - Windows 10 u 11 de 64 bits. No hay que instalar nada.
@@ -43,11 +83,27 @@ desde la revision 43, las 208 de los cursos de la Contrarreloj (tableros de curs
 el porcentaje avanza despacio al principio porque las uniones son los pasos mas largos.
 Las peliculas, la musica y el GD-ROM son minutos.
 
-Cortar y seguir
----------------
-Se puede cerrar la ventana (o Ctrl+C) en cualquier momento. Para seguir, lanza otra
-vez OutRun2DC.bat y elige la misma ISO y la misma carpeta (o OutRun2006_DC dentro
-de ella): lo ya hecho no se repite. Un paso a medias se empieza de nuevo.
+Antes de empezar (preflight)
+----------------------------
+Antes de las horas de conversion, el programa comprueba en unos segundos que todo
+esta: Python y sus modulos, ffmpeg, las fuentes del paquete (programa\tools\fuentes),
+las partes nativas (programa\nativo), el logo, tu ISO (lee su SYSTEM.CNF: BOOT2,
+VER y VMODE; tiene que ser SLES_539.98, version 1.02, PAL) y la carpeta de salida
+(espacio libre, que se puede escribir y que admite nombres con espacios y acentos).
+Si algo falla, lo dice con la ruta exacta y no empieza. Solo la comprobacion:
+   OutRun2DC.bat "D:\isos\outrun.iso" "D:\dreamcast" --solo-preflight
+
+Cortar y seguir (reanudar)
+--------------------------
+Se puede cerrar la ventana (o Ctrl+C) en cualquier momento, y si un paso falla se
+puede arreglar la causa y seguir. Para reanudar basta con volver a ejecutar
+OutRun2DC.bat con la misma ISO y la MISMA carpeta (o OutRun2006_DC dentro de ella):
+lo ya hecho no se repite. La conversion mira lo que ya esta en trabajo\datos; los
+pasos del final (aligerado, cielos, MAYA, vallas, matricula, agua, EAST, sombra,
+lamparas y la PAUSA del menu) dejan ademas una marca al acabar bien en
+trabajo\marcas\ (con la version del programa y de sus datos de entrada), y al
+volver a lanzarlo sigue desde el primero que no esta hecho. Un paso a medias se
+empieza de nuevo. No borres trabajo\ si quieres reanudar.
 
 Resultado
 ---------
@@ -61,8 +117,22 @@ Resultado
   GDMenu Card Manager / openMenu).
 El GD-ROM es para uso personal: no lo compartas (lleva los datos de tu disco).
 
+Tarjeta de musica extra (opcional)
+----------------------------------
+Si antes de lanzarlo creas la carpeta <carpeta>\OutRun2006_DC\extras y pones en ella
+   splash_wave_remaster.mp3   (la cancion)
+   supneo.jpg                 (la imagen de su tarjeta)
+el selector de musica lleva una tarjeta mas al final de la lista de remezclas:
+SPLASH WAVE REMASTER (siempre disponible), y la lista "Elige la musica" de OUTRUN2SP
+una fila mas con ella. Sin esos ficheros no se anade nada.
+Si los pones despues, vuelve a lanzar el programa con la misma carpeta: solo hace
+ese paso y el GD-ROM.
+
 Si algo falla
 -------------
-La ventana dice que paso ha fallado y su registro (trabajo\registro\<paso>.txt).
-Vuelve a lanzarlo: solo repite lo que falta. Si sigue fallando, guarda ese registro
-y trabajo\registro\programa.txt para el informe.
+La ventana dice que paso ha fallado, con que script, y su registro
+(trabajo\registro\<paso>.txt). Ademas, trabajo\registro\errores.txt guarda cada fallo
+con el paso, el script, la orden, el final del error y lo que se estaba procesando
+(el fichero, la textura o, si es una fuente, su ruta exacta).
+Vuelve a lanzarlo: solo repite lo que falta. Si sigue fallando, guarda ese registro,
+trabajo\registro\errores.txt y trabajo\registro\programa.txt para el informe.

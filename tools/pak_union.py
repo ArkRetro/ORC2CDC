@@ -26,6 +26,9 @@ import os, struct, sys, hashlib
 import numpy as np
 
 PAK = 'UNIONES.PAK'
+# las uniones del campeonato de Holly (conv_union.BK_REQ: BK498..) van al final del paquete, detras de todas las demas,
+# para que los trozos y los descriptores de las de antes no cambien (el orden de los nombres decide el del paquete)
+AL_FINAL = 498
 SECT = lambda n: -(-n // 2048) * 2048
 MIN, MAX, MASCARA, VENT = 256, 16384, (1 << 10) - 1, 32      # trozos de ~1,3 KB de media
 
@@ -55,6 +58,22 @@ def flujos(b):
     V = np.frombuffer(b[pv:pv + 24 * nv], np.uint8).reshape(nv, 24)
     return pv, nv, [(0, 0, b[:pv]), (1, 0, V[:, :20].tobytes()), (2, 0, V[:, 20:].tobytes()), (0, pv + 24 * nv, b[pv + 24 * nv:])]
 
+def lee(ruta):
+    """los bytes de un fichero, cerrado al volver (Rev 3.9.14 (win_fuentes): sin open().read() sueltos)"""
+    with open(ruta, 'rb') as f: return f.read()
+
+
+def escribe(ruta, b):
+    with open(ruta, 'wb') as f: f.write(b)
+
+
+def mapa(ruta):
+    """el paquete en memoria (mmap de solo lectura); el fichero se cierra enseguida (el mmap lleva su propio
+    descriptor): con un P.close() no queda nada abierto (en Windows, un PAK abierto no se puede reemplazar)"""
+    import mmap
+    with open(ruta, 'rb') as f: return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+
+
 def recompone(desc, pak):
     """el ORD7 a partir del descriptor y el paquete (como comun/gd.c)"""
     tam, nops, pv, nv = struct.unpack('<4I', desc[4:20]); sal = bytearray(tam); F = {1: bytearray(20 * nv), 2: bytearray(4 * nv)}
@@ -81,7 +100,8 @@ def main():
     op = dict(x[2:].split('=', 1) for x in sys.argv[1:] if x.startswith('--') and '=' in x)
     PAK = op.get('pak', PAK); pre = op.get('prefijo', 'BK'); tope = int(op.get('tope', 0)) << 10
     ent, sal = a[0], a[1]
-    nombres = a[2:] or sorted(f for f in os.listdir(ent) if f.startswith(pre) and f[len(pre):len(pre) + 1].isdigit() and f.endswith('.DAT'))
+    nombres = a[2:] or sorted((f for f in os.listdir(ent) if f.startswith(pre) and f[len(pre):len(pre) + 1].isdigit() and f.endswith('.DAT')),
+                              key=lambda f: (pre == 'BK' and int(f[len(pre):-4]) >= AL_FINAL, f))
     if tope:                                                 # las que no dejan sitio a la ventana y al descriptor: sueltas
         sueltas = [nm for nm in nombres if SECT(os.path.getsize(os.path.join(ent, nm))) + 65536 + 131072 > tope]
         os.makedirs(sal, exist_ok=True)
