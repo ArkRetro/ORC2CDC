@@ -14095,6 +14095,23 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
 /* DESVIACION (pedido del usuario, 2026-11-28: "bajar un 25 % el brillo de la carroceria de los coches"): la pintura y el
    reflejo de las mallas de la carroceria (tipo 2 del CEX2) x 0,75, en carrera y en el menu */
 #define CARRO_BRILLO 0.75f
+#ifndef REFL_F0
+#define REFL_F0 0.6f
+#endif
+/* KIT1 (tools/conv_stl_coche.py, detras de GHO1; DESVIACION pedida: docs/PARIDAD.md "Pontiac Firebird"): un coche que
+   no es del original (cerrado, negro, con luces animadas). Sin el bloque (todos los Ferrari y el taxi) todo queda como
+   antes: kit.ok = 0, el brillo y el Fresnel de siempre.
+   banderas: 1 sin ocupantes en las vistas de fuera (cristales opacos); 2 la pieza 1 (el volante) solo en la vista
+   interior. brillo / f0: los de coche_reflejo para las mallas de entorno de este coche (CARRO_BRILLO / REFL_F0 en los
+   demas). Mallas animadas: el color de cada vertice = apagado + (encendido - apagado) x canal x ganancia (kit_paso). */
+#define KIT_OCULTA 1
+#define KIT_VOLANTE 2
+#define KIT_CAN 112
+typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
+static struct {
+    int ok; uint32_t ban, nm, nv, ncol; float per, brillo, f0; const kit_m_t *m; const uint8_t *v;
+    float t, luz[32]; uint8_t can[KIT_CAN]; uint64_t ms;
+} kit = { .brillo = CARRO_BRILLO, .f0 = REFL_F0 };
 #ifndef CRISTAL_ALFA
 #define CRISTAL_ALFA 0.5f                                       /* opacidad de los cristales del coche (Rev 3.9.3) */
 #endif
@@ -15769,7 +15786,7 @@ static void luz_aplica(const matrix_t mc)
 /* UV del reflejo (refl_elige) en el marco del mundo y el Fresnel en el especular de cada vertice */
 static void coche_reflejo(matrix_t mc, int mapa)
 {
-    float Am[3][3], W[NPZ][3][3]; uint32_t k, i; int j, q, p; static int ya;
+    float Am[3][3], W[NPZ][3][3]; uint32_t k, i; int j, q, p; static int ya; const float kf0 = kit.f0;
     (void)mapa;
     if (!(refl_turno & 1) && ya) return;                        /* (cuadros alternos con refl_compone; el primero, siempre) */
     ya = 1;
@@ -15782,7 +15799,7 @@ static void coche_reflejo(matrix_t mc, int mapa)
     for (k = 0; k < cex_n; k++) {
         const cex_t *e = cex_m + k; const malla_t *m = coche.mallas + e->malla; vert_t *v = coche.verts + m->v0;
         const uint32_t *vd = cex_vd + e->v0; const uint32_t nv = m->n, c0 = refl_esp ? refl_esp[k] : 0xFFFFFFFFu;
-        const float br = e->tipo == 2 ? CARRO_BRILLO : 1.0f;    /* (la carroceria: tipo 2; los cristales, 3) */
+        const float br = e->tipo == 2 ? kit.brillo : 1.0f;      /* (la carroceria: tipo 2, CARRO_BRILLO; los cristales, 3) */
         const float er = br * (float)((c0 >> 16) & 255), eg = br * (float)((c0 >> 8) & 255), eb = br * (float)(c0 & 255);
 #ifdef CRISTAL_SUMA
         const uint32_t ea = c0 & 0xFF000000u;
@@ -15812,7 +15829,7 @@ static void coche_reflejo(matrix_t mc, int mapa)
                 g = REFL_ESCALA / den;
                 v[i].u = 0.5f + (ix - d * nx) * g; v[i].v = 0.5f + (iz - d * nz) * g;
                 t = 1.0f - fabsf(0.5f * d); t = t < 0 ? 0 : t;
-                F = REFL_F0 + (1.0f - REFL_F0) * t * t;
+                F = kf0 + (1.0f - kf0) * t * t;
                 v[i].c = ea | (uint32_t)(er * F) << 16 | (uint32_t)(eg * F) << 8 | (uint32_t)(eb * F);
                 if (o0 && REFL_MEZ > 0.0f) {                    /* la pintura cede ante el reflejo (lo oscuro oscurece) */
                     uint32_t q = o0[i]; float g2 = 1.0f - REFL_MEZ * F;
@@ -15835,6 +15852,7 @@ FRIO static void coche_ani_lee(void)
 {
     const uint32_t *w = (const uint32_t *)coche.ruta, *q, *fin; uint32_t j, n;
     free(ani.idx); memset(&ani, 0, sizeof ani);
+    memset(&kit, 0, sizeof kit); kit.brillo = CARRO_BRILLO; kit.f0 = REFL_F0;
     if (!w || coche.paso_ruta != 1 || coche.nruta < 6 || memcmp(w, "CEX2", 4) || w[1] != 8) return;
     fin = w + coche.nruta;
     q = w + 6 + 8 * w[2] + 5 * w[3] + w[4] + 2 * w[5];
@@ -15845,7 +15863,22 @@ FRIO static void coche_ani_lee(void)
     gho_n = 0; gho_t = NULL;
     if (q + 9 + 5 * NPZ_ANI > fin || memcmp(q, "ANI1", 4) || q[1] < 9 + 5 * NPZ_ANI) return;
     {   const uint32_t *g = q + q[1];                            /* GHO1 (tools/conv_coche.py fantasma): el coche fantasma */
-        if (g + 3 <= fin && !memcmp(g, "GHO1", 4) && g + 3 + 5 * g[2] <= fin) { gho_n = g[2]; gho_t = (const int16_t *)(g + 3); }
+        if (g + 3 <= fin && !memcmp(g, "GHO1", 4) && g + 3 + 5 * g[2] <= fin) { gho_n = g[2]; gho_t = (const int16_t *)(g + 3); g += g[1]; }
+        if (g + 9 <= fin && !memcmp(g, "KIT1", 4) && g[1] >= 9 && g + g[1] <= fin && 9 + 4 * g[3] + (g[4] * 2 + 3) / 4 <= g[1]) {
+            uint32_t k_, bien = 1;
+            kit.ban = g[2]; kit.nm = g[3]; kit.nv = g[4]; memcpy(&kit.per, g + 5, 4); kit.ncol = g[6] > 32 ? 32 : g[6];
+            memcpy(&kit.brillo, g + 7, 4); memcpy(&kit.f0, g + 8, 4);
+            kit.m = (const kit_m_t *)(g + 9); kit.v = (const uint8_t *)(kit.m + kit.nm);
+            for (k_ = 0; k_ < kit.nm; k_++)
+                if (kit.m[k_].malla >= coche.nmallas || kit.m[k_].v0 + coche.mallas[kit.m[k_].malla].n > kit.nv) bien = 0;
+            if (!(kit.per > 0.05f)) kit.per = 0.9f;
+            if (!(kit.brillo > 0.0f && kit.brillo <= 1.0f)) kit.brillo = CARRO_BRILLO;
+            if (!(kit.f0 >= 0.0f && kit.f0 <= 1.0f)) kit.f0 = REFL_F0;
+            if (!bien) kit.nm = 0;
+            kit.ok = 1;
+            dbglog(DBG_INFO, "KIT1: banderas %x, %u mallas animadas (%u vertices), escaner %u columnas cada %.2f s, brillo %.2f f0 %.2f\n",
+                   (unsigned)kit.ban, (unsigned)kit.nm, (unsigned)kit.nv, (unsigned)kit.ncol, (double)kit.per, (double)kit.brillo, (double)kit.f0);
+        }
     }
     ani.modelo = q[2]; memcpy(&ani.radio, q + 3, 6 * 4); memcpy(ani.pz, q + 9, sizeof ani.pz);
     if (!(ani.radio > 0.05f)) ani.radio = 0.33f;
@@ -16001,6 +16034,45 @@ static void coche_anima_matrices(int titulo)
     m_id(ani_m[PZ_SOMBRA]); m_tras(ani_m[PZ_SOMBRA], 0, 0.05f, 0);
     m_id(ani_m[PZ_INTERIOR]);                                   /* 46AE70 con vm = 2: la matriz local es la identidad */
 }
+/* las luces animadas de KIT1, una vez por cuadro: el escaner del morro (canales 0..ncol-1: una lampara que va y
+   viene en kit.per s, con estela: cada columna se apaga sola), los digitos de 7 segmentos de la velocidad (32..52), la
+   barra de revoluciones (64..79) y las lamparas que parpadean (96..111). vel: lo que marca el HUD; rev: 0..1 */
+static void kit_paso(int vel, float rev)
+{
+    static const uint8_t SEG[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };   /* a..g = bits 0..6 */
+    uint64_t ahora = timer_ms_gettime64(); float dt = kit.ms ? (float)(ahora - kit.ms) * 0.001f : 0.0f, p, cae; uint32_t k, i; int d, n;
+    if (!kit.ok || !kit.nm || !coche.verts) return;
+    kit.ms = ahora; if (dt > 0.1f) dt = 0.1f;
+    kit.t += dt / kit.per; kit.t -= floorf(kit.t);
+    n = (int)kit.ncol;
+    p = (kit.t < 0.5f ? kit.t * 2.0f : 2.0f - kit.t * 2.0f) * (float)(n > 1 ? n - 1 : 1);
+    cae = 1.0f - dt * (5.0f / kit.per); if (cae < 0) cae = 0;   /* la estela: se apaga en ~1/5 del periodo */
+    for (d = 0; d < n; d++) {
+        float a = 1.0f - fabsf((float)d - p) * 0.9f;
+        kit.luz[d] *= cae; if (a > kit.luz[d]) kit.luz[d] = a;
+        kit.can[d] = (uint8_t)(kit.luz[d] * 255.0f);
+    }
+    if (vel < 0) vel = 0; else if (vel > 999) vel = 999;
+    for (d = 0; d < 3; d++) {
+        int dig = d == 0 ? vel / 100 : d == 1 ? (vel / 10) % 10 : vel % 10, on = !(d == 0 && vel < 100) && !(d == 1 && vel < 10);
+        for (i = 0; i < 7; i++) kit.can[32 + 7 * d + i] = on && ((SEG[dig] >> i) & 1) ? 255 : 0;
+    }
+    rev = rev < 0 ? 0 : rev > 1 ? 1 : rev;
+    for (i = 0; i < 16; i++) kit.can[64 + i] = (float)i < rev * 16.0f ? 255 : 0;
+    {   uint32_t h = (uint32_t)(ahora / 280u) * 2654435761u;    /* parpadeo: cambia cada 0,28 s */
+        for (i = 0; i < 16; i++) kit.can[96 + i] = ((h >> i) & 1) ? 255 : 40;
+    }
+    for (k = 0; k < kit.nm; k++) {
+        const kit_m_t *e = kit.m + k; const malla_t *m = coche.mallas + e->malla; vert_t *v = coche.verts + m->v0;
+        const uint8_t *q = kit.v + 2 * e->v0; const uint32_t nv = m->n;
+        const int r0 = (e->off >> 16) & 255, g0 = (e->off >> 8) & 255, b0 = e->off & 255;
+        const int r1 = ((e->on >> 16) & 255) - r0, g1 = ((e->on >> 8) & 255) - g0, b1 = (e->on & 255) - b0;
+        for (i = 0; i < nv; i++) {
+            const int c = q[2 * i] == 255 ? 255 : q[2 * i] < KIT_CAN ? kit.can[q[2 * i]] : 0, f = c * q[2 * i + 1];   /* 0..65025 */
+            v[i].c = 0xFF000000u | (uint32_t)(r0 + ((r1 * f) >> 16)) << 16 | (uint32_t)(g0 + ((g1 * f) >> 16)) << 8 | (uint32_t)(b0 + ((b1 * f) >> 16));
+        }
+    }
+}
 /* el coche del jugador en la lista l: cada pieza con su matriz (sin ANI1, entero con la del coche) */
 /* interior = 1: car+4 & 0xC000 = 0x8000 (vm = 2, la vista interior de 4A2BA0: cam_coche_modo): como 46AE70, solo el
    habitaculo +04 y los faros escamoteables +64 (y su luz +60, que va con la carroceria: aqui no; sin ruedas, sombra,
@@ -16012,7 +16084,8 @@ static void coche_dibuja(int l, matrix_t *mc, int interior)
     indices_delante = modelo_delante(&coche, (const float (*)[4])*mc);
     for (p = 0; p < NPZ; p++) {
         uint32_t a = ani.ini[l][p], b = ani.ini[l][p + 1];
-        if (b <= a || (interior ? p != PZ_INTERIOR && p != PZ_FAROS : p == PZ_INTERIOR)) continue;
+        if (b <= a || (interior ? p != PZ_INTERIOR && p != PZ_FAROS && !(p == PZ_VOLANTE && (kit.ban & KIT_VOLANTE)) :
+                       p == PZ_INTERIOR || (p == PZ_VOLANTE && (kit.ban & KIT_VOLANTE)))) continue;
         mat_load(&vista); mat_apply(mc); mat_apply(&ani_m[p]);
         dibuja_indices(&coche, l, ani.idx + a, b - a);
     }
@@ -16944,7 +17017,7 @@ static void coche_suelta(void)
 {
     if (!coche.tv) return;
     dbglog(DBG_INFO, "coche: ficha %d fuera de la VRAM (la pide el menu)\n", coche_ficha);
-    libera_modelo(&coche); coche_ficha = -1; cex_n = 0; cex_taxi = 0; nsvol = 0; ani.ok = 0;
+    libera_modelo(&coche); coche_ficha = -1; cex_n = 0; cex_taxi = 0; nsvol = 0; ani.ok = 0; kit.ok = 0; kit.nm = 0; kit.ban = 0;
 }
 
 /* un coche cada vez: libera el anterior (RAM y VRAM) y carga el de la ficha k; en el menu, si no cabe en la VRAM, se
@@ -16961,7 +17034,7 @@ FRIO static int coche_carga(int k)
     char nom[16]; int r, prest = union_prestable(), lig = coche_pide_ligero && ficha_modelo[k] < 30 && !((coche_sin_ligero >> k) & 1);
     uint32_t ct = 0, c, i;
     if (k == coche_ficha && coche.tv && coche_ligero == lig) return 0;
-    libera_modelo(&coche); coche_ficha = -1; cex_n = 0; cex_taxi = 0; nsvol = 0; ani.ok = 0;
+    libera_modelo(&coche); coche_ficha = -1; cex_n = 0; cex_taxi = 0; nsvol = 0; ani.ok = 0; kit.ok = 0; kit.nm = 0; kit.ban = 0;
     if (ficha_modelo[k] < 30) sprintf(nom, lig ? "COCHE%02dL.DAT" : "COCHE%02d.DAT", k); else strcpy(nom, "COCHE.DAT");
     musica_pausa_lectura(1);                                    /* el GD para el coche (la musica tira del anillo) */
     r = prest ? lee_modelo_en(&coche, nom, hueco_union, cap_union - union_fsp) : lee_modelo(&coche, nom);
@@ -16976,7 +17049,7 @@ FRIO static int coche_carga(int k)
         for (i = 0; i < coche.ntex; i++) if (coche.tv[i]) pvr_mem_free(coche.tv[i]);
         free(coche.tv); free(coche.cabs[0]); free(coche.cabs[1]); coche.tv = NULL; coche.cabs[0] = coche.cabs[1] = NULL;
         menu_libera_vram();
-        if ((r = sube_modelo(&coche))) { libera_modelo(&coche); ani.ok = 0; return r; }
+        if ((r = sube_modelo(&coche))) { libera_modelo(&coche); ani.ok = 0; kit.ok = 0; kit.nm = 0; kit.ban = 0; return r; }
     }
     refl_fijo_lee();                                            /* (con los texeles aun en la RAM) */
     {   /* los texeles ya estan en la VRAM: lo demas, al bloque fijo (si no cabe, al monton como antes) */
@@ -16992,7 +17065,7 @@ FRIO static int coche_carga(int k)
     }
     if (coche.datos == hueco_union) {                           /* sin RAM para lo que queda: no puede quedarse ahi */
         dbglog(DBG_ERROR, "coche: sin RAM para %s (%uK)\n", nom, (unsigned)((coche.blob - coche.datos) >> 10));
-        libera_modelo(&coche); ani.ok = 0; return -5;
+        libera_modelo(&coche); ani.ok = 0; kit.ok = 0; kit.nm = 0; kit.ban = 0; return -5;
     }
     coche_cex(menu_color(), k == 7 && ficha_modelo[k] == 0);    /* ficha 7 / modelo 0: el taxi */
     coche_ani_lee();                                            /* piezas animadas (ANI1) */
@@ -18012,7 +18085,7 @@ int main(int argc, char **argv)
     /* El menu del original necesita 64 KB de VRAM y el taxi nuevo ocupa 22 KB mas que el F40.  Se suelta el coche
        antes de menu_inicia (su VRAM queda libre) y el propio menu lo vuelve a cargar al entrar en la seleccion
        (coche_carga en el bucle, menu_coche3d); en el titulo no se dibuja. */
-    libera_modelo(&coche); coche_ficha = -1; cex_n = 0; cex_taxi = 0; nsvol = 0; ani.ok = 0;
+    libera_modelo(&coche); coche_ficha = -1; cex_n = 0; cex_taxi = 0; nsvol = 0; ani.ok = 0; kit.ok = 0; kit.nm = 0; kit.ban = 0;
     hud_ok = !hud_carga("HUD.DAT", modelo_jug);                 /* el tacometro del modelo (6 = Testarossa) */
     for (l = 0; l < 3; l++) for (i = 0; i < 2; i++) {
         pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, LISTA[l]);
@@ -18518,7 +18591,10 @@ int main(int argc, char **argv)
                        cam.vista) es la vista de salida; si no se toca, sigue valiendo la ultima de la carrera (7C24B8).
                        Antes se guardaba y la carrera no la usaba (revision de menus, 2026-11-29) */
                     static int vista_opc = -1; int vo = menu_vista();
+#ifndef PRUEBA_VISTA_FIJA                                       /* prueba: la vista de -DPRUEBA_VISTA, no la de la configuracion */
                     if (vo >= 0 && vo <= 2 && vo != vista_opc) { vista_opc = vo; cam.elegida = (int8_t)vo; }
+#endif
+                    (void)vo; (void)vista_opc;
                     cam_inicia(&cam, &cam_tab); cam_t_choque = 0;
                 }   /* 484EE0 */
                 if (chr_ok == 1) robot_carrera(modelo_jug);          /* 4884D0 / 4885A0 */
@@ -19194,6 +19270,10 @@ int main(int argc, char **argv)
         if (cex_n && menu_color() != cex_color) coche_color(menu_color());   /* color elegido (boton Y del menu) */
         /* luces: car+4 de 4A25F0 (noche_ban, en ani.ban con 0x800 de los faros abiertos); freno = pedal pisado */
         coche_anima_matrices(estado == TITULO);                 /* piezas animadas (46AE70) */
+        if (kit.ok) {                                           /* (KIT1) escaner y cuadro de instrumentos */
+            int v_ = estado == TITULO ? 0 : fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f);
+            kit_paso(menu_mph() ? (int)((float)v_ * 0.621371f) : v_, estado != TITULO && fis_ok ? (float)fis.rpm_suave * (1.0f / 9000.0f) : 0.0f);
+        }
 #ifdef PRUEBA_MURO
         if (estado == CARRERA) prueba_mide();
 #endif
@@ -19211,7 +19291,7 @@ int main(int argc, char **argv)
         rc_chr.listo = rc_band.listo = 0; chr_vtx_ult = chr_vtx; chr_us_ult = chr_us; chr_vtx = chr_us = 0;
         if (fin24 && chr_ok == 1) robot_matrices(&rc_chr, &mod_coche, 0);   /* la pareja del final */
         if (chr_ok == 1 && estado != TITULO && !mundo_fuera) {
-            uint64_t t0r = timer_us_gettime64(); robot_matrices(&rc_chr, &mod_coche, coche_modo(estado == CARRERA) == 2);
+            uint64_t t0r = timer_us_gettime64(); robot_matrices(&rc_chr, &mod_coche, coche_modo(estado == CARRERA) == 2 && !(kit.ban & KIT_OCULTA));
             if (rc_band.ok) robot_matrices(&rc_band, &mod_coche, 0);
             chr_us += (uint32_t)(timer_us_gettime64() - t0r);
         }

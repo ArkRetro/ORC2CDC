@@ -10754,3 +10754,103 @@ rehacen los vertices iluminados en cada cuadro (como en marcha). (5) Los tuneles
 el coche como tunel: sombra del sol, como antes. (6) Intensidades elegidas a ojo en Flycast (hoja lamp2/hoja.png): con TUNEL_SUMA 0,85 el coche rojo se quedaba blanco
 bajo cada lampara blanca y con 0,35 apenas se veia; se ajustan con los #define TUNEL_*. `-DDIAG_LAMP`: una linea LAMP con
 los emisores cercanos y lo que se suma por trozo.
+
+## Pontiac Firebird (el coche fantastico) en la ficha de un Ferrari del Mod (agente kitt, 2026-12-06)
+
+DESVIACION pedida ("te voy a adjuntar un diseno stl 3D del coche Pontiac Firebird ... quiero que lo agreguemos quitando
+otro Ferrari (version mod taxi), la clasica no la toques. Habra que agregar los efectos de brillo en su carroceria, la
+animacion de las ruedas"; despues: interior para la vista 1, escaner y pilotos como en la cabecera de la serie, nombre
+"PONTIAC FIREBIRD"). El STL, la foto y el video son material del usuario: no van al repositorio ni a los datos; de ellos
+solo sale el COCHEnn.DAT que hace la herramienta. Solo el Mod: todo va guiado por datos (el bloque KIT1 del fichero del
+coche y dos sprites redibujados de MENU.DAT); con los datos de la clasica el codigo nuevo no hace nada.
+
+**Herramientas** (repetibles byte a byte; prueba tools/pruebas/test_stl_coche.py con un STL y un donante sinteticos):
+- `tools/conv_stl_coche.py <stl> <salida> --ficha N --donante <datos de antes>` (+ `tools/stl_malla.py`,
+  `tools/stl_interior.py`): COCHEnn.DAT y COCHEnnL.DAT. `--ficha` es el UNICO sitio donde se elige el Ferrari que se
+  quita (0..14, nunca la 7 del taxi); el modelo (car+0x11) de la ficha no cambia (COCHES.DAT igual), asi que la fisica,
+  el sonido del motor, el tacometro, la caja de choque y la camara siguen siendo los de ese Ferrari.
+  Por defecto la **12 (550 Barchetta)**: tiene un hermano casi igual en la lista (la 575 Superamerica, ficha 1: mismos
+  ejes, misma via y mismo radio de rueda en la disposicion del original) y su batalla (2,505 m) es la mas parecida a la
+  del Firebird (2,565). OJO: como todos menos el Dino y el 365, con una licencia nueva esa ficha esta cerrada hasta
+  comprarla en el Salon (`--ficha 13`, el Dino, lo dejaria abierto desde el principio).
+- `tools/menu_coche.py MENU.DAT <salida> --ficha N --nombre "PONTIAC FIREBIRD"`: el logotipo y el nombre de la lista de
+  esa ficha en la seleccion de coche, redibujados en su sitio del atlas (16 bits sin VQ): ninguna tabla cambia.
+- Lo entregado (scratchpad): `conv_stl_coche.py kitt.stl sal --ficha 12 --donante <datos del Mod 2.15.18>` y
+  `menu_coche.py <MENU.DAT del Mod> sal --ficha 12 --nombre "PONTIAC FIREBIRD"`; los tres ficheros de `sal` sustituyen
+  a los del Mod. El donante NO puede ser la carpeta ya sustituida (de el salen las ruedas del Ferrari).
+
+**Geometria.** STL de 499.996 triangulos (una malla maciza, 76 x 162 x 50 mm). (1) Ejes del juego y ruedas del STL
+medidas (circulo ajustado a la banda de rodadura: radio 13,08 u, ejes en z -39,46 / +41,35, cara de fuera en x 33,3):
+se quitan los triangulos de dentro de esos cilindros y del paso de rueda del STL (trae el suyo, con eje y suspension) y
+el paso se tapa con un forro negro (medio cilindro y su pared) mas una placa negra en los bajos. (2) **Escala por eje a
+las medidas del Firebird de 3a generacion**: largo 4,870 m, ancho de carroceria 1,840 m (2,054 con retrovisores), alto
+1,270 m. El STL es un juguete (ancho / largo 0,47): con un solo factor saldria de 2,06 m de ancho y 1,50 de alto, asi
+que SE DEFORMA (x 0,895 en ancho y x 0,844 en alto respecto al largo; `--uniforme` no lo hace). Queda la batalla en
+2,43 m (real 2,565: el STL la trae corta) y los pasos de rueda algo ovalados (detras van las ruedas del juego, redondas).
+(3) Mitad x >= 0 (el coche es simetrico; la otra mitad es su espejo), rejilla de 2 cm, fuera lo que no se ve desde las
+camaras del juego (tools/c/visible.c: 245 camaras; bajos, ejes, escape por el centro), materiales por zonas con el borde
+cortado en la malla y colapso de aristas con cuadricas (limites de material y plano de simetria sujetos). Normales
+suaves con aristas vivas a 45 grados; tiras voraces.
+- Presupuesto (Ferrari del Mod medidos: ligero 4214-5694 triangulos y 6543-9024 vertices por fuera, 1279-4083 vertices
+  de entorno; menu 7540-9788 / 9538-12051 / 2054-5825): **ligero 2466 triangulos de carroceria, 5957 vertices en total
+  (3940 de entorno); menu 4122, 9098 (6620)**. Ficheros 260 / 359 KB (el 550: 419 / 514 KB).
+- Las tiras salen cortas (1,6 vertices por triangulo): por eso el tope de triangulos es mas bajo que el de un Ferrari.
+
+**Materiales y luz** (el STL no trae color). Pintura = CEX2 tipo 2, ranura 0 (los 8 colores de la ficha, negro
+0E0E12: el boton Y no cambia nada), con el mapa de entorno del donante: entra en `coche_color`, `coche_entorno` /
+`coche_reflejo` y `luz_aplica` como la carroceria de un Ferrari (sombras, lado del sol, brillo de los emisores LMP2 de
+los tuneles). Cristales (parabrisas, ventanillas, techo en T y luneta) opacos y tintados: tipo 2 sin ranura, pintura
+000000 y especular azulado. Panel trasero ahumado: tipo 2 con pintura 120000. Forros y placa: negro sin luz.
+- Sobre negro la luz que multiplica no se ve, asi que manda lo que se SUMA: el reflejo (textura x especular) y el
+  brillo de tunel (suma del color del emisor, ya era asi). Solo para este coche (KIT1: brillo 1,0 y f0 0,55; los
+  Ferrari siguen con CARRO_BRILLO 0,75 y REFL_F0 0,6) el reflejo va sin el x 0,75: capo, techo y luneta toman el color
+  del cielo y los costados quedan casi negros.
+- Ruedas: las del donante (llanta, neumatico, pinza y discos, piezas 4..11 de ANI1: giran y se orientan como en
+  cualquier Ferrari) escaladas x 1,018 al radio del STL (0,332 m) y puestas en sus ejes y con la cara de fuera a ras de
+  la del STL; el color de vertice de la llanta x 0,45 (tapacubos oscuros; `--llantas 1` las deja como son).
+- Luces: rejillas de puntos rojos tras el panel (una textura de 8x8 repetida, aditiva; G_PILOTOS tenue, G_NOCHE,
+  G_FRENO), lentes y luz de los faros del parachoques (G_FARO), y el ESCANER: una tira aditiva de 8 columnas en la
+  ranura del morro (con halo arriba y abajo) cuyo color pone la demo en cada cuadro (`kit_paso`): una lampara que va y
+  viene en 0,9 s con estela. Siempre encendido.
+- Sombra plana del donante ajustada a la planta; SVL1: 6 franjas convexas de la carroceria y un cilindro por rueda;
+  GHO1 (fantasma) de las mismas (436 caras).
+
+**Ocupantes y vista interior.** Coupe cerrado con cristales opacos: KIT1 bandera 1 = sin piloto ni acompanante en las
+vistas de fuera (antes atravesaban el techo: el asiento del 550 es de descapotable). Las animaciones de la acompanante
+y las escenas de meta / final siguen su guion sin dibujarse en carrera; las escenas del final (fin24) dibujan su pareja
+como siempre (no probado con este coche). Vista 1: el mecanismo de los Ferrari (pieza 13, G_INTERIOR) con un habitaculo
+hecho por la herramienta alrededor del ojo de la tabla CAM1 del modelo: salpicadero negro, cuadro con una textura de
+128x64 dibujada a mano (rejilla, barras), **tres digitos rojos de 7 segmentos con la velocidad que marca el HUD**
+(km/h o mph), barra de revoluciones, lamparas que parpadean, dos monitores, montantes y borde del techo, y volante de
+yugo (pieza 1: gira con la direccion; bandera 2 de KIT1: solo en esta vista). No se ve el capo (el ojo del 550 esta a
+1,25 m y el cuadro lo tapa).
+
+**Codigo** (demo/main.c, comun/menu.c): lectura de KIT1 en `coche_ani_lee` (detras de GHO1), `kit_paso` (unos 330
+vertices por cuadro), `kit.brillo` / `kit.f0` en `coche_reflejo`, `robot_matrices` sin pareja con la bandera 1,
+`coche_dibuja` con la pieza 1 segun la bandera 2. Pruebas: `-DPRUEBA_COCHES_TODOS` (todas las fichas abiertas) y
+`-DPRUEBA_VISTA_FIJA` (la vista de `-DPRUEBA_VISTA`, no la de la configuracion).
+
+**Medido (SOLO en Flycast: no emula el coste de relleno de la PVR ni la cache).** `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO
+-DDIAG_MS`, PALM, mismo recorrido: 575 Superamerica (COCHE01L) dib 22,1-25,5 ms, 35-40 fps; Firebird dib 18,8-21,9 ms,
+39-40 fps. `luz_aplica` (LUZMS, medias de 30 cuadros): picos 1,36-1,44 ms frente a 1,07-1,16 del Ferrari (mas vertices
+de entorno: 3940 frente a 3498); en el tunel de LASV 1,2-2,5 ms.
+RAM libre al arrancar con el binario de entrega (sin defines) y los datos del Mod con el Firebird: **457K** (como antes:
+el arranque carga el Testarossa; el codigo nuevo ocupa ~2 KB); "VOZ: VOCES.DAT, 35 muestras"; sin "Out of memory"
+(recorrido de tools/prueba/menu.sh hasta la carrera). Con el Firebird elegido el menu gasta ~9 KB mas de monton que
+con el Testarossa (6620 vertices de entorno x 7 bytes de tablas de luz; el F40 gasta casi lo mismo) y la carrera
+menos que con el 550 (fichero ligero de 260 KB frente a 419).
+
+Queda / dudoso: (1) **Salon**: la fila y el rotulo de la ficha siguen diciendo "550 BARCHETTA" (estan en atlas VQ de las
+escenas SPRANI de SALON.DAT; tools/menu_coche.py solo cambia la seleccion de coche); el coche 3D que se ve si es el
+Firebird. Tampoco cambian el escudo de Ferrari de la cabecera, la clase ni las prestaciones de la ficha (son las del
+550, cuya fisica lleva). (2) Sin probar con este coche: las escenas de meta y del final, los choques con vuelco (por
+debajo solo hay una placa negra), el fantasma de la Contrarreloj, OUTRUN2SP (el frontal de recreativa usa la misma
+ficha) y la consola real. (3) La caja de choque y la camara son las del 550 (4,55 m): el morro del Firebird (4,87 m)
+sobresale ~16 cm por delante y por detras. (4) El giro de las ruedas apenas se aprecia con los tapacubos oscuros y
+lisos (es la misma pieza y la misma matriz que en los Ferrari). (5) Zonas de material y luces medidas a mano sobre este
+STL (tabla ZONAS de la herramienta; otro STL necesita su `--zonas`). (6) El brillo, el Fresnel y los colores se han
+elegido a ojo en Flycast contra los fotogramas del video. (7) Programa de Windows del Mod (aparcado): tendria que pedir
+el STL al usuario (no puede ir en el paquete), guardar los COCHEnn.DAT / MENU.DAT de antes como donante y pasar las dos
+herramientas (numpy, scipy y Pillow ya van en el paquete; tools/c/visible.c compilado como visible.dll, que ya se usa
+para los Ferrari); tools/regenera.py tampoco lleva aun el paso (seria un paso opcional de extras/, como la tarjeta de
+SPLASH WAVE). (8) El sonido del motor y el tacometro son los del 550 (decision del usuario aparte).

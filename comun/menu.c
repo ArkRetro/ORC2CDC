@@ -854,6 +854,9 @@ static int lic_bit(int b) { const uint8_t *p = activa(); return p && ((p[0x28 + 
 static int c_desbloqueado(int i)
 {
     if (i < 2) return 1;
+#ifdef PRUEBA_COCHES_TODOS                                      /* prueba: todas las fichas abiertas (capturas de la seleccion) */
+    return 1;
+#endif
     if (t_modelo && i < 30) {
         if (t_modelo[i] == 15) return 1;
         if (t_modelo[i] == 0) return menu_taxi_comprado();
