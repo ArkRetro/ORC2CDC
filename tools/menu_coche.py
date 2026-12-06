@@ -3,7 +3,8 @@
 tools/conv_stl_coche.py en la ficha de un Ferrari: "PONTIAC FIREBIRD"). DESVIACION pedida: docs/PARIDAD.md.
 
 Uso: python3 -I tools/menu_coche.py <MENU.DAT de entrada> <dir de salida> --ficha N --nombre "PONTIAC FIREBIRD"
-                                    [--coches COCHES.DAT] [--maqueta fichero.png]
+                                    [--coches COCHES.DAT] [--maqueta fichero.png] [--color-fijo]
+  --color-fijo: la ficha no cambia de color (ver color_fijo: sin el boton Y ni su aviso en la seleccion).
   Escribe <dir de salida>/MENU.DAT. --coches: el COCHES.DAT de los datos (por defecto, el de la carpeta de MENU.DAT):
   de el sale el modelo de la ficha, y de la tabla de la seleccion de MENU.DAT (MNU2: modelo de cada sitio del
   carrusel) su sitio. Repetible: el mismo MENU.DAT de entrada da el mismo de salida, y parchear dos veces da lo mismo.
@@ -80,6 +81,20 @@ def _texto(nombre, w, h, color, gl, F, contorno, cursiva, mm):
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0)); out.alpha_composite(im, (0, (h - im.height) // 2))
     return np.asarray(out, np.uint8)
 
+def _lista(nombre, w, h, color, gl, F, mm):
+    """el nombre con la fuente 14 a todo el alto del rectangulo, estrechado a su ancho si no cabe (los nombres del
+    original llenan el alto: mas pequeno se veria otra letra) y con el trazo reforzado lo que pierde al estrechar"""
+    from PIL import Image
+    im = mm.texto_rgba(nombre.encode('ascii'), 4.0, color, gl, F, contorno=0, SS=2)
+    im = im.crop(im.getbbox()); nat = im.width * h / float(im.height)
+    if nat > w:                                                 # se va a estrechar: el trazo vertical, mas grueso antes
+        im = mm.texto_rgba(nombre.encode('ascii'), 4.0, color, gl, F, contorno=0, SS=2, bold=min(2.5, 1.0 + (nat / w - 1.0) * 4.0))
+        im = im.crop(im.getbbox()); nat = im.width * h / float(im.height)
+    ww = int(min(w, round(nat))); im = im.resize((ww, h), Image.LANCZOS)
+    a = np.asarray(im, np.uint8).copy()
+    out = np.zeros((h, w, 4), np.uint8); out[..., :3] = color[:3]; out[:, :ww] = a
+    return out
+
 def _logo(nombre, w, h):
     """el logotipo: el nombre en negrita cursiva (la DejaVu Sans Bold del paquete, tools/fuentes.py), negro con el
     borde blanco de los logotipos del original, tan grande como quepa en w x h"""
@@ -112,16 +127,27 @@ def parchea(D, ficha, modelo, nombre):
         a = hechas[ti]; viejo = a[r[1]:r[3], r[0]:r[2]]
         col = (16, 12, 12, 255) if cursiva else _color(viejo)
         a[r[1]:r[3], r[0]:r[2]] = _logo(nombre, r[2] - r[0], r[3] - r[1]) if cursiva else \
-            _texto(nombre, r[2] - r[0], r[3] - r[1], col, gl, F, contorno, False, mm)
+            _lista(nombre, r[2] - r[0], r[3] - r[1], col, gl, F, mm)
     for ti, a in hechas.items():
         W, H, fmt, li, b = D.tex[ti]; nb = mo.codifica16(a, fmt & 0xff)
         assert len(nb) == len(b); D.tex[ti] = (W, H, fmt, li, bytes(nb))
     return k, s_logo, s_nom
 
+def color_fijo(D, k):
+    """la ficha del sitio k (y su variante "_t", k + 15, que lleva el mismo coche) con un solo color: en la tabla de
+    colores de MNU2 (i16 bit[30][8]: -1 libre, -2 nunca, n el bit de la licencia; detras, i8 color inicial[30]) el 0
+    libre y los demas -3 = "color fijo" (comun/menu.c c_fijo: sin boton Y ni su aviso, siempre el color 1)"""
+    h = struct.unpack_from('<8I', D.mnu2, 0); b = bytearray(D.mnu2)
+    for s in (k, k + 15):
+        struct.pack_into('<8h', b, h[4] + 90 + 16 * s, -1, *([-3] * 7)); b[h[4] + 570 + s] = 0
+    D.mnu2 = bytes(b)
+
 def main(a):
     def op(n, d=None):
         if n in a: i = a.index(n); v = a[i + 1]; del a[i:i + 2]; return v
         return d
+    fijo = '--color-fijo' in a
+    if fijo: a.remove('--color-fijo')
     ficha = op('--ficha'); nombre = op('--nombre'); coches = op('--coches'); maq = op('--maqueta')
     if len(a) != 2 or ficha is None or not nombre: sys.exit(__doc__)
     import menu_musica as mm
@@ -130,6 +156,7 @@ def main(a):
     if c[:4] != b'CCH1' or not 0 <= ficha < len(c) - 4 or c[4 + ficha] == 0xFF: sys.exit('COCHES.DAT: sin la ficha %d' % ficha)
     D = mm.Dat(menu)
     k, s_logo, s_nom = parchea(D, ficha, c[4 + ficha], nombre.upper())
+    if fijo: color_fijo(D, k)
     os.makedirs(sal, exist_ok=True); ruta = os.path.join(sal, 'MENU.DAT')
     if os.path.islink(ruta): os.unlink(ruta)
     n = D.escribe(ruta)

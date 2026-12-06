@@ -14106,12 +14106,15 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
    demas). Mallas animadas: el color de cada vertice = apagado + (encendido - apagado) x canal x ganancia (kit_paso). */
 #define KIT_OCULTA 1
 #define KIT_VOLANTE 2
+#define KIT_COLOR_FIJO 4                                        /* siempre el color 1 (decision del usuario: el Firebird no cambia de color) */
 #define KIT_CAN 112
 typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
 static struct {
     int ok; uint32_t ban, nm, nv, ncol; float per, brillo, f0; const kit_m_t *m; const uint8_t *v;
     float t, luz[32]; uint8_t can[KIT_CAN]; uint64_t ms;
 } kit = { .brillo = CARRO_BRILLO, .f0 = REFL_F0 };
+/* el color del coche del jugador (1..8): el del menu (boton Y, licencia) salvo en un coche de color fijo (KIT1) */
+static int color_jug(void) { return kit.ok && (kit.ban & KIT_COLOR_FIJO) ? 1 : menu_color(); }
 #ifndef CRISTAL_ALFA
 #define CRISTAL_ALFA 0.5f                                       /* opacidad de los cristales del coche (Rev 3.9.3) */
 #endif
@@ -17420,7 +17423,7 @@ static void gh_meta(int total_ms)
     memcpy(gh_rep, gh_rec, gh_nrec * sizeof(gh_m_t)); gh_nrep = gh_nrec;
     memcpy(gh_rep_cab.marca, "ORGH", 4); gh_rep_cab.ver = 1; gh_rep_cab.clave = (uint16_t)gh_clave;
     gh_rep_cab.n = gh_nrec; gh_rep_cab.total_ms = total_ms;
-    gh_rep_cab.modelo = coche_ficha >= 0 ? GH_GRABADO | (uint32_t)(menu_color() & 0xff) << 8 | (uint32_t)coche_ficha : 0;   /* (Rev 2.9.9.c) */
+    gh_rep_cab.modelo = coche_ficha >= 0 ? GH_GRABADO | (uint32_t)(color_jug() & 0xff) << 8 | (uint32_t)coche_ficha : 0;   /* (Rev 2.9.9.c) */
     gh_suelta_modelo();                                         /* (el fantasma pasa a ser el coche del jugador) */
     gh_guardando = 1;
     if (!thd_create(1, gh_hilo, NULL)) gh_hilo(NULL);
@@ -19267,7 +19270,7 @@ int main(int argc, char **argv)
                    (double)(q[0] / q[3]), (double)(q[1] / q[3]), (double)q[3], (double)ojo_[0], (double)ojo_[1], (double)ojo_[2], (double)mira[0], (double)mira[1], (double)mira[2], (double)fx, (double)yo.pose_t[0]);
         }
 #endif
-        if (cex_n && menu_color() != cex_color) coche_color(menu_color());   /* color elegido (boton Y del menu) */
+        if (cex_n && color_jug() != cex_color) coche_color(color_jug());   /* color elegido (boton Y del menu) */
         /* luces: car+4 de 4A25F0 (noche_ban, en ani.ban con 0x800 de los faros abiertos); freno = pedal pisado */
         coche_anima_matrices(estado == TITULO);                 /* piezas animadas (46AE70) */
         if (kit.ok) {                                           /* (KIT1) escaner y cuadro de instrumentos */

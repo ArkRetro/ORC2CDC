@@ -46,7 +46,7 @@ Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del ST
 
 Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como antes):
   'KIT1', u32 palabras del bloque, u32 banderas (1: ocupantes ocultos en las vistas de fuera; 2: la pieza 1, el
-  volante, solo en la vista interior), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
+  volante, solo en la vista interior; 4: color fijo, el 1, sin el boton Y), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
   columnas del escaner, f32 brillo y f32 f0 (el reflejo de este coche en coche_reflejo: x brillo, Fresnel de f0 a 1;
   en los Ferrari 0,75 y 0,6: aqui la pintura es negra y lo que se ve es el reflejo); por malla {u32 malla, u32 primer vertice en la tabla, u32 ARGB encendido, u32 ARGB apagado};
   por vertice {u8 canal, u8 ganancia} (relleno a 4). Canales: 0..31 columnas del escaner; 32..52 segmentos de los
@@ -65,7 +65,7 @@ G_PILOTOS, G_NOCHE, G_FRENO, G_FARO, G_DISCO, G_DISCO_CAL, G_INTERIOR = 1, 2, 3,
 P_VOLANTE, P_PINZA, P_RUEDA, P_SOMBRA, P_INTERIOR = 1, 4, 8, 12, 13
 NODO_TRASERO = 0x20000
 MAT_PINTURA, MAT_CRISTAL, MAT_NEGRO, MAT_PILOTO = 0, 1, 2, 3
-KIT_OCULTA, KIT_VOLANTE = 1, 2
+KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO = 1, 2, 4
 TAXI = 7
 
 # Zonas por defecto: las del STL del encargo, en unidades del STL ya en los ejes del juego y centrado (x a los lados
@@ -436,6 +436,10 @@ def normales_stl(B, P, N, radio=0.045, giro=0.5):
 
 # ------------------------------------------------------------------ el fichero
 PINTURA = 0xFF0E0E12            # negro (con un punto de azul): lo que se ve es el reflejo, que se suma
+# Los 8 colores de la ficha (ranura 0 del CEX2): todos el mismo. DECISION del usuario ("no quiero que se pueda cambiar
+# el color del Pontiac Firebird"): siempre negro; la bandera KIT_COLOR_FIJO hace que la demo use el color 1 guarde lo
+# que guarde la licencia, y tools/menu_coche.py / tools/salon_coche.py quitan el aviso "Y COLOR" y sus filas del Salon.
+PINTURAS = [PINTURA] * 8
 ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFF8CA4D4, 0xFF303034
 ESP_PINTURA_LADO, ESP_CRISTAL_LADO = 0xFF484848, 0xFF3C4A6C   # los costados (lo que no mira arriba): casi negros
 LADO_NY = 0.42                  # componente y de la normal de la cara por debajo de la cual es costado   # el especular (color base x mapa de entorno)
@@ -460,12 +464,27 @@ def _hull(P):
             else: aris.append([x, y, n, None])
     return P[usa].astype(np.float32), aris
 
-def volumenes(V, ruedas, franjas=7):
-    """trozos convexos de la sombra: la carroceria por franjas de z (solapadas 5 cm) y un cilindro por rueda"""
+REJ_VOL = 0.15                  # rejilla (m) de x, y de los puntos de cada franja de volumenes()
+
+def volumenes(V, ruedas, franjas=7, F=None, solape=0.05):
+    """trozos convexos de la sombra: la carroceria por franjas de z (solapadas 5 cm) y un cilindro por rueda. Con F (los
+    triangulos de V) cada franja es el trozo de la malla entre sus dos planos: sus vertices y los cortes de las aristas
+    con los planos. Sin los cortes, con una malla de pocos vertices, la envolvente de los que caian dentro eran laminas
+    sueltas y torcidas (el fantasma de la Contrarreloj y los volumenes de sombra salian a tiras con huecos).
+    solape = 0 (el fantasma): las tapas de dos franjas vecinas caen en el mismo plano y conv_coche.fantasma las quita"""
     z0, z1 = V[:, 2].min(), V[:, 2].max(); res = []
+    E = None
+    if F is not None:
+        E = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0)
+    def corte(c):
+        A, B = V[E[:, 0]], V[E[:, 1]]; m = (A[:, 2] - c) * (B[:, 2] - c) < 0
+        t = (c - A[m, 2]) / (B[m, 2] - A[m, 2]); return A[m] + (B[m] - A[m]) * t[:, None]
     for k in range(franjas):
         a = z0 + (z1 - z0) * k / franjas; b = z0 + (z1 - z0) * (k + 1) / franjas
-        P = V[(V[:, 2] >= a - 0.05) & (V[:, 2] <= b + 0.05)]
+        P = V[(V[:, 2] >= a - solape) & (V[:, 2] <= b + solape)]
+        if E is not None: P = np.concatenate([P, corte(a - solape), corte(b + solape)])
+        if E is not None:
+            P = P.copy(); P[:, :2] = np.round(P[:, :2] / REJ_VOL) * REJ_VOL   # (menos vertices casi iguales en la envolvente)
         if len(P) >= 4:
             h = _hull(P)
             if h: res.append(h)
@@ -685,17 +704,17 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
     Vn, Fn2 = sm.espejo(B['Vn'], B['Fn'])
     for s in sm.tiras([tuple(int(i) for i in t) for t in Fn2]): Sa.malla(0, -1, Vn[s], NEGRO); nt += 1
     ncol = luces(Sa, V, F, cfg, B, NODO_TRASERO if ligero else 0)
-    kit_ban = KIT_OCULTA
+    kit_ban = KIT_OCULTA | KIT_COLOR_FIJO
     if interior is not None: kit_ban |= interior(Sa, B, pz) or 0
     # --- extension
-    col = [[PINTURA] * 8] + [list(int(x) for x in r) for r in D['col'][1:]]
+    col = [list(PINTURAS)] + [list(int(x) for x in r) for r in D['col'][1:]]
     Vg, Fg, _ = sm.simplifica(B['V'], B['F'], np.zeros(len(B['F']), np.int64), 160)   # la forma en ~300 triangulos
     Vg, Fg = sm.espejo(Vg, Fg)
-    vols = volumenes(Vg, ruedas_v, 6)
+    vols = volumenes(Vg, ruedas_v, 6, Fg)
     svl = cc.bloque_svl(vols)
     cab = struct.pack('<I6f', D['ani'][0], D['ani'][1] * fr, *D['ani'][2:])
     ani = b'ANI1' + struct.pack('<I', (4 + len(cab) + pz.nbytes + 4) // 4) + cab + pz.astype('<f4').tobytes()
-    gho, nc, nf = cc.fantasma(vols)
+    gho, nc, nf = cc.fantasma(volumenes(Vg, ruedas_v, 6, Fg, 0.0))
     esc = cfg.get('escaner') or {}
     b, info = Sa.bytes(col, svl, ani, gho, kit_ban, float(esc.get('periodo', 0.9)), ncol, float(cfg.get('brillo', 1.0)), float(cfg.get('f0', 0.55)))
     info.update(tri=len(F), tiras=nt, vols=len(vols), fantasma=nf)

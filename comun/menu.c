@@ -870,6 +870,10 @@ static int c_color_ok(int i, int c)
     b = t_colbit[8 * i + c];
     return b < 0 ? b == -1 : lic_bit(b);
 }
+/* ficha de color fijo (DESVIACION pedida, docs/PARIDAD.md "Pontiac Firebird": tools/menu_coche.py --color-fijo deja
+   en -3 los colores 1..7 de la ficha en la tabla de MENU.DAT): el boton Y no hace nada, su aviso de la barra de ayuda
+   no se dibuja y el color es siempre el 1, guarde lo que guarde la licencia. Ninguna ficha del original lleva -3 */
+static int c_fijo(int i) { return t_colbit && i >= 0 && i < 30 && t_colbit[8 * i + 1] == -3; }
 /* COCHEnn.DAT del modelo (los "_t", 15-29, no estan: el normal, modelo - 15) */
 static int ficha_de(int m)
 {
@@ -1178,7 +1182,7 @@ int menu_coche3d(void)
 }
 int menu_modelo(void) { return sp_sel ? fsp_modelo() : pant == P_SALON && sa_car_on ? sa_reg[sa_car_reg].modelo : c_modelo(c_indice()); }
 int menu_coche(void) { return ficha_de(menu_modelo()); }
-int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : colores[c_indice()] + 1; }
+int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : c_fijo(c_indice()) ? 1 : colores[c_indice()] + 1; }
 float menu_giro(void) { return giro; }
 int menu_vista(void) { const uint8_t *p = activa(); return p ? l32(p, 0xd8) : 2; }
 int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) == 1 : 0; }
@@ -1467,7 +1471,7 @@ static void control(unsigned n)
             c_var ^= 1; a_sel.u = us[c_var ? U_INFO_T : U_INFO]; an_tramo_n(&a_sel, "COCHE%d", c_cursor);
             c_arregla_color(); sfx_menu(SFX_CURSOR);
         } else if (n & CONT_Y) {                            /* COLOR: el siguiente desbloqueado de los 8 */
-            if (c_desbloqueado(i)) { int o = colores[i], c = o; do c = (c + 1) & 7; while (c != o && !c_color_ok(i, c)); colores[i] = c; }
+            if (c_desbloqueado(i) && !c_fijo(i)) { int o = colores[i], c = o; do c = (c + 1) & 7; while (c != o && !c_color_ok(i, c)); colores[i] = c; }
         } else if (atras) {                                 /* (C2C: al detalle; OUTRUN / INFARTO / CONTRARRELOJ: al tablero) */
             if (!sp_sel && modo_sel >= 1 && modo_sel <= 3 && !tb_abre()) sale(P_TABLERO, 0);
             else sale(sp_sel ? P_MENU : modo_sel == 0 && (mis_sel >= 0 || camp_sel >= 0) ? P_C2C : P_MODO, 0);
@@ -3237,7 +3241,23 @@ void menu_dibuja(void)
     {   /* barra de ayuda encima de la rejilla de la cabecera; se funde solo si cambia de una pantalla a otra */
         int b = barra(pant), bs = fase == F_SALE ? (sig < 0 ? -1 : barra(sig)) : b;
         float a = (bs != b ? a_sal : 1) * (fase == F_ENTRA && barra_ant != b ? a_ent : 1);
-        if (b >= 0) hudd_dibuja(md, us[b], 0, 0, 0, a, 7.5f, 0);
+        if (b >= 0) {
+            /* ficha de color fijo: sin el aviso del boton Y (las piezas del segundo hueco de la barra, x 140..400) */
+            static hudd_regla_t rf[12]; static int nrf; static const hud_dat_t *rf_md; static int rf_uso = -1;
+            const int f_ = pant == P_COCHE && c_fijo(c_indice());
+            if (f_ && (rf_md != md || rf_uso != us[b])) {
+                static hudd_pz_t pz[40]; int n_ = hudd_piezas(md, us[b], 0, pz, 40), i_, j_;
+                rf_md = md; rf_uso = us[b]; nrf = 0;
+                for (i_ = 0; i_ < n_; i_++) {
+                    if (pz[i_].x < 140.0f || pz[i_].x > 400.0f) continue;
+                    for (j_ = 0; j_ < nrf && rf[j_].spr != pz[i_].spr; j_++) ;
+                    if (j_ == nrf && nrf < 12) { rf[nrf].spr = (int16_t)pz[i_].spr; rf[nrf].nuevo = -1; rf[nrf].ancla = 0; rf[nrf].modo = 1; rf[nrf].sitio = 0; rf[nrf].x0 = 140.0f; rf[nrf].x1 = 400.0f; nrf++; }
+                }
+            }
+            if (f_) hudd_reglas(rf, nrf);
+            hudd_dibuja(md, us[b], 0, 0, 0, a, 7.5f, 0);
+            if (f_) hudd_reglas(NULL, 0);
+        }
     }
     switch (pant) {
     case P_MENU: case P_MODO: case P_RANKING: case P_MULTI:

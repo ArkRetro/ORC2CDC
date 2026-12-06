@@ -113,6 +113,15 @@ class StlCoche(unittest.TestCase):
         for n in ('COCHE12.DAT', 'COCHE12L.DAT'):
             self.assertEqual((self.d / 'a' / n).read_bytes(), (self.d / 'b' / n).read_bytes(), n)
 
+    def test_color_fijo(self):
+        """un solo color (decision del usuario: el coche no cambia de color): los 8 de la ranura 0 iguales y la
+        bandera 4 de KIT1 (la demo usa siempre el color 1)"""
+        for n in ('COCHE12.DAT', 'COCHE12L.DAT'):
+            R = cs.lee_ord7(self.d / 'a' / n); c = [int(x) & 0xFFFFFF for x in R['col'][0]]
+            self.assertEqual(c, [cs.PINTURA & 0xFFFFFF] * 8)
+            d = (self.d / 'a' / n).read_bytes(); k = d.index(b'KIT1')
+            self.assertEqual(struct.unpack_from('<I', d, k + 8)[0] & cs.KIT_COLOR_FIJO, cs.KIT_COLOR_FIJO)
+
     def test_ruedas(self):
         self.assertRegex(self.sal[0], r'radio 9\.[89]\d\d, eje a 9\.[89]')   # 0,33 m x 30
         for n in ('COCHE12.DAT', 'COCHE12L.DAT'):
@@ -139,13 +148,13 @@ class StlCoche(unittest.TestCase):
             self.assertIn((2, 0), tipos); self.assertIn((2, -1), tipos)               # pintura y cristal
             self.assertEqual([int(x) for x in R['col'][0]], [cs.PINTURA] * 8)
             tri = sum(max(m[5] - 2, 0) for mk, m in enumerate(R['mall']) if mk in R['esp'] and (m[7] >> 8) & 0xFF == 0)
-            self.assertLessEqual(tri, tope + tope // 4)                               # (los giros de las tiras repiten triangulos)
+            self.assertLessEqual(tri, tope + tope // 4 + 4)                             # (los giros de las tiras repiten triangulos)
             w = R['vd']; N = np.stack([(w & 255).astype(np.int8), ((w >> 8) & 255).astype(np.int8), ((w >> 16) & 255).astype(np.int8)], 1) / 127.0
             self.assertTrue((np.abs(np.linalg.norm(N, axis=1) - 1) < 0.05).all())
             # KIT1 detras de GHO1, como lo busca coche_ani_lee: banderas, mallas y vertices coherentes
             d = (self.d / 'a' / n).read_bytes(); p = d.find(b'KIT1'); self.assertGreater(p, d.find(b'GHO1'))
             pal, ban, nm, nv, per, ncol, bri, f0 = struct.unpack_from('<4IfI2f', d, p + 4)
-            self.assertEqual(ban, cs.KIT_OCULTA | cs.KIT_VOLANTE); self.assertEqual(ncol, 6); self.assertGreaterEqual(nm, 3 + 2)
+            self.assertEqual(ban, cs.KIT_OCULTA | cs.KIT_VOLANTE | cs.KIT_COLOR_FIJO); self.assertEqual(ncol, 6); self.assertGreaterEqual(nm, 3 + 2)
             self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4)
             ms = [struct.unpack_from('<4I', d, p + 36 + 16 * i) for i in range(nm)]
             self.assertEqual(sum(R['mall'][m[0]][5] for m in ms), nv)

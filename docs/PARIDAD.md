@@ -10878,3 +10878,77 @@ Cristales (tercera tanda): pintura fija 03060E y especular azul (8CA4D4 arriba, 
 contorno de las ventanillas se lea sobre la pintura negra. Pendiente de la cola del coordinador, SIN EMPEZAR: auditoria
 de paridad por modos (Salon, OUTRUN2SP, rankings, escenas de meta / final, Infarto, fantasma), 8 colores propios,
 lineas de panel por color de vertice, rotulo del producto y la tarjeta de musica nueva.
+
+### Firebird: paridad por modos, color fijo, Salon y fantasma (agente kitt-par, 2026-12-06)
+
+Peticion: "en todos los modos con sus etiquetas miniatura, las animaciones en carrera, faros, matricula, es decir todo lo
+que tienen los demas"; despues, del usuario: "No quiero que se pueda cambiar el color del Pontiac firebird". Todo sigue
+guiado por datos (KIT1 del coche, tablas de MENU.DAT y SALON.DAT): con los datos de la clasica, o con otra ficha, el
+codigo nuevo no hace nada. TODO LO DE ABAJO ESTA VISTO SOLO EN FLYCAST (no emula el coste de relleno de la PVR).
+
+**Donde sale un coche por ficha / modelo (inventario del codigo y de los atlas de todos los HUD1 de los datos):**
+
+| Sitio | Estado |
+|---|---|
+| Seleccion de coche (la misma pantalla P_COCHE en OUTRUN, INFARTO, CONTRARRELOJ y COAST 2 COAST): logotipo, nombre de la lista, coche 3D | bien (ya estaba: tools/menu_coche.py); CORREGIDO el nombre de la lista (letra a todo el alto, antes mas pequena) y la variante "_t" (R; es la misma ficha y los mismos sprites) |
+| Seleccion: aviso "Y COLOR" y boton Y | CORREGIDO: no sale y no hace nada en esta ficha (color fijo) |
+| Seleccion: escudo de Ferrari de la cabecera, clase y prestaciones | no se toca: el escudo es de la pantalla; la clase y las barras son las del 550 (lleva su fisica) |
+| Salon, pagina FERRARIS: logotipo, fila de la lista, coche 3D | CORREGIDO (tools/salon_coche.py; decia "550 BARCHETTA") |
+| Salon, pagina COLORES DEL COCHE: filas "550 BARCHETTA" con sus dos colores a la venta | CORREGIDO: fuera (4 filas, las del modelo 13 y las del 28, su "_t"); la lista queda seguida (F40 -> F430) |
+| Salon: rotulo "FERRARIS" de la pagina y miniaturas de las paginas (fotos de la pagina principal) | no aplica (son de la pantalla; no hay miniatura por coche: el coche se ve en 3D) |
+| Licencia (tarjeta y editor) | no aplica (no ensena coche: foto, bandera, signo y cifras) |
+| Pantalla de carga (demo/pcarga.c, CARGASPn) | no aplica (mapa y logotipo; sin coche) |
+| HUD de carrera | no aplica (sin nombre de coche; el tacometro es el del 550, decision aparte) |
+| Resultados del juego de la consola (FIN.DAT: millas, CONTINUAR; GOALT de la Contrarreloj; INFARTO; C2C) | no aplica (sin nombre ni icono de coche) |
+| OUTRUN2SP: frontal de recreativa (SPFE.DAT), mapa de ruta con el cochecito (RUTASP.DAT), rankings y entrada de nombre (RANKSP / NOM5x) | no aplica: el frontal solo lleva sus 10 coches (y el taxi) y el 550 no es uno de ellos; los iconos de RUTASP / NOM5x son de esos modelos (demo/nombre.c: sin icono para los de fuera). Mirado en los atlas, no corrido |
+| Rankings de la consola (P_RKLISTA) | no aplica (icono solo para los 10 coches de OUTRUN2SP, como con el 550) |
+| Fantasma de la Contrarreloj (GHO1) | CORREGIDO en los datos (salia a laminas sueltas; ver abajo); NO VISTO en carrera (hace falta acabar una Contrarreloj con el mando para tener fantasma) |
+
+**Herramientas nuevas / cambiadas** (repetibles; pruebas tools/pruebas/test_salon_coche.py, test_menu_coche.py, test_stl_coche.py):
+- `tools/salon_coche.py <SALON.DAT> <salida> --nombre "PONTIAC FIREBIRD" [--menu MENU.DAT] --sin-colores`: los tres sprites del
+  coche en los atlas VQ del salon (logotipo, nombre de la lista de coches y de la de colores) redibujados EN SU SITIO sin
+  tocar el libro de la VQ: cada bloque de 2x2 del rectangulo toma la entrada mas parecida (alfa con peso doble). No cambia
+  ningun otro texel, ninguna tabla ni la VRAM. Los sprites se buscan por atlas y rectangulo (TABLA; si no estan, no escribe).
+  `--sin-colores` pone a 0 el modelo de sus registros en la tabla k_modelo de SAL1 (comun/menu.c ya saltaba asi las filas
+  del taxi). Limite: el nombre nuevo tiene 16 letras y el rectangulo es el de "550 BARCHETTA" (13): va estrechado.
+- `tools/menu_coche.py ... --color-fijo`: en la tabla de colores de MNU2 la ficha (y su "_t") queda con el color 0 libre y
+  los otros siete en -3. comun/menu.c `c_fijo`: con -3 el boton Y no hace nada, las piezas del segundo hueco de la barra
+  de ayuda (el aviso del color) no se dibujan (reglas de hudd sobre las piezas con x en 140..400) y `menu_color` da 1.
+  Ninguna ficha del original lleva -3 (el taxi lleva -2 en todo: no cambia).
+- `tools/conv_stl_coche.py`: bandera 4 de KIT1 (KIT_COLOR_FIJO): demo/main.c `color_jug` usa siempre el color 1 con ese
+  coche (pintura y cabecera de la repeticion del fantasma), guarde lo que guarde la licencia. Los 8 colores del CEX2
+  siguen siendo el mismo negro, asi que un color del antiguo 550 guardado en la VMU no puede cambiar nada (comprobado
+  por datos y por codigo, no con una VMU de antes).
+- Encadenar con otra herramienta que cambie MENU.DAT (p. ej. la tarjeta de musica): cada una lee un MENU.DAT y escribe
+  otro, y no tocan lo mismo (menu_coche: dos sprites de un atlas de 16 bits y 2 x 17 bytes de MNU2). Sirve cualquier
+  orden: `menu_coche.py <MENU de antes> A --ficha 12 --nombre "PONTIAC FIREBIRD" --color-fijo` y la otra sobre A/MENU.DAT,
+  o al reves. SALON.DAT no lo toca nadie mas.
+- **Fantasma y volumenes de sombra (causa y arreglo).** `volumenes()` hacia cada franja con los VERTICES de una malla
+  de ~300 triangulos que caian entre sus dos planos: con tan pocos, las envolventes eran laminas sueltas y torcidas
+  (dibujado fuera del juego: el GHO1 no parecia un coche, y los SVL1 de la sombra eran esos mismos trozos). Ahora cada
+  franja lleva ademas los cortes de las aristas con sus planos (rejilla de 15 cm en x, y para no subir aristas) y el
+  fantasma sale de franjas sin solape (las tapas coinciden y conv_coche.fantasma las quita). GHO1 432 -> 336 caras;
+  SVL1 654 -> 609 aristas (575: 344 / 636). Las tiras, mallas y vertices del coche no cambian.
+
+**Carrera con este coche** (PRUEBA_AUTO + PRUEBA_FICHA=12, o por el menu con PRUEBA_COCHES_TODOS y COCHE_DER=12 de
+tools/prueba/menu.sh): salida (humo en las ruedas, banderero), meta de OUTRUN (IMPE: trompo, publico, rotulo), choque
+contra el muro con vuelco (por debajo se ve la placa negra de los bajos), cambio de etapa con CHECK POINT (PALM -> LAKE),
+INFARTO (peticiones, corazones, +210 en la primera; por el menu tambien), vista interior en la salida y en el choque (la
+camara del choque es la de fuera y vuelve), de noche en METR junto al 575: misma luz en el suelo, pilotos de noche y de
+freno, luces del parachoques. Ocupantes: ocultos en todas las vistas de fuera (bandera 1 de KIT1); en la meta, el choque
+y el vuelco no queda ningun cuerpo ni mano a la vista. El final de recreativa (fin24) es de OUTRUN2SP: no se llega con
+este coche.
+
+**Rotulo del producto ("Outrun RetroCars").** En el juego no hay ningun rotulo "MOD" / "TAXI MOD" (titulo, menus,
+creditos y VMU miran igual que la clasica; el nombre del disco lo pone mkgdi / IP.BIN). Cambiados los visibles del
+programa de Windows del Mod: titulo de windows/OutRunTaxi.bat, primera linea del informe de windows/outrun_taxi.py,
+cabecera de windows/LEEME_TAXI.txt y su entrada de windows/LEEME.txt. Sin renombrar ficheros.
+
+**Medido (Flycast).** RAM libre al arrancar, binario de entrega (sin defines) y los datos finales: **456K** ("RAMMAPA
+arranque"; 457K antes: ~1 KB de codigo); "VOZ: VOCES.DAT, 35 muestras"; sin "Out of memory" en ninguna de las 21 tandas
+(INFARTO baja a 307K en carrera, como con cualquier coche).
+Coche: menu 8382 vertices / 970 mallas / 5568 de entorno; ligero 6320 / 808 / 3967 (igual que antes).
+
+Queda: el fantasma en carrera y una VMU con color guardado del 550, sin ver; lineas de panel por color de vertice, sin
+hacer; el nombre de las listas va estrechado; el arreglo de los volumenes cambia tambien la sombra por volumen del
+coche (vista en la salida, no medida).

@@ -37,7 +37,7 @@ Hay dos paquetes de este programa. Los dos tienen los mismos pasos de conversion
       minijuegos), como en la entrega.
   Los Ferrari van con la conversion original (sin aligerar). Con una carpeta de una version
   anterior, solo rehace lo que falta o lo que ha cambiado (minutos, no horas).
-- Mod Taxi, Rev 2.15.7 (OutRunMod_Taxi.zip, OutRunTaxi.bat): parte de TU GD-ROM de OutRun para
+- Outrun RetroCars (antes Mod Taxi), Rev 2.15.7 (OutRunMod_Taxi.zip, OutRunTaxi.bat): parte de TU GD-ROM de OutRun para
   Dreamcast con el taxi (el taxi, Axel y sus canciones no estan en la ISO) y, con tu ISO,
   hace los mismos pasos que la clasica sobre sus ficheros, salvo los mipmaps de lo lejano (el
   Mod va sin ellos; solo los llevan las 11 uniones nuevas). Lo propio del Mod se queda el de
