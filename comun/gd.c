@@ -98,7 +98,9 @@ static int busca(const char *nombre, uint32_t *lba, uint32_t *tam)
 {
     uint32_t rl, rs, o; size_t ln = strlen(nombre);
     if (!dir_tam) {
-        if (lee(45016, 1, sec) || memcmp(sec + 1, "CD001", 5)) return -1;
+        /* (Rev 3.9.17, CD-R / CDI: sin zona de alta densidad, el volumen de datos es el de la segunda sesion, que
+           cdi4dc / mkdcdisc ponen en el LBA 11702; los LBA del directorio son absolutos: mkisofs -C 0,11702) */
+        if ((lee(45016, 1, sec) || memcmp(sec + 1, "CD001", 5)) && (lee(11702 + 16, 1, sec) || memcmp(sec + 1, "CD001", 5))) return -1;
         rl = sec[158] | sec[159] << 8 | sec[160] << 16 | (uint32_t)sec[161] << 24;
         rs = sec[166] | sec[167] << 8 | sec[168] << 16 | (uint32_t)sec[169] << 24;
         if (rs <= DIR_MAX && !(rs & 2047) && !lee(rl, rs / 2048, dir_c)) dir_tam = rs;
