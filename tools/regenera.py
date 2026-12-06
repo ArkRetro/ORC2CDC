@@ -435,11 +435,13 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
        el cerro (pvs_original.GRUPOS, Rev 3.9.14).
     8. tools/sombra_ruta.py (Rev 3.9.12): SOMBRA.DAT, la sombra del sol horneada en la ruta de cada etapa de OUTRUN2SP
        (y sus variantes de mision), contra la geometria ya hecha (por eso la ultima: despues de las vallas y de EAST).
-    9. tools/lamparas_tunel.py (Rev 3.9.13): LAMPARAS.DAT, la s de cada lampara de los tuneles (LASV, SNOW, ALAS, MAYA)
-       sacada de las mallas de su resplandor.
-    10. tools/luz_horneada.py (fx_tex), con la ISO: la luz horneada de las etapas (SEGnn) con las normales de los nodos
+    9. tools/luz_horneada.py (fx_tex), con la ISO: la luz horneada de las etapas (SEGnn) con las normales de los nodos
        con escala bien llevadas (matas de NIAG en negro) y la emision del material sumada al color de los vertices
        (neones de LASV en negro). Solo cambia colores de vertices; una malla ya corregida no se toca.
+    10. tools/lamparas_tunel.py (rama lamp2; antes Rev 3.9.13, solo la s de cada lampara de 4 zonas, y era el paso 9):
+       LAMPARAS.DAT ('LMP2'), los tuneles iluminados de TODAS las etapas (techo sobre la ruta con emisores dentro) y
+       cada emisor de luz (s, lado, alto, color, tamano e intensidad) sacado de las mallas que emiten. El ultimo: mira
+       la geometria ya hecha y los colores de los vertices con la emision ya horneada (paso 9).
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
     import marcas
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
@@ -537,12 +539,13 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
     def sombra():
         informe('== sombra del sol horneada en la ruta de OUTRUN2SP: SOMBRA.DAT (tools/sombra_ruta.py)')
         una('sombra', 'sombra_ruta.py', 'SOMBRA.DAT', '--jobs', max(1, jobs))
-    # 9. las lamparas de los tuneles (tools/lamparas_tunel.py, Rev 3.9.13; DESVIACION pedida, docs/PARIDAD.md "Sombras y
-    #    luces de tunel sobre el coche"): LAMPARAS.DAT con la s de cada lampara. Repetible
+    # 10. los emisores de luz de los tuneles (tools/lamparas_tunel.py, rama lamp2; el ultimo paso: tras la luz horneada; DESVIACION pedida, docs/PARIDAD.md
+    #    "Emisores de luz de los tuneles sobre el coche"): LAMPARAS.DAT ('LMP2') con los tuneles iluminados de cada etapa y
+    #    cada emisor (s, lado, alto, color, tamano, intensidad). Repetible: con los mismos datos, el mismo fichero
     def lamparas():
-        informe('== lamparas de los tuneles: LAMPARAS.DAT (tools/lamparas_tunel.py)')
+        informe('== emisores de luz de los tuneles: LAMPARAS.DAT (tools/lamparas_tunel.py)')
         una('lamparas', 'lamparas_tunel.py', 'LAMPARAS.DAT')
-    # 10. la luz horneada (tools/luz_horneada.py; docs/PARIDAD.md "Mallas en negro: luz horneada"): colores de los
+    # 9. la luz horneada (tools/luz_horneada.py; docs/PARIDAD.md "Mallas en negro: luz horneada"): colores de los
     #     vertices de las etapas (escala de los nodos y emision del material). Repetible: lo ya corregido no cambia
     def luzhorneada():
         if not con_iso: informe('AVISO: sin la ISO (OR2_ISO) las matas de NIAG y los neones de LASV siguen en negro (tools/luz_horneada.py)'); return
@@ -560,8 +563,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
              ('cascadas', V(['conv_cascadas.py'], v_iso), cascadas),
              ('east', V(['pvs_original.py', 'pvs.py'], v_iso), east),
              ('sombra', V(['sombra_ruta.py']), sombra),
-             ('lamparas', V(['lamparas_tunel.py']), lamparas),
-             ('luzhorneada', V(['luz_horneada.py', 'grupos_nodos.py'], v_iso), luzhorneada)]
+             ('luzhorneada', V(['luz_horneada.py', 'grupos_nodos.py'], v_iso), luzhorneada),
+             ('lamparas', V(['lamparas_tunel.py', 'sombra_ruta.py']), lamparas)]
     marcas.Marcas(D, W, 'entrega', informe).ejecuta(pasos)
 
 def menu_config(iso, D, W, informe=print, post=None):

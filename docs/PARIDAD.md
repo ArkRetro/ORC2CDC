@@ -10555,3 +10555,83 @@ contando 100 px aunque entren 96 m antes; solo se irian dibujandolos siempre (co
 NEWY, CLOU, parrillas) el adelanto no entra, a proposito. (3) Nodos de menos de 60 m. (4) Los pares de capturas antes /
 despues por s no son fiables (el piloto no repite la carrera al cuadro y ffmpeg pierde cuadros): la verificacion es por
 el registro. SUPUESTO sin comprobar en consola real: el coste (Flycast no mide el tiempo del TA).
+
+## Emisores de luz de los tuneles sobre el coche (rama lamp2, 2026-12-06; DESVIACION pedida)
+
+Peticion: "una herramienta para individualizar las emisiones de luz de las etapas que tengan tunel con iluminacion para
+que se aprecie el brillo en la carroceria de los Ferrari". El original no ilumina el coche con las lamparas; la
+Rev 3.9.13 ("Sombras y luces de tunel sobre el coche") ponia una franja de un solo color en la s de cada lampara de
+cuatro zonas fijas. Lo que se encontro al medir (Flycast) antes de cambiar nada:
+
+- La s de las lamparas se comparaba con `yo.s`, que es la distancia de TODA la carrera, no la de la etapa: las franjas
+  solo caian en su sitio si la etapa del tunel era la de salida (las pruebas con `-DPRUEBA_NODO`); en una carrera normal
+  (LASV es la cuarta etapa) no habia ninguna lampara cerca y no se veia nada.
+- El tunel se adivinaba con rayos: en ALAS no se detectaba (techo a 17 m, rayos de 14: `tunel 0.00` en todo el tunel),
+  en SNOW entraba ~300 m tarde (s 1345 con la boca en s 1052) y parado bajo una lampara se perdia (LASV y MAYA
+  parados: `tunel 0.00`).
+
+**Herramienta** (`tools/lamparas_tunel.py`, v2; `--informe`, `--png DIR`, `--segs`, `--lmp1`; prueba en
+`tools/pruebas/test_lamparas.py`, con una etapa sintetica y, con `OR2_LAMP=datos`, con los datos):
+
+1. Tuneles por geometria en TODAS las etapas (SEGnn, tambien invertidas y de mision): techo opaco (lista 0) entre 2,5 y
+   20 m sobre la calzada en el centro de la ruta y a 2,2 m a cada lado, 30 m seguidos o mas (huecos de 8 m tapados).
+   Salen 60 tramos cubiertos en 23 de las 62 etapas; un tramo cubierto solo es TUNEL ILUMINADO con 3 emisores o mas
+   dentro (21 tuneles en 12 etapas): los troncos de SEQU (25 tramos), los tuneles sin lamparas de ALPI, los de AMAZ, EAST,
+   GRAN y TULI y el corto de MAYA quedan fuera (sombra normal, como hasta ahora).
+2. Emisores: mallas pequenas (<= 8 m) dentro del tramo cuyo color (media de la textura por su alfa x color de los
+   vertices, que ya lleva la emision del material) tiene el canal mayor >= 200: las translucidas / aditivas (listas 2 y
+   3) y, de las opacas y de recorte, las saturadas (las llamas) o casi blancas. Se juntan las mallas de una lampara
+   (enlace a 3 m) y de cada emisor salen s, lado con signo, alto sobre la calzada, color, tamano e intensidad.
+3. Resultado (clasica y Mod: el mismo fichero, 3934 bytes; antes 668):
+
+   | etapa (SEG) | tuneles (s) | emisores | que son |
+   |---|---|---|---|
+   | SNOW (06 / 39) | 1052-1628 / 3812-4384 | 70 / 70 | lamparas blancas a los dos lados, cada 16 m, a 11,5 m |
+   | METR (13 / 46) | 4 tuneles (3708-4748 / 536-1576) | 100 / 100 | blancas a +-11,8 m, cada 16 m, a 7,2 m |
+   | NIAG (21 / 53) | 4148-4284 / 1028-1168 | 40 / 42 | blancas a +-10 m, cada 8 m, a 15 m |
+   | LASV (22 / 54) | 3044-3376 / 1916-2244 | 40 / 40 | tubos blancos a +-16 m, cada 16 m, a 11,8 m |
+   | ALAS (23 / 55) | 460-1100 y 3252-3524 | 121 / 121 | sodio (FF5818), cada 12 m a los dos lados y cada 16 m a un lado |
+   | MAYA (29 / 61) | 2088-2756 / 2652-3080 y 3108-3316 | 39 / 39 | antorchas (D89840) a 3 m de alto, alternadas |
+
+   NIAG y METR son nuevos (no estaban en tun_zona); en LASV la ruta va por un lado del tunel (anchos 20 / 3 m) y las
+   lamparas del otro lado quedaban fuera con el limite por el borde de la calzada: el limite va por el borde mas lejano.
+4. `LAMPARAS.DAT` 'LMP2': cabecera, 4 bytes por SEGnn (desplazamiento / 2, emisores) y por etapa: tuneles (s0, s1 en
+   octavos de metro), tipos de emisor (6 bytes: color, alto, tamano, intensidad) y emisores de 4 bytes (s u16 en octavos
+   de metro, lado i8 en cuartos de metro, tipo u8), de menor a mayor s. Entero en la RAM de arranque. Paso 10 (el
+   ultimo, tras la luz horneada: usa los colores con la emision ya sumada) de tools/regenera.py; repetible.
+
+**Juego** (demo/main.c):
+
+- `tun_dato`: con LMP2 no hay rayos de tunel; se esta en un tunel entre su s0 y su s1 (medidas desde el principio de la
+  etapa: `yo.s - s_etapa`; TUNEL_ANTES 0,15 s de adelanto). Sin falsos tuneles (SEQU, puentes: no estan en la tabla), a
+  cualquier velocidad y parado. El filtro de entrada / salida (tun_f), el oscurecido (TUNEL_OSCURO 0,66, sin cambio) y el
+  deslumbre de la salida siguen igual. Sin fichero o con uno antiguo ('LMP1': se ignora, no falla): lo de antes (rayos
+  en las cuatro zonas) con una lampara sobre el coche cada TUNEL_SEP m.
+- `lamp_cerca`: los emisores a menos de ~5 m por delante y por detras (biseccion por la s; como mucho TUNEL_EMAX 6, los
+  que mas dan) llevados al marco del coche: delante / derecha de la ruta con el rumbo de la ruta y de ahi a los ejes de
+  la carroceria (derrapando, el brillo cruza el coche en diagonal).
+- `luz_aplica`: por cada uno de los 32 trozos del coche a lo largo y por emisor, un brillo que cae con la distancia a lo
+  largo ((1 - d^2 / r^2)^2, r = TUNEL_RADIO 1,5 m x 0,85..1,08 con el tamano) y con el lado (TUNEL_ALCANCE 24 m: la mitad),
+  repartido por la direccion hacia el emisor: lo que mira arriba (TUNEL_ENVUELVE 0,5 + 0,5 x coseno, x TUNEL_ARRIBA 0,8;
+  por lo que mira arriba cada vertice, al cuadrado) y cada una de las 16 clases de normal de lado (el coseno con la
+  direccion horizontal al emisor, x TUNEL_LADO 0,8): una lampara de techo da en el capo, el techo y el maletero; un
+  aplique o una antorcha, en su costado; por delante o por detras, en el morro o la trasera. El brillo aclara la
+  pintura (TUNEL_FRANJA 1,3: hasta el doble) y suma el color del emisor (TUNEL_SUMA 0,5: blanco en LASV / SNOW / METR /
+  NIAG, naranja en ALAS y MAYA). Mismo camino que antes (tabla por trozo y clase, solo los vertices de los trozos con luz).
+
+Medido (SOLO en Flycast, que no emula el coste de relleno de la PVR ni la cache; `-DDIAG_MS`, linea LUZMS, ms por
+cuadro dentro del tunel, antes -> despues): LASV rayos 0,14 + aplica 1,70 -> 0,04 + 1,42 (suma 1,84 -> 1,46); SNOW 0,34 + 1,04 -> 0,04 + 1,17
+(suma 1,38 -> 1,21); ALAS y MAYA antes no tenian luz (tunel sin detectar): ahora 0,04 + 1,57 y 0,05 + 0,84; parado bajo
+las lamparas de NIAG 0,03 + 0,41. El coste es el de rehacer los vertices con luz (~1150-1580 por cuadro, ~1 us cada uno
+en Flycast), como la franja de antes. Fuera de tunel sin cambio: PALM rayos 0,361 / aplica 0,186 -> 0,366 / 0,189; SEQU 0,152 / 0,213 -> 0,148 / 0,237
+(recorridos parados en s 900 y s 1050; diferencias de muestreo). cuadros/s iguales (39-40). RAM libre al arrancar (binario
+de entrega): clasica 469K -> 459K, Mod 468K -> 458K (fichero +3,3 KB, codigo +2,1 KB y redondeos del monton; por encima de los 450K pedidos); sin "Out of
+memory"; "VOZ: VOCES.DAT, 35 muestras". LASV como segunda etapa de la carrera (SEQU -> LASV): tunel y emisores en su sitio.
+
+Queda / dudoso: (1) el taxi del Mod (COCHE15) no tiene tabla de pintura (cex_n = 0) y nunca ha tenido sombra ni luz de
+tunel: sigue sin ellas. (2) Con el mapa de reflejo en tiempo real (refl_elige) luz_aplica no se llama: sin brillo, como
+antes. (3) El coste por vertice rehecho (~1 us en Flycast) no esta medido en consola. (4) Parado bajo una lampara se
+rehacen los vertices iluminados en cada cuadro (como en marcha). (5) Los tuneles sin luces (ALPI, AMAZ, EAST) no oscurecen
+el coche como tunel: sombra del sol, como antes. (6) Intensidades elegidas a ojo en Flycast (hoja lamp2/hoja.png): con TUNEL_SUMA 0,85 el coche rojo se quedaba blanco
+bajo cada lampara blanca y con 0,35 apenas se veia; se ajustan con los #define TUNEL_*. `-DDIAG_LAMP`: una linea LAMP con
+los emisores cercanos y lo que se suma por trozo.

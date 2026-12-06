@@ -1798,37 +1798,46 @@ static void somb_cambia(void)
     dbglog(DBG_INFO, "SOMBRA: cambio de etapa, la actual SEG%02d%s\n", somb_sg[0], somb_tb[0] ? "" : " (sin tabla: los rayos)");
 }
 static void somb_suelta(void) { somb_lee(-1, 0); somb_lee(-1, 1); }
-/* Lamparas de los tuneles horneadas (Rev 3.9.13, rama luces5; DESVIACION pedida, docs/PARIDAD.md "Sombras y luces de
-   tunel sobre el coche"): LAMPARAS.DAT ('LMP1', tools/lamparas_tunel.py) lleva, por SEGnn de las etapas con tuneles, la
-   s de cada lampara del techo (u16, octavos de metro), sacada de las mallas de su resplandor (textura blanca, listas
-   translucidas, colgadas sobre la calzada): LASV y SNOW, cada 16 m. Pocas (668 bytes): entero en la RAM de arranque.
-   luz_aplica pone la franja de cada lampara en su s; sin lamparas en la etapa (ALAS, MAYA: sus tuneles no tienen), la
-   separacion fija TUNEL_SEP */
-static uint8_t *lamp_dat; static uint32_t lamp_tam;
-static void lamp_busca(void)
+/* Emisores de luz de los tuneles (rama lamp2, 2026-12-06; antes Rev 3.9.13, solo la s de cada lampara; DESVIACION pedida,
+   docs/PARIDAD.md "Emisores de luz de los tuneles sobre el coche"): LAMPARAS.DAT ('LMP2', tools/lamparas_tunel.py) lleva
+   por SEGnn los tuneles iluminados de la etapa (s0, s1 en octavos de metro: tun_dato, sin rayos y sin falsos tuneles) y
+   cada emisor de luz (lamp_e_t, 4 bytes: s, lado y tipo; el tipo, 6 bytes: color, alto, tamano e intensidad), sacados de
+   la geometria (techo sobre la ruta) y de las mallas que emiten (el resplandor de las lamparas de LASV, SNOW, METR y
+   NIAG, las de sodio de ALAS, las antorchas de MAYA). Menos de 4 KB: entero en la RAM de arranque. luz_aplica pone el
+   brillo de cada emisor en la carroceria. Sin fichero, o con uno antiguo ('LMP1': solo la s de cada lampara; no se usa y
+   no falla): el tunel por los rayos en las zonas de tun_zona y una lampara sobre el coche cada TUNEL_SEP m */
+typedef struct { uint16_t s; int8_t x; uint8_t tipo; } lamp_e_t;   /* s x 8, lado x 4 (+ derecha), tipo (r, g, b, alto x 8, tamano x 2, intensidad) */
+static uint8_t *lamp_dat; static uint32_t lamp_tam;             /* (LMP2; NULL: sin datos) */
+FRIO static void lamp_busca(void)
 {
-    uint32_t sz, ns; uint8_t *b;
+    uint32_t sz, ns = 0; uint8_t *b;
     lamp_dat = NULL; lamp_tam = 0;
 #ifdef SIN_LAMPARAS
     return;
 #endif
     if (!(b = gd_carga("LAMPARAS.DAT", &sz))) { dbglog(DBG_INFO, "LAMPARAS: sin LAMPARAS.DAT (separacion fija)\n"); return; }
-    memcpy(&ns, b + 4, 4);
-    if (sz < 8 || memcmp(b, "LMP1", 4) || ns > 100 || 8 + 8 * ns > sz) { free(b); return; }
+    if (sz >= 8) memcpy(&ns, b + 4, 4);
+    if (sz < 8 || memcmp(b, "LMP2", 4) || ns > 100 || 8 + 4 * ns > sz) {
+        dbglog(DBG_INFO, "LAMPARAS: LAMPARAS.DAT no es LMP2 (%.4s): separacion fija\n", sz >= 4 ? (const char *)b : "?"); free(b); return;
+    }
     lamp_dat = b; lamp_tam = sz;
-    dbglog(DBG_INFO, "LAMPARAS: LAMPARAS.DAT, %u etapas, %u bytes\n", (unsigned)ns, (unsigned)sz);
+    dbglog(DBG_INFO, "LAMPARAS: LAMPARAS.DAT (LMP2), %u etapas, %u bytes\n", (unsigned)ns, (unsigned)sz);
 }
-/* las lamparas del SEGnn seg (s x 8, de menor a mayor) y cuantas (0: ninguna) */
-static const uint16_t *lamp_de(int seg, uint32_t *n)
+/* los emisores del SEGnn seg (de menor a mayor s) y cuantos; sus tuneles (nt pares s0, s1 x 8) y sus tipos (6 bytes).
+   NULL: la etapa no tiene tuneles iluminados (o no hay datos) */
+static const lamp_e_t *lamp2_de(int seg, uint32_t *n, const uint16_t **tun, uint32_t *nt, const uint8_t **tipos)
 {
-    uint32_t ns, e[2];
-    *n = 0;
+    uint32_t ns, o, ne, t, np; const uint8_t *e;
+    *n = *nt = 0;
     if (!lamp_dat || seg < 0) return NULL;
     memcpy(&ns, lamp_dat + 4, 4);
     if ((uint32_t)seg >= ns) return NULL;
-    memcpy(e, lamp_dat + 8 + 8 * (uint32_t)seg, 8);
-    if (!e[1] || (e[0] & 1) || e[0] + 2 * e[1] > lamp_tam) return NULL;
-    *n = e[1]; return (const uint16_t *)(lamp_dat + e[0]);
+    e = lamp_dat + 8 + 4 * (uint32_t)seg; o = (e[0] | (uint32_t)e[1] << 8) * 2; ne = e[2] | (uint32_t)e[3] << 8;
+    if (!o || o + 2 > lamp_tam) return NULL;
+    t = lamp_dat[o]; np = lamp_dat[o + 1];
+    if (!t || o + 2 + 4 * t + 6 * np + 4 * ne > lamp_tam) return NULL;
+    *tun = (const uint16_t *)(lamp_dat + o + 2); *nt = t; *tipos = lamp_dat + o + 2 + 4 * t; *n = ne;
+    return (const lamp_e_t *)(lamp_dat + o + 2 + 4 * t + 6 * np);
 }
 FRIO static void *carga_hilo(void *p)
 {
@@ -14616,6 +14625,9 @@ static void coche_entorno(matrix_t mc)
      del vertice en el modelo (el eje del coche): la sombra recorre el coche de delante hacia atras. Lo oscuro sale de
      la luz de la etapa (somb_osc: ambiente / (ambiente + sol), entre SOMB_OSCURO y SOMB_CLARO); un arbol de recorte
      (lista 1, que tapa con su rectangulo entero) solo SOMB_RECORTE de eso.
+   - (rama lamp2) Con LAMPARAS.DAT 'LMP2' el tunel sale de los datos (tun_dato: sin rayos) y la franja de cada lampara es el
+     brillo de cada emisor de luz (lamp_cerca, luz_aplica: por trozo del coche y clase de normal). Lo que sigue del tunel
+     por rayos y la franja vale sin ese fichero.
    - Tunel: un rayo desde el techo del coche (arriba TUNEL_TECHO m a 2,2 m a la izquierda y a la derecha, o a una
      pared a 25 m; uno por cuadro; un rayo sin triangulos sigue en el cuadro siguiente); con techo bajo a los dos lados y
      una pared (opacos, media en TUNEL_TRAMO m) durante TUNEL_MIN m de ruta se esta en un tunel (tun_f sube y baja en
@@ -14711,10 +14723,10 @@ static void coche_entorno(matrix_t mc)
 #define TUNEL_OSCURO 0.66f                                      /* el coche dentro del tunel, fuera de la franja (Rev 3.9.13: antes 0,5; Rev 3.9.5: 0,6) */
 #endif
 #ifndef TUNEL_FRANJA
-#define TUNEL_FRANJA 1.1f                                       /* lo que devuelve la franja en el centro (hasta la luz de antes) */
+#define TUNEL_FRANJA 1.3f                                       /* lo que devuelve el brillo en su centro, por la pintura (rama lamp2: 1,3, hasta el doble de la luz de antes; Rev 3.9.13: 1,1) */
 #endif
 #ifndef TUNEL_SUMA
-#define TUNEL_SUMA 0.85f                                        /* la luz de la lampara que se suma en el centro de la franja (Rev 3.9.13: antes 0,6; Rev 3.9.5: 0,42) */
+#define TUNEL_SUMA 0.5f                                        /* la luz del emisor que se suma en el centro de su brillo (rama lamp2: 0,5 con el color de cada emisor y, en lo que mira arriba, por el cuadrado de lo que mira arriba; con 0,85 y sin el cuadrado el coche rojo se quedaba blanco bajo cada lampara, con 0,35 apenas se veia; Rev 3.9.13: 0,85; antes 0,6; Rev 3.9.5: 0,42) */
 #endif
 #ifndef TUNEL_COLOR
 #define TUNEL_COLOR 0x00FFD49Au                                 /* su color: calido (Rev 3.9.13: antes FFE6BE) */
@@ -14954,8 +14966,24 @@ static int tun_zona(void)
 {
     static const char Z[][4] = { { 'L', 'A', 'S', 'V' }, { 'S', 'N', 'O', 'W' }, { 'A', 'L', 'A', 'S' }, { 'M', 'A', 'Y', 'A' } };
     unsigned i;
-    if (cur_nodo < 0 || cur_nodo >= ncurso) return 0;
+    if (lamp_dat || cur_nodo < 0 || cur_nodo >= ncurso) return 0;   /* (rama lamp2: con LMP2 no hay rayos de tunel: tun_dato) */
     for (i = 0; i < sizeof Z / sizeof Z[0]; i++) if (!memcmp(curso[cur_nodo].zona, Z[i], 4)) return 1;
+    return 0;
+}
+/* (rama lamp2) el tunel de los DATOS (LAMPARAS.DAT 'LMP2', tools/lamparas_tunel.py): 1 dentro de un tunel iluminado de la
+   etapa (entre su s0 y su s1, medidas desde el principio de la etapa; TUNEL_ANTES s de adelanto a la velocidad del coche,
+   por el filtro de tun_f), 0 fuera y -1 sin esos datos (sin fichero o antiguo: los rayos en las zonas de tun_zona). Un tramo
+   cubierto sin luces (los troncos de SEQU, un puente, los tuneles sin lamparas de ALPI) no esta en la tabla: sombra normal */
+#ifndef TUNEL_ANTES
+#define TUNEL_ANTES 0.15f
+#endif
+static int tun_dato(void)
+{
+    const uint16_t *t; const uint8_t *pal; uint32_t n, nt, i; float s8;
+    if (!lamp_dat) return -1;
+    if (cur_nodo < 0 || cur_nodo >= ncurso || cur_en_union || !lamp2_de(curso[cur_nodo].seg, &n, &t, &nt, &pal)) return 0;
+    s8 = (yo.s - s_etapa + yo.v * TUNEL_ANTES) * 8.0f;
+    for (i = 0; i < nt; i++) if (s8 >= (float)t[2 * i] && s8 <= (float)t[2 * i + 1]) return 1;
     return 0;
 }
 /* Rev 3.9.12 (rama sombra_ruta): la sombra HORNEADA (somb_lee, tools/sombra_ruta.py). Con la tabla de la etapa actual y el
@@ -14995,6 +15023,7 @@ static int tun_zona(void)
 #endif
 static int somb_tab_k = -1, somb_tab_ant, somb_tab_seg = -1; static const float *somb_tab_r;   /* el tramo de la ruta del coche; la tabla en el cuadro anterior; el SEGnn de somb_tab_k */
 static float somb_qf[SOMB_N];                                   /* lo pedido, filtrado */
+static uint32_t luz_dg_nv __attribute__((unused)), luz_dg_ne __attribute__((unused));   /* (DIAG_MS) vertices rehechos y emisores por cuadro (rama lamp2) */
 static uint32_t luz_dg_tab __attribute__((unused)), luz_dg_busca __attribute__((unused));   /* (DIAG_MS) cuadros con la tabla; busquedas enteras */
 /* el tramo k -> k + 1 de la ruta R (n puntos, pr floats por punto) mas cerca del punto (x, z) desde k (como mucho p pasos):
    en *t lo que va de k a k + 1 (sin limitar) */
@@ -15115,7 +15144,13 @@ static void luces_rayos(matrix_t mc, int on)
         const float ds = yo.s - somb_sp, dx = mc[3][0] - somb_pp[0], dz = mc[3][2] - somb_pp[1], d = dx * mc[2][0] + dz * mc[2][2];
         if (fabsf(ds) > 0.05f) { if (fabsf(d) > 0.02f && fabsf(ds) < 5.0f) somb_sgn = (d > 0) == (ds > 0) ? 1.0f : -1.0f; somb_sp = yo.s; somb_pp[0] = mc[3][0]; somb_pp[1] = mc[3][2]; }
     }
-    if (!tun_zona()) { tun_cand = tun_si = 0; tun_bits = 0; luz_pend[1].act = 0; }   /* (correccion 3: sin tuneles en esta etapa) */
+    {   /* (rama lamp2) con los tuneles de los datos no hay rayos de tunel: dentro o fuera segun la tabla */
+        const int td = tun_dato();
+        if (td >= 0) {
+            if (!td && tun_si && tun_f > 0.5f && tun_sal < 0.5f) tun_sal = 1.0f;   /* saliendo: el deslumbre (luz_aplica) */
+            tun_si = td; tun_cand = 0; tun_bits = 0; luz_pend[1].act = 0;
+        } else if (!tun_zona()) { tun_cand = tun_si = 0; tun_bits = 0; luz_pend[1].act = 0; }   /* (correccion 3: sin tuneles en esta etapa) */
+    }
 #ifndef SIN_SOMBRA_COCHE
     tab = somb_zonas(mc, qz);                                   /* (Rev 3.9.12: la sombra horneada, si la hay aqui) */
     luz_dg_tab += tab;
@@ -15395,7 +15430,7 @@ static void luces_rayos(matrix_t mc, int on)
         } else if (++tun_no >= 6) tun_cand = tun_si = 0;
         if (!tun_si && tun_f > 0.5f && tun_sal < 0.5f) tun_sal = 1.0f;   /* saliendo: el deslumbre (luz_aplica) */
     }
-    if (na0 > ns || tun_f > 0.0f) {                              /* (Rev 3.9.11: en tiempo; antes 0,06 / 0,045 por rayo) */
+    if (na0 > ns || tun_f > 0.0f || tun_si) {                    /* (Rev 3.9.11: en tiempo; antes 0,06 / 0,045 por rayo) */
         tun_f += ((tun_si ? 1.0f : 0.0f) - tun_f) * luz_k(dt * (tun_si ? 2.0f : 1.5f));
         if (tun_f < 0.002f) tun_f = 0;
     }
@@ -15408,15 +15443,83 @@ static void luces_rayos(matrix_t mc, int on)
     luz_us += (uint32_t)(timer_us_gettime64() - t0);
 #endif
 }
+/* (rama lamp2) Los emisores de luz cercanos al coche, en SU marco (x, y, z de la carroceria: los ejes de mc), para el
+   brillo de luz_aplica. De LAMPARAS.DAT 'LMP2' (lamp2_de): los de la etapa a menos de lo que alcanza un brillo por delante
+   y por detras (busqueda binaria por la s), con su lado y su alto de verdad, su color y su intensidad; se quedan los
+   TUNEL_EMAX que mas dan. La posicion sale de la ruta: (s del emisor - s del coche) hacia delante y (lado del emisor -
+   yo.x) a la derecha, con el rumbo de la ruta en el coche, y de ahi a los ejes del coche (derrapando, el brillo cruza el
+   coche en diagonal). Sin esos datos, una lampara sobre el coche cada TUNEL_SEP m, a TUNEL_ALTO1 m y con TUNEL_COLOR. k: intensidad x caida por el lado (TUNEL_ALCANCE m: la mitad); r2i: 1 / radio^2 del
+   brillo a lo largo del coche (TUNEL_RADIO, x 0,85..1,08 con el tamano del emisor) */
+#ifndef TUNEL_RADIO
+#define TUNEL_RADIO 1.5f                                        /* m a lo largo de la carroceria que alcanza el brillo de un emisor */
+#endif
+#ifndef TUNEL_ALCANCE
+#define TUNEL_ALCANCE 24.0f                                     /* m de lado a los que un emisor da la mitad */
+#endif
+#ifndef TUNEL_LADO
+#define TUNEL_LADO 0.8f                                         /* lo que recibe un costado que mira al emisor (x TUNEL_SUMA) */
+#endif
+#ifndef TUNEL_ALTO_COCHE
+#define TUNEL_ALTO_COCHE 0.8f                                   /* m: la carroceria sobre la calzada (el alto del emisor se mide desde aqui) */
+#endif
+#ifndef TUNEL_ALTO1
+#define TUNEL_ALTO1 5.0f                                        /* m: la lampara sin datos (separacion fija) */
+#endif
+#ifndef TUNEL_ARRIBA
+#define TUNEL_ARRIBA 0.8f                                       /* lo que mira arriba: x esto la suma de los emisores (dos a la vez, uno a cada lado, no llegan al tope lejos de su centro) */
+#endif
+#ifndef TUNEL_ENVUELVE
+#define TUNEL_ENVUELVE 0.5f                                     /* lo que recibe lo que mira arriba de un emisor rasante (0: solo el coseno) */
+#endif
+#define TUNEL_EMAX 6                                            /* emisores a la vez */
+typedef struct { float x, y, z, k, r2i, c[3]; } luz_em_t;
+static int lamp_mete(luz_em_t *em, int ne, const float *F, const matrix_t mc, float da, float dl, float h, float k, float tam, uint32_t rgb)
+{
+    const float ox = F[0] * da + F[2] * dl, oz = F[1] * da + F[3] * dl, r = TUNEL_RADIO * (0.85f + 0.03f * tam);
+    int q = ne, i;
+    k *= (TUNEL_ALCANCE * TUNEL_ALCANCE) / (TUNEL_ALCANCE * TUNEL_ALCANCE + dl * dl);
+    if (ne >= TUNEL_EMAX) {                                     /* (lleno: en el sitio del que menos da, si este da mas) */
+        for (q = 0, i = 1; i < ne; i++) if (em[i].k < em[q].k) q = i;
+        if (em[q].k >= k) return ne;
+    }
+    em[q].x = ox * mc[0][0] + oz * mc[0][2]; em[q].z = ox * mc[2][0] + oz * mc[2][2]; em[q].y = h - TUNEL_ALTO_COCHE; em[q].k = k; em[q].r2i = 1.0f / (r * r);
+    em[q].c[0] = (float)((rgb >> 16) & 255); em[q].c[1] = (float)((rgb >> 8) & 255); em[q].c[2] = (float)(rgb & 255);
+    return ne < TUNEL_EMAX ? ne + 1 : ne;
+}
+static int lamp_cerca(const matrix_t mc, luz_em_t *em)
+{
+    const float se = yo.s - s_etapa, alc = TUNEL_RADIO * 1.3f + (luz_z1 - luz_z0) * 0.5f + 0.5f;
+    float p[3], th, F[4]; int ne = 0; uint32_t n = 0, nt, a, z, q; const uint16_t *tun; const uint8_t *tp; const lamp_e_t *e;
+    if (cur_nodo < 0 || cur_nodo >= ncurso) return 0;
+    ruta_en(yo.s, p, &th, NULL, NULL);
+    F[2] = cosf(th); F[3] = sinf(th); F[0] = F[3]; F[1] = -F[2];   /* delante (sen, -cos) y derecha (cos, sen) de la ruta en (x, z): ruta_prepara, mundo_de */
+    if ((e = lamp2_de(curso[cur_nodo].seg, &n, &tun, &nt, &tp))) {
+        const float s0 = (se - alc) * 8.0f, s1 = (se + alc) * 8.0f;
+        for (a = 0, z = n; a < z; ) { const uint32_t m = (a + z) >> 1; if ((float)e[m].s < s0) a = m + 1; else z = m; }
+        for (q = a; q < n && (float)e[q].s <= s1; q++) {
+            const uint8_t *c = tp + 6 * e[q].tipo;
+            ne = lamp_mete(em, ne, F, mc, (float)e[q].s * 0.125f - se, (float)e[q].x * 0.25f - yo.x, (float)c[3] * 0.125f, (float)c[5] * (1.0f / 255.0f),
+                           (float)c[4] * 0.5f, (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2]);
+        }
+    } else if (!lamp_dat) {                                     /* sin datos: una lampara sobre el coche cada TUNEL_SEP m */
+        float sl = (floorf((se - alc) * (1.0f / TUNEL_SEP)) + 0.5f) * TUNEL_SEP;
+        for (; sl <= se + alc; sl += TUNEL_SEP) if (sl >= se - alc) ne = lamp_mete(em, ne, F, mc, sl - se, 0.0f, TUNEL_ALTO1, 1.0f, 3.0f, TUNEL_COLOR);
+    }
+    return ne;
+}
 /* la sombra y el tunel en las mallas de entorno (tras coche_entorno, en cuadros alternos): el factor de cada uno de
    los LUZ_NB trozos del coche a lo largo (de las zonas y de la franja; la franja, por lo que mira arriba cada vertice)
    en el brillo (refl_esp) y la pintura (refl_ofs0, la de coche_color), en enteros (x / 256, dos canales a la vez);
    solo los vertices de los trozos que cambian. Sin nada que hacer, una vez lo de antes (el factor 256) */
-static void luz_aplica(void)
+static void luz_aplica(const matrix_t mc)
 {
-    const float tf = tun_f, dz = (luz_z1 - luz_z0) * (1.0f / LUZ_NB), isep = 1.0f / TUNEL_SEP, sc = yo.s * isep;
-    /* (Rev 3.9.13) las lamparas de la etapa (LAMPARAS.DAT): lk, la primera a 8 m por detras o mas alla */
-    uint32_t ln = 0, lk = 0; const uint16_t *lp = tf > 0.0f && cur_nodo >= 0 && cur_nodo < ncurso ? lamp_de(curso[cur_nodo].seg, &ln) : NULL;
+    const float tf = tun_f, dz = (luz_z1 - luz_z0) * (1.0f / LUZ_NB);
+    /* (rama lamp2) el brillo de cada emisor de luz del tunel (lamp_cerca): por trozo del coche y clase de normal, el color que
+       se suma (lt; la clase 0, lo que mira arriba, por lo que mira arriba cada vertice). Antes (Rev 3.9.13) una franja
+       transversal de un solo color en la s de cada lampara */
+    static const float CS[LUZ_NDIR][2] = { { 1, 0 }, { 0.70710678f, 0.70710678f }, { 0, 1 }, { -0.70710678f, 0.70710678f },
+                                           { -1, 0 }, { -0.70710678f, -0.70710678f }, { 0, -1 }, { 0.70710678f, -0.70710678f } };
+    luz_em_t em[TUNEL_EMAX]; int ne = 0; uint32_t lt[LUZ_NB * LUZ_NCL];
     /* entrando o saliendo, el tunel recorre el coche: al entrar la parte de delante va antes (y al salir, tambien) */
     const float tg = tf * (1.0f - tf) * 3.2f * (tun_si ? -1.0f : 1.0f), ds = (1.0f - somb_osc) > 0.05f ? 1.0f / (1.0f - somb_osc) : 0;
     int lu = tf > 0.0f || tun_sal > 0.0f;
@@ -15435,10 +15538,12 @@ static void luz_aplica(void)
     const uint8_t *bn = luz_bin, *up = luz_bin + luz_tot, *cl = luz_bin + 2 * luz_tot;
     for (k = 0; k < SOMB_N; k++) lu |= somb_f[k] < 0.995f;
     if (!luz_bin || !refl_ofs0 || !refl_pos || !refl_esp || !coche.ofs || (!lu && !luz_sucio)) return;
-    if (lp) { const uint32_t s8 = yo.s > 8.0f ? (uint32_t)((yo.s - 8.0f) * 8.0f) : 0; uint32_t a = 0, z = ln;   /* (busqueda binaria) */
-              while (a < z) { const uint32_t m = (a + z) >> 1; if (lp[m] < s8) a = m + 1; else z = m; } lk = a; }
     if ((luz_cuadro & 1) && (lu || luz_sucio) && luz_lut_ok && tf <= 0.0f && tun_sal <= 0.0f && !somb_urg) return;   /* (la sombra en cuadros alternos; el tunel, en todos) */
     t0 = timer_us_gettime64();
+    if (tf > 0.0f) ne = lamp_cerca(mc, em);
+#ifdef DIAG_MS
+    luz_dg_ne += (uint32_t)ne;
+#endif
     t1 = 1; dlv = !luz_lut_ok; lim = luz_lut_ok && (lu || luz_sucio);   /* (correccion 2: tambien con tunel; la franja (lf) y lo que sale de ella (0x8000), sin limite.
                  Rev 3.9.12: tambien la vuelta a la luz entera (!lu): antes se saltaba a 256 de golpe en cuanto somb_f pasaba de
                  0,995, con la tabla aun a medio camino: escalones de 13-15/256 al salir de la sombra con la tabla horneada y de
@@ -15459,23 +15564,38 @@ static void luz_aplica(void)
         sv = (fa - somb_osc) * ds; sv = sv < 0 ? 0 : sv > 1 ? 1 : sv;   /* lo que le da el sol a este trozo (0 en la sombra) */
         sv *= 1.0f - tb;
         fa += (1.0f - fa) * tb;                                 /* (en el tunel no hay sol) */
-        if (tb > 0.0f) {                                        /* la lampara mas cercana a este trozo (en la ruta) */
-            float u, w;
-            if (lp) {                                           /* (Rev 3.9.13) de la tabla: su s de verdad */
-                const float ps = yo.s - z; uint32_t q; u = 1e9f;
-                for (q = lk; q < ln && q < lk + 3; q++) { const float d = fabsf((float)lp[q] * 0.125f - ps); u = d < u ? d : u; }
-                w = 1.0f - u * (1.0f / TUNEL_ANCHO);
-            } else { u = sc - z * isep; u -= floorf(u); w = 1.0f - fabsf(u - 0.5f) * (TUNEL_SEP / TUNEL_ANCHO); }
-            w = w > 0 ? w * w * (3.0f - 2.0f * w) : 0;
-            fb = fa * tb * TUNEL_FRANJA * w; fs = tb * TUNEL_SUMA * w;   /* (fs: la luz de la lampara, sumada) */
+        la[b] = 0;
+        if (tb > 0.0f) {                                        /* (rama lamp2) los emisores que alcanzan este trozo */
+            float wu = 0, ws = 0, cr = 0, cg = 0, cz = 0, sd[LUZ_NDIR] = { 0 }; int q, d;
+            for (q = 0; q < ne; q++) {
+                const float ez = em[q].z - z, w0 = 1.0f - ez * ez * em[q].r2i; float w, il, hx, hz;
+                if (w0 <= 0.0f) continue;                       /* (fuera de su brillo a lo largo) */
+                w = w0 * w0 * em[q].k; il = 1.0f / sqrtf(em[q].x * em[q].x + em[q].y * em[q].y + ez * ez + 0.01f);
+                wu += w * (TUNEL_ENVUELVE + (1.0f - TUNEL_ENVUELVE) * em[q].y * il); hx = w * em[q].x * il; hz = w * ez * il;   /* hacia el emisor: arriba (con algo de luz envolvente) y de lado */
+                for (d = 0; d < LUZ_NDIR; d++) { const float v = hx * CS[d][0] + hz * CS[d][1]; if (v > 0.0f) sd[d] += v; }
+                ws += w; cr += w * em[q].c[0]; cg += w * em[q].c[1]; cz += w * em[q].c[2];
+            }
+            if (ws > 0.004f) {
+                const float ic = 1.0f / ws, fl = tb * TUNEL_SUMA * 256.0f; uint32_t *o = lt + b * LUZ_NCL, col, m;
+                col = (uint32_t)(cr * ic) << 16 | (uint32_t)(cg * ic) << 8 | (uint32_t)(cz * ic);
+                wu *= TUNEL_ARRIBA; wu = wu > 1.0f ? 1.0f : wu;
+                o[0] = m = luz_mul(col, (uint32_t)(fl * wu));
+                for (d = 0; d < LUZ_NDIR; d++) {                /* de lado poco (mira bastante arriba) y mucho */
+                    float a = 0.85f * wu + 0.5f * TUNEL_LADO * sd[d], c = 0.35f * wu + 0.9f * TUNEL_LADO * sd[d];
+                    a = a > 1.0f ? 1.0f : a; c = c > 1.0f ? 1.0f : c;
+                    m |= o[1 + d] = luz_mul(col, (uint32_t)(fl * a)); m |= o[1 + LUZ_NDIR + d] = luz_mul(col, (uint32_t)(fl * c));
+                }
+                if (m & 0xFCFCFCu) { for (m = 0, d = 0; d < LUZ_NCL; d++) m = m * 31u + o[d]; la[b] = m | 1u; }   /* (firma de lo que se suma; lo que no llega a 4 / 255 no se ve) */
+                fb = fa * tb * TUNEL_FRANJA * wu; fs = 1.0f;
+            }
             fa *= 1.0f - tb * (1.0f - TUNEL_OSCURO);
         }
         fg = 1.0f + TUNEL_SALIDA * tun_sal * (1.0f - tb);       /* (saliendo del tunel: deslumbre) */
-        if (!lu) { fa = 1; fb = fs = 0; sv = 0; fg = 1; }
+        if (!lu) { fa = 1; fb = fs = 0; sv = 0; fg = 1; la[b] = 0; }
+        (void)fs;
         lf[b] = (uint16_t)(fb * 256.0f + 0.5f);
-        la[b] = fs > 0.004f ? luz_mul(TUNEL_COLOR, (uint32_t)(fs * 256.0f)) : 0;
         if (la[b] && !lf[b]) lf[b] = 1;                         /* (que se rehaga) */
-        if (lu && !dlv && !lf[b] && !ap_f[b] && la[b] == ap_l[b] && fabsf(fa * fg - ap_a[b]) < LUZ_EPS && fabsf(sv - ap_s[b]) < LUZ_EPS) {
+        if (lu && !dlv && lf[b] == ap_f[b] && la[b] == ap_l[b] && fabsf(fa * fg - ap_a[b]) < LUZ_EPS && fabsf(sv - ap_s[b]) < LUZ_EPS) {   /* (rama lamp2: tambien bajo una lampara, parado) */
             for (k = 0; k < LUZ_NCL; k++) {                     /* (igual que la ultima vez: se queda) */
                 cb[b * LUZ_NCL + k] = 0;
 #ifdef DIAG_SOMB
@@ -15508,6 +15628,16 @@ static void luz_aplica(void)
             nc += cb[j] != 0;
         }
     }
+#ifdef DIAG_LAMP
+    {   static int dn; int q;
+        if (tf > 0.0f && !(dn++ % 20)) {
+            printf("LAMP: s %.1f x %.2f tf %.2f ne %d somb %.2f %.2f", (double)(yo.s - s_etapa), (double)yo.x, (double)tf, ne, (double)somb_f[0], (double)somb_f[SOMB_N - 1]);
+            for (q = 0; q < ne; q++) printf(" [%.1f %.1f %.1f k %.2f]", (double)em[q].x, (double)em[q].y, (double)em[q].z, (double)em[q].k);
+            for (q = 0; q < LUZ_NB; q += 5) printf(" | b%d lf %u la %08x lt0 %06x lt9 %06x lb0 %u", q, (unsigned)lf[q], (unsigned)la[q], la[q] ? (unsigned)lt[q * LUZ_NCL] : 0, la[q] ? (unsigned)lt[q * LUZ_NCL + 9] : 0, (unsigned)(luz_lut_ant[q * LUZ_NCL] & 0x7FFF));
+            printf("\n");
+        }
+    }
+#endif
     luz_lut_ok = 1; luz_sucio = lu || pend;                    /* (Rev 3.9.12: hasta que la tabla llegue a la luz entera) */
 #ifdef DIAG_SOMB
     sb_ap++; sb_nc = nc; { sb_lb[0] = lb[4 * LUZ_NCL]; sb_lb[1] = lb[16 * LUZ_NCL]; sb_lb[2] = lb[28 * LUZ_NCL]; }
@@ -15522,9 +15652,12 @@ static void luz_aplica(void)
             uint32_t f, j, q;
             b = bn[p0 + i]; j = b * LUZ_NCL + cl[p0 + i];
             if (!(cb[j] & bit)) continue;
+#ifdef DIAG_MS
+            luz_dg_nv++;
+#endif
             f = (tab[j] & 0x7FFFu) + ((lf[b] * up[p0 + i]) >> 8); f = f > 512 ? 512 : f;   /* (lo de la tabla: = lb si cambio ahora) */
             q = luz_por(o0[i], f);
-            if (la[b]) q = luz_suma(q, luz_mul(la[b], up[p0 + i]));   /* la lampara, mas en lo que mira arriba */
+            if (la[b]) { const uint32_t c = lt[j]; if (c) q = luz_suma(q, j != b * LUZ_NCL ? c : luz_mul(c, ((uint32_t)up[p0 + i] * up[p0 + i]) >> 8)); }   /* el brillo de los emisores (lo que mira arriba, por vertice y al cuadrado: mas en lo horizontal, como un reflejo) */
             if (e->tipo == 1) v[i].c = (v[i].c & 0xFF000000u) | (q & 0xFFFFFFu);   /* (sin entorno: el color del vertice) */
             else { ofs[i] = q; v[i].c = luz_mul(c0, f > 256 ? 256 : f); }
         }
@@ -18906,7 +19039,7 @@ int main(int argc, char **argv)
         if (cex_n) coche_luces(ani.ban, estado != TITULO && (meta_pas ? meta.freno != 0 : fis_ok ? fis.freno_op != 0 : yo.freno_ant > 0.0f), estado != TITULO && ani.caliente);   /* car+38 != 0 (con la fisica del original coche_paso no toca freno_ant: los pilotos del freno no se encendian nunca) */
 #endif
 #ifdef LUCES_COCHE
-        if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) coche_reflejo(mod_coche, r_); else { coche_entorno(mod_coche); luz_aplica(); } }
+        if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) coche_reflejo(mod_coche, r_); else { coche_entorno(mod_coche); luz_aplica(mod_coche); } }
 #else
         if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) coche_reflejo(mod_coche, r_); else coche_entorno(mod_coche); }
 #endif
@@ -19334,9 +19467,10 @@ int main(int argc, char **argv)
                 sdma_dg_tr = sdma_dg_us = sdma_dg_max = sdma_dg_esp = sdma_dg_n = sdma_dg_b = sdma_dg_sq = 0;
                 if (variante == 5) printf("HAOBJMS: %u objetos, %u tri, %u vtx\n", (unsigned)ha_obj_n, (unsigned)ha_obj_tri, (unsigned)ha_obj_vtx);
 #ifdef LUCES_COCHE
-                printf("LUZMS: crono %d rayos %.3f ms aplica %.3f ms tramos %u mallas %u tri %u choques %u %u sin %u sombra %.2f %.2f %.2f tunel %.2f tabla %u busca %u seg %d libre %uK\n", crono, (double)(luz_us / 30000.0f), (double)(luz_us_ap / 30000.0f),
+                printf("LUZMS: crono %d rayos %.3f ms aplica %.3f ms tramos %u mallas %u tri %u choques %u %u sin %u sombra %.2f %.2f %.2f tunel %.2f tabla %u busca %u seg %d libre %uK vert %u emis %.1f\n", crono, (double)(luz_us / 30000.0f), (double)(luz_us_ap / 30000.0f),
                        (unsigned)(luz_dg_cand / 30), (unsigned)(luz_dg_mal / 30), (unsigned)(luz_dg_tri / 30), (unsigned)luz_dg_hit[0], (unsigned)luz_dg_hit[1], (unsigned)luz_dg_hit[2],
-                       (double)somb_f[0], (double)somb_f[SOMB_N / 2], (double)somb_f[SOMB_N - 1], (double)tun_f, (unsigned)luz_dg_tab, (unsigned)luz_dg_busca, somb_sg[0], ram_libre_kb());
+                       (double)somb_f[0], (double)somb_f[SOMB_N / 2], (double)somb_f[SOMB_N - 1], (double)tun_f, (unsigned)luz_dg_tab, (unsigned)luz_dg_busca, somb_sg[0], ram_libre_kb(), (unsigned)(luz_dg_nv / 30), (double)((float)luz_dg_ne / 30.0f));
+                luz_dg_nv = luz_dg_ne = 0;
                 luz_us = luz_us_ap = luz_dg_tab = luz_dg_busca = luz_dg_mal = luz_dg_tri = luz_dg_cand = luz_dg_hit[0] = luz_dg_hit[1] = luz_dg_hit[2] = 0;
 #endif
                 printf("SALTOMS: nivel %.2f trabajo %.2f ms TA %u lejano %d\n", (double)salto_q, (double)salto_trab, (unsigned)salto_ta, (int)lejos);
