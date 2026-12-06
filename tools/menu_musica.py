@@ -390,6 +390,8 @@ def anade(D, img):
     from modelo import textura_dc
     pon_tema(sitio(D))
     pm = D.p('MUSICA2'); vram0 = D.pan[pm][7]
+    if D.pan[pm][9]:                                    # (la tarjeta 15, detras de esta: tools/menu_tema.py)
+        raise SystemExit('el MENU.DAT lleva la tarjeta 15 de la lista 2: quitala antes (tools/menu_tema.py --quita) y ponla despues')
     quitadas = quita(D)
     art = genera(D, img)
     t0, nt0 = D.pan[pm][5], D.pan[pm][6]

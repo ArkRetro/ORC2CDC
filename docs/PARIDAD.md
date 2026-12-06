@@ -10952,3 +10952,66 @@ Coche: menu 8382 vertices / 970 mallas / 5568 de entorno; ligero 6320 / 808 / 39
 Queda: el fantasma en carrera y una VMU con color guardado del 550, sin ver; lineas de panel por color de vertice, sin
 hacer; el nombre de las listas va estrechado; el arreglo de los volumenes cambia tambien la sombra por volumen del
 coche (vista en la salida, no medida).
+## Tarjeta KNIGHT RIDER en la radio del Mod: la 15 de la lista 2 (rama kitt-mus, 2026-12-06; DESVIACION pedida)
+
+DESVIACION pedida: una tarjeta mas en el selector de musica del Mod con una cancion del usuario (un mp3 de 278,5 s; es
+material suyo: no va al repositorio). Es el **tema 30**, la tarjeta 15 de la lista 2, detras de ALL I WANT (tema 28) y
+SPLASH WAVE REMASTER (tema 29): pista `MUS72.ADP` (el tema entero) y avance `MUS73.ADP`. Guiado por datos: el menu solo
+la ofrece si la pantalla MUSICA2 de MENU.DAT lleva la marca `TM15` en su segundo campo libre (y la `SWR2` de la 14 en
+el primero); sin ella todo como antes (14 tarjetas, o 13; la clasica no cambia). Siempre libre y sin relacion con el
+coche: **no hay ningun mecanismo de tema por coche** (la pantalla de musica no mira la ficha; `tools/prueba_musica.py`
+lo comprueba) y al elegir el Firebird la musica abre donde siempre (lista 0, SPLASH WAVE; captura).
+
+- **Herramienta** `tools/menu_tema.py <MENU.DAT de entrada> <dir de salida> [--cancion x.mp3] [--nombre ..] [--etiqueta ..]
+  [--artista ..] [--avance-ini 40] [--maqueta x.png] [--quita]`: parche de MENU.DAT como tools/menu_musica.py (usa su
+  lector / escritor). Anade dos texturas al final de las de MUSICA2 (atlas de textos 512 x 64 ARGB4444, 64 KB, y la
+  caratula 64 x 64 ARGB1555, 8 KB), siete sprites al final de la tabla, las piezas de los cuadros 579 / 580 del carrusel
+  MUSICA_L2 y 1540..1704 del titulo MUSICA_T2 y los tramos TEMA14 y MUEVE1314 (579 -> 580). Repetible (dos pasadas, el
+  mismo fichero byte a byte); `--quita` deja las tablas como estaban (el fichero, 32 bytes de relleno mas largo).
+  **Orden con los otros parches**: tools/menu_musica.py (la tarjeta 14) ANTES que este (con la 15 puesta se niega; se
+  quita, se pasa y se vuelve a poner); tools/menu_coche.py antes o despues: comprobado que conmutan (mismo fichero
+  byte a byte en los dos ordenes). Si otro parche anade sprites detras de los de esta tarjeta, `--quita` y la segunda
+  pasada fallan con un aviso (los sprites de la tarjeta tienen que ser los ultimos): en ese caso, este el ultimo.
+- **Arte**, compuesto por la herramienta, sin imagenes de fuera: rotulo "KNIGHT RIDER", pastilla roja "SYNTHWAVE REMIX",
+  tira "KNIGHT RIDER - REBORN SYNTH -" y visor de la radio alternando "KNIGHT RIDER" / "(SYNTHWAVE REMIX)" / "REBORN
+  SYNTH" cada 55 cuadros (tres textos: el titulo dura 165 cuadros, no 110), todo con la fuente 14 del propio MENU.DAT;
+  la caratula es la caja de CD del tema 11 (su sprite del original, sin textura nueva) con un dibujo procedural encima
+  (fondo negro y una barra roja de escaner de 8 segmentos con su estela; 64 x 64 estirada a 119 x 120); icono y rotulo
+  de la lista los de la lista 2; 15 puntos de lista con el encendido en el ultimo.
+- **Audio**: como SPLASH WAVE REMASTER (ffmpeg a PCM 44,1 kHz estereo, tools/c/musica.c a ADPCM de Yamaha, ganancia
+  hasta -13,6 dBFS RMS sin pasar el pico de -0,5: +2,1 dB). MUS72.ADP 12.282.624 B (278,52 s); MUS73.ADP 1.146.600 B
+  (26 s desde el segundo 40, fundidos de 1,5 s). Pistas 72 / 73: libres en el original y en el Mod.
+- **Codigo**: comun/musica.h (`MUSICA_TEMA_EXTRA2` 30, `MUSICA_PISTA_EXTRA2` 72, `MUSICA_AVANCE_EXTRA2` 73,
+  `MUSICA_MARCA_EXTRA2`, `MUSICA_ES_EXTRA`), comun/musica.c (las tres conversiones tema <-> pista) y comun/menu.c:
+  `N_TEMAS 31` y una entrada mas en `DESBLOQ_TEMA`; `TEMAS_LISTA[2] = 15` con las dos marcas; `tema_libre`, `pon_musica`,
+  `menu_pista` (devuelve la pista 72) y `menu_entra` (la vuelve a tema 30 al volver al menu; sin la tarjeta, al 0).
+  demo/main.c sin tocar (`NPISTAS` sigue en 29: los temas de mas no dependen de el). Revisado lo que depende del numero
+  de temas: **ALEATORIO (Y)** sigue como el original (`(rand & 0x1F) * 27 >> 5` = 0..26): no saca ninguna de las tres
+  tarjetas de mas; **VMU**: el tema elegido no se guarda (solo vive en la sesion), asi que un guardado antiguo vale
+  igual; **Salon de musica**: lista las pistas de SALON.DAT, no los temas del selector: sin cambio (la tarjeta no se
+  compra ni aparece alli); **meta / cambio de etapa**: la carrera no vuelve a pedir la musica (solo `musica_pon_una`
+  de la meta con su pista): sin cambio; **OUTRUN2SP** (frontal de recreativa, comun/fsp.c): tiene su propia lista
+  (MUSX de SPFE.DAT): la tarjeta NO esta alli.
+- **VRAM** (Flycast, pantalla de musica en la lista 2, `pvr_mem_available` con un registro de prueba): **145 KB libres**
+  con la tarjeta frente a 217 KB sin ella (72 KB: el atlas de textos no entra en las paletas del menu). En la lista 0
+  quedan 451 KB y en la 1, 161 KB (las tres cifras con el coche 3D ya fuera de la VRAM en la lista 2, como antes de la
+  tarjeta). La tabla de MENU.DAT dice 1008 KB para MUSICA2 (936 antes); OJO: esa cifra ya venia corta (las texturas
+  de MUSICA2 del MENU.DAT del Mod suman 1098 KB en el fichero, 1170 con la tarjeta): no se ha tocado.
+- **Comprobado sin emulador** (`tools/prueba_musica.py <MENU.DAT> --tema15 MUS72.ADP --avance MUS73.ADP --cancion x.mp3`,
+  puesta al dia: fallaba desde N_TEMAS 30): la tarjeta con sus piezas, tramos y texturas; las 12 del original, ALL I
+  WANT y SPLASH WAVE siguen; el cursor da el tema 30; MUS72 decodificado como el AICA dura lo que la cancion y
+  correlaciona 0,9998 con ella (minimo 0,9998 por ventanas de 30 s); MUS73 = la cancion desde 40,0 s (0,9998).
+- **Verificado SOLO en Flycast** (menu real con licencia nueva, OUTRUN; audio con SDL_AUDIODRIVER=disk). Binario de
+  entrega: "menu: lista 2 de la musica con 15 temas"; la tarjeta se ve con sus tres textos del visor, el tope a la
+  derecha, ida y vuelta a la 14; el avance suena al llegar (correlacion con MUS73 1,00 frente a 0,13 / 0,11 de MUS71 /
+  MUS60); A: "musica: MUS72.ADP" y en la carrera (Dino, gas pisado, con motor y voces) correlacion 0,61-0,72 con
+  MUS72 frente a <= 0,11 con MUS70 / MUS27. **RAM libre al arrancar 456K** (457K antes), "VOZ: VOCES.DAT, 35 muestras",
+  sin "Out of memory". Con `-DPRUEBA_PILOTO_MENU -DPRUEBA_COCHES_TODOS` y el Firebird elegido: la musica sigue sin
+  corte en el cambio de etapa ("CURSO: etapa 0 liberada" y la lectura de SEG05): 13 ventanas de 4 s seguidas desde
+  30 s antes hasta 25 s despues, correlacion 0,83-0,93 con MUS72 y la posicion en la pista avanzando 4 s por ventana
+  (46 s -> 94 s), 1,9 s de silencios de la emulacion en 55 s.
+- **No probado / queda**: consola real y otros emuladores; INFARTO, CONTRARRELOJ y COAST 2 COAST con esta tarjeta (usan
+  la misma pantalla); la meta y el final con MUS72 sonando; la pista entera hasta su vuelta al principio (278 s);
+  el paso opcional de tools/regenera.py / el programa de Windows (no se ha anadido: la herramienta se llama a mano).
+  Al pasar de la tarjeta 12 a ALL I WANT desde la izquierda sigue sin sonar su tema (fallo ya anotado, no es de esta
+  tarjeta).
