@@ -10787,7 +10787,8 @@ las medidas del Firebird de 3a generacion**: largo 4,870 m, ancho de carroceria 
 1,270 m. El STL es un juguete (ancho / largo 0,47): con un solo factor saldria de 2,06 m de ancho y 1,50 de alto, asi
 que SE DEFORMA (x 0,895 en ancho y x 0,844 en alto respecto al largo; `--uniforme` no lo hace). Queda la batalla en
 2,43 m (real 2,565: el STL la trae corta) y los pasos de rueda algo ovalados (detras van las ruedas del juego, redondas).
-(3) Mitad x >= 0 (el coche es simetrico; la otra mitad es su espejo), rejilla de 2 cm, fuera lo que no se ve desde las
+(3) Mitad x >= 0 (el coche es simetrico; la otra mitad es su espejo), rejilla de 14 mm (solo para bajar a ~57.000
+triangulos; con la de 20 mm de la primera version las siluetas salian mas redondeadas: la forma la decide el colapso), fuera lo que no se ve desde las
 camaras del juego (tools/c/visible.c: 245 camaras; bajos, ejes, escape por el centro), materiales por zonas con el borde
 cortado en la malla y colapso de aristas con cuadricas (limites de material y plano de simetria sujetos). Normales
 suaves con aristas vivas a 45 grados; tiras voraces. Las normales de la pintura y los cristales NO son las de la malla
@@ -10796,11 +10797,11 @@ triangulos originales a menos de 4,5 cm de cada vertice que miran al mismo lado 
 - Presupuesto (Ferrari del Mod medidos: ligero 4214-5694 triangulos y 6543-9024 vertices por fuera, 1279-4083 vertices
   de entorno; menu 7540-9788 / 9538-12051 / 2054-5825). Fichero entero (con ruedas, luces y habitaculo), bytes / mallas
   (= tiras) / vertices / triangulos de las tiras / vertices de entorno:
-    Firebird   menu 341568 / 1015 /  8439 /  6409 / 5629    ligero 273536 /  848 /  6286 / 4590 / 3937
+    Firebird   menu 353472 /  970 /  8382 /  6442 / 5568    ligero 288288 /  808 /  6320 / 4704 / 3967
     550 (12)   menu 513664 / 1101 / 12263 / 10061 / 4144    ligero 419168 / 1373 /  8552 / 5806 / 2311
     F40 (04)   menu 617632 / 1727 / 13331 /  9877 / 5825    ligero 538528 / 1830 / 10304 / 6644 / 4083
     Dino (13)  menu 577600 / 1254 / 14349 / 11841 / 5418    ligero 481056 / 1329 / 10605 / 7947 / 4000
-  (carroceria sola: 3354 triangulos en 737 tiras el menu, 2318 en 526 el ligero; `--tri 3400 --tri-ligero 2350`). Por
+  (carroceria sola: 3326 triangulos en 691 tiras el menu, 2324 en 485 el ligero; `--tri 3400 --tri-ligero 2350`). Por
   debajo del 550 en todo menos en vertices de entorno (casi toda la carroceria es pintura con reflejo), que quedan por
   debajo de los del F40.
 - Las tiras salen cortas (1,6 vertices por triangulo): por eso el tope de triangulos es mas bajo que el de un Ferrari.
@@ -10850,8 +10851,8 @@ vertices por cuadro), `kit.brillo` / `kit.f0` en `coche_reflejo`, `robot_matrice
 
 **Medido (SOLO en Flycast: no emula el coste de relleno de la PVR ni la cache).** `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO
 -DDIAG_MS`, PALM, mismo recorrido: 575 Superamerica (COCHE01L, la gemela del 550; el 550 ya no esta en estos datos) dib
-22,1-25,5 ms, 35-40 fps; Firebird dib 19,0-22,2 ms, 39-41 fps. `luz_aplica` (LUZMS, medias de 30 cuadros): picos
-1,37-1,49 ms frente a 1,07-1,16 del 575 (mas vertices de entorno: 3937 frente a 3498); en el tunel de LASV hasta 2,4 ms
+22,1-25,5 ms, 35-40 fps; Firebird dib 19,0-22,1 ms, 39-40 fps. `luz_aplica` (LUZMS, medias de 30 cuadros): picos
+0,92-1,41 ms frente a 1,07-1,16 del 575 (mas vertices de entorno: 3937 frente a 3498); en el tunel de LASV hasta 2,5 ms
 (sin medida de un Ferrari en ese tunel en esta tanda; lamp2 dio 1,42 de media).
 RAM libre al arrancar con el binario de entrega (sin defines) y los datos del Mod con el Firebird: **457K** (como antes:
 el arranque carga el Testarossa; el codigo nuevo ocupa ~2 KB); "VOZ: VOCES.DAT, 35 muestras"; sin "Out of memory"
@@ -10873,3 +10874,7 @@ el STL al usuario (no puede ir en el paquete), guardar los COCHEnn.DAT / MENU.DA
 herramientas (numpy, scipy y Pillow ya van en el paquete; tools/c/visible.c compilado como visible.dll, que ya se usa
 para los Ferrari); tools/regenera.py tampoco lleva aun el paso (seria un paso opcional de extras/, como la tarjeta de
 SPLASH WAVE). (8) El sonido del motor y el tacometro son los del 550 (decision del usuario aparte).
+Cristales (tercera tanda): pintura fija 03060E y especular azul (8CA4D4 arriba, 3C4A6C en los costados) para que el
+contorno de las ventanillas se lea sobre la pintura negra. Pendiente de la cola del coordinador, SIN EMPEZAR: auditoria
+de paridad por modos (Salon, OUTRUN2SP, rankings, escenas de meta / final, Infarto, fantasma), 8 colores propios,
+lineas de panel por color de vertice, rotulo del producto y la tarjeta de musica nueva.
