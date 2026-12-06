@@ -22,7 +22,15 @@ void musica_nivel(float n);         /* volumen de la musica 0..1 (opcion de musi
 #define MUSICA_PISTA_EXTRA 70
 #define MUSICA_AVANCE_EXTRA 71
 #define MUSICA_MARCA_EXTRA 0x32525753u     /* 'SWR2' (detras de ALL I WANT; 'SWR1' es la de la clasica, en el 28) */
-int musica_pista_tema(int k);       /* pista de carrera del tema k del selector (k; el 28, la 67; el 29, la 70) */
-int musica_avance_tema(int k);      /* pista del avance del tema k (0x21 + k; el 29, la 71; el 28 no tiene) */
-int musica_tema_pista(int n);       /* al reves (la 67: el 28; la 70: el 29) */
+/* Otro tema de mas en el Mod (tools/menu_tema.py; docs/PARIDAD.md "Tarjeta KNIGHT RIDER"): el 30, la tarjeta 15 de la
+   lista 2, detras de la de arriba, solo si MENU.DAT lleva tambien su marca ('TM15' en el segundo campo libre de
+   MUSICA2). MUS72.ADP el tema y MUS73.ADP el avance. Siempre libre, para cualquier coche */
+#define MUSICA_TEMA_EXTRA2 30
+#define MUSICA_PISTA_EXTRA2 72
+#define MUSICA_AVANCE_EXTRA2 73
+#define MUSICA_MARCA_EXTRA2 0x35314D54u    /* 'TM15' */
+#define MUSICA_ES_EXTRA(k) ((k) == MUSICA_TEMA_EXTRA || (k) == MUSICA_TEMA_EXTRA2)   /* con tarjeta y avance propios */
+int musica_pista_tema(int k);       /* pista de carrera del tema k del selector (k; el 28, la 67; el 29, la 70; el 30, la 72) */
+int musica_avance_tema(int k);      /* pista del avance del tema k (0x21 + k; el 29, la 71; el 30, la 73; el 28 no tiene) */
+int musica_tema_pista(int n);       /* al reves (la 67: el 28; la 70: el 29; la 72: el 30) */
 #endif

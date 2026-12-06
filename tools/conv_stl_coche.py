@@ -1,0 +1,765 @@
+#!/usr/bin/env python3
+"""conv_stl_coche.py: un coche de un STL de impresion 3D (una malla maciza, sin colores ni texturas, con las ruedas
+fundidas) como COCHEnn.DAT / COCHEnnL.DAT del port, en la ficha de un Ferrari del Mod. DESVIACION pedida (el coche
+fantastico, un Pontiac Firebird de 3a generacion): docs/PARIDAD.md "KITT".
+
+Uso:
+  conv_stl_coche.py <stl> <salida> --ficha N --donante <dir> [--zonas zonas.json] [--largo 4.87] [--ancho 1.84]
+                    [--alto 1.27] [--uniforme] [--tri 3400] [--tri-ligero 2350] [--sin-interior] [--sin-tapacubos] [--llantas 0.45] [--param PARAM.DAT]
+    <stl>      STL binario: largo en Y (el morro hacia -Y), alto en Z, ancho en X (--gira: el morro hacia +Y)
+    <salida>   carpeta donde se escriben COCHEnn.DAT y (si el donante tiene ligero) COCHEnnL.DAT
+    --ficha    ficha del menu que se sustituye (0..14; nunca la 7, el taxi del Mod). Es el UNICO sitio donde se elige
+               el coche que desaparece: el modelo (car+0x11), y con el la fisica, el sonido del motor y el tacometro,
+               siguen siendo los del Ferrari de esa ficha (COCHES.DAT no cambia)
+    --donante  carpeta con los COCHEnn.DAT / COCHEnnL.DAT de tools/conv_coche.py del Ferrari de esa ficha (los datos del
+               Mod de antes de sustituir): de ahi salen las ruedas (llanta, neumatico, pinza y discos, con su giro y su
+               direccion: piezas 4..11 de ANI1), la sombra plana, la tabla de ANI1 (balanceo y cabeceo) y el mapa de
+               entorno. NO debe ser la carpeta de salida (el fichero de salida ya no tiene las piezas del Ferrari)
+    --param    el PARAM.DAT (por defecto el de la carpeta del donante): de su tabla CAM1 sale el ojo de la vista
+               interior del modelo, alrededor del cual se hace el habitaculo (--sin-interior: sin el)
+  Repetible byte a byte: sin azar, sin fechas, sin orden de diccionarios dependiente de la ejecucion.
+
+Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del STL):
+ 1. Ejes del juego (x a los lados, y arriba, z hacia atras: el morro es -z) y RUEDAS del STL: el punto de contacto
+    de cada una (lo mas bajo), su centro y su radio (un circulo ajustado a la banda de rodadura por debajo de los
+    bajos) y su ancho. Se quitan los triangulos de dentro de ese cilindro y lo que queda dentro del paso de rueda
+    (el STL trae su propio paso con el eje y la suspension); el paso se tapa con un forro negro (medio cilindro y su
+    pared de dentro) y los bajos con una placa negra.
+ 2. ESCALA a las medidas reales: por defecto cada eje con su factor (largo 4,87 m, ancho de la carroceria sin
+    retrovisores 1,84 m, alto 1,27 m): el STL es un juguete (mas ancho y mas alto de lo que toca, ruedas grandes) y con
+    un solo factor saldria de 2,05 m de ancho y 1,50 de alto. --uniforme: un solo factor (el del largo), sin deformar.
+    Los pasos de rueda quedan algo ovalados (el eje z se estira mas que el y): detras van las ruedas del juego, redondas.
+ 3. Decimacion: mitad x >= 0 (el coche es simetrico: la otra mitad es su espejo, y el reflejo sale igual en los dos
+    lados), rejilla de 14 mm (stl_malla.agrupa: solo para bajar de 500.000 triangulos a ~80.000; la forma la decide el colapso), fuera lo que no se ve desde las camaras del juego (tools/c/visible.c,
+    las de tools/conv_coche.py y una vuelta alta; el forro, la placa y unas ruedas de bulto tapan), materiales por
+    zonas con el borde cortado en la malla (stl_malla.zonas) y colapso de aristas con cuadricas hasta el presupuesto.
+ 4. Materiales (el STL no trae color): pintura (CEX2 tipo 2, ranura 0: mapa de entorno + pintura por la luz, como la
+    carroceria de los Ferrari: entra en coche_color, coche_entorno / coche_reflejo y luz_aplica), cristales tintados
+    opacos (tipo 2 sin ranura: reflejo mas fuerte sobre negro), panel de pilotos ahumado, negro mate (forros, placa).
+    Luces: rejillas de puntos rojos tras el panel trasero (G_NOCHE / G_FRENO), faros del parachoques (lentes y G_FARO),
+    la matricula trasera (una textura de 128x64 dibujada aqui: placa_rgba)
+    y el ESCANER rojo del morro (una tira aditiva de columnas cuyo color pone la demo en cada cuadro: bloque KIT1).
+ 5. Ruedas del donante escaladas al radio del STL, en los ejes y la via del STL (la cara de fuera de la llanta a ras
+    de la del STL); ANI1 con esos pivotes. Sombra plana del donante ajustada a la planta. Volumenes de sombra (SVL1) y
+    coche fantasma (GHO1): envolventes convexas de la carroceria por franjas de z y una por rueda.
+ 6. Habitaculo de la vista interior (pieza 13, G_INTERIOR) y volante de yugo (pieza 1), hechos aqui (el STL es macizo).
+
+Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como antes):
+  'KIT1', u32 palabras del bloque, u32 banderas (1: ocupantes ocultos en las vistas de fuera; 2: la pieza 1, el
+  volante, solo en la vista interior; 4: color fijo, el 1, sin el boton Y), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
+  columnas del escaner, f32 brillo y f32 f0 (el reflejo de este coche en coche_reflejo: x brillo, Fresnel de f0 a 1;
+  en los Ferrari 0,75 y 0,6: aqui la pintura es negra y lo que se ve es el reflejo); por malla {u32 malla, u32 primer vertice en la tabla, u32 ARGB encendido, u32 ARGB apagado};
+  por vertice {u8 canal, u8 ganancia} (relleno a 4). Canales: 0..31 columnas del escaner; 32..52 segmentos de los
+  tres digitos de la velocidad (centenas, decenas, unidades x 7: a b c d e f g); 64..79 barra de revoluciones;
+  96..111 lamparas que parpadean; 255 fijo encendido.
+"""
+import ctypes, json, os, struct, sys
+import numpy as np
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, TOOLS)
+import stl_malla as sm
+
+VT = [('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('u', '<f4'), ('v', '<f4'), ('c', '<u4')]
+LUZ = np.array([0.3, 0.8, 0.5]) / np.linalg.norm([0.3, 0.8, 0.5])      # la de tools/modelo.py
+G_PILOTOS, G_NOCHE, G_FRENO, G_FARO, G_DISCO, G_DISCO_CAL, G_INTERIOR = 1, 2, 3, 4, 5, 6, 7
+P_VOLANTE, P_PINZA, P_RUEDA, P_SOMBRA, P_INTERIOR = 1, 4, 8, 12, 13
+NODO_TRASERO = 0x20000
+MAT_PINTURA, MAT_CRISTAL, MAT_NEGRO, MAT_PILOTO = 0, 1, 2, 3
+KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO = 1, 2, 4
+TAXI = 7
+
+# Zonas por defecto: las del STL del encargo, en unidades del STL ya en los ejes del juego y centrado (x a los lados
+# desde el plano de simetria, y desde el suelo, z desde el centro de la caja a lo largo, el morro en -z). Medidas
+# sobre las vistas ortogonales del STL (rejilla cada 10 unidades). Otro STL: --zonas fichero.json con lo mismo.
+ZONAS = {
+    'zonas': [
+        {'nombre': 'parabrisas', 'mat': MAT_CRISTAL, 'vista': 'arriba', 'nmin': 0.2, 'prof': [33, 51],
+         'pol': [[-16.8, 0], [-16.8, 26.0], [-1.8, 21.8], [-1.8, 0]]},
+        {'nombre': 'techo', 'mat': MAT_CRISTAL, 'vista': 'arriba', 'nmin': 0.3, 'prof': [44, 51],
+         'pol': [[-0.9, 0.7], [-0.9, 21.3], [27.6, 19.9], [27.6, 0.7]]},
+        {'nombre': 'luneta', 'mat': MAT_CRISTAL, 'vista': 'arriba', 'nmin': 0.3, 'prof': [33, 51],
+         'pol': [[33.3, 0], [33.3, 22.7], [37.4, 23.5], [44.9, 26.4], [50.8, 26.85], [69.0, 24.35], [69.0, 0]]},
+        {'nombre': 'ventanilla', 'mat': MAT_CRISTAL, 'vista': 'lado', 'nmin': 0.5, 'prof': [22, 33.2],
+         'pol': [[-10.5, 34.8], [-10.5, 37.5], [1.2, 45.6], [20.3, 46.0], [20.6, 34.9]]},
+        {'nombre': 'pilotos', 'mat': MAT_PILOTO, 'vista': 'atras', 'nmin': 0.5, 'prof': [70, 90],
+         'pol': [[0, 24.8], [28.6, 24.8], [28.6, 33.2], [0, 33.2]]},
+    ],
+    # luces: cajas (h0, v0, h1, v1) en la vista; se pegan a la superficie de la malla final
+    'escaner': {'vista': 'frente', 'caja': [-8.6, 24.55, 8.6, 25.75], 'columnas': 8, 'periodo': 0.9,
+                'color': [255, 48, 16], 'halo': 1.3},
+    'faros': {'vista': 'frente', 'lentes': [[7.0, 16.45, 12.6, 17.95, 'blanco'], [13.3, 16.45, 19.1, 17.95, 'blanco'],
+                                           [19.8, 16.45, 25.1, 17.95, 'ambar']]},
+    'pilotos': {'vista': 'atras', 'rejillas': [[3.5, 25.6, 27.8, 32.4]], 'filas': 6},
+    # matricula trasera (placa americana de 30,5 x 15,2 cm) centrada en su hueco del parachoques; delante no lleva
+    'matricula': {'vista': 'atras', 'centro': [0.0, 19.1], 'ancho': 0.305, 'alto': 0.152,
+                  'arriba': 'BLOSTE', 'grande': 'KNIGHT', 'mes': 'MAY', 'ano': '19 82'},
+}
+
+# ------------------------------------------------------------------ ORD7
+def lee_ord7(ruta):
+    with open(ruta, 'rb') as f: d = f.read()
+    if d[:4] != b'ORD7': raise SystemExit('%s no es un modelo ORD7' % ruta)
+    h = struct.unpack('<13I', d[4:56]); nm, nv, nr, pr, nt = h[:5]; o = 56
+    tex = [struct.unpack('<6I', d[o + 24 * k:o + 24 * k + 24]) for k in range(nt)]; o += 24 * nt
+    mall = [struct.unpack('<4f2Iii', d[o + 32 * k:o + 32 * k + 32]) for k in range(nm)]; o += 32 * nm
+    v = np.frombuffer(d[o:o + nv * 24], VT); o += nv * 24
+    e = d[o:o + nr * pr * 4]; o += nr * pr * 4 + h[10] * 32 + h[11] * 64
+    R = dict(tex=tex, mall=mall, v=v, ini=h[5:10], blob=d[(o + 31) & ~31:])
+    if e[:4] != b'CEX2' or pr != 1: raise SystemExit('%s: sin CEX2 (no es un coche de tools/conv_coche.py)' % ruta)
+    w = struct.unpack('<5I', e[4:24]); p = 24
+    R['col'] = np.frombuffer(e[p:p + 32 * w[1]], '<u4').reshape(-1, 8); p += 32 * w[1]
+    R['esp'] = {}
+    for k in range(w[2]):
+        mk, tipo, ran, fijo, v0 = struct.unpack('<IIiII', e[p + 20 * k:p + 20 * k + 20]); R['esp'][mk] = (tipo, ran, fijo, v0)
+    p += 20 * w[2]
+    R['vd'] = np.frombuffer(e[p:p + 4 * w[3]], '<u4'); p += 4 * w[3]
+    R['grp'] = {int(a): int(b) for a, b in np.frombuffer(e[p:p + 8 * w[4]], '<u4').reshape(-1, 2)}; p += 8 * w[4]
+    if e[p:p + 4] == b'SVL1':
+        n = struct.unpack('<I', e[p + 4:p + 8])[0]; p += 8
+        for _ in range(n): a, b = struct.unpack('<2I', e[p:p + 8]); p += 8 + 12 * a + 12 * b
+    if e[p:p + 4] != b'ANI1': raise SystemExit('%s: sin ANI1' % ruta)
+    R['ani'] = struct.unpack('<I6f', e[p + 8:p + 36]); R['pz'] = np.frombuffer(e[p + 36:p + 36 + 240], '<f4').reshape(12, 5).copy()
+    return R
+
+class Sal:
+    """el modelo que se escribe: texturas y mallas (tiras) con lo de CEX2 / KIT1 de cada una"""
+    def __init__(s): s.tex = []; s.mallas = []; s._tk = {}
+    def textura(s, clave, w, h, fmt, lista, datos):
+        if clave not in s._tk:
+            datos = datos + b'\0' * (-len(datos) % 32); s._tk[clave] = len(s.tex); s.tex.append((w, h, fmt, lista, datos))
+        return s._tk[clave]
+    def textura_rgba(s, clave, a, lista, fmt, extra=0):
+        import modelo
+        return s.textura(clave, a.shape[1], a.shape[0], fmt | extra, lista, modelo.codifica16(a, fmt))
+    def malla(s, lista, tex, P, c, uv=None, pieza=0, bits=0, esp=None, N=None, vd=None, grupo=0, kit=None):
+        """esp: (tipo, ranura, fijo); N: normales hacia fuera (o vd: las palabras ya hechas del donante);
+        kit: (canales, ganancias, ARGB encendido, ARGB apagado)"""
+        P = np.asarray(P, np.float64).reshape(-1, 3); n = len(P)
+        v = np.zeros(n, VT); v['x'], v['y'], v['z'] = P[:, 0], P[:, 1], P[:, 2]
+        if uv is not None: uv = np.asarray(uv, np.float64); v['u'], v['v'] = uv[:, 0], uv[:, 1]
+        v['c'] = c
+        if esp is not None and vd is None:
+            Nn = -np.asarray(N, np.float64)                     # (CEX2 guarda la normal hacia dentro: coche_cab_cex)
+            luz = 0.7 + 0.3 * np.clip(np.abs(Nn @ LUZ), 0, 1)
+            q = np.round(Nn * 127).astype(np.int8).view(np.uint8).astype(np.uint32)
+            vd = q[:, 0] | (q[:, 1] << 8) | (q[:, 2] << 16) | (np.round(luz * 255).astype(np.uint32) << 24)
+        s.mallas.append(dict(lista=lista, tex=tex, v=v, nodo=(pieza << 8) | bits, esp=esp, vd=vd, grupo=grupo, kit=kit,
+                             orden=len(s.mallas)))
+    def bytes(s, colores, svl, ani, gho, kit_ban=0, kit_periodo=0.9, kit_col=0, brillo=1.0, f0=0.55):
+        M = sorted(s.mallas, key=lambda m: (m['lista'], m['tex'], m['orden']))
+        inicio = [sum(1 for m in M if m['lista'] < l) for l in range(5)]
+        nv = sum(len(m['v']) for m in M)
+        recs = []; vd = []; grs = []; km = []; kv = []
+        for k, m in enumerate(M):
+            if m['grupo']: grs.append((k, m['grupo']))
+            if m['esp'] is not None:
+                recs.append((k, m['esp'][0], m['esp'][1], m['esp'][2], len(vd))); vd.extend(int(x) for x in m['vd'])
+            if m['kit'] is not None:
+                ca, ga, on, off = m['kit']; km.append((k, len(kv), on, off)); kv.extend(zip(ca, ga))
+        e = [b'CEX2', struct.pack('<5I', 8, len(colores), len(recs), len(vd), len(grs))]
+        for c in colores: e.append(struct.pack('<8I', *c))
+        for r in recs: e.append(struct.pack('<IIiII', *r))
+        e.append(struct.pack('<%dI' % len(vd), *vd))
+        for g in grs: e.append(struct.pack('<2I', *g))
+        e += [svl, ani, gho]
+        if kit_ban or km:
+            t = b''.join(struct.pack('<4I', *x) for x in km) + b''.join(struct.pack('<2B', int(a), int(b)) for a, b in kv)
+            t += b'\0' * (-len(t) % 4)
+            e.append(b'KIT1' + struct.pack('<4IfI2f', 9 + len(t) // 4, kit_ban, len(km), len(kv), kit_periodo, kit_col, brillo, f0) + t)
+        e = b''.join(e); assert len(e) % 4 == 0
+        out = [b'ORD7', struct.pack('<13I', len(M), nv, len(e) // 4, 1, len(s.tex), *inicio, 0, 0, 0)]
+        off = 0
+        for (w, h, fmt, lista, datos) in s.tex: out.append(struct.pack('<6I', w, h, fmt, lista, off, len(datos))); off += len(datos)
+        i0 = 0
+        for m in M:
+            P = np.stack([m['v']['x'], m['v']['y'], m['v']['z']], 1).astype(np.float64)
+            lo, hi = P.min(0), P.max(0); cc = (lo + hi) * 0.5; rad = float(np.sqrt(((P - cc) ** 2).sum(1).max()))
+            out.append(struct.pack('<4f2Iii', cc[0], cc[1], cc[2], rad, i0, len(P), m['tex'], m['nodo'])); i0 += len(P)
+        for m in M: out.append(m['v'].tobytes())
+        out.append(e)
+        b = b''.join(out); b += b'\0' * (-len(b) % 32)
+        return b + b''.join(t[4] for t in s.tex), dict(mallas=len(M), vertices=nv, cex=len(recs), vd=len(vd),
+                                                       tex=sum(len(t[4]) for t in s.tex), kit=len(kv))
+
+# ------------------------------------------------------------------ ruedas del STL
+def ruedas_stl(V, F):
+    """las cuatro ruedas (unidades del STL, ejes del juego): por cuadrante (signo de x y de z) el contacto con el
+    suelo, el circulo de la banda de rodadura (centro z, y; radio) y el ancho (x de dentro y de fuera). Devuelve
+    {'r', 'y', 'x0', 'x1', 'z': (delante, detras)} con la media de los dos lados"""
+    alto = V[:, 1].max() - V[:, 1].min(); y0 = V[:, 1].min(); res = {}
+    N, _ = sm.normales_cara(V, F)
+    for sz in (-1, 1):
+        zs = []; rs = []; ys = []; x0s = []; x1s = []
+        for sx in (-1, 1):
+            m = (V[:, 0] * sx > 0) & (V[:, 2] * sz > 0)
+            suelo = m & (V[:, 1] < y0 + 0.004 * alto)
+            if suelo.sum() < 8: raise SystemExit('no se encuentra la rueda (%d, %d): --ruedas r,y,x0,x1,zd,zt' % (sx, sz))
+            zc = float(np.median(V[suelo, 2])); xa = np.abs(V[suelo, 0]); xi, xo = float(xa.min()), float(xa.max())
+            # banda de rodadura: lo mas bajo por franja de z, hasta donde empieza la carroceria (un salto en y)
+            mm = m & (np.abs(V[:, 0]) >= xi) & (np.abs(V[:, 0]) <= xo)
+            Z = V[mm, 2]; Y = V[mm, 1]; paso = 0.004 * alto * 4; pts = []
+            for k in range(1, 60):
+                for sg in (-1, 1):
+                    a = zc + sg * (k - 1) * paso; q = (Z >= min(a, a + sg * paso)) & (Z < max(a, a + sg * paso))
+                    if q.any(): pts.append((a + sg * paso * 0.5, float(Y[q].min())))
+            pts = np.array(sorted(pts)); pts = pts[(pts[:, 1] < y0 + 0.14 * alto) & (pts[:, 1] > y0 + 0.015 * alto)]   # (sin el plano de apoyo)
+            A = np.stack([2 * pts[:, 0], 2 * pts[:, 1], np.ones(len(pts))], 1); b = (pts ** 2).sum(1)
+            (cz, cy, k3), *_ = np.linalg.lstsq(A, b, rcond=None); r = float(np.sqrt(k3 + cz * cz + cy * cy))
+            # afinado: las caras de la banda (normal radial hacia fuera; el forro del paso mira hacia dentro)
+            C = V[F].mean(1); lado = (C[:, 0] * sx >= xi) & (C[:, 0] * sx <= xo)
+            for _ in range(4):
+                dy = C[:, 1] - cy; dz = C[:, 2] - cz; dd = np.hypot(dy, dz)
+                q = lado & (dd > r * 0.9) & (dd < r * 1.06) & ((N[:, 1] * dy + N[:, 2] * dz) > 0.8 * dd) & (C[:, 1] > y0 + 0.015 * alto)
+                if q.sum() < 20: break
+                A = np.stack([2 * C[q, 2], 2 * C[q, 1], np.ones(q.sum())], 1); bb = C[q, 2] ** 2 + C[q, 1] ** 2
+                (cz, cy, k3), *_ = np.linalg.lstsq(A, bb, rcond=None); r = float(np.sqrt(k3 + cz * cz + cy * cy))
+            # ancho: la banda de rodadura (dentro) y lo mas saliente del flanco (fuera)
+            dd = np.hypot(C[:, 1] - cy, C[:, 2] - cz)
+            q = (dd < r * 1.02) & (C[:, 0] * sx > 0) & (np.abs(N[:, 0]) < 0.3) & (dd > r * 0.95) & (C[:, 1] < cy)
+            xi2 = xi                                             # (el apoyo, plano en un STL de impresion, da el ancho de la banda)
+            q = (dd < r * 0.9) & (C[:, 0] * sx > xi2)
+            xo2 = float(np.percentile(np.abs(V[F[q]][:, :, 0]), 99.5))
+            zs.append(cz); rs.append(r); ys.append(cy); x0s.append(xi2); x1s.append(xo2)
+        res[sz] = (np.mean(zs), np.mean(rs), np.mean(ys), np.mean(x0s), np.mean(x1s))
+    return dict(z=(res[-1][0], res[1][0]), r=float(np.mean([res[-1][1], res[1][1]])), y=float(np.mean([res[-1][2], res[1][2]])),
+                x0=float(np.mean([res[-1][3], res[1][3]])), x1=float(np.mean([res[-1][4], res[1][4]])))
+
+def quita_ruedas(V, F, W):
+    """fuera los triangulos de las ruedas y del paso de rueda del STL; devuelve V, F y, por eje, el radio del paso
+    (la abertura del guardabarros: la menor distancia al eje de lo que queda por fuera de la rueda)"""
+    C = V[F]; ra = []
+    for zc in W['z']:
+        dv = np.hypot(V[:, 1] - W['y'], V[:, 2] - zc)
+        fuera = (np.abs(V[:, 0]) > W['x1'] + 0.01 * W['r']) & (V[:, 1] > W['y']) & (dv > W['r'] * 1.02) & (dv < W['r'] * 1.6)
+        ra.append(float(dv[fuera].min()) + 0.02 * W['r'] if fuera.any() else W['r'] * 1.1)
+    for zc, r in zip(W['z'], ra):
+        C = V[F]; d = np.hypot(C[:, :, 1] - W['y'], C[:, :, 2] - zc)
+        den = (d.max(1) < r) & (np.abs(C[:, :, 0]).max(1) < W['x1'] + 0.03 * W['r'])
+        F = F[~den]
+    V, F = sm.compacta(V, F)
+    return V, F, ra
+
+def forros(W, ra, suelo_y, n=12):
+    """el forro negro de cada paso de rueda de la mitad x >= 0 (unidades del STL): la parte del cilindro del paso que
+    queda por encima de los bajos, de la pared de dentro a la cara de fuera de la rueda, y su pared de dentro.
+    Devuelve (V, F)"""
+    Vs = []; Fs = []
+    xi = W['x0'] - 0.1 * W['r']; xo = W['x1'] + 0.02 * W['r']
+    for zc, r in zip(W['z'], ra):
+        h = (suelo_y - W['y']) / r
+        a0 = np.arcsin(np.clip(h, -1, 1)); angs = np.linspace(a0, np.pi - a0, n + 1)
+        b = len(Vs) and sum(len(v) for v in Vs)
+        P = [(x, W['y'] + r * np.sin(a), zc + r * np.cos(a)) for a in angs for x in (xi, xo)]
+        P.append((xi, W['y'] + r * np.sin(a0), zc))
+        Vs.append(np.array(P)); c = 2 * (n + 1)
+        for i in range(n):
+            Fs.append((b + 2 * i, b + 2 * i + 1, b + 2 * i + 3)); Fs.append((b + 2 * i, b + 2 * i + 3, b + 2 * i + 2))
+            Fs.append((b + c, b + 2 * i + 2, b + 2 * i))
+    return np.vstack(Vs), np.array(Fs, np.int64)
+
+def placa(V, W, suelo_y):
+    """placa negra de los bajos de la mitad x >= 0 (unidades del STL): del centro a la pared de dentro de los pasos de
+    rueda, a la altura de los bajos, entre los extremos de los pasos. Devuelve (V, F)"""
+    xi = W['x0'] - 0.1 * W['r']; z0 = W['z'][0] - W['r'] * 1.4; z1 = W['z'][1] + W['r'] * 1.4; y = suelo_y + 0.02 * W['r']
+    return np.array([(0, y, z0), (xi, y, z0), (xi, y, z1), (0, y, z1)], float), np.array([(0, 1, 2), (0, 2, 3)], np.int64)
+
+# ------------------------------------------------------------------ lo que se ve
+def _mira(ojo, punto):
+    f = np.array(punto, float) - ojo; f /= np.linalg.norm(f)
+    r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f)
+    M = np.zeros((4, 4))
+    M[:3, 0] = r / 0.75; M[:3, 1] = u / 0.5625; M[:3, 2] = f; M[:3, 3] = f
+    M[3, 0] = -(ojo @ r) / 0.75; M[3, 1] = -(ojo @ u) / 0.5625; M[3, 2] = M[3, 3] = -(ojo @ f)
+    return M.astype(np.float32)
+
+def camaras():
+    """las del juego (tools/conv_coche.py camaras: seleccion, carrera con deriva, vuelta baja) y dos vueltas mas (alta
+    y rasante) y la cenital"""
+    C = []
+    for k in range(48): a = 2 * np.pi * k / 48; C.append(_mira(np.array([6 * np.sin(a), 1.4, 6 * np.cos(a)]), [0, 0.2, 0]))
+    for a in np.radians(np.arange(-100, 101, 10)):
+        for h, d in ((2.4, 6.5), (1.9, 6.5), (2.9, 6.5), (2.4, 4.5)):
+            o = np.array([d * np.sin(a), h, d * np.cos(a)]); C.append(_mira(o, -o * 0.9 + np.array([0, 1.1, 0])))
+    for k in range(32): a = 2 * np.pi * k / 32; C.append(_mira(np.array([7 * np.sin(a), 0.9, 7 * np.cos(a)]), [0, 0.4, 0]))
+    for k in range(32): a = 2 * np.pi * k / 32; C.append(_mira(np.array([5 * np.sin(a), 4.5, 5 * np.cos(a)]), [0, 0.5, 0]))
+    for k in range(32): a = 2 * np.pi * k / 32; C.append(_mira(np.array([8 * np.sin(a), 0.45, 8 * np.cos(a)]), [0, 0.5, 0]))
+    C.append(_mira(np.array([0.01, 9.0, 0.0]), [0, 0, -0.01]))
+    return np.array(C, np.float32)
+
+def visibles(V, F, Vt=None, Ft=None, res=(1600, 1200)):
+    """mascara de los triangulos de (V, F) que ganan algun pixel desde alguna camara; (Vt, Ft): lo que ademas tapa"""
+    import nativo
+    lib = nativo.lib('visible')
+    T = V[F].reshape(-1, 9)
+    if Ft is not None and len(Ft): T = np.vstack([T, Vt[Ft].reshape(-1, 9)])
+    T = np.ascontiguousarray(T, np.float32); op = np.ones(len(T), np.uint8); C = camaras()
+    cuenta = np.zeros(len(T), np.int32); f = ctypes.POINTER(ctypes.c_float)
+    lib.visibles(T.ctypes.data_as(f), len(T), op.ctypes.data_as(ctypes.POINTER(ctypes.c_ubyte)), C.ctypes.data_as(f),
+                 len(C), res[0], res[1], cuenta.ctypes.data_as(ctypes.POINTER(ctypes.c_int)))
+    return cuenta[:len(F)] > 0
+
+def crece(F, m, anillos):
+    """la mascara m de triangulos mas `anillos` anillos de vecinos (por vertice)"""
+    for _ in range(anillos):
+        v = np.zeros(F.max() + 1, bool); v[F[m].ravel()] = True
+        m = m | v[F].any(1)
+    return m
+
+def cilindro(x0, x1, y, z, r, n=16):
+    """rueda de bulto (tapa en el vaciado)"""
+    P = []; T = []
+    for i in range(n):
+        a = 2 * np.pi * i / n; P += [(x0, y + r * np.sin(a), z + r * np.cos(a)), (x1, y + r * np.sin(a), z + r * np.cos(a))]
+    P += [(x0, y, z), (x1, y, z)]
+    for i in range(n):
+        j = (i + 1) % n
+        T += [(2 * i, 2 * i + 1, 2 * j + 1), (2 * i, 2 * j + 1, 2 * j), (2 * n, 2 * i, 2 * j), (2 * n + 1, 2 * j + 1, 2 * i + 1)]
+    return np.array(P, float), np.array(T, np.int64)
+
+def junta(partes):
+    Vs = []; Fs = []; b = 0
+    for V, F in partes: Vs.append(V); Fs.append(F + b); b += len(V)
+    return np.vstack(Vs), np.vstack(Fs)
+
+# ------------------------------------------------------------------ superficie (para pegar las luces)
+def profundidad(V, F, vista, h, v):
+    """la superficie de la malla en el punto (h, v) de la vista: el valor del eje de la vista del triangulo mas
+    exterior que lo contiene (None si no hay)"""
+    eh, ev, ee, sg = sm.EJES[vista]
+    T = V[F]; a = T[:, 0][:, [eh, ev]]; b = T[:, 1][:, [eh, ev]]; c = T[:, 2][:, [eh, ev]]
+    p = np.array([h, v]); den = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    ok = np.abs(den) > 1e-12; den = np.where(ok, den, 1.0)
+    w1 = ((p[0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (p[1] - a[:, 1])) / den
+    w2 = ((b[:, 0] - a[:, 0]) * (p[1] - a[:, 1]) - (p[0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / den
+    ok &= (w1 >= -1e-9) & (w2 >= -1e-9) & (w1 + w2 <= 1 + 1e-9)
+    if not ok.any(): return None
+    d = T[:, 0, ee] + w1 * (T[:, 1, ee] - T[:, 0, ee]) + w2 * (T[:, 2, ee] - T[:, 0, ee])
+    return float((d[ok] * sg).max() * sg)
+
+def pega(V, F, vista, h, v, fuera):
+    """punto 3D de la superficie en (h, v) de la vista, `fuera` metros hacia el que mira"""
+    eh, ev, ee, sg = sm.EJES[vista]; d = profundidad(V, F, vista, h, v)
+    if d is None: return None
+    p = np.zeros(3); p[eh] = h; p[ev] = v; p[ee] = d + sg * fuera
+    return p
+
+# ------------------------------------------------------------------ la carroceria
+def prepara(ruta, cfg, largo=4.87, ancho=1.84, alto=1.27, uniforme=False, gira=False, celda=0.014, ruedas=None, zc_donante=0.0,
+            dice=print):
+    """del STL a la mitad x >= 0 en metros, sin ruedas, sin lo que no se ve y con materiales. Devuelve un dict:
+    V, F, M (la mitad), E (factores de escala), z0 (desplazamiento en z, unidades del STL), W (ruedas, unidades del
+    STL), ra (radio de los pasos), suelo (altura de los bajos, STL), Vn / Fn (forros y placa, metros, la mitad)"""
+    T = sm.lee_stl(ruta); V0, F = sm.suelda(T)
+    mn, mx = V0.min(0), V0.max(0); c = (mn + mx) * 0.5
+    sg = -1.0 if gira else 1.0
+    V = np.stack([-sg * (V0[:, 0] - c[0]), V0[:, 2] - mn[2], sg * (V0[:, 1] - c[1])], 1)   # (una rotacion: sin espejo)
+    dice('STL: %d triangulos, %d vertices; caja %.2f x %.2f x %.2f (ancho, alto, largo)' % (len(F), len(V), mx[0] - mn[0], mx[2] - mn[2], mx[1] - mn[1]))
+    if ruedas: W = dict(r=ruedas[0], y=ruedas[1], x0=ruedas[2], x1=ruedas[3], z=(ruedas[4], ruedas[5]))
+    else: W = ruedas_stl(V, F)
+    dice('ruedas del STL: radio %.3f, eje a %.3f del suelo, banda de x %.3f a %.3f, ejes en z %.3f y %.3f (batalla %.3f)'
+         % (W['r'], W['y'], W['x0'], W['x1'], W['z'][0], W['z'][1], W['z'][1] - W['z'][0]))
+    # medidas del STL: largo, alto y el ancho de la carroceria (por debajo del 60 % del alto: sin los retrovisores)
+    L = V[:, 2].max() - V[:, 2].min(); H = V[:, 1].max(); A = 2 * np.abs(V[V[:, 1] < 0.6 * H, 0]).max()
+    ez = largo / L
+    E = np.array([ez, ez, ez]) if uniforme else np.array([ancho / A, alto / H, ez])
+    dice('escala: x %.5f, y %.5f, z %.5f m por unidad%s -> %.3f x %.3f x %.3f m (con retrovisores %.3f); un solo factor daria %.3f x %.3f'
+         % (E[0], E[1], E[2], ' (uniforme)' if uniforme else '', A * E[0], H * E[1], L * E[2], 2 * np.abs(V[:, 0]).max() * E[0], A * ez, H * ez))
+    V, F, ra = quita_ruedas(V, F, W)
+    # la altura de los bajos entre los ejes (lo mas bajo de la carroceria por el centro)
+    m = (V[:, 2] > W['z'][0] + W['r'] * 1.3) & (V[:, 2] < W['z'][1] - W['r'] * 1.3) & (np.abs(V[:, 0]) > W['x0'])
+    suelo = float(np.percentile(V[m, 1], 1))
+    Vf, Ff = forros(W, ra, suelo); Vp, Fp = placa(V, W, suelo)
+    z0 = zc_donante / E[2] - (W['z'][0] + W['z'][1]) * 0.5       # el centro de los ejes, donde el del donante
+    def esc(P): return (np.asarray(P, float) + (0.0, 0.0, z0)) * E
+    V = esc(V); Vn, Fn = junta([(esc(Vf), Ff), (esc(Vp), Fp)])
+    On, Oa = sm.normales_cara(V, F); Oc = V[F].mean(1)           # el STL entero (ya escalado): de aqui salen las normales
+    # los bajos por el centro (transmision, escape) hasta pasado el eje trasero: debajo de la placa, fuera
+    C = V[F]; yb = (suelo + 0.02 * W['r']) * E[1]
+    den = (C[:, :, 1].max(1) < yb) & (np.abs(C[:, :, 0]).max(1) < (W['x0'] - 0.1 * W['r']) * E[0]) & \
+          (C[:, :, 2].max(1) < (W['z'][1] + z0 + 1.4 * W['r']) * E[2]) & (C[:, :, 2].min(1) > (W['z'][0] + z0 - 1.4 * W['r']) * E[2])
+    F = F[~den]; V, F = sm.compacta(V, F)
+    V, F = sm.mitad(V, F)
+    M = np.zeros(len(F), np.int64)
+    V, F, M = sm.agrupa(V, F, celda, M)
+    dice('rejilla de %.0f mm (media carroceria, sin ruedas): %d triangulos' % (celda * 1000, len(F)))
+    # lo que no se ve: con la otra mitad, los forros, la placa y unas ruedas de bulto tapando
+    Ve, Fe = sm.espejo(V, F); tap = [sm.espejo(Vn, Fn)]
+    rm = W['r'] * E[1]
+    for zc in W['z']:
+        for sx in (-1, 1):
+            tap.append(cilindro(sx * W['x1'] * E[0], sx * (W['x1'] * E[0] - 0.2), W['y'] * E[1], (zc + z0) * E[2], rm))
+    Vt, Ft = junta(tap)
+    vis = visibles(Ve, Fe, Vt, Ft); n = len(F)
+    vis = vis[:n] | vis[n:]                                      # (se ve ella o su espejo)
+    vis = crece(F, vis, 2)
+    F = F[vis]; M = M[vis]; V, F = sm.compacta(V, F)
+    dice('sin lo que no se ve desde las camaras del juego: %d triangulos' % len(F))
+    # materiales por zonas (poligonos en unidades del STL -> metros)
+    eh = {'arriba': (2, 0), 'abajo': (2, 0), 'lado': (2, 1), 'frente': (0, 1), 'atras': (0, 1)}
+    zs = []
+    for z in cfg.get('zonas', []):
+        h, v = eh[z['vista']]; e = sm.EJES[z['vista']][2]
+        def conv(a, eje): return (a + (z0 if eje == 2 else 0.0)) * E[eje]
+        q = dict(z); q['pol'] = [(conv(a, h), conv(b, v)) for a, b in z['pol']]
+        if z.get('prof') is not None: q['prof'] = sorted(conv(a, e) for a in z['prof'])
+        zs.append(q)
+    V, F, M = sm.zonas(V, F, M, zs)
+    for k in sorted(set(M.tolist())): dice('   material %d: %d triangulos' % (k, int((M == k).sum())))
+    return dict(V=V, F=F, M=M, E=E, z0=z0, W=W, ra=ra, suelo=suelo, Vn=Vn, Fn=Fn, esc=esc, On=On, Oa=Oa, Oc=Oc)
+
+def nivel(B, objetivo, dice=print):
+    """la carroceria entera (las dos mitades) con `objetivo` triangulos: V, F, M"""
+    V, F, M = sm.simplifica(B['V'], B['F'], B['M'], max(4, objetivo // 2), peso={MAT_CRISTAL: 0.5})
+    # lo que tras simplificar ya no se ve (caras de dentro de los huecos): fuera, con un anillo de margen
+    Ve, Fe, Me = sm.espejo(V, F, M); Vt, Ft = sm.espejo(B['Vn'], B['Fn'])
+    vis = crece(Fe, visibles(Ve, Fe, Vt, Ft), 1)
+    Fe = Fe[vis]; Me = Me[vis]; Ve, Fe = sm.compacta(Ve, Fe)
+    dice('nivel de %d: %d triangulos (%d vistos)' % (objetivo, len(F) * 2, len(Fe)))
+    return Ve, Fe, Me
+
+def normales_stl(B, P, N, radio=0.045, giro=0.5):
+    """las normales de la malla decimada (P posiciones, N normales por esquina) cambiadas por las del STL original:
+    media por area de las normales de los triangulos originales con el centro a menos de `radio` m y que miran hacia
+    el mismo lado que la esquina (coseno >= giro: asi cada lado de una arista viva coge solo los suyos). Las facetas
+    de la decimacion dejan de verse en el reflejo; sin triangulos cerca, la normal que habia"""
+    from scipy.spatial import cKDTree
+    if '_arbol' not in B: B['_arbol'] = cKDTree(B['Oc'])
+    res = N.copy()
+    for i, L in enumerate(B['_arbol'].query_ball_point(P, radio)):
+        if not L: continue
+        L = np.array(sorted(L)); n = B['On'][L]; d = n @ N[i]; ok = d >= giro
+        if not ok.any(): continue
+        w = B['Oa'][L][ok] * (1.0 - np.linalg.norm(B['Oc'][L][ok] - P[i], axis=1) / radio).clip(0.05)
+        m = (n[ok] * w[:, None]).sum(0); l = np.linalg.norm(m)
+        if l > 1e-9: res[i] = m / l
+    return res
+
+# ------------------------------------------------------------------ el fichero
+PINTURA = 0xFF0E0E12            # negro (con un punto de azul): lo que se ve es el reflejo, que se suma
+# Los 8 colores de la ficha (ranura 0 del CEX2): todos el mismo. DECISION del usuario ("no quiero que se pueda cambiar
+# el color del Pontiac Firebird"): siempre negro; la bandera KIT_COLOR_FIJO hace que la demo use el color 1 guarde lo
+# que guarde la licencia, y tools/menu_coche.py / tools/salon_coche.py quitan el aviso "Y COLOR" y sus filas del Salon.
+PINTURAS = [PINTURA] * 8
+ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFF8CA4D4, 0xFF303034
+ESP_PINTURA_LADO, ESP_CRISTAL_LADO = 0xFF484848, 0xFF3C4A6C   # los costados (lo que no mira arriba): casi negros
+LADO_NY = 0.42                  # componente y de la normal de la cara por debajo de la cual es costado   # el especular (color base x mapa de entorno)
+FIJO_CRISTAL, FIJO_PILOTO = 0xFF03060E, 0xFF000000
+NEGRO = 0xFF040404
+
+def _hull(P):
+    """envolvente convexa como trozo de SVL1: (vertices, aristas [(a, b, n1, n2)]) (tools/conv_coche.py volumenes)"""
+    from scipy.spatial import ConvexHull
+    P = np.unique(np.round(np.asarray(P, np.float64), 4), axis=0)
+    try: H = ConvexHull(P)
+    except Exception: return None
+    usa = sorted(set(int(i) for i in H.simplices.ravel())); nuevo = {v: i for i, v in enumerate(usa)}; aris = []
+    orden = sorted(range(len(H.simplices)), key=lambda i: tuple(sorted(int(x) for x in H.simplices[i])))
+    for i in orden:
+        t = [int(x) for x in H.simplices[i]]; n = H.equations[i][:3]
+        a, c, d = (nuevo[v] for v in t)
+        if np.dot(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]), n) < 0: c, d = d, c
+        for x, y in ((a, c), (c, d), (d, a)):
+            for e in aris:
+                if e[0] == y and e[1] == x and e[3] is None: e[3] = n; break
+            else: aris.append([x, y, n, None])
+    return P[usa].astype(np.float32), aris
+
+REJ_VOL = 0.15                  # rejilla (m) de x, y de los puntos de cada franja de volumenes()
+
+def volumenes(V, ruedas, franjas=7, F=None, solape=0.05):
+    """trozos convexos de la sombra: la carroceria por franjas de z (solapadas 5 cm) y un cilindro por rueda. Con F (los
+    triangulos de V) cada franja es el trozo de la malla entre sus dos planos: sus vertices y los cortes de las aristas
+    con los planos. Sin los cortes, con una malla de pocos vertices, la envolvente de los que caian dentro eran laminas
+    sueltas y torcidas (el fantasma de la Contrarreloj y los volumenes de sombra salian a tiras con huecos).
+    solape = 0 (el fantasma): las tapas de dos franjas vecinas caen en el mismo plano y conv_coche.fantasma las quita"""
+    z0, z1 = V[:, 2].min(), V[:, 2].max(); res = []
+    E = None
+    if F is not None:
+        E = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0)
+    def corte(c):
+        A, B = V[E[:, 0]], V[E[:, 1]]; m = (A[:, 2] - c) * (B[:, 2] - c) < 0
+        t = (c - A[m, 2]) / (B[m, 2] - A[m, 2]); return A[m] + (B[m] - A[m]) * t[:, None]
+    for k in range(franjas):
+        a = z0 + (z1 - z0) * k / franjas; b = z0 + (z1 - z0) * (k + 1) / franjas
+        P = V[(V[:, 2] >= a - solape) & (V[:, 2] <= b + solape)]
+        if E is not None: P = np.concatenate([P, corte(a - solape), corte(b + solape)])
+        if E is not None:
+            P = P.copy(); P[:, :2] = np.round(P[:, :2] / REJ_VOL) * REJ_VOL   # (menos vertices casi iguales en la envolvente)
+        if len(P) >= 4:
+            h = _hull(P)
+            if h: res.append(h)
+    for (x, y, z, r, a) in ruedas:
+        P, _ = cilindro(x - a, x + a, y, z, r, 12); h = _hull(P[:-2])
+        if h: res.append(h)
+    return res
+
+def _cuad(Sa, lista, tex, P4, c, uv=None, **kw):
+    """un cuadrilatero (a, b, c, d en orden de contorno) como tira"""
+    P4 = np.asarray(P4); o = [0, 1, 3, 2]
+    Sa.malla(lista, tex, P4[o], c, None if uv is None else np.asarray(uv)[o], **kw)
+
+def _rgb(c, f=1.0): return 0xFF000000 | int(min(255, c[0] * f)) << 16 | int(min(255, c[1] * f)) << 8 | int(min(255, c[2] * f))
+
+def placa_rgba(m, w=128, h=64):
+    """la matricula dibujada aqui (nada de fotos): placa azul con borde y letras amarillas, el rotulo de arriba, el
+    texto grande, la pegatina del mes (rojo sobre blanco) a la izquierda y la del ano (negro sobre amarillo) a la
+    derecha. Con la DejaVu Sans Bold del paquete (tools/fuentes.py), a 4x y reducida"""
+    from PIL import Image, ImageDraw
+    import fuentes
+    SS = 4; W, H = w * SS, h * SS
+    AZ, AM = (22, 78, 168, 255), (250, 222, 40, 255)
+    im = Image.new('RGBA', (W, H), (236, 236, 236, 255)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([SS, SS, W - SS - 1, H - SS - 1], radius=5 * SS, fill=AZ, outline=AM, width=SS + SS // 2)
+    def texto(t, caja, color, estrecha=1.0):
+        """t dentro de la caja (x0, y0, x1, y1), tan alto como quepa; estrecha: factor de ancho de las letras"""
+        x0, y0, x1, y1 = [int(v * SS) for v in caja]; tam = int((y1 - y0) * 1.4)
+        while True:
+            f = fuentes.cargar('DejaVuSans-Bold.ttf', tam); bb = f.getbbox(t)
+            tw, th = (bb[2] - bb[0]) * estrecha, bb[3] - bb[1]
+            if (tw <= x1 - x0 and th <= y1 - y0) or tam <= 6: break
+            tam = max(6, int(tam * min((x1 - x0) / tw, (y1 - y0) / th) * 0.98))
+        c = Image.new('RGBA', (bb[2] - bb[0] + 4, bb[3] - bb[1] + 4), (0, 0, 0, 0))
+        ImageDraw.Draw(c).text((2 - bb[0], 2 - bb[1]), t, font=f, fill=color)
+        c = c.resize((max(1, int(c.width * estrecha)), c.height), Image.LANCZOS)
+        im.alpha_composite(c, ((x0 + x1 - c.width) // 2, (y0 + y1 - c.height) // 2))
+    if m.get('mes'):
+        d.rectangle([9 * SS, 9 * SS, 31 * SS, 19 * SS], fill=(246, 246, 246, 255)); texto(m['mes'], (10, 10, 30, 18), (196, 20, 24, 255))
+    if m.get('ano'):
+        d.rectangle([99 * SS, 9 * SS, 119 * SS, 19 * SS], fill=AM); texto(m['ano'], (100, 10.5, 118, 17.5), (16, 16, 16, 255))
+    if m.get('arriba'): texto(m['arriba'], (34, 9.5, 96, 18.5), AM)
+    if m.get('grande'): texto(m['grande'], (9, 22, 119, 57), AM, 0.74)
+    return np.asarray(im.resize((w, h), Image.LANCZOS), np.uint8).copy()
+
+def luces(Sa, V, F, cfg, B, bits_delante=0):
+    """escaner, faros y pilotos pegados a la superficie de la carroceria (V, F en metros). Devuelve el numero de
+    columnas del escaner"""
+    E = B['E']; z0 = B['z0']
+    def m(vista, h, v):                                         # unidades del STL -> metros en la vista
+        eh, ev = sm.EJES[vista][0], sm.EJES[vista][1]
+        return (h + (z0 if eh == 2 else 0)) * E[eh], (v + (z0 if ev == 2 else 0)) * E[ev]
+    def punto(vista, h, v, fuera, ref=None):
+        a, b = m(vista, h, v); p = pega(V, F, vista, a, b, fuera)
+        if p is None:
+            if ref is None: return None
+            p = ref.copy(); p[sm.EJES[vista][0]] = a; p[sm.EJES[vista][1]] = b
+        return p
+    a = np.full((8, 8, 4), 255, np.uint8)
+    t_luz = Sa.textura_rgba('luz', a, 2, 1, 0x400)
+    ncol = 0
+    e = cfg.get('escaner')
+    if e:
+        x0, y0, x1, y1 = e['caja']; n = int(e['columnas']); ncol = n; vista = e['vista']; hh = (y1 - y0) * float(e.get('halo', 1.0))
+        dx = (x1 - x0) / n; xs = [x0 - dx * 0.5] + [x0 + dx * (i + 0.5) for i in range(n)] + [x1 + dx * 0.5]
+        can = [0] + list(range(n)) + [n - 1]; gx = [0] + [255] * n + [0]
+        ref = punto(vista, (x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.008)
+        if ref is None: raise SystemExit('escaner: la caja no cae sobre la carroceria')
+        filas = [(y0 - hh, 0), (y0, 255), (y1, 255), (y1 + hh, 0)]
+        G = [[punto(vista, x, y, 0.008, ref) for x in xs] for y, _ in filas]
+        on = _rgb(e['color'])
+        lente = [punto(vista, x0, y0, 0.004, ref), punto(vista, x1, y0, 0.004, ref), punto(vista, x1, y1, 0.004, ref), punto(vista, x0, y1, 0.004, ref)]
+        _cuad(Sa, 0, -1, lente, _rgb(e['color'], 0.16), bits=bits_delante)
+        for r in range(3):
+            P = []; ca = []; ga = []
+            for i in range(n + 2):
+                for rr in (r, r + 1): P.append(G[rr][i]); ca.append(can[i]); ga.append(gx[i] * filas[rr][1] // 255)
+            Sa.malla(2, t_luz, P, 0xFF000000, np.zeros((len(P), 2)), bits=bits_delante, kit=(ca, ga, on, 0xFF000000))
+    f = cfg.get('faros')
+    if f:
+        vista = f['vista']
+        for (x0, y0, x1, y1, color) in f['lentes']:
+            for sx in (1, -1):
+                q = [punto(vista, sx * x, y, 0.005) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+                if any(p is None for p in q): continue
+                _cuad(Sa, 0, -1, q, 0xFFB4B4A0 if color == 'blanco' else 0xFFA05008, bits=bits_delante)
+                if color == 'blanco':
+                    q = [p + (0, 0, -0.004) for p in q]
+                    _cuad(Sa, 2, t_luz, q, 0xFFFFF4D0, np.zeros((4, 2)), grupo=G_FARO, bits=bits_delante)
+    mt = cfg.get('matricula')
+    if mt:                                                      # placa plana, vertical, 1 cm por fuera de su hueco
+        vista = mt['vista']; eh, ev, ee, sg = sm.EJES[vista]; ch, cv = m(vista, *mt['centro'])
+        a2, h2 = float(mt['ancho']) * 0.5, float(mt['alto']) * 0.5
+        ds = [profundidad(V, F, vista, ch + i * a2, cv + j * h2) for i in (-0.9, 0, 0.9) for j in (-0.9, 0, 0.9)]
+        ds = [x for x in ds if x is not None]
+        if ds:
+            dp = max(x * sg for x in ds) * sg + sg * 0.010; q = []
+            for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                pp = np.zeros(3); pp[eh] = ch + i * a2; pp[ev] = cv + j * h2; pp[ee] = dp; q.append(pp)
+            t_mat = Sa.textura_rgba('matricula', placa_rgba(mt), 0, 1)
+            u0, u1 = (0.0, 1.0) if vista == 'atras' else (1.0, 0.0)   # (desde detras -x queda a la izquierda)
+            _cuad(Sa, 0, t_mat, q, 0xFFE8E8E8, [(u0, 1), (u1, 1), (u1, 0), (u0, 0)])
+    p = cfg.get('pilotos')
+    if p:
+        vista = p['vista']; filas = int(p.get('filas', 6))
+        a = np.zeros((8, 8, 4), np.uint8); a[..., 3] = 255
+        yy, xx = np.mgrid[0:8, 0:8]; d = np.hypot(xx - 3.5, (yy - 3.5) * 1.15)
+        a[..., 0] = np.clip(300 - d * 95, 0, 255); a[..., 1] = np.clip(110 - d * 60, 0, 255); a[..., 2] = np.clip(60 - d * 40, 0, 255)
+        t_pil = Sa.textura_rgba('piloto', a, 2, 1, 0x400)
+        for (x0, y0, x1, y1) in p['rejillas']:
+            for sx in (1, -1):
+                # por columnas, cada una pegada a la superficie (el panel es curvo: un solo cuadrilatero se hundia en el)
+                nc = 8; cols = max(1, int(round(abs(x1 - x0) * E[0] / (abs(y1 - y0) * E[1]) * filas)))
+                P = []; uv = []
+                for k in range(nc + 1):
+                    t = k / nc; x = sx * (x0 + (x1 - x0) * t)
+                    for y, v in ((y0, filas), (y1, 0)): P.append(punto(vista, x, y, 0.014)); uv.append((cols * t, v))
+                if any(pp is None for pp in P): continue
+                P = np.array(P); uv = np.array(uv, float)
+                def tira(dz, tex, c, grupo, uvs=uv): Sa.malla(2, tex, P + (0, 0, dz), c, uvs, grupo=grupo)
+                tira(0.0, t_pil, 0xFF707070, G_NOCHE)
+                tira(0.001, t_pil, 0xFF181818, G_PILOTOS)
+                # freno: un resplandor rojo liso y la rejilla a tope dos veces (que se vea desde detras)
+                tira(0.002, t_luz, 0xFF6C0A04, G_FRENO, np.zeros((len(P), 2)))
+                tira(0.003, t_pil, 0xFFFFFFFF, G_FRENO)
+                tira(0.004, t_pil, 0xFFFFFFFF, G_FRENO)
+    return ncol
+
+def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, dice=print, tapacubos=True):
+    """el fichero ORD7 (bytes) con la carroceria de B (prepara) a `objetivo` triangulos y las ruedas, la sombra y la
+    tabla ANI1 del donante D (lee_ord7)"""
+    import conv_coche as cc
+    V, F, M = nivel(B, objetivo, dice)
+    E = B['E']; W = B['W']; z0 = B['z0']; Sa = Sal()
+    # --- texturas y mallas del donante: ruedas (4..11) y sombra (12)
+    def tex_d(ti):
+        if ti < 0: return -1
+        w, h, fmt, lista, off, tam = D['tex'][ti]
+        return Sa.textura(('d', ti), w, h, fmt, lista, D['blob'][off:off + tam])
+    env = None
+    for mk in sorted(D['esp']):
+        tipo, ran, fijo, v0 = D['esp'][mk]
+        if tipo == 2 and ran >= 0 and D['mall'][mk][6] >= 0 and D['tex'][D['mall'][mk][6]][3] == 0: env = D['mall'][mk][6]; break
+    if env is None: raise SystemExit('el donante no tiene pintura con mapa de entorno')
+    t_env = tex_d(env)
+    dv = D['v']; Pd = np.stack([dv['x'], dv['y'], dv['z']], 1).astype(np.float64)
+    def de_pieza(p):
+        return [k for k, m in enumerate(D['mall']) if (m[7] >> 8) & 0xFF == p]
+    cuerpo = np.concatenate([np.arange(D['mall'][k][4], D['mall'][k][4] + D['mall'][k][5]) for k in de_pieza(0)])
+    cd0, cd1 = Pd[cuerpo].min(0), Pd[cuerpo].max(0)
+    ck0, ck1 = V.min(0), V.max(0)
+    fr = W['r'] * E[1] / D['ani'][1]                             # las ruedas del donante, al radio del STL
+    pz = D['pz'].copy(); ruedas_v = []
+    for k in range(4):
+        idx = np.concatenate([np.arange(D['mall'][j][4], D['mall'][j][4] + D['mall'][j][5]) for j in de_pieza(P_RUEDA + k)])
+        sx = -1.0 if pz[P_RUEDA + k][0] < 0 else 1.0
+        fuera = float((Pd[idx][:, 0] * sx).max()) * fr; dentro = float((Pd[idx][:, 0] * sx).min()) * fr
+        x = sx * (W['x1'] * E[0] - fuera); z = (W['z'][0 if pz[P_RUEDA + k][2] < 0 else 1] + z0) * E[2]
+        for b in (P_PINZA, P_RUEDA): pz[b + k][0] = x; pz[b + k][1] = D['pz'][b + k][1] * fr; pz[b + k][2] = z
+        ruedas_v.append((x + sx * (fuera + dentro) * 0.5, W['r'] * E[1], z, W['r'] * E[1], (fuera - dentro) * 0.5))
+    dice('ruedas: las del donante x %.3f (radio %.3f m); pivotes %s' % (fr, W['r'] * E[1], ', '.join('(%.3f %.3f %.3f)' % tuple(pz[P_RUEDA + k][:3]) for k in range(4))))
+    lista_de = lambda k: sum(1 for l in range(1, 5) if k >= D['ini'][l])
+    for k, m in enumerate(D['mall']):
+        p = (m[7] >> 8) & 0xFF
+        if not (P_PINZA <= p < P_RUEDA + 4 or p == P_SOMBRA): continue
+        i0, n = m[4], m[5]; P = Pd[i0:i0 + n].copy(); c = dv['c'][i0:i0 + n].copy()
+        if p == P_SOMBRA:
+            P[:, 0] *= (ck1[0] + 0.03) / cd1[0]
+            P[:, 2] = ck0[2] + (P[:, 2] - cd0[2]) * (ck1[2] - ck0[2]) / (cd1[2] - cd0[2])
+        else: P *= fr
+        esp = D['esp'].get(k); gr = D['grp'].get(k, 0)
+        if p != P_SOMBRA and not gr and llantas != 1.0:           # llantas y pinzas oscuras (el color del vertice modula la textura)
+            ll = llantas if p >= P_RUEDA else llantas * 0.5
+            r = ((c >> 16) & 255) * ll; g = ((c >> 8) & 255) * ll; b = (c & 255) * ll
+            c = (c & 0xFF000000) | (r.astype(np.uint32) << 16) | (g.astype(np.uint32) << 8) | b.astype(np.uint32)
+        bits = m[7] & 0xFFFF0000 if m[7] >= 0 else 0
+        if not ligero: bits = 0
+        Sa.malla(lista_de(k), tex_d(m[6]), P, c, np.stack([dv['u'][i0:i0 + n], dv['v'][i0:i0 + n]], 1), pieza=p, bits=bits,
+                 esp=None if esp is None else esp[:3], vd=None if esp is None else D['vd'][esp[3]:esp[3] + n], grupo=gr)
+    if tapacubos:                                               # tapacubos negro liso con un aro fino gris (gira con la rueda)
+        n = 14; rr = W['r'] * E[1]; r0, r1 = rr * 0.63, rr * 0.69
+        for k in range(4):
+            sx = -1.0 if pz[P_RUEDA + k][0] < 0 else 1.0
+            idx = np.concatenate([np.arange(D['mall'][j][4], D['mall'][j][4] + D['mall'][j][5]) for j in de_pieza(P_RUEDA + k)])
+            # a ras de lo mas saliente de la llanta (dentro del radio del tapacubos), 4 mm por fuera
+            q = Pd[idx] * fr; den = np.hypot(q[:, 1], q[:, 2]) < r1
+            x = sx * (float((q[den if den.any() else slice(None)][:, 0] * sx).max()) + 0.004)
+            an = [2 * np.pi * i / n for i in range(n)]
+            orden = [0]; a, b = 1, n - 1
+            while a <= b:
+                orden.append(a); a += 1
+                if a <= b: orden.append(b); b -= 1
+            Sa.malla(0, -1, [(x, r0 * np.sin(an[i]), r0 * np.cos(an[i])) for i in orden], 0xFF08080A, pieza=P_RUEDA + k)
+            P = []
+            for i in range(n + 1): t = an[i % n]; P += [(x, r0 * np.sin(t), r0 * np.cos(t)), (x, r1 * np.sin(t), r1 * np.cos(t))]
+            Sa.malla(0, -1, P, 0xFF70747A, pieza=P_RUEDA + k)
+    # --- carroceria
+    mats = {MAT_PINTURA: (t_env, ESP_PINTURA, (2, 0, 0)), MAT_CRISTAL: (t_env, ESP_CRISTAL, (2, -1, FIJO_CRISTAL)),
+            MAT_PILOTO: (t_env, ESP_PILOTO, (2, -1, FIJO_PILOTO))}
+    nt = 0
+    for mat in sorted(set(M.tolist())):
+        Fm = F[M == mat]
+        Fn, pos, N = sm.normales(V, Fm, np.zeros(len(Fm), int), 45.0)
+        if mat in mats: N = normales_stl(B, V[pos], N)
+        Nc, _ = sm.normales_cara(V, Fm)
+        lado = (Nc[:, 1] < LADO_NY) if mat in (MAT_PINTURA, MAT_CRISTAL) else np.zeros(len(Fm), bool)
+        for es_lado in (False, True):
+            T = [tuple(int(i) for i in t) for t in Fn[lado == es_lado]]
+            for s in (sm.tiras(T) if T else []):
+                nt += 1
+                if mat in mats:
+                    tex, c, esp = mats[mat]
+                    if es_lado: c = ESP_PINTURA_LADO if mat == MAT_PINTURA else ESP_CRISTAL_LADO
+                    Sa.malla(0, tex, V[pos[s]], c, np.zeros((len(s), 2)), esp=esp, N=N[s])
+                else: Sa.malla(0, -1, V[pos[s]], NEGRO)
+    # --- forros y placa (negro mate, las dos mitades)
+    Vn, Fn2 = sm.espejo(B['Vn'], B['Fn'])
+    for s in sm.tiras([tuple(int(i) for i in t) for t in Fn2]): Sa.malla(0, -1, Vn[s], NEGRO); nt += 1
+    ncol = luces(Sa, V, F, cfg, B, NODO_TRASERO if ligero else 0)
+    kit_ban = KIT_OCULTA | KIT_COLOR_FIJO
+    if interior is not None: kit_ban |= interior(Sa, B, pz) or 0
+    # --- extension
+    col = [list(PINTURAS)] + [list(int(x) for x in r) for r in D['col'][1:]]
+    Vg, Fg, _ = sm.simplifica(B['V'], B['F'], np.zeros(len(B['F']), np.int64), 160)   # la forma en ~300 triangulos
+    Vg, Fg = sm.espejo(Vg, Fg)
+    vols = volumenes(Vg, ruedas_v, 6, Fg)
+    svl = cc.bloque_svl(vols)
+    cab = struct.pack('<I6f', D['ani'][0], D['ani'][1] * fr, *D['ani'][2:])
+    ani = b'ANI1' + struct.pack('<I', (4 + len(cab) + pz.nbytes + 4) // 4) + cab + pz.astype('<f4').tobytes()
+    gho, nc, nf = cc.fantasma(volumenes(Vg, ruedas_v, 6, Fg, 0.0))
+    esc = cfg.get('escaner') or {}
+    b, info = Sa.bytes(col, svl, ani, gho, kit_ban, float(esc.get('periodo', 0.9)), ncol, float(cfg.get('brillo', 1.0)), float(cfg.get('f0', 0.55)))
+    info.update(tri=len(F), tiras=nt, vols=len(vols), fantasma=nf)
+    return b, info
+
+def main():
+    a = sys.argv[1:]
+    def op(n, defecto=None):
+        if n in a: i = a.index(n); v = a[i + 1]; del a[i:i + 2]; return v
+        return defecto
+    def si(n):
+        if n in a: a.remove(n); return True
+        return False
+    ficha = op('--ficha'); don = op('--donante'); zon = op('--zonas'); largo = float(op('--largo', 4.87)); ancho = float(op('--ancho', 1.84))
+    alto = float(op('--alto', 1.27)); tri = int(op('--tri', 3400)); tril = int(op('--tri-ligero', 2350));
+    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos')
+    if len(a) != 2 or ficha is None or don is None: print(__doc__); raise SystemExit(1)
+    ficha = int(ficha)
+    if not 0 <= ficha <= 14 or ficha == TAXI: raise SystemExit('--ficha: 0..14 y nunca la %d (el taxi del Mod)' % TAXI)
+    stl, sal = a
+    if os.path.abspath(don) == os.path.abspath(sal): raise SystemExit('--donante no puede ser la carpeta de salida')
+    if zon is None: cfg = ZONAS
+    else:
+        with open(zon) as f: cfg = json.load(f)
+    nom = 'COCHE%02d.DAT' % ficha; noml = 'COCHE%02dL.DAT' % ficha
+    D = lee_ord7(os.path.join(don, nom))
+    zc = float(D['pz'][P_RUEDA][2] + D['pz'][P_RUEDA + 2][2]) * 0.5
+    B = prepara(stl, cfg, largo, ancho, alto, uniforme, gira, ruedas=None if rue is None else [float(x) for x in rue.split(',')], zc_donante=zc)
+    os.makedirs(sal, exist_ok=True)
+    inte = None
+    if not sin_int:
+        import stl_interior
+        ojo = stl_interior.ojo_de(param or os.path.join(don, 'PARAM.DAT'), D['ani'][0])
+        print('habitaculo: ojo de la vista interior del modelo %d en (%.3f, %.3f, %.3f)' % (D['ani'][0], ojo[0], ojo[1], ojo[2]))
+        inte = stl_interior.hace(ojo)
+    for nombre, objetivo, lig in ((nom, tri, False), (noml, tril, True)):
+        if lig and not os.path.exists(os.path.join(don, noml)): continue
+        Dn = lee_ord7(os.path.join(don, nombre))
+        b, info = construye(B, Dn, cfg, objetivo, lig, llantas, inte, tapacubos=not sin_tap)
+        ruta = os.path.join(sal, nombre)
+        if os.path.islink(ruta): os.unlink(ruta)                # (carpeta de enlaces: el fichero real, sin tocar el enlazado)
+        with open(ruta, 'wb') as f: f.write(b)
+        print('%s: %d bytes; carroceria %d triangulos en %d tiras; %d mallas, %d vertices (CEX2: %d mallas, %d vertices; KIT1: %d); '
+              'texturas %d KB; sombra %d trozos, fantasma %d caras' % (nombre, len(b), info['tri'], info['tiras'], info['mallas'],
+              info['vertices'], info['cex'], info['vd'], info['kit'], info['tex'] >> 10, info['vols'], info['fantasma']))
+
+if __name__ == '__main__':
+    main()

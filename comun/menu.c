@@ -99,13 +99,14 @@ static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_STA
    tema k (0..28, 4C9750: lista 0, luego la 1 y la 2) es la pista k de MUSIC.PS2 (68F370: la misma) y su avance la
    k + 0x21; los temas 0..6 siempre estan y los demas con su bit de la licencia (5C9AB0). El 28 es ALL I WANT (Crazy
    Taxi, MUS67.ADP): una tarjeta mas al final de la lista 2 y siempre disponible, para cualquier coche; el 29, SPLASH
-   WAVE REMASTER (MUS70 / avance MUS71), detras, solo si MENU.DAT la lleva (musica.h). */
+   WAVE REMASTER (MUS70 / avance MUS71), detras, solo si MENU.DAT la lleva (musica.h); el 30, KNIGHT RIDER (MUS72 /
+   avance MUS73), detras de las dos, igual (tools/menu_tema.py). */
 #define N_LISTAS 3
-#define N_TEMAS 30
-static int8_t TEMAS_LISTA[N_LISTAS] = { 9, 7, 13 };          /* (14 en la 2 con SPLASH WAVE: menu_inicia) */
+#define N_TEMAS 31
+static int8_t TEMAS_LISTA[N_LISTAS] = { 9, 7, 13 };          /* (14 en la 2 con SPLASH WAVE y 15 con KNIGHT RIDER: menu_inicia) */
 static const uint8_t DESBLOQ_TEMA[N_TEMAS] = { 174, 174, 174, 174, 174, 174, 174, 172, 173, 174, 175, 176, 177, 178,
                                                179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192,
-                                               192, 192 };
+                                               192, 192, 192 };
 #define T_DEMO (8 * 60)                                     /* inactividad en el titulo hasta la demo */
 #define T_FUNDIDO 12
 #define T_CARGA_MAX 90                                      /* cuadros que se espera a la VRAM de una pantalla */
@@ -830,7 +831,8 @@ int menu_inicia(void)
         if (h[6] && !memcmp(mnu2 + h[6], "PRG1", 4)) prg = mnu2 + h[6] + 4;
     }
     /* tema de mas (tools/menu_musica.py): la marca en MUSICA2 y su tarjeta detras de ALL I WANT (14 en la lista 2) */
-    if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA) TEMAS_LISTA[2] = 14;
+    if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA)       /* (y otro detras: tools/menu_tema.py) */
+        TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] == MUSICA_MARCA_EXTRA2 ? 15 : 14;
     dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas\n", TEMAS_LISTA[2]);
 #ifdef PRUEBA_TAXI_DESBLOQUEO
     prueba_taxi_desbloqueo();
@@ -854,6 +856,9 @@ static int lic_bit(int b) { const uint8_t *p = activa(); return p && ((p[0x28 + 
 static int c_desbloqueado(int i)
 {
     if (i < 2) return 1;
+#ifdef PRUEBA_COCHES_TODOS                                      /* prueba: todas las fichas abiertas (capturas de la seleccion) */
+    return 1;
+#endif
     if (t_modelo && i < 30) {
         if (t_modelo[i] == 15) return 1;
         if (t_modelo[i] == 0) return menu_taxi_comprado();
@@ -867,6 +872,10 @@ static int c_color_ok(int i, int c)
     b = t_colbit[8 * i + c];
     return b < 0 ? b == -1 : lic_bit(b);
 }
+/* ficha de color fijo (DESVIACION pedida, docs/PARIDAD.md "Pontiac Firebird": tools/menu_coche.py --color-fijo deja
+   en -3 los colores 1..7 de la ficha en la tabla de MENU.DAT): el boton Y no hace nada, su aviso de la barra de ayuda
+   no se dibuja y el color es siempre el 1, guarde lo que guarde la licencia. Ninguna ficha del original lleva -3 */
+static int c_fijo(int i) { return t_colbit && i >= 0 && i < 30 && t_colbit[8 * i + 1] == -3; }
 /* COCHEnn.DAT del modelo (los "_t", 15-29, no estan: el normal, modelo - 15) */
 static int ficha_de(int m)
 {
@@ -934,7 +943,7 @@ static void pon_musica(int k)
 {
     int a = musica_avance_tema(k), p = musica_pista_tema(k);   /* (PISTA_AVANCE + k y k; el 29: 71 y 70; el 28: 67) */
     if (k == MUSICA_TEMA_ALL_I_WANT) { pon_pista(p); return; }   /* ALL I WANT: suena entero (MUS67, sin avance) */
-    if (pista_sonando != a && pista_sonando != p && pon_pista(a) && (k < n_ok || k == MUSICA_TEMA_EXTRA)) pon_pista(p);
+    if (pista_sonando != a && pista_sonando != p && pon_pista(a) && (k < n_ok || MUSICA_ES_EXTRA(k))) pon_pista(p);
 }
 static void musica_menu(void)
 {
@@ -943,7 +952,7 @@ static void musica_menu(void)
 /* 4C9750: tema de la lista y el cursor actuales */
 static int tema_actual(void) { int k = curs[lista], l; for (l = 0; l < lista; l++) k += TEMAS_LISTA[l]; return k; }
 static int lic_bit(int b);
-static int tema_libre(int k) { return k <= 6 || k == MUSICA_TEMA_ALL_I_WANT || k == MUSICA_TEMA_EXTRA || lic_bit(DESBLOQ_TEMA[k]); }   /* 4474E0 solo por encima del 6; los de mas siempre */
+static int tema_libre(int k) { return k <= 6 || k == MUSICA_TEMA_ALL_I_WANT || MUSICA_ES_EXTRA(k) || lic_bit(DESBLOQ_TEMA[k]); }   /* 4474E0 solo por encima del 6; los de mas siempre */
 static void musica_lista(void)                              /* carrusel y titulo de la lista actual en su tema */
 {
     static const int UL[N_LISTAS] = { U_L0, U_L1, U_L2 }, UT[N_LISTAS] = { U_T0, U_T1, U_T2 };
@@ -1048,7 +1057,8 @@ void menu_entra(int man, int pista, int npistas)
 {
     manual = man; pista_sonando = -2; n_ok = npistas < N_TEMAS ? npistas : N_TEMAS;
     pista = musica_tema_pista(pista);                      /* (la 70 y la 67: los temas de mas) */
-    elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (pista == MUSICA_TEMA_EXTRA && TEMAS_LISTA[2] > 13)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
+    elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (pista == MUSICA_TEMA_EXTRA && TEMAS_LISTA[2] > 13)
+                            || (pista == MUSICA_TEMA_EXTRA2 && TEMAS_LISTA[2] > 14)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
     inact = 0; a_cab.u = -1; pant = -1;
     /* vuelta a los menus: 4457B7 del PC guarda (416420) si la licencia activa tiene cambios (+3F4 bit 1), p. ej. el
        tiempo de juego que suma la carrera (menu_suma_tiempo) */
@@ -1164,7 +1174,7 @@ int menu_preset(void) { return sp_sel ? fsp_preset() : 0; }
 int menu_manual(void) { return sp_sel ? fsp_manual() : manual; }
 int menu_pista(void) {
     if (sp_sel) return fsp_musica();
-    if (elegido == MUSICA_TEMA_EXTRA || elegido == MUSICA_TEMA_ALL_I_WANT) return musica_pista_tema(elegido);   /* 70 / 67 */
+    if (MUSICA_ES_EXTRA(elegido) || elegido == MUSICA_TEMA_ALL_I_WANT) return musica_pista_tema(elegido);   /* 70 / 72 / 67 */
     return elegido < n_ok ? elegido : 0;
 }
 int menu_coche3d(void)
@@ -1175,7 +1185,7 @@ int menu_coche3d(void)
 }
 int menu_modelo(void) { return sp_sel ? fsp_modelo() : pant == P_SALON && sa_car_on ? sa_reg[sa_car_reg].modelo : c_modelo(c_indice()); }
 int menu_coche(void) { return ficha_de(menu_modelo()); }
-int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : colores[c_indice()] + 1; }
+int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : c_fijo(c_indice()) ? 1 : colores[c_indice()] + 1; }
 float menu_giro(void) { return giro; }
 int menu_vista(void) { const uint8_t *p = activa(); return p ? l32(p, 0xd8) : 2; }
 int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) == 1 : 0; }
@@ -1464,7 +1474,7 @@ static void control(unsigned n)
             c_var ^= 1; a_sel.u = us[c_var ? U_INFO_T : U_INFO]; an_tramo_n(&a_sel, "COCHE%d", c_cursor);
             c_arregla_color(); sfx_menu(SFX_CURSOR);
         } else if (n & CONT_Y) {                            /* COLOR: el siguiente desbloqueado de los 8 */
-            if (c_desbloqueado(i)) { int o = colores[i], c = o; do c = (c + 1) & 7; while (c != o && !c_color_ok(i, c)); colores[i] = c; }
+            if (c_desbloqueado(i) && !c_fijo(i)) { int o = colores[i], c = o; do c = (c + 1) & 7; while (c != o && !c_color_ok(i, c)); colores[i] = c; }
         } else if (atras) {                                 /* (C2C: al detalle; OUTRUN / INFARTO / CONTRARRELOJ: al tablero) */
             if (!sp_sel && modo_sel >= 1 && modo_sel <= 3 && !tb_abre()) sale(P_TABLERO, 0);
             else sale(sp_sel ? P_MENU : modo_sel == 0 && (mis_sel >= 0 || camp_sel >= 0) ? P_C2C : P_MODO, 0);
@@ -3234,7 +3244,23 @@ void menu_dibuja(void)
     {   /* barra de ayuda encima de la rejilla de la cabecera; se funde solo si cambia de una pantalla a otra */
         int b = barra(pant), bs = fase == F_SALE ? (sig < 0 ? -1 : barra(sig)) : b;
         float a = (bs != b ? a_sal : 1) * (fase == F_ENTRA && barra_ant != b ? a_ent : 1);
-        if (b >= 0) hudd_dibuja(md, us[b], 0, 0, 0, a, 7.5f, 0);
+        if (b >= 0) {
+            /* ficha de color fijo: sin el aviso del boton Y (las piezas del segundo hueco de la barra, x 140..400) */
+            static hudd_regla_t rf[12]; static int nrf; static const hud_dat_t *rf_md; static int rf_uso = -1;
+            const int f_ = pant == P_COCHE && c_fijo(c_indice());
+            if (f_ && (rf_md != md || rf_uso != us[b])) {
+                static hudd_pz_t pz[40]; int n_ = hudd_piezas(md, us[b], 0, pz, 40), i_, j_;
+                rf_md = md; rf_uso = us[b]; nrf = 0;
+                for (i_ = 0; i_ < n_; i_++) {
+                    if (pz[i_].x < 140.0f || pz[i_].x > 400.0f) continue;
+                    for (j_ = 0; j_ < nrf && rf[j_].spr != pz[i_].spr; j_++) ;
+                    if (j_ == nrf && nrf < 12) { rf[nrf].spr = (int16_t)pz[i_].spr; rf[nrf].nuevo = -1; rf[nrf].ancla = 0; rf[nrf].modo = 1; rf[nrf].sitio = 0; rf[nrf].x0 = 140.0f; rf[nrf].x1 = 400.0f; nrf++; }
+                }
+            }
+            if (f_) hudd_reglas(rf, nrf);
+            hudd_dibuja(md, us[b], 0, 0, 0, a, 7.5f, 0);
+            if (f_) hudd_reglas(NULL, 0);
+        }
     }
     switch (pant) {
     case P_MENU: case P_MODO: case P_RANKING: case P_MULTI:

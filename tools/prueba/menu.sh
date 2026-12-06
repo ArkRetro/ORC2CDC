@@ -51,6 +51,11 @@ if [ "${MODO_JUEGO:-0}" = 3 ]; then                                  # CONTRARRE
     tecla x; espera_log 'TABLERO: clave 0x26' 30; espera 4; foto ${P}_5t   # seleccion de coche)
 fi
 tecla x; espera 6; foto ${P}_6                                       # coche
+if [ -n "${COCHE_DER:-}" ]; then                                    # COCHE_DER=n: n fichas a la derecha en el carrusel (con
+    for _c in $(seq 1 $COCHE_DER); do tecla Right; espera 1; done   # -DPRUEBA_COCHES_TODOS para las cerradas), Y (el color:
+    espera 5; foto ${P}_6k; tecla d; espera 3; foto ${P}_6y         # en una ficha de color fijo no cambia nada ni sale su aviso)
+    tecla v; espera 4; foto ${P}_6t; tecla v; espera 4              # y R: la variante "_t" de la ficha, ida y vuelta
+fi
 if [ "${MODO_JUEGO:-0}" = 0 ] && [ -n "${C2C_RECORRE:-}" ]; then     # B: del coche al detalle de la mision y otra vez A
     tecla c; espera 5; foto ${P}_6b; tecla x; espera 6; foto ${P}_6c
 fi

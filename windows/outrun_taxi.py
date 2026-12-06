@@ -125,7 +125,7 @@ def main():
         elif a[k] == '--solo-preflight': op['solo_preflight'] = True; k += 1
         else: pos.append(a[k]); k += 1
     informe = o2.informe
-    informe('OutRun Mod Rev 2.10 (con el taxi) para Dreamcast: GD-ROM nuevo desde tu GD-ROM con el taxi (orc2cdc)')
+    informe('Outrun RetroCars para Dreamcast: GD-ROM nuevo desde tu GD-ROM con el taxi (orc2cdc)')
     informe('')
     g = pos[0] if pos else (o2.pregunta('Ruta de tu disc.gdi con el taxi: ') if op.get('sin') else elige_gdi())
     g = os.path.abspath(g)

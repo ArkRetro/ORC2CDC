@@ -10754,3 +10754,264 @@ rehacen los vertices iluminados en cada cuadro (como en marcha). (5) Los tuneles
 el coche como tunel: sombra del sol, como antes. (6) Intensidades elegidas a ojo en Flycast (hoja lamp2/hoja.png): con TUNEL_SUMA 0,85 el coche rojo se quedaba blanco
 bajo cada lampara blanca y con 0,35 apenas se veia; se ajustan con los #define TUNEL_*. `-DDIAG_LAMP`: una linea LAMP con
 los emisores cercanos y lo que se suma por trozo.
+
+## Pontiac Firebird (el coche fantastico) en la ficha de un Ferrari del Mod (agente kitt, 2026-12-06)
+
+DESVIACION pedida ("te voy a adjuntar un diseno stl 3D del coche Pontiac Firebird ... quiero que lo agreguemos quitando
+otro Ferrari (version mod taxi), la clasica no la toques. Habra que agregar los efectos de brillo en su carroceria, la
+animacion de las ruedas"; despues: interior para la vista 1, escaner y pilotos como en la cabecera de la serie, nombre
+"PONTIAC FIREBIRD"). El STL, la foto y el video son material del usuario: no van al repositorio ni a los datos; de ellos
+solo sale el COCHEnn.DAT que hace la herramienta. Solo el Mod: todo va guiado por datos (el bloque KIT1 del fichero del
+coche y dos sprites redibujados de MENU.DAT); con los datos de la clasica el codigo nuevo no hace nada.
+
+**Herramientas** (repetibles byte a byte; prueba tools/pruebas/test_stl_coche.py con un STL y un donante sinteticos):
+- `tools/conv_stl_coche.py <stl> <salida> --ficha N --donante <datos de antes>` (+ `tools/stl_malla.py`,
+  `tools/stl_interior.py`): COCHEnn.DAT y COCHEnnL.DAT. `--ficha` es el UNICO sitio donde se elige el Ferrari que se
+  quita (0..14, nunca la 7 del taxi); el modelo (car+0x11) de la ficha no cambia (COCHES.DAT igual), asi que la fisica,
+  el sonido del motor, el tacometro, la caja de choque y la camara siguen siendo los de ese Ferrari.
+  Por defecto la **12 (550 Barchetta)**: tiene un hermano casi igual en la lista (la 575 Superamerica, ficha 1: mismos
+  ejes, misma via y mismo radio de rueda en la disposicion del original) y su batalla (2,505 m) es la mas parecida a la
+  del Firebird (2,565). OJO: como todos menos el Dino y el 365, con una licencia nueva esa ficha esta cerrada hasta
+  comprarla en el Salon (`--ficha 13`, el Dino, lo dejaria abierto desde el principio).
+- `tools/menu_coche.py MENU.DAT <salida> --ficha N --nombre "PONTIAC FIREBIRD"`: el logotipo y el nombre de la lista de
+  esa ficha en la seleccion de coche, redibujados en su sitio del atlas (16 bits sin VQ): ninguna tabla cambia.
+- Lo entregado (scratchpad): `conv_stl_coche.py kitt.stl sal --ficha 12 --donante <datos del Mod 2.15.18>` y
+  `menu_coche.py <MENU.DAT del Mod> sal --ficha 12 --nombre "PONTIAC FIREBIRD"`; los tres ficheros de `sal` sustituyen
+  a los del Mod. El donante NO puede ser la carpeta ya sustituida (de el salen las ruedas del Ferrari).
+
+**Geometria.** STL de 499.996 triangulos (una malla maciza, 76 x 162 x 50 mm). (1) Ejes del juego y ruedas del STL
+medidas (circulo ajustado a la banda de rodadura: radio 13,08 u, ejes en z -39,46 / +41,35, cara de fuera en x 33,3):
+se quitan los triangulos de dentro de esos cilindros y del paso de rueda del STL (trae el suyo, con eje y suspension) y
+el paso se tapa con un forro negro (medio cilindro y su pared) mas una placa negra en los bajos. (2) **Escala por eje a
+las medidas del Firebird de 3a generacion**: largo 4,870 m, ancho de carroceria 1,840 m (2,054 con retrovisores), alto
+1,270 m. El STL es un juguete (ancho / largo 0,47): con un solo factor saldria de 2,06 m de ancho y 1,50 de alto, asi
+que SE DEFORMA (x 0,895 en ancho y x 0,844 en alto respecto al largo; `--uniforme` no lo hace). Queda la batalla en
+2,43 m (real 2,565: el STL la trae corta) y los pasos de rueda algo ovalados (detras van las ruedas del juego, redondas).
+(3) Mitad x >= 0 (el coche es simetrico; la otra mitad es su espejo), rejilla de 14 mm (solo para bajar a ~57.000
+triangulos; con la de 20 mm de la primera version las siluetas salian mas redondeadas: la forma la decide el colapso), fuera lo que no se ve desde las
+camaras del juego (tools/c/visible.c: 245 camaras; bajos, ejes, escape por el centro), materiales por zonas con el borde
+cortado en la malla y colapso de aristas con cuadricas (limites de material y plano de simetria sujetos). Normales
+suaves con aristas vivas a 45 grados; tiras voraces. Las normales de la pintura y los cristales NO son las de la malla
+decimada (sus facetas se veian en el reflejo como parches grises): salen del STL original, media por area de los
+triangulos originales a menos de 4,5 cm de cada vertice que miran al mismo lado de la arista viva (`normales_stl`).
+- Presupuesto (Ferrari del Mod medidos: ligero 4214-5694 triangulos y 6543-9024 vertices por fuera, 1279-4083 vertices
+  de entorno; menu 7540-9788 / 9538-12051 / 2054-5825). Fichero entero (con ruedas, luces y habitaculo), bytes / mallas
+  (= tiras) / vertices / triangulos de las tiras / vertices de entorno:
+    Firebird   menu 353472 /  970 /  8382 /  6442 / 5568    ligero 288288 /  808 /  6320 / 4704 / 3967
+    550 (12)   menu 513664 / 1101 / 12263 / 10061 / 4144    ligero 419168 / 1373 /  8552 / 5806 / 2311
+    F40 (04)   menu 617632 / 1727 / 13331 /  9877 / 5825    ligero 538528 / 1830 / 10304 / 6644 / 4083
+    Dino (13)  menu 577600 / 1254 / 14349 / 11841 / 5418    ligero 481056 / 1329 / 10605 / 7947 / 4000
+  (carroceria sola: 3326 triangulos en 691 tiras el menu, 2324 en 485 el ligero; `--tri 3400 --tri-ligero 2350`). Por
+  debajo del 550 en todo menos en vertices de entorno (casi toda la carroceria es pintura con reflejo), que quedan por
+  debajo de los del F40.
+- Las tiras salen cortas (1,6 vertices por triangulo): por eso el tope de triangulos es mas bajo que el de un Ferrari.
+
+**Materiales y luz** (el STL no trae color). Pintura = CEX2 tipo 2, ranura 0 (los 8 colores de la ficha, negro
+0E0E12: el boton Y no cambia nada), con el mapa de entorno del donante: entra en `coche_color`, `coche_entorno` /
+`coche_reflejo` y `luz_aplica` como la carroceria de un Ferrari (sombras, lado del sol, brillo de los emisores LMP2 de
+los tuneles). Cristales (parabrisas, ventanillas, techo en T y luneta) opacos y tintados: tipo 2 sin ranura, pintura
+000000 y especular azulado. Panel trasero ahumado: tipo 2 con pintura 120000. Forros y placa: negro sin luz.
+- Sobre negro la luz que multiplica no se ve, asi que manda lo que se SUMA: el reflejo (textura x especular) y el
+  brillo de tunel (suma del color del emisor, ya era asi). Solo para este coche (KIT1: brillo 1,0 y f0 0,55; los
+  Ferrari siguen con CARRO_BRILLO 0,75 y REFL_F0 0,6) el reflejo va sin el x 0,75: capo, techo y luneta toman el color
+  del cielo. Lo que no mira arriba (normal de la cara con y < 0,42: costados, morro, zaga) va en mallas aparte con el
+  especular a un tercio (484848; cristales 505866): costados casi negros tambien en la seleccion, sobre fondo blanco.
+- Ruedas: las del donante (llanta, neumatico, pinza y discos, piezas 4..11 de ANI1: giran y se orientan como en
+  cualquier Ferrari) escaladas x 1,018 al radio del STL (0,332 m) y puestas en sus ejes y con la cara de fuera a ras de
+  la del STL; el color de vertice de la llanta x 0,45 y el de la pinza x 0,22 (`--llantas 1` las deja como son) y,
+  delante de la llanta, un tapacubos propio: disco negro liso con un aro fino gris (14 lados, gira con la rueda;
+  `--sin-tapacubos`).
+- Luces: rejillas de puntos rojos tras el panel negro ahumado (una textura de 8x8 repetida, aditiva, en 8 columnas
+  pegadas a la superficie: G_PILOTOS casi apagada, G_NOCHE a medias, G_FRENO dos veces a tope mas un resplandor rojo), lentes y luz de los faros del parachoques (G_FARO), y el ESCANER: una tira aditiva de 8 columnas en la
+  ranura del morro (con halo arriba y abajo) cuyo color pone la demo en cada cuadro (`kit_paso`): una lampara que va y
+  viene en 0,9 s con estela. Siempre encendido.
+- Matricula trasera (pedido: "anade la matricula, quita california y pon BLOSTE"): un cuadrilatero de 30,5 x 15,2 cm
+  (placa americana) centrado en el hueco del parachoques, con una textura de 128x64 (16 KB) DIBUJADA por la herramienta
+  (`placa_rgba`, con la DejaVu del paquete; ninguna foto): placa azul, borde y letras amarillas, "BLOSTE" arriba,
+  "KNIGHT" en grande, pegatina "MAY" a la izquierda y "19 82" a la derecha (sin mas rotulos). Delante no lleva. Las
+  matriculas "BL-05-TE" de los Ferrari van pintadas en las texturas de su carroceria (tools/matricula.py): aqui no hay
+  nada que ocultar. +1 malla, +4 vertices, +1 textura.
+- Sombra plana del donante ajustada a la planta; SVL1: 6 franjas convexas de la carroceria y un cilindro por rueda;
+  GHO1 (fantasma) de las mismas (436 caras).
+
+**Ocupantes y vista interior.** Coupe cerrado con cristales opacos: KIT1 bandera 1 = sin piloto ni acompanante en las
+vistas de fuera (antes atravesaban el techo: el asiento del 550 es de descapotable). Las animaciones de la acompanante
+y las escenas de meta / final siguen su guion sin dibujarse en carrera; las escenas del final (fin24) dibujan su pareja
+como siempre (no probado con este coche). Vista 1: el mecanismo de los Ferrari (pieza 13, G_INTERIOR) con un habitaculo
+hecho por la herramienta alrededor del ojo de la tabla CAM1 del modelo: salpicadero negro, cuadro con una textura de
+128x64 dibujada a mano (rejilla, barras), **tres digitos rojos de 7 segmentos con la velocidad que marca el HUD**
+(km/h o mph), barra de revoluciones, lamparas que parpadean, dos monitores, montantes y borde del techo, y volante de
+yugo (pieza 1: gira con la direccion; bandera 2 de KIT1: solo en esta vista). No se ve el capo (el ojo del 550 esta a
+1,25 m y el cuadro lo tapa).
+
+**Codigo** (demo/main.c, comun/menu.c): lectura de KIT1 en `coche_ani_lee` (detras de GHO1), `kit_paso` (unos 330
+vertices por cuadro), `kit.brillo` / `kit.f0` en `coche_reflejo`, `robot_matrices` sin pareja con la bandera 1,
+`coche_dibuja` con la pieza 1 segun la bandera 2. Pruebas: `-DPRUEBA_COCHES_TODOS` (todas las fichas abiertas) y
+`-DPRUEBA_VISTA_FIJA` (la vista de `-DPRUEBA_VISTA`, no la de la configuracion).
+
+**Medido (SOLO en Flycast: no emula el coste de relleno de la PVR ni la cache).** `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO
+-DDIAG_MS`, PALM, mismo recorrido: 575 Superamerica (COCHE01L, la gemela del 550; el 550 ya no esta en estos datos) dib
+22,1-25,5 ms, 35-40 fps; Firebird dib 19,0-22,1 ms, 39-40 fps. `luz_aplica` (LUZMS, medias de 30 cuadros): picos
+0,92-1,41 ms frente a 1,07-1,16 del 575 (mas vertices de entorno: 3937 frente a 3498); en el tunel de LASV hasta 2,5 ms
+(sin medida de un Ferrari en ese tunel en esta tanda; lamp2 dio 1,42 de media).
+RAM libre al arrancar con el binario de entrega (sin defines) y los datos del Mod con el Firebird: **457K** (como antes:
+el arranque carga el Testarossa; el codigo nuevo ocupa ~2 KB); "VOZ: VOCES.DAT, 35 muestras"; sin "Out of memory"
+(recorrido de tools/prueba/menu.sh hasta la carrera). Con el Firebird elegido el menu gasta ~9 KB mas de monton que
+con el Testarossa (5629 vertices de entorno x 7 bytes de tablas de luz; el F40 gasta casi lo mismo) y la carrera
+menos que con el 550 (fichero ligero de 274 KB frente a 419).
+
+Queda / dudoso: (1) **Salon**: la fila y el rotulo de la ficha siguen diciendo "550 BARCHETTA" (estan en atlas VQ de las
+escenas SPRANI de SALON.DAT; tools/menu_coche.py solo cambia la seleccion de coche); el coche 3D que se ve si es el
+Firebird. Tampoco cambian el escudo de Ferrari de la cabecera, la clase ni las prestaciones de la ficha (son las del
+550, cuya fisica lleva). (2) Sin probar con este coche: las escenas de meta y del final, los choques con vuelco (por
+debajo solo hay una placa negra), el fantasma de la Contrarreloj, OUTRUN2SP (el frontal de recreativa usa la misma
+ficha) y la consola real. (3) La caja de choque y la camara son las del 550 (4,55 m): el morro del Firebird (4,87 m)
+sobresale ~16 cm por delante y por detras. (4) El giro de las ruedas no se aprecia con el tapacubos negro liso (es la
+misma pieza y la misma matriz que en los Ferrari; la direccion si se ve). (5) Zonas de material y luces medidas a mano sobre este
+STL (tabla ZONAS de la herramienta; otro STL necesita su `--zonas`). (6) El brillo, el Fresnel y los colores se han
+elegido a ojo en Flycast contra los fotogramas del video. (7) Programa de Windows del Mod (aparcado): tendria que pedir
+el STL al usuario (no puede ir en el paquete), guardar los COCHEnn.DAT / MENU.DAT de antes como donante y pasar las dos
+herramientas (numpy, scipy y Pillow ya van en el paquete; tools/c/visible.c compilado como visible.dll, que ya se usa
+para los Ferrari); tools/regenera.py tampoco lleva aun el paso (seria un paso opcional de extras/, como la tarjeta de
+SPLASH WAVE). (8) El sonido del motor y el tacometro son los del 550 (decision del usuario aparte).
+Cristales (tercera tanda): pintura fija 03060E y especular azul (8CA4D4 arriba, 3C4A6C en los costados) para que el
+contorno de las ventanillas se lea sobre la pintura negra. Pendiente de la cola del coordinador, SIN EMPEZAR: auditoria
+de paridad por modos (Salon, OUTRUN2SP, rankings, escenas de meta / final, Infarto, fantasma), 8 colores propios,
+lineas de panel por color de vertice, rotulo del producto y la tarjeta de musica nueva.
+
+### Firebird: paridad por modos, color fijo, Salon y fantasma (agente kitt-par, 2026-12-06)
+
+Peticion: "en todos los modos con sus etiquetas miniatura, las animaciones en carrera, faros, matricula, es decir todo lo
+que tienen los demas"; despues, del usuario: "No quiero que se pueda cambiar el color del Pontiac firebird". Todo sigue
+guiado por datos (KIT1 del coche, tablas de MENU.DAT y SALON.DAT): con los datos de la clasica, o con otra ficha, el
+codigo nuevo no hace nada. TODO LO DE ABAJO ESTA VISTO SOLO EN FLYCAST (no emula el coste de relleno de la PVR).
+
+**Donde sale un coche por ficha / modelo (inventario del codigo y de los atlas de todos los HUD1 de los datos):**
+
+| Sitio | Estado |
+|---|---|
+| Seleccion de coche (la misma pantalla P_COCHE en OUTRUN, INFARTO, CONTRARRELOJ y COAST 2 COAST): logotipo, nombre de la lista, coche 3D | bien (ya estaba: tools/menu_coche.py); CORREGIDO el nombre de la lista (letra a todo el alto, antes mas pequena) y la variante "_t" (R; es la misma ficha y los mismos sprites) |
+| Seleccion: aviso "Y COLOR" y boton Y | CORREGIDO: no sale y no hace nada en esta ficha (color fijo) |
+| Seleccion: escudo de Ferrari de la cabecera, clase y prestaciones | no se toca: el escudo es de la pantalla; la clase y las barras son las del 550 (lleva su fisica) |
+| Salon, pagina FERRARIS: logotipo, fila de la lista, coche 3D | CORREGIDO (tools/salon_coche.py; decia "550 BARCHETTA") |
+| Salon, pagina COLORES DEL COCHE: filas "550 BARCHETTA" con sus dos colores a la venta | CORREGIDO: fuera (4 filas, las del modelo 13 y las del 28, su "_t"); la lista queda seguida (F40 -> F430) |
+| Salon: rotulo "FERRARIS" de la pagina y miniaturas de las paginas (fotos de la pagina principal) | no aplica (son de la pantalla; no hay miniatura por coche: el coche se ve en 3D) |
+| Licencia (tarjeta y editor) | no aplica (no ensena coche: foto, bandera, signo y cifras) |
+| Pantalla de carga (demo/pcarga.c, CARGASPn) | no aplica (mapa y logotipo; sin coche) |
+| HUD de carrera | no aplica (sin nombre de coche; el tacometro es el del 550, decision aparte) |
+| Resultados del juego de la consola (FIN.DAT: millas, CONTINUAR; GOALT de la Contrarreloj; INFARTO; C2C) | no aplica (sin nombre ni icono de coche) |
+| OUTRUN2SP: frontal de recreativa (SPFE.DAT), mapa de ruta con el cochecito (RUTASP.DAT), rankings y entrada de nombre (RANKSP / NOM5x) | no aplica: el frontal solo lleva sus 10 coches (y el taxi) y el 550 no es uno de ellos; los iconos de RUTASP / NOM5x son de esos modelos (demo/nombre.c: sin icono para los de fuera). Mirado en los atlas, no corrido |
+| Rankings de la consola (P_RKLISTA) | no aplica (icono solo para los 10 coches de OUTRUN2SP, como con el 550) |
+| Fantasma de la Contrarreloj (GHO1) | CORREGIDO en los datos (salia a laminas sueltas; ver abajo); NO VISTO en carrera (hace falta acabar una Contrarreloj con el mando para tener fantasma) |
+
+**Herramientas nuevas / cambiadas** (repetibles; pruebas tools/pruebas/test_salon_coche.py, test_menu_coche.py, test_stl_coche.py):
+- `tools/salon_coche.py <SALON.DAT> <salida> --nombre "PONTIAC FIREBIRD" [--menu MENU.DAT] --sin-colores`: los tres sprites del
+  coche en los atlas VQ del salon (logotipo, nombre de la lista de coches y de la de colores) redibujados EN SU SITIO sin
+  tocar el libro de la VQ: cada bloque de 2x2 del rectangulo toma la entrada mas parecida (alfa con peso doble). No cambia
+  ningun otro texel, ninguna tabla ni la VRAM. Los sprites se buscan por atlas y rectangulo (TABLA; si no estan, no escribe).
+  `--sin-colores` pone a 0 el modelo de sus registros en la tabla k_modelo de SAL1 (comun/menu.c ya saltaba asi las filas
+  del taxi). Limite: el nombre nuevo tiene 16 letras y el rectangulo es el de "550 BARCHETTA" (13): va estrechado.
+- `tools/menu_coche.py ... --color-fijo`: en la tabla de colores de MNU2 la ficha (y su "_t") queda con el color 0 libre y
+  los otros siete en -3. comun/menu.c `c_fijo`: con -3 el boton Y no hace nada, las piezas del segundo hueco de la barra
+  de ayuda (el aviso del color) no se dibujan (reglas de hudd sobre las piezas con x en 140..400) y `menu_color` da 1.
+  Ninguna ficha del original lleva -3 (el taxi lleva -2 en todo: no cambia).
+- `tools/conv_stl_coche.py`: bandera 4 de KIT1 (KIT_COLOR_FIJO): demo/main.c `color_jug` usa siempre el color 1 con ese
+  coche (pintura y cabecera de la repeticion del fantasma), guarde lo que guarde la licencia. Los 8 colores del CEX2
+  siguen siendo el mismo negro, asi que un color del antiguo 550 guardado en la VMU no puede cambiar nada (comprobado
+  por datos y por codigo, no con una VMU de antes).
+- Encadenar con otra herramienta que cambie MENU.DAT (p. ej. la tarjeta de musica): cada una lee un MENU.DAT y escribe
+  otro, y no tocan lo mismo (menu_coche: dos sprites de un atlas de 16 bits y 2 x 17 bytes de MNU2). Sirve cualquier
+  orden: `menu_coche.py <MENU de antes> A --ficha 12 --nombre "PONTIAC FIREBIRD" --color-fijo` y la otra sobre A/MENU.DAT,
+  o al reves. SALON.DAT no lo toca nadie mas.
+- **Fantasma y volumenes de sombra (causa y arreglo).** `volumenes()` hacia cada franja con los VERTICES de una malla
+  de ~300 triangulos que caian entre sus dos planos: con tan pocos, las envolventes eran laminas sueltas y torcidas
+  (dibujado fuera del juego: el GHO1 no parecia un coche, y los SVL1 de la sombra eran esos mismos trozos). Ahora cada
+  franja lleva ademas los cortes de las aristas con sus planos (rejilla de 15 cm en x, y para no subir aristas) y el
+  fantasma sale de franjas sin solape (las tapas coinciden y conv_coche.fantasma las quita). GHO1 432 -> 336 caras;
+  SVL1 654 -> 609 aristas (575: 344 / 636). Las tiras, mallas y vertices del coche no cambian.
+
+**Carrera con este coche** (PRUEBA_AUTO + PRUEBA_FICHA=12, o por el menu con PRUEBA_COCHES_TODOS y COCHE_DER=12 de
+tools/prueba/menu.sh): salida (humo en las ruedas, banderero), meta de OUTRUN (IMPE: trompo, publico, rotulo), choque
+contra el muro con vuelco (por debajo se ve la placa negra de los bajos), cambio de etapa con CHECK POINT (PALM -> LAKE),
+INFARTO (peticiones, corazones, +210 en la primera; por el menu tambien), vista interior en la salida y en el choque (la
+camara del choque es la de fuera y vuelve), de noche en METR junto al 575: misma luz en el suelo, pilotos de noche y de
+freno, luces del parachoques. Ocupantes: ocultos en todas las vistas de fuera (bandera 1 de KIT1); en la meta, el choque
+y el vuelco no queda ningun cuerpo ni mano a la vista. El final de recreativa (fin24) es de OUTRUN2SP: no se llega con
+este coche.
+
+**Rotulo del producto ("Outrun RetroCars").** En el juego no hay ningun rotulo "MOD" / "TAXI MOD" (titulo, menus,
+creditos y VMU miran igual que la clasica; el nombre del disco lo pone mkgdi / IP.BIN). Cambiados los visibles del
+programa de Windows del Mod: titulo de windows/OutRunTaxi.bat, primera linea del informe de windows/outrun_taxi.py,
+cabecera de windows/LEEME_TAXI.txt y su entrada de windows/LEEME.txt. Sin renombrar ficheros.
+
+**Medido (Flycast).** RAM libre al arrancar, binario de entrega (sin defines) y los datos finales: **456K** ("RAMMAPA
+arranque"; 457K antes: ~1 KB de codigo); "VOZ: VOCES.DAT, 35 muestras"; sin "Out of memory" en ninguna de las 21 tandas
+(INFARTO baja a 307K en carrera, como con cualquier coche).
+Coche: menu 8382 vertices / 970 mallas / 5568 de entorno; ligero 6320 / 808 / 3967 (igual que antes).
+
+Queda: el fantasma en carrera y una VMU con color guardado del 550, sin ver; lineas de panel por color de vertice, sin
+hacer; el nombre de las listas va estrechado; el arreglo de los volumenes cambia tambien la sombra por volumen del
+coche (vista en la salida, no medida).
+## Tarjeta KNIGHT RIDER en la radio del Mod: la 15 de la lista 2 (rama kitt-mus, 2026-12-06; DESVIACION pedida)
+
+DESVIACION pedida: una tarjeta mas en el selector de musica del Mod con una cancion del usuario (un mp3 de 278,5 s; es
+material suyo: no va al repositorio). Es el **tema 30**, la tarjeta 15 de la lista 2, detras de ALL I WANT (tema 28) y
+SPLASH WAVE REMASTER (tema 29): pista `MUS72.ADP` (el tema entero) y avance `MUS73.ADP`. Guiado por datos: el menu solo
+la ofrece si la pantalla MUSICA2 de MENU.DAT lleva la marca `TM15` en su segundo campo libre (y la `SWR2` de la 14 en
+el primero); sin ella todo como antes (14 tarjetas, o 13; la clasica no cambia). Siempre libre y sin relacion con el
+coche: **no hay ningun mecanismo de tema por coche** (la pantalla de musica no mira la ficha; `tools/prueba_musica.py`
+lo comprueba) y al elegir el Firebird la musica abre donde siempre (lista 0, SPLASH WAVE; captura).
+
+- **Herramienta** `tools/menu_tema.py <MENU.DAT de entrada> <dir de salida> [--cancion x.mp3] [--nombre ..] [--etiqueta ..]
+  [--artista ..] [--avance-ini 40] [--maqueta x.png] [--quita]`: parche de MENU.DAT como tools/menu_musica.py (usa su
+  lector / escritor). Anade dos texturas al final de las de MUSICA2 (atlas de textos 512 x 64 ARGB4444, 64 KB, y la
+  caratula 64 x 64 ARGB1555, 8 KB), siete sprites al final de la tabla, las piezas de los cuadros 579 / 580 del carrusel
+  MUSICA_L2 y 1540..1704 del titulo MUSICA_T2 y los tramos TEMA14 y MUEVE1314 (579 -> 580). Repetible (dos pasadas, el
+  mismo fichero byte a byte); `--quita` deja las tablas como estaban (el fichero, 32 bytes de relleno mas largo).
+  **Orden con los otros parches**: tools/menu_musica.py (la tarjeta 14) ANTES que este (con la 15 puesta se niega; se
+  quita, se pasa y se vuelve a poner); tools/menu_coche.py antes o despues: comprobado que conmutan (mismo fichero
+  byte a byte en los dos ordenes). Si otro parche anade sprites detras de los de esta tarjeta, `--quita` y la segunda
+  pasada fallan con un aviso (los sprites de la tarjeta tienen que ser los ultimos): en ese caso, este el ultimo.
+- **Arte**, compuesto por la herramienta, sin imagenes de fuera: rotulo "KNIGHT RIDER", pastilla roja "SYNTHWAVE REMIX",
+  tira "KNIGHT RIDER - REBORN SYNTH -" y visor de la radio alternando "KNIGHT RIDER" / "(SYNTHWAVE REMIX)" / "REBORN
+  SYNTH" cada 55 cuadros (tres textos: el titulo dura 165 cuadros, no 110), todo con la fuente 14 del propio MENU.DAT;
+  la caratula es la caja de CD del tema 11 (su sprite del original, sin textura nueva) con un dibujo procedural encima
+  (fondo negro y una barra roja de escaner de 8 segmentos con su estela; 64 x 64 estirada a 119 x 120); icono y rotulo
+  de la lista los de la lista 2; 15 puntos de lista con el encendido en el ultimo.
+- **Audio**: como SPLASH WAVE REMASTER (ffmpeg a PCM 44,1 kHz estereo, tools/c/musica.c a ADPCM de Yamaha, ganancia
+  hasta -13,6 dBFS RMS sin pasar el pico de -0,5: +2,1 dB). MUS72.ADP 12.282.624 B (278,52 s); MUS73.ADP 1.146.600 B
+  (26 s desde el segundo 40, fundidos de 1,5 s). Pistas 72 / 73: libres en el original y en el Mod.
+- **Codigo**: comun/musica.h (`MUSICA_TEMA_EXTRA2` 30, `MUSICA_PISTA_EXTRA2` 72, `MUSICA_AVANCE_EXTRA2` 73,
+  `MUSICA_MARCA_EXTRA2`, `MUSICA_ES_EXTRA`), comun/musica.c (las tres conversiones tema <-> pista) y comun/menu.c:
+  `N_TEMAS 31` y una entrada mas en `DESBLOQ_TEMA`; `TEMAS_LISTA[2] = 15` con las dos marcas; `tema_libre`, `pon_musica`,
+  `menu_pista` (devuelve la pista 72) y `menu_entra` (la vuelve a tema 30 al volver al menu; sin la tarjeta, al 0).
+  demo/main.c sin tocar (`NPISTAS` sigue en 29: los temas de mas no dependen de el). Revisado lo que depende del numero
+  de temas: **ALEATORIO (Y)** sigue como el original (`(rand & 0x1F) * 27 >> 5` = 0..26): no saca ninguna de las tres
+  tarjetas de mas; **VMU**: el tema elegido no se guarda (solo vive en la sesion), asi que un guardado antiguo vale
+  igual; **Salon de musica**: lista las pistas de SALON.DAT, no los temas del selector: sin cambio (la tarjeta no se
+  compra ni aparece alli); **meta / cambio de etapa**: la carrera no vuelve a pedir la musica (solo `musica_pon_una`
+  de la meta con su pista): sin cambio; **OUTRUN2SP** (frontal de recreativa, comun/fsp.c): tiene su propia lista
+  (MUSX de SPFE.DAT): la tarjeta NO esta alli.
+- **VRAM** (Flycast, pantalla de musica en la lista 2, `pvr_mem_available` con un registro de prueba): **145 KB libres**
+  con la tarjeta frente a 217 KB sin ella (72 KB: el atlas de textos no entra en las paletas del menu). En la lista 0
+  quedan 451 KB y en la 1, 161 KB (las tres cifras con el coche 3D ya fuera de la VRAM en la lista 2, como antes de la
+  tarjeta). La tabla de MENU.DAT dice 1008 KB para MUSICA2 (936 antes); OJO: esa cifra ya venia corta (las texturas
+  de MUSICA2 del MENU.DAT del Mod suman 1098 KB en el fichero, 1170 con la tarjeta): no se ha tocado.
+- **Comprobado sin emulador** (`tools/prueba_musica.py <MENU.DAT> --tema15 MUS72.ADP --avance MUS73.ADP --cancion x.mp3`,
+  puesta al dia: fallaba desde N_TEMAS 30): la tarjeta con sus piezas, tramos y texturas; las 12 del original, ALL I
+  WANT y SPLASH WAVE siguen; el cursor da el tema 30; MUS72 decodificado como el AICA dura lo que la cancion y
+  correlaciona 0,9998 con ella (minimo 0,9998 por ventanas de 30 s); MUS73 = la cancion desde 40,0 s (0,9998).
+- **Verificado SOLO en Flycast** (menu real con licencia nueva, OUTRUN; audio con SDL_AUDIODRIVER=disk). Binario de
+  entrega: "menu: lista 2 de la musica con 15 temas"; la tarjeta se ve con sus tres textos del visor, el tope a la
+  derecha, ida y vuelta a la 14; el avance suena al llegar (correlacion con MUS73 1,00 frente a 0,13 / 0,11 de MUS71 /
+  MUS60); A: "musica: MUS72.ADP" y en la carrera (Dino, gas pisado, con motor y voces) correlacion 0,61-0,72 con
+  MUS72 frente a <= 0,11 con MUS70 / MUS27. **RAM libre al arrancar 456K** (457K antes), "VOZ: VOCES.DAT, 35 muestras",
+  sin "Out of memory". Con `-DPRUEBA_PILOTO_MENU -DPRUEBA_COCHES_TODOS` y el Firebird elegido: la musica sigue sin
+  corte en el cambio de etapa ("CURSO: etapa 0 liberada" y la lectura de SEG05): 13 ventanas de 4 s seguidas desde
+  30 s antes hasta 25 s despues, correlacion 0,83-0,93 con MUS72 y la posicion en la pista avanzando 4 s por ventana
+  (46 s -> 94 s), 1,9 s de silencios de la emulacion en 55 s.
+- **No probado / queda**: consola real y otros emuladores; INFARTO, CONTRARRELOJ y COAST 2 COAST con esta tarjeta (usan
+  la misma pantalla); la meta y el final con MUS72 sonando; la pista entera hasta su vuelta al principio (278 s);
+  el paso opcional de tools/regenera.py / el programa de Windows (no se ha anadido: la herramienta se llama a mano).
+  Al pasar de la tarjeta 12 a ALL I WANT desde la izquierda sigue sin sonar su tema (fallo ya anotado, no es de esta
+  tarjeta).
