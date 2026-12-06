@@ -10952,6 +10952,114 @@ Coche: menu 8382 vertices / 970 mallas / 5568 de entorno; ligero 6320 / 808 / 39
 Queda: el fantasma en carrera y una VMU con color guardado del 550, sin ver; lineas de panel por color de vertice, sin
 hacer; el nombre de las listas va estrechado; el arreglo de los volumenes cambia tambien la sombra por volumen del
 coche (vista en la salida, no medida).
+### Firebird: cristales translucidos, habitaculo, pilotos de lamas y vista interior nueva (rama kitt-est, 2026-12-06)
+
+DESVIACION pedida ("mejorar la estetica del Pontiac Firebird ... parte trasera, cristales del coche con cierto ahumado
+pero transparencia, mejorar interior, detalles de volante, botones iluminacion"; despues, con fotos: "las luces de
+freno ... debe aplicarse las rejillas negras horizontales", una zaga real apagada, otra encendida y un frente de noche).
+SIN REVISION: el usuario quiere ver capturas antes. Solo el Mod y solo este coche, por datos (COCHE12.DAT /
+COCHE12L.DAT; MENU.DAT y SALON.DAT no cambian); las fotos son material del usuario (no van al repositorio ni se usan
+de textura: todo lo dibuja la herramienta). TODO VISTO SOLO EN FLYCAST (no emula el coste de relleno de la PVR).
+Sustituye de las secciones de arriba: "cristales opacos", "ocupantes ocultos", "rejillas de puntos rojos" y el cuadro de
+128x64.
+
+**Regenerar** (repetible byte a byte; el donante, los datos del Mod de antes del Firebird):
+`cd tools && python3 -I conv_stl_coche.py <kitt.stl> <salida> --ficha 12 --donante <datos de antes>`.
+
+- **Cristales** (parabrisas, ventanillas, techo en T y luneta): con `'habitaculo'` en las zonas pasan a la lista
+  translucida como los de los Ferrari (CEX2 tipo 2 sin ranura en la lista 2: `compila_cab` ya mezclaba por el alfa del
+  vertice; una copia del mapa de entorno con lista 2, como el F40). Alfa 0,45 en el color del vertice (en carrera
+  `coche_reflejo` ponia CRISTAL_ALFA 0,5 a todos: con KIT1 deja el del fichero), tinte 05080E y el reflejo encima
+  (especular 8494B8 / 465270 en los costados). Una sola capa: la malla del STL solo tiene la cara de fuera (lo de
+  dentro lo quita `visibles`); las cabeceras del coche van sin descarte de caras, asi que por una ventanilla se ve la
+  de enfrente (dos capas en esa zona de la pantalla). **452 triangulos translucidos de cristal en el fichero de menu
+  y 346 en el ligero** (F40: 295); la lista translucida entera del ligero pasa de 237 a 445 triangulos (se van las
+  cinco capas aditivas de las rejillas de puntos de los pilotos; entran el cristal, el nucleo del escaner y el
+  resplandor del cuadro). La barra central del techo en T pasa de 4 a 14 cm.
+- **Habitaculo visto desde fuera** (`tools/stl_interior.py exterior`, pieza 0, lista opaca: va antes que el cristal):
+  banera (suelo, costados, frente y tapa del salpicadero, respaldo trasero y bandeja bajo la luneta, cada esquina 4 cm
+  por debajo del cristal), dos asientos con reposacabezas, un volante de bulto y un **cuadro encendido** (un
+  cuadrilatero con la region `mini` del atlas, sin luz del coche: se ve por la luneta en la vista de carrera, como en
+  la foto de la zaga real; por detras lleva una tapa negra para que por el parabrisas no se vea del reves). Pintura de
+  tipo 1 del CEX2 con color fijo beige / tostado: recibe la luz del coche (sombras, noche, tuneles) con las normales
+  hacia arriba (hacia dentro salian a oscuras). 84 vertices de tipo 1 en el menu, 68 en el ligero (sin los cantos de
+  los asientos). Las medidas son las de este coche (no salen del STL salvo las alturas del cristal).
+- **Ocupantes**: caben. La cola `KT2` de KIT1 baja el asiento del 550 20 cm (`robot_matrices`: `kit.as`) y la bandera
+  1 (ocultos) ya no se pone: piloto y acompanante se ven por los cristales en la salida y en carrera sin asomar por el
+  techo ni la luneta (mirado en capturas de la salida, de rectas y curvas de PALM y METR y del choque con vuelco, este
+  con los datos de una iteracion anterior; no en la meta ni en las animaciones de la acompanante de INFARTO). Cuestan lo que en cualquier Ferrari (ver medidas); `'ocupantes': False`
+  en las zonas los vuelve a ocultar.
+- **Pilotos** (causa del fallo: la rejilla era una textura de 8x8 repetida, un punto < 1 px a la distancia de carrera:
+  el filtro bilineal la dejaba en dos rectangulos rojos lisos). Ahora **lamas de geometria**, opacas, sin textura: por
+  lado un bloque rojo ancho (7 lamas, rojo : negro 0,62 : 0,38, dos rendijas verticales) y uno ambar pequeno hacia el
+  centro; el centro del panel, negro. Apagado no se dibuja nada (panel negro ahumado continuo, como la foto); de noche
+  rojo tenue (G_NOCHE) y ambar tenue; con freno rojo vivo (G_FRENO). El ambar va en el **grupo 8** nuevo
+  (`G_INT_NOCHE`: de noche o en tunel, se frene o no; `coche_luces`, solo en la rama de los coches que no son el taxi).
+  Se leen en la vista normal de carrera (bloque de ~70 x 20 px), en la cercana y en la seleccion.
+- **Zaga**: parachoques liso con dos ranuras alargadas (cinta negra y su canto claro), canto del aleron marcado,
+  piloto lateral rojo e intermitente lateral ambar. El aleron con hueco y soportes de la foto NO esta en el STL (lo
+  trae macizo): no se ha inventado.
+- **Lineas de panel** (`'lineas'` de las zonas, `lineas()`): cintas de 1,5-1,9 cm pegadas 8 mm por fuera de la
+  carroceria, sin textura ni luz (26 mallas, 440 vertices): junta capo-aleta, borde delantero y trasero del capo, los
+  dos nervios del abombamiento, las tapas de los faros escamoteables, borde trasero del techo, puertas (gris oscuro: los
+  costados no reflejan) y junta del parachoques delantero. No van por color de vertice: el color de los vertices de la
+  pintura lo pisa el reflejo en cada cuadro (un especular por malla).
+- **Capo** (causa: las normales salian de una media de 4,5 cm del STL, que trae los nervios y las juntas en relieve; el
+  mapa de entorno los ensenaba como ondas). Zona `'suaves'`: nx (impar en x) y nz ajustados por minimos cuadrados a un
+  polinomio de grado 2 sobre el capo (`_normales_lisas`); el relieve lo dan ahora las lineas. Lo que queda a manchas en
+  la seleccion es el dibujo del propio mapa de entorno del salon (el mismo de los Ferrari), ampliado sobre un panel casi
+  plano y negro.
+- **Escaner**: halo x 2,2 y una segunda pasada aditiva de la fila central (nucleo claro).
+- **Vista interior** (`tools/stl_interior.py hace`): atlas de **256x128 RGB565 (64 KB de VRAM, antes 16)** con dos
+  modulos de instrumentos y la columna central en abanico, dos monitores de tubo con caja gris (uno con la silueta del
+  coche), fila de botones rojos, dos botoneras de teclas de colores; volante de yugo con la pieza central en escudo,
+  emblema redondo rojo y empunaduras negras con filo de luz, bajado para dejar libres los digitos y la grafica. Encuadre
+  medido en Flycast: ~0,86 a los lados y ~0,67 arriba / abajo por metro; el cuentarrevoluciones del HUD tapa la esquina
+  de abajo a la izquierda (ahi solo hay barras). SIN consola de techo: cae debajo de los rotulos del HUD (probada y
+  quitada). Animado (mallas de KIT1, 802 vertices con el escaner): digitos con la velocidad del HUD, barra de
+  revoluciones, columnas de barras verde / ambar / rojo con la velocidad (canales 80..87) y las revoluciones, modulador
+  de voz (88..95, dos ondas triangulares en enteros), intermitentes (112..119). Los paneles no llevan la luz del coche
+  (emiten: igual de dia, de noche y en tunel); de noche o en tunel, un resplandor aditivo violeta sobre la tapa y
+  rojizo bajo la capilla (grupo 8).
+- **Codigo** (demo/main.c; con otros datos no hace nada): cola `KT2` en `coche_ani_lee`; `kit.as` en `robot_matrices`;
+  alfa del fichero en `coche_reflejo` con KIT1; grupo 8 en `coche_luces`; `kit_paso(vel, rev, interior)`: los canales
+  nuevos y las mallas de la pieza 13 solo con la vista interior (nada por cuadro para los demas coches: sin KIT1 no se
+  llama). OJO: el `.text` del binario de entrega queda a 92 bytes de un limite de alineacion de 8 KB del enlazado
+  (0xC3FA4 de 0xC4000; antes de esta rama, a 540): pasarlo baja 8 KB la RAM libre al arrancar (medido: 447K). Por eso
+  el registro "KIT1:" es mas corto.
+
+**Fichero** (bytes / mallas / vertices / triangulos de tiras / vertices de CEX2):
+
+    antes   menu 350848 /  970 / 8382 / 6442 / 5568    ligero 285632 /  808 / 6320 / 4704 / 3967
+    ahora   menu 452640 / 1033 / 9655 / 7589 / 5628    ligero 388416 /  882 / 7608 / 5844 / 4042
+    F40     menu 617632 / 1727 / 13331 / 9877 / 6404   ligero 538528 / 1830 / 10304 / 6644 / 4553
+
+  De los 7608 vertices del ligero, 810 son del habitaculo de la vista 1 (solo se dibujan en ella) y 304 de pilotos
+  apagados: desde fuera, de dia, se dibujan 6312 (6476 frenando). De entorno (tipo 2): 5544 / 3974 (F40: 5825 / 4083).
+
+**Medido (Flycast; `tools/prueba` + `-DPRUEBA_AUTO -DPRUEBA_FICHA=12 -DPRUEBA_SIN_TIEMPO -DDIAG_MS`, PALM, s 230..2390,
+mismo binario con los datos de antes y los de ahora):**
+
+    datos                       dib media / p10 / p90 / max (ms)   fps media / min   luz_aplica max (ms)
+    Rev 2.15.19                 17,14 / 11,38 / 21,73 / 21,96      39,9 / 38,8       1,41
+    ahora, sin ocupantes        17,17 / 11,49 / 21,78 / 22,12      39,9 / 38,9       1,43
+    ahora (ocupantes a la vista) 19,97 / 14,32 / 24,50 / 24,82     38,9 / 35,7       1,35
+
+  El cristal, el habitaculo, las lamas y las lineas no se notan en `dib` (+0,03 ms); los +2,8 ms son el piloto y la
+  acompanante (como en un Ferrari: el 575 daba 22,1-25,5 ms). RAM libre al arrancar con el binario de entrega: **455K**
+  (como antes), "VOZ: VOCES.DAT, 35 muestras", sin "Out of memory" en ninguna tanda. VRAM libre en la seleccion con el
+  coche subido: 693K (759K antes: el atlas y la copia del mapa de entorno).
+
+**Pruebas**: tools/pruebas/test_stl_coche.py (`test_habitaculo`, `test_atlas_del_cuadro`). Defines usados:
+`-DPRUEBA_FRENTE=-4.6` / `3.2` (camara detras / delante del coche), `-DPRUEBA_FRENO`, `-DPRUEBA_VISTA=1
+-DPRUEBA_VISTA_FIJA` (vista interior), `-DPRUEBA_NODO=11` (METR, noche), `-DPRUEBA_CURSO=1 -DPRUEBA_NODO=7` (LASV: el
+tunel a los ~41 s).
+
+Queda / dudoso: (1) la consola real: el relleno translucido de los cristales (y la doble capa al mirar a traves del
+coche) no se puede medir en Flycast; (2) meta, final, INFARTO y fantasma con los ocupantes a la vista, sin mirar;
+(3) el interior visto desde fuera queda oscuro de dia en carrera (bajo el techo y tras el ahumado); (4) aleron con hueco,
+escape y dibujo de los neumaticos de las fotos, sin hacer; (5) el tacometro del HUD y los rotulos de arriba tapan parte
+de la vista interior; (6) colores y brillos elegidos a ojo contra las fotos.
 ## Tarjeta KNIGHT RIDER en la radio del Mod: la 15 de la lista 2 (rama kitt-mus, 2026-12-06; DESVIACION pedida)
 
 DESVIACION pedida: una tarjeta mas en el selector de musica del Mod con una cancion del usuario (un mp3 de 278,5 s; es

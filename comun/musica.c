@@ -1,5 +1,5 @@
 /* Musica por streaming desde el GD: ficheros MUSn.ADP (ADPCM de Yamaha estereo intercalado por nibbles, 44,1 kHz) o
-   MUSn.PCM (16 bits estereo intercalado a 44,1 kHz; tools/c/musica.c con PCM=1). Un hilo lee del GD por DMA en trozos de 32 KB a un anillo de 1 MB (unos 24 s de ADPCM a 44 KB/s; 6 s de PCM);
+   MUSn.PCM (16 bits estereo intercalado a 44,1 kHz; tools/c/musica.c con PCM=1). Un hilo lee del GD por DMA en trozos de 32 KB a un anillo de 992 KB (unos 23 s de ADPCM a 44 KB/s; 6 s de PCM);
    snd_stream de KallistiOS lo vacia desde musica_poll (una vez por cuadro). La pista vuelve a empezar al acabar. */
 #include <kos.h>
 #include <dc/sound/stream.h>
@@ -10,7 +10,11 @@
 #ifndef MUS_FREC
 #define MUS_FREC 44100
 #endif
-#define ANILLO (1024 * 1024)
+/* (Rev 2.15.20) 992 KB en vez de 1 MB: 32 KB de BSS que pasan a ser RAM libre al arrancar (el .text del Mod estaba a 92
+   bytes de un escalon de 8 KB del enlazado y la RAM libre en 455K, con el minimo en 450K). Son 23,2 s de ADPCM en vez de
+   24. No es potencia de dos: los contadores escrito / leido (uint32, bytes totales) dan la vuelta a los 4 GB (unas 27 h
+   seguidas de la misma orden de musica) y ahi el modulo saltaria una vez */
+#define ANILLO (992 * 1024)
 #define TROZO (32 * 1024)
 static uint8_t anillo[ANILLO] __attribute__((aligned(32)));
 static uint8_t salida[2 * TROZO] __attribute__((aligned(32)));

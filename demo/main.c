@@ -14107,11 +14107,12 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
 #define KIT_OCULTA 1
 #define KIT_VOLANTE 2
 #define KIT_COLOR_FIJO 4                                        /* siempre el color 1 (decision del usuario: el Firebird no cambia de color) */
-#define KIT_CAN 112
+#define KIT_CAN 128
 typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
 static struct {
     int ok; uint32_t ban, nm, nv, ncol; float per, brillo, f0; const kit_m_t *m; const uint8_t *v;
     float t, luz[32]; uint8_t can[KIT_CAN]; uint64_t ms;
+    float as[3];                                                /* (cola KT2) desplazamiento del asiento de los ocupantes */
 } kit = { .brillo = CARRO_BRILLO, .f0 = REFL_F0 };
 /* el color del coche del jugador (1..8): el del menu (boton Y, licencia) salvo en un coche de color fijo (KIT1) */
 static int color_jug(void) { return kit.ok && (kit.ban & KIT_COLOR_FIJO) ? 1 : menu_color(); }
@@ -14220,18 +14221,19 @@ static void coche_luz(matrix_t mc, int on)
 #define G_DISCO 5
 #define G_DISCO_CAL 6
 #define G_INTERIOR 7                                            /* el habitaculo: siempre encendido (lo elige coche_dibuja) */
+#define G_INT_NOCHE 8                                           /* (KIT1) del habitaculo, solo de noche o en tunel: el resplandor del cuadro */
 static void coche_luces(uint32_t banderas, int freno, int caliente)
 {
     uint32_t k;
     if (!cex_taxi) {
         /* Coches originales: las mismas cuentas de 46A560 / 469600, sin cambios. */
         int pil = freno ? G_FRENO : (banderas & 0x300) ? G_NOCHE : G_PILOTOS, est = pil | ((banderas & 0x900) == 0x900) << 3 |
-            (caliente != 0) << 4;
+            (caliente != 0) << 4 | ((banderas & 0x300) != 0) << 5;
         if (est == cex_luces) return;
         for (k = 0; k < cex_ngrp; k++) {
             uint32_t mk = cex_grp[2 * k], g = cex_grp[2 * k + 1];
             coche.mallas[mk].n = (g == (uint32_t)pil || (g == G_FARO && (est & 8)) || (g == G_DISCO && !(est & 16)) ||
-                                  (g == G_DISCO_CAL && (est & 16)) || g == G_INTERIOR) ? cex_n0[mk] : 0;
+                                  (g == G_DISCO_CAL && (est & 16)) || g == G_INTERIOR || (g == G_INT_NOCHE && (est & 32))) ? cex_n0[mk] : 0;
         }
         cex_luces = est;
         return;
@@ -15810,7 +15812,7 @@ static void coche_reflejo(matrix_t mc, int mapa)
         /* (cristales semitransparentes: los de tipo 3 y los de tipo 2 de la lista translucida, que en casi todos los
            Ferrari son el parabrisas y las ventanillas) */
         const int cris = e->tipo == 3 || (e->tipo == 2 && e->malla >= coche.inicio[2] && e->malla < coche.inicio[3]);
-        const uint32_t ea = cris ? (uint32_t)(CRISTAL_ALFA * 255.0f) << 24 : c0 & 0xFF000000u;
+        const uint32_t ea = cris && !kit.ok ? (uint32_t)(CRISTAL_ALFA * 255.0f) << 24 : c0 & 0xFF000000u;   /* (KIT1: el alfa de sus cristales, el del fichero) */
 #endif
         const uint32_t *o0 = refl_ofs0 && refl_pos && coche.ofs ? refl_ofs0 + refl_pos[k] : NULL; uint32_t *ofs = coche.ofs ? coche.ofs + m->v0 : NULL;
         if (e->tipo < 2) continue;
@@ -15878,9 +15880,15 @@ FRIO static void coche_ani_lee(void)
             if (!(kit.brillo > 0.0f && kit.brillo <= 1.0f)) kit.brillo = CARRO_BRILLO;
             if (!(kit.f0 >= 0.0f && kit.f0 <= 1.0f)) kit.f0 = REFL_F0;
             if (!bien) kit.nm = 0;
+            {   /* cola opcional 'KT2' (habitaculo visto por los cristales): [2] alfa de los cristales (va tambien en el
+                   color de sus vertices, que es lo que se usa), [3..5] desplazamiento del asiento de los ocupantes */
+                const uint32_t *t_ = g + 9 + 4 * kit.nm + (kit.nv * 2 + 3) / 4;
+                if (t_ + 8 <= g + g[1] && !memcmp(t_, "KT2", 4) && t_[1] >= 8) memcpy(kit.as, t_ + 3, sizeof kit.as);
+            }
             kit.ok = 1;
-            dbglog(DBG_INFO, "KIT1: banderas %x, %u mallas animadas (%u vertices), escaner %u columnas cada %.2f s, brillo %.2f f0 %.2f\n",
-                   (unsigned)kit.ban, (unsigned)kit.nm, (unsigned)kit.nv, (unsigned)kit.ncol, (double)kit.per, (double)kit.brillo, (double)kit.f0);
+            dbglog(DBG_INFO, "KIT1: banderas %x, %u mallas animadas (%u vertices), escaner %u columnas\n",   /* (corto: el .text va justo
+                   bajo un limite de 8 KB del enlazado; pasarlo cuesta 8 KB de RAM libre al arrancar) */
+                   (unsigned)kit.ban, (unsigned)kit.nm, (unsigned)kit.nv, (unsigned)kit.ncol);
         }
     }
     ani.modelo = q[2]; memcpy(&ani.radio, q + 3, 6 * 4); memcpy(ani.pz, q + 9, sizeof ani.pz);
@@ -16040,7 +16048,7 @@ static void coche_anima_matrices(int titulo)
 /* las luces animadas de KIT1, una vez por cuadro: el escaner del morro (canales 0..ncol-1: una lampara que va y
    viene en kit.per s, con estela: cada columna se apaga sola), los digitos de 7 segmentos de la velocidad (32..52), la
    barra de revoluciones (64..79) y las lamparas que parpadean (96..111). vel: lo que marca el HUD; rev: 0..1 */
-static void kit_paso(int vel, float rev)
+static void kit_paso(int vel, float rev, int interior)
 {
     static const uint8_t SEG[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };   /* a..g = bits 0..6 */
     uint64_t ahora = timer_ms_gettime64(); float dt = kit.ms ? (float)(ahora - kit.ms) * 0.001f : 0.0f, p, cae; uint32_t k, i; int d, n;
@@ -16065,9 +16073,21 @@ static void kit_paso(int vel, float rev)
     {   uint32_t h = (uint32_t)(ahora / 280u) * 2654435761u;    /* parpadeo: cambia cada 0,28 s */
         for (i = 0; i < 16; i++) kit.can[96 + i] = ((h >> i) & 1) ? 255 : 40;
     }
+    if (interior) {   /* 80..87: barras con la velocidad (300 = todas); 88..95: el modulador de voz (un nivel que late: dos
+           ondas triangulares, en enteros); 112..119: intermitentes lentos, cada uno con su periodo. Solo con el
+           habitaculo a la vista (vista 1) */
+        const uint32_t a = (uint32_t)ahora; int p1 = (int)(a % 430u) - 215, p2 = (int)(a % 1650u) - 825, niv;
+        niv = 215 * 1125 + (p1 < 0 ? -p1 : p1) * (300 + (p2 < 0 ? -p2 : p2)) * 7;   /* (1 + 0..7) x 215 x 1125 */
+        for (i = 0; i < 8; i++) {
+            kit.can[80 + i] = (int)i * 300 < vel * 8 ? 255 : 0;
+            kit.can[88 + i] = (int)i * 215 * 1125 < niv ? 255 : 0;
+            kit.can[112 + i] = ((a + i * 370u) / (600u + i * 90u)) & 1 ? 255 : 70;
+        }
+    }
     for (k = 0; k < kit.nm; k++) {
         const kit_m_t *e = kit.m + k; const malla_t *m = coche.mallas + e->malla; vert_t *v = coche.verts + m->v0;
         const uint8_t *q = kit.v + 2 * e->v0; const uint32_t nv = m->n;
+        if (!interior && m->nodo >= 0 && ((m->nodo >> 8) & 0xFF) == PZ_INTERIOR) continue;   /* (el cuadro: solo si se dibuja) */
         const int r0 = (e->off >> 16) & 255, g0 = (e->off >> 8) & 255, b0 = e->off & 255;
         const int r1 = ((e->on >> 16) & 255) - r0, g1 = ((e->on >> 8) & 255) - g0, b1 = (e->on & 255) - b0;
         for (i = 0; i < nv; i++) {
@@ -16302,7 +16322,7 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
         rx->per[p] = 1;
         const float *s = robot_asiento(modelo_jug, p); matrix_t W;
         if (ani.ok) memcpy(W, ani_m[0], sizeof W); else m_id(W);
-        m_tras(W, s[0], s[1], s[2]);
+        m_tras(W, s[0] + (p ? -kit.as[0] : kit.as[0]), s[1] + kit.as[1], s[2] + kit.as[2]);   /* (kit.as: 0 sin la cola KT2 de KIT1) */
         m_por(base[p], (const float (*)[4])W, (const float (*)[4])*mc);
         for (a = 0; a < 3; a++) for (b = 0; b < 3; b++) R[p][a][b] = base[p][a][b];
     }
@@ -19275,7 +19295,8 @@ int main(int argc, char **argv)
         coche_anima_matrices(estado == TITULO);                 /* piezas animadas (46AE70) */
         if (kit.ok) {                                           /* (KIT1) escaner y cuadro de instrumentos */
             int v_ = estado == TITULO ? 0 : fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f);
-            kit_paso(menu_mph() ? (int)((float)v_ * 0.621371f) : v_, estado != TITULO && fis_ok ? (float)fis.rpm_suave * (1.0f / 9000.0f) : 0.0f);
+            kit_paso(menu_mph() ? (int)((float)v_ * 0.621371f) : v_, estado != TITULO && fis_ok ? (float)fis.rpm_suave * (1.0f / 9000.0f) : 0.0f,
+                     estado != TITULO && !mundo_fuera && !fin24 && coche_modo(estado == CARRERA) == 1);
         }
 #ifdef PRUEBA_MURO
         if (estado == CARRERA) prueba_mide();

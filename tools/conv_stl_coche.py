@@ -34,15 +34,19 @@ Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del ST
     las de tools/conv_coche.py y una vuelta alta; el forro, la placa y unas ruedas de bulto tapan), materiales por
     zonas con el borde cortado en la malla (stl_malla.zonas) y colapso de aristas con cuadricas hasta el presupuesto.
  4. Materiales (el STL no trae color): pintura (CEX2 tipo 2, ranura 0: mapa de entorno + pintura por la luz, como la
-    carroceria de los Ferrari: entra en coche_color, coche_entorno / coche_reflejo y luz_aplica), cristales tintados
-    opacos (tipo 2 sin ranura: reflejo mas fuerte sobre negro), panel de pilotos ahumado, negro mate (forros, placa).
-    Luces: rejillas de puntos rojos tras el panel trasero (G_NOCHE / G_FRENO), faros del parachoques (lentes y G_FARO),
+    carroceria de los Ferrari: entra en coche_color, coche_entorno / coche_reflejo y luz_aplica), cristales ahumados
+    (tipo 2 sin ranura; con 'habitaculo' en las zonas van a la lista translucida, una sola capa, con el alfa en el color
+    del vertice, y dentro se hace un habitaculo barato: tools/stl_interior.py exterior), panel de pilotos ahumado, negro
+    mate (forros, placa). Luces: pilotos de LAMAS de geometria (por lado un bloque rojo, G_NOCHE / G_FRENO, y uno ambar
+    en el grupo 8, solo de noche; apagados no se dibuja nada), faros del parachoques (lentes y G_FARO),
     la matricula trasera (una textura de 128x64 dibujada aqui: placa_rgba)
     y el ESCANER rojo del morro (una tira aditiva de columnas cuyo color pone la demo en cada cuadro: bloque KIT1).
  5. Ruedas del donante escaladas al radio del STL, en los ejes y la via del STL (la cara de fuera de la llanta a ras
     de la del STL); ANI1 con esos pivotes. Sombra plana del donante ajustada a la planta. Volumenes de sombra (SVL1) y
     coche fantasma (GHO1): envolventes convexas de la carroceria por franjas de z y una por rueda.
  6. Habitaculo de la vista interior (pieza 13, G_INTERIOR) y volante de yugo (pieza 1), hechos aqui (el STL es macizo).
+ 7. Lineas de panel y molduras ('lineas' de las zonas): cintas finas sin luz pegadas a la carroceria. Zonas 'suaves': las
+    normales de un panel (el capo) como una superficie lisa (_normales_lisas).
 
 Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como antes):
   'KIT1', u32 palabras del bloque, u32 banderas (1: ocupantes ocultos en las vistas de fuera; 2: la pieza 1, el
@@ -51,7 +55,12 @@ Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como 
   en los Ferrari 0,75 y 0,6: aqui la pintura es negra y lo que se ve es el reflejo); por malla {u32 malla, u32 primer vertice en la tabla, u32 ARGB encendido, u32 ARGB apagado};
   por vertice {u8 canal, u8 ganancia} (relleno a 4). Canales: 0..31 columnas del escaner; 32..52 segmentos de los
   tres digitos de la velocidad (centenas, decenas, unidades x 7: a b c d e f g); 64..79 barra de revoluciones;
-  96..111 lamparas que parpadean; 255 fijo encendido.
+  80..87 barras con la velocidad; 88..95 modulador de voz; 96..111 lamparas que parpadean; 112..119 intermitentes
+  lentos; 255 fijo encendido. (80..95 y 112..119 y las mallas de la pieza 13 solo se actualizan en la vista interior.)
+  Cola opcional detras de las tablas (contada en las palabras del bloque): 'KT2\0', u32 8 (palabras), f32 alfa de los
+  cristales (informativo: la demo usa el del color de sus vertices), 3 x f32 desplazamiento del asiento de los ocupantes
+  (x hacia fuera de cada uno, y, z), f32 escala (sin usar: 1), f32 0. Con 'ocupantes' en el habitaculo no se pone la
+  bandera 1. Grupo 8 de CEX2 (G_NOCHE_SIEMPRE): mallas que solo se dibujan de noche o en tunel, se frene o no.
 """
 import ctypes, json, os, struct, sys
 import numpy as np
@@ -62,6 +71,7 @@ import stl_malla as sm
 VT = [('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('u', '<f4'), ('v', '<f4'), ('c', '<u4')]
 LUZ = np.array([0.3, 0.8, 0.5]) / np.linalg.norm([0.3, 0.8, 0.5])      # la de tools/modelo.py
 G_PILOTOS, G_NOCHE, G_FRENO, G_FARO, G_DISCO, G_DISCO_CAL, G_INTERIOR = 1, 2, 3, 4, 5, 6, 7
+G_NOCHE_SIEMPRE = 8             # demo G_INT_NOCHE: de noche o en tunel, se frene o no (el resplandor del cuadro, el ambar trasero)
 P_VOLANTE, P_PINZA, P_RUEDA, P_SOMBRA, P_INTERIOR = 1, 4, 8, 12, 13
 NODO_TRASERO = 0x20000
 MAT_PINTURA, MAT_CRISTAL, MAT_NEGRO, MAT_PILOTO = 0, 1, 2, 3
@@ -76,7 +86,7 @@ ZONAS = {
         {'nombre': 'parabrisas', 'mat': MAT_CRISTAL, 'vista': 'arriba', 'nmin': 0.2, 'prof': [33, 51],
          'pol': [[-16.8, 0], [-16.8, 26.0], [-1.8, 21.8], [-1.8, 0]]},
         {'nombre': 'techo', 'mat': MAT_CRISTAL, 'vista': 'arriba', 'nmin': 0.3, 'prof': [44, 51],
-         'pol': [[-0.9, 0.7], [-0.9, 21.3], [27.6, 19.9], [27.6, 0.7]]},
+         'pol': [[-0.9, 2.6], [-0.9, 21.3], [27.6, 19.9], [27.6, 2.6]]},      # (barra central del techo en T: 14 cm)
         {'nombre': 'luneta', 'mat': MAT_CRISTAL, 'vista': 'arriba', 'nmin': 0.3, 'prof': [33, 51],
          'pol': [[33.3, 0], [33.3, 22.7], [37.4, 23.5], [44.9, 26.4], [50.8, 26.85], [69.0, 24.35], [69.0, 0]]},
         {'nombre': 'ventanilla', 'mat': MAT_CRISTAL, 'vista': 'lado', 'nmin': 0.5, 'prof': [22, 33.2],
@@ -86,10 +96,40 @@ ZONAS = {
     ],
     # luces: cajas (h0, v0, h1, v1) en la vista; se pegan a la superficie de la malla final
     'escaner': {'vista': 'frente', 'caja': [-8.6, 24.55, 8.6, 25.75], 'columnas': 8, 'periodo': 0.9,
-                'color': [255, 48, 16], 'halo': 1.3},
+                'color': [255, 48, 16], 'halo': 2.2, 'nucleo': [150, 84, 56]},
     'faros': {'vista': 'frente', 'lentes': [[7.0, 16.45, 12.6, 17.95, 'blanco'], [13.3, 16.45, 19.1, 17.95, 'blanco'],
                                            [19.8, 16.45, 25.1, 17.95, 'ambar']]},
-    'pilotos': {'vista': 'atras', 'rejillas': [[3.5, 25.6, 27.8, 32.4]], 'filas': 6},
+    # pilotos: dos bloques (uno por lado) de LAMAS rojas horizontales hechas con geometria (cuadrilateros lisos sobre el
+    # panel negro: no dependen del filtrado ni de la distancia), cada lama en `celdas` tramos con una rendija vertical
+    # Por lado (referencias del usuario): un bloque ROJO ancho por fuera y uno AMBAR pequeno hacia el centro, los dos con
+    # lamas; el centro del panel, negro. Apagado no se dibuja nada (panel negro continuo). El ambar, tenue, solo de noche
+    'pilotos': {'vista': 'atras', 'rejillas': [[11.6, 25.5, 27.9, 32.3]], 'ambar': [[6.6, 25.5, 10.6, 32.3]], 'lamas': 7, 'lleno': 0.62,
+                'celdas': 3, 'rendija': 0.3, 'apagado': None, 'noche': [140, 12, 9], 'freno': [255, 44, 20], 'color_ambar': [150, 80, 14]},
+    # lineas de panel y molduras: cintas finas pegadas a la carroceria (sin reflejo: se leen como juntas sobre la
+    # pintura que refleja; las claras, como el canto de una moldura). pts en la vista, unidades del STL
+    'lineas': [
+        {'nombre': 'capo-aleta', 'vista': 'arriba', 'ancho': 0.019, 'color': [3, 3, 4], 'pts': [[-66.5, 29.6], [-55, 30.2], [-40, 30.4], [-22.2, 30.2]]},
+        {'nombre': 'capo-atras', 'vista': 'arriba', 'ancho': 0.019, 'color': [3, 3, 4], 'centro': True, 'pts': [[-21.6, 0], [-21.6, 10], [-21.8, 20], [-22.2, 30.2]]},
+        {'nombre': 'capo-delante', 'vista': 'arriba', 'ancho': 0.019, 'color': [3, 3, 4], 'centro': True, 'pts': [[-70.2, 0], [-69.6, 8], [-68.6, 17.2]]},
+        {'nombre': 'faro', 'vista': 'arriba', 'ancho': 0.017, 'color': [3, 3, 4], 'pts': [[-68.6, 17.2], [-68.2, 27.4], [-62.6, 27.6], [-62.8, 17.4], [-68.6, 17.2]]},
+        {'nombre': 'capo-nervio', 'vista': 'arriba', 'ancho': 0.015, 'color': [3, 3, 4], 'pts': [[-78.5, 6.6], [-70, 9.4], [-60, 13.3], [-50, 16.6], [-40, 19.0], [-28, 20.6]]},
+        {'nombre': 'piloto-lateral', 'vista': 'lado', 'ancho': 0.05, 'color': [120, 10, 8], 'pts': [[61.6, 21.4], [67.0, 21.4]]},
+        {'nombre': 'intermitente-lateral', 'vista': 'lado', 'ancho': 0.045, 'color': [150, 76, 10], 'pts': [[-65.4, 19.5], [-61.0, 19.5]]},
+        {'nombre': 'techo-atras', 'vista': 'arriba', 'ancho': 0.019, 'color': [3, 3, 4], 'centro': True, 'pts': [[28.6, 0], [28.6, 10], [28.4, 20.4]]},
+        {'nombre': 'puerta-delante', 'vista': 'lado', 'ancho': 0.015, 'color': [34, 34, 38], 'pts': [[-20.6, 34.0], [-21.5, 30], [-22.0, 25], [-21.6, 20], [-20.2, 14.6]]},
+        {'nombre': 'puerta-abajo', 'vista': 'lado', 'ancho': 0.015, 'color': [34, 34, 38], 'pts': [[-20.2, 14.6], [0, 14.4], [22.4, 14.4]]},
+        {'nombre': 'puerta-atras', 'vista': 'lado', 'ancho': 0.015, 'color': [34, 34, 38], 'pts': [[22.4, 14.4], [23.4, 23], [23.5, 34.6]]},
+        {'nombre': 'parachoques-delante', 'vista': 'lado', 'ancho': 0.010, 'color': [34, 34, 38], 'pts': [[-65.0, 24.4], [-65.0, 13.6]]},
+        # parachoques liso con dos ranuras alargadas (una por lado): negro, con el canto de abajo algo claro
+        {'nombre': 'ranura', 'vista': 'atras', 'ancho': 0.026, 'color': [0, 0, 0], 'pts': [[9.0, 22.6], [17.5, 22.6], [26.0, 22.6]]},
+        {'nombre': 'ranura-canto', 'vista': 'atras', 'ancho': 0.007, 'color': [50, 50, 56], 'fuera': 0.010, 'pts': [[9.0, 22.05], [17.5, 22.05], [26.0, 22.05]]},
+        {'nombre': 'aleron', 'vista': 'atras', 'ancho': 0.012, 'color': [58, 58, 64], 'centro': True, 'pts': [[0, 35.3], [9, 35.3], [18, 35.3], [26.5, 35.2]]},
+    ],
+    # habitaculo que se ve desde fuera por los cristales (el STL se vacia por dentro): tools/stl_interior.py exterior
+    'habitaculo': {'alfa': 0.45, 'ocupantes': True, 'asiento': (0.0, -0.20, 0.0, 1.0)},
+    # zonas de reflejo suave: las normales de la pintura que mira arriba dentro del poligono salen de una media mucho mas
+    # ancha del STL (el capo trae nervios y juntas que, con el mapa de entorno, se veian como ondas de cerca)
+    'suaves': [{'vista': 'arriba', 'pol': [[-70.5, 0], [-70.0, 17.5], [-63, 29.2], [-22.5, 29.8], [-22.5, 0]]}],
     # matricula trasera (placa americana de 30,5 x 15,2 cm) centrada en su hueco del parachoques; delante no lleva
     'matricula': {'vista': 'atras', 'centro': [0.0, 19.1], 'ancho': 0.305, 'alto': 0.152,
                   'arriba': 'BLOSTE', 'grande': 'KNIGHT', 'mes': 'MAY', 'ano': '19 82'},
@@ -145,7 +185,7 @@ class Sal:
             vd = q[:, 0] | (q[:, 1] << 8) | (q[:, 2] << 16) | (np.round(luz * 255).astype(np.uint32) << 24)
         s.mallas.append(dict(lista=lista, tex=tex, v=v, nodo=(pieza << 8) | bits, esp=esp, vd=vd, grupo=grupo, kit=kit,
                              orden=len(s.mallas)))
-    def bytes(s, colores, svl, ani, gho, kit_ban=0, kit_periodo=0.9, kit_col=0, brillo=1.0, f0=0.55):
+    def bytes(s, colores, svl, ani, gho, kit_ban=0, kit_periodo=0.9, kit_col=0, brillo=1.0, f0=0.55, cola=None):
         M = sorted(s.mallas, key=lambda m: (m['lista'], m['tex'], m['orden']))
         inicio = [sum(1 for m in M if m['lista'] < l) for l in range(5)]
         nv = sum(len(m['v']) for m in M)
@@ -165,6 +205,8 @@ class Sal:
         if kit_ban or km:
             t = b''.join(struct.pack('<4I', *x) for x in km) + b''.join(struct.pack('<2B', int(a), int(b)) for a, b in kv)
             t += b'\0' * (-len(t) % 4)
+            if cola:                                            # la cola 'KT2' (opcional; sin ella, todo como antes)
+                t += struct.pack('<4sI6f', b'KT2\0', 8, float(cola.get('alfa', 0.5)), *[float(x) for x in cola.get('asiento', (0, 0, 0, 1))], 0.0)
             e.append(b'KIT1' + struct.pack('<4IfI2f', 9 + len(t) // 4, kit_ban, len(km), len(kv), kit_periodo, kit_col, brillo, f0) + t)
         e = b''.join(e); assert len(e) % 4 == 0
         out = [b'ORD7', struct.pack('<13I', len(M), nv, len(e) // 4, 1, len(s.tex), *inicio, 0, 0, 0)]
@@ -434,16 +476,28 @@ def normales_stl(B, P, N, radio=0.045, giro=0.5):
         if l > 1e-9: res[i] = m / l
     return res
 
+def _normales_lisas(Pa, P, N):
+    """las normales de un panel que mira arriba (capo) como una superficie suave: nx (impar en x) y nz (par) ajustados
+    por minimos cuadrados a un polinomio de grado 2 en (z, |x|) sobre las normales del STL de sus vertices; ny lo que
+    falte. Quita el relieve (nervios, juntas) que el mapa de entorno ensenaba como manchas; el borde del panel sigue
+    siendo arista viva (los vertices de fuera no se tocan). Pa: posiciones con |x|; P: las de verdad"""
+    z = Pa[:, 2] - Pa[:, 2].mean(); x = Pa[:, 0]; sg = np.where(P[:, 0] < 0, -1.0, 1.0)
+    A = np.stack([x, x * z, x * x, x * z * z], 1); cx, *_ = np.linalg.lstsq(A, N[:, 0] * sg, rcond=None)
+    Bm = np.stack([np.ones(len(z)), z, z * z, x * x, x * x * z], 1); cz, *_ = np.linalg.lstsq(Bm, N[:, 2], rcond=None)
+    nx = (A @ cx) * sg; nz = Bm @ cz; ny = np.sqrt(np.clip(1.0 - nx * nx - nz * nz, 0.05, 1.0))
+    R = np.stack([nx, ny, nz], 1)
+    return R / np.linalg.norm(R, axis=1)[:, None]
+
 # ------------------------------------------------------------------ el fichero
 PINTURA = 0xFF0E0E12            # negro (con un punto de azul): lo que se ve es el reflejo, que se suma
 # Los 8 colores de la ficha (ranura 0 del CEX2): todos el mismo. DECISION del usuario ("no quiero que se pueda cambiar
 # el color del Pontiac Firebird"): siempre negro; la bandera KIT_COLOR_FIJO hace que la demo use el color 1 guarde lo
 # que guarde la licencia, y tools/menu_coche.py / tools/salon_coche.py quitan el aviso "Y COLOR" y sus filas del Salon.
 PINTURAS = [PINTURA] * 8
-ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFF8CA4D4, 0xFF303034
-ESP_PINTURA_LADO, ESP_CRISTAL_LADO = 0xFF484848, 0xFF3C4A6C   # los costados (lo que no mira arriba): casi negros
+ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFF8494B8, 0xFF303034
+ESP_PINTURA_LADO, ESP_CRISTAL_LADO = 0xFF484848, 0xFF465270   # los costados (lo que no mira arriba): casi negros
 LADO_NY = 0.42                  # componente y de la normal de la cara por debajo de la cual es costado   # el especular (color base x mapa de entorno)
-FIJO_CRISTAL, FIJO_PILOTO = 0xFF03060E, 0xFF000000
+FIJO_CRISTAL, FIJO_PILOTO = 0xFF05080E, 0xFF000000   # (cristal: el tinte del ahumado; va mezclado por el alfa)
 NEGRO = 0xFF040404
 
 def _hull(P):
@@ -563,6 +617,9 @@ def luces(Sa, V, F, cfg, B, bits_delante=0):
             for i in range(n + 2):
                 for rr in (r, r + 1): P.append(G[rr][i]); ca.append(can[i]); ga.append(gx[i] * filas[rr][1] // 255)
             Sa.malla(2, t_luz, P, 0xFF000000, np.zeros((len(P), 2)), bits=bits_delante, kit=(ca, ga, on, 0xFF000000))
+            if r == 1 and e.get('nucleo'):                       # el nucleo: otra pasada aditiva de la fila central, mas clara
+                Sa.malla(2, t_luz, [q + (0, 0, -0.001) for q in P], 0xFF000000, np.zeros((len(P), 2)), bits=bits_delante,
+                         kit=(ca, ga, _rgb(e['nucleo']), 0xFF000000))
     f = cfg.get('faros')
     if f:
         vista = f['vista']
@@ -589,29 +646,86 @@ def luces(Sa, V, F, cfg, B, bits_delante=0):
             _cuad(Sa, 0, t_mat, q, 0xFFE8E8E8, [(u0, 1), (u1, 1), (u1, 0), (u0, 0)])
     p = cfg.get('pilotos')
     if p:
-        vista = p['vista']; filas = int(p.get('filas', 6))
-        a = np.zeros((8, 8, 4), np.uint8); a[..., 3] = 255
-        yy, xx = np.mgrid[0:8, 0:8]; d = np.hypot(xx - 3.5, (yy - 3.5) * 1.15)
-        a[..., 0] = np.clip(300 - d * 95, 0, 255); a[..., 1] = np.clip(110 - d * 60, 0, 255); a[..., 2] = np.clip(60 - d * 40, 0, 255)
-        t_pil = Sa.textura_rgba('piloto', a, 2, 1, 0x400)
+        # Lamas de geometria (pedido: "las rejillas negras horizontales"): la rejilla de puntos de 8x8 de antes se
+        # empastaba con el filtro bilineal a la distancia de carrera (un punto < 1 px: dos rectangulos rojos lisos).
+        # Cada bloque: `lamas` cintas rojas (lleno = parte roja del paso; el resto es el panel negro de debajo), cada
+        # una en `celdas` tramos separados por una rendija, pegadas a la superficie por columnas. Opacas, sin textura:
+        # una malla por bloque y estado (G_PILOTOS apagado, G_NOCHE, G_FRENO), solo se dibuja una
+        vista = p['vista']; nl = int(p.get('lamas', 7)); lleno = float(p.get('lleno', 0.66)); nce = int(p.get('celdas', 3)); ren = float(p.get('rendija', 0.3))
+        apa = p.get('apagado')
         for (x0, y0, x1, y1) in p['rejillas']:
+            paso = (y1 - y0) / nl; xs = [x0 + (x1 - x0) * k / 3 for k in range(4)]
             for sx in (1, -1):
-                # por columnas, cada una pegada a la superficie (el panel es curvo: un solo cuadrilatero se hundia en el)
-                nc = 8; cols = max(1, int(round(abs(x1 - x0) * E[0] / (abs(y1 - y0) * E[1]) * filas)))
-                P = []; uv = []
-                for k in range(nc + 1):
-                    t = k / nc; x = sx * (x0 + (x1 - x0) * t)
-                    for y, v in ((y0, filas), (y1, 0)): P.append(punto(vista, x, y, 0.014)); uv.append((cols * t, v))
-                if any(pp is None for pp in P): continue
-                P = np.array(P); uv = np.array(uv, float)
-                def tira(dz, tex, c, grupo, uvs=uv): Sa.malla(2, tex, P + (0, 0, dz), c, uvs, grupo=grupo)
-                tira(0.0, t_pil, 0xFF707070, G_NOCHE)
-                tira(0.001, t_pil, 0xFF181818, G_PILOTOS)
-                # freno: un resplandor rojo liso y la rejilla a tope dos veces (que se vea desde detras)
-                tira(0.002, t_luz, 0xFF6C0A04, G_FRENO, np.zeros((len(P), 2)))
-                tira(0.003, t_pil, 0xFFFFFFFF, G_FRENO)
-                tira(0.004, t_pil, 0xFFFFFFFF, G_FRENO)
+                R = []
+                for l in range(nl):
+                    ya = y0 + paso * (l + (1 - lleno) * 0.5); yb = ya + paso * lleno
+                    R.append([punto(vista, sx * x, y, 0.006) for x in xs for y in (ya, yb)])
+                if any(q is None for fila in R for q in fila): continue
+                P = []
+                for i, fila in enumerate(R):
+                    if i: P += [P[-1], fila[0]]
+                    P += fila
+                P = np.array(P)
+                # (apagado = None: sin lamas, el panel negro ahumado continuo de lado a lado; solo se ven al encenderse)
+                for col, gr in ((apa, G_PILOTOS), (p.get('noche', [150, 14, 10]), G_NOCHE), (p.get('freno', [255, 44, 20]), G_FRENO)):
+                    if col is not None: Sa.malla(0, -1, P, _rgb(col), grupo=gr)
+                D = []                                          # las rendijas verticales entre celdas (siempre: rojo casi negro)
+                for c in range(1, nce):
+                    xc = x0 + (x1 - x0) * c / nce
+                    q = [punto(vista, sx * (xc + dx), y, 0.009) for dx in (-ren * 0.5, ren * 0.5) for y in (y0, (y0 + y1) * 0.5, y1)]
+                    if any(pp is None for pp in q): continue
+                    q = [q[0], q[3], q[1], q[4], q[2], q[5]]
+                    if D: D += [D[-1], q[0]]
+                    D += q
+                for gr in (G_NOCHE, G_FRENO):
+                    if D: Sa.malla(0, -1, D, 0xFF140303, grupo=gr)
+        for (x0, y0, x1, y1) in p.get('ambar', []):             # el bloque ambar: grupo 8 (de noche o en tunel, con o sin freno)
+            paso = (y1 - y0) / nl
+            for sx in (1, -1):
+                P = []
+                for l in range(nl):
+                    ya = y0 + paso * (l + (1 - lleno) * 0.5); yb = ya + paso * lleno
+                    fila = [punto(vista, sx * x, y, 0.006) for x in (x0, x1) for y in (ya, yb)]
+                    if any(q is None for q in fila): P = None; break
+                    if P: P += [P[-1], fila[0]]
+                    P += fila
+                if P: Sa.malla(0, -1, np.array(P), _rgb(p.get('color_ambar', [150, 80, 14])), grupo=G_NOCHE_SIEMPRE)
     return ncol
+
+def lineas(Sa, V, F, cfg, B, paso=0.13, fuera=0.008):
+    """lineas de panel y molduras (cfg['lineas']): cada polilinea de una vista, muestreada cada `paso` m y pegada a la
+    superficie `fuera` m por delante, como una cinta de su ancho (m) sin textura ni luz. Las de 'centro' empiezan en
+    el plano de simetria y se hacen una vez con su espejo a continuacion; las demas, una por lado. Devuelve (mallas,
+    vertices)"""
+    E = B['E']; z0 = B['z0']; nm = nv = 0
+    for L in cfg.get('lineas', []):
+        vista = L['vista']; eh, ev, ee, sg = sm.EJES[vista]
+        pts = np.array([((h + (z0 if eh == 2 else 0)) * E[eh], (v + (z0 if ev == 2 else 0)) * E[ev]) for h, v in L['pts']], float)
+        if L.get('centro'):                                     # el espejo delante (x es h en 'atras' / 'frente' y v en 'arriba')
+            ex = 0 if eh == 0 else 1
+            esp = pts[::-1].copy(); esp[:, ex] *= -1; pts = np.vstack([esp[:-1], pts])
+        Q = [pts[0]]
+        for a, b in zip(pts[:-1], pts[1:]):
+            n = max(1, int(np.ceil(np.linalg.norm(b - a) / paso)))
+            for k in range(1, n + 1): Q.append(a + (b - a) * k / n)
+        Q = np.array(Q); T = np.gradient(Q, axis=0); T /= np.linalg.norm(T, axis=1)[:, None] + 1e-12
+        Nn = np.stack([-T[:, 1], T[:, 0]], 1) * float(L['ancho']) * 0.5
+        for sx in ((1,) if L.get('centro') else (1, -1)):
+            P = []
+            for q, n in zip(Q, Nn):
+                par = []
+                for s_ in (-1, 1):
+                    h, v = q + s_ * n; pp = pega(V, F, vista, h, v, float(L.get('fuera', fuera)))
+                    if pp is None: pp = pega(V, F, vista, q[0], q[1], float(L.get('fuera', fuera)))
+                    if pp is None: par = None; break
+                    if sx < 0: pp = pp * (-1, 1, 1)
+                    par.append(pp)
+                if par is None:
+                    if len(P) >= 4: Sa.malla(0, -1, P, _rgb(L['color'])); nm += 1; nv += len(P)
+                    P = []
+                else: P += par
+            if len(P) >= 4: Sa.malla(0, -1, P, _rgb(L['color'])); nm += 1; nv += len(P)
+    return nm, nv
 
 def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, dice=print, tapacubos=True):
     """el fichero ORD7 (bytes) con la carroceria de B (prepara) a `objetivo` triangulos y las ruedas, la sombra y la
@@ -630,6 +744,8 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
         if tipo == 2 and ran >= 0 and D['mall'][mk][6] >= 0 and D['tex'][D['mall'][mk][6]][3] == 0: env = D['mall'][mk][6]; break
     if env is None: raise SystemExit('el donante no tiene pintura con mapa de entorno')
     t_env = tex_d(env)
+    w_, h_, fmt_, _, off_, tam_ = D['tex'][env]                   # el mismo mapa en la lista translucida (los cristales)
+    t_env2 = Sa.textura(('d2', env), w_, h_, fmt_, 2, D['blob'][off_:off_ + tam_])
     dv = D['v']; Pd = np.stack([dv['x'], dv['y'], dv['z']], 1).astype(np.float64)
     def de_pieza(p):
         return [k for k, m in enumerate(D['mall']) if (m[7] >> 8) & 0xFF == p]
@@ -682,13 +798,20 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
             for i in range(n + 1): t = an[i % n]; P += [(x, r0 * np.sin(t), r0 * np.cos(t)), (x, r1 * np.sin(t), r1 * np.cos(t))]
             Sa.malla(0, -1, P, 0xFF70747A, pieza=P_RUEDA + k)
     # --- carroceria
-    mats = {MAT_PINTURA: (t_env, ESP_PINTURA, (2, 0, 0)), MAT_CRISTAL: (t_env, ESP_CRISTAL, (2, -1, FIJO_CRISTAL)),
+    hab = cfg.get('habitaculo')                                 # con habitaculo: cristales translucidos (lista 2, una capa)
+    mats = {MAT_PINTURA: (t_env, ESP_PINTURA, (2, 0, 0)), MAT_CRISTAL: (t_env2 if hab else t_env, ESP_CRISTAL, (2, -1, FIJO_CRISTAL)),
             MAT_PILOTO: (t_env, ESP_PILOTO, (2, -1, FIJO_PILOTO))}
-    nt = 0
+    nt = 0; ntc = 0
     for mat in sorted(set(M.tolist())):
         Fm = F[M == mat]
         Fn, pos, N = sm.normales(V, Fm, np.zeros(len(Fm), int), 45.0)
         if mat in mats: N = normales_stl(B, V[pos], N)
+        if mat == MAT_PINTURA:
+            for z in cfg.get('suaves', []):
+                eh, ev = sm.EJES[z['vista']][0], sm.EJES[z['vista']][1]; Pp = V[pos].copy(); Pp[:, 0] = np.abs(Pp[:, 0])
+                pol = [((a + (B['z0'] if eh == 2 else 0)) * B['E'][eh], (b + (B['z0'] if ev == 2 else 0)) * B['E'][ev]) for a, b in z['pol']]
+                den = sm.dentro(Pp[:, [eh, ev]], pol) & (N[:, 1] > 0.75)
+                if den.sum() >= 12: N[den] = _normales_lisas(Pp[den], V[pos][den], N[den])
         Nc, _ = sm.normales_cara(V, Fm)
         lado = (Nc[:, 1] < LADO_NY) if mat in (MAT_PINTURA, MAT_CRISTAL) else np.zeros(len(Fm), bool)
         for es_lado in (False, True):
@@ -698,13 +821,21 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
                 if mat in mats:
                     tex, c, esp = mats[mat]
                     if es_lado: c = ESP_PINTURA_LADO if mat == MAT_PINTURA else ESP_CRISTAL_LADO
-                    Sa.malla(0, tex, V[pos[s]], c, np.zeros((len(s), 2)), esp=esp, N=N[s])
+                    if hab and mat == MAT_CRISTAL:              # el alfa del ahumado, en el color del vertice
+                        c = (c & 0xFFFFFF) | int(round(float(hab.get('alfa', 0.6)) * 255)) << 24
+                    Sa.malla(2 if hab and mat == MAT_CRISTAL else 0, tex, V[pos[s]], c, np.zeros((len(s), 2)), esp=esp, N=N[s])
+                    if hab and mat == MAT_CRISTAL: ntc += len(s) - 2
                 else: Sa.malla(0, -1, V[pos[s]], NEGRO)
     # --- forros y placa (negro mate, las dos mitades)
     Vn, Fn2 = sm.espejo(B['Vn'], B['Fn'])
     for s in sm.tiras([tuple(int(i) for i in t) for t in Fn2]): Sa.malla(0, -1, Vn[s], NEGRO); nt += 1
     ncol = luces(Sa, V, F, cfg, B, NODO_TRASERO if ligero else 0)
-    kit_ban = KIT_OCULTA | KIT_COLOR_FIJO
+    nlin = lineas(Sa, V, F, cfg, B)
+    kit_ban = KIT_OCULTA | KIT_COLOR_FIJO; cola = None
+    if hab:
+        import stl_interior
+        cola = stl_interior.exterior(Sa, V, F, B, hab, lambda vista, h, v: profundidad(V, F, vista, h, v), ligero)
+        if cola.get('ocupantes'): kit_ban &= ~KIT_OCULTA
     if interior is not None: kit_ban |= interior(Sa, B, pz) or 0
     # --- extension
     col = [list(PINTURAS)] + [list(int(x) for x in r) for r in D['col'][1:]]
@@ -716,8 +847,8 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
     ani = b'ANI1' + struct.pack('<I', (4 + len(cab) + pz.nbytes + 4) // 4) + cab + pz.astype('<f4').tobytes()
     gho, nc, nf = cc.fantasma(volumenes(Vg, ruedas_v, 6, Fg, 0.0))
     esc = cfg.get('escaner') or {}
-    b, info = Sa.bytes(col, svl, ani, gho, kit_ban, float(esc.get('periodo', 0.9)), ncol, float(cfg.get('brillo', 1.0)), float(cfg.get('f0', 0.55)))
-    info.update(tri=len(F), tiras=nt, vols=len(vols), fantasma=nf)
+    b, info = Sa.bytes(col, svl, ani, gho, kit_ban, float(esc.get('periodo', 0.9)), ncol, float(cfg.get('brillo', 1.0)), float(cfg.get('f0', 0.55)), cola=cola)
+    info.update(tri=len(F), tiras=nt, vols=len(vols), fantasma=nf, cristal=ntc, lineas=nlin)
     return b, info
 
 def main():
@@ -758,8 +889,9 @@ def main():
         if os.path.islink(ruta): os.unlink(ruta)                # (carpeta de enlaces: el fichero real, sin tocar el enlazado)
         with open(ruta, 'wb') as f: f.write(b)
         print('%s: %d bytes; carroceria %d triangulos en %d tiras; %d mallas, %d vertices (CEX2: %d mallas, %d vertices; KIT1: %d); '
-              'texturas %d KB; sombra %d trozos, fantasma %d caras' % (nombre, len(b), info['tri'], info['tiras'], info['mallas'],
-              info['vertices'], info['cex'], info['vd'], info['kit'], info['tex'] >> 10, info['vols'], info['fantasma']))
+              'texturas %d KB; sombra %d trozos, fantasma %d caras; cristales translucidos %d triangulos; lineas %d mallas, %d vertices'
+              % (nombre, len(b), info['tri'], info['tiras'], info['mallas'], info['vertices'], info['cex'], info['vd'], info['kit'],
+                 info['tex'] >> 10, info['vols'], info['fantasma'], info['cristal'], info['lineas'][0], info['lineas'][1]))
 
 if __name__ == '__main__':
     main()
