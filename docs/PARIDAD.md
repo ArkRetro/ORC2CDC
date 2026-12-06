@@ -10824,6 +10824,12 @@ los tuneles). Cristales (parabrisas, ventanillas, techo en T y luneta) opacos y 
   pegadas a la superficie: G_PILOTOS casi apagada, G_NOCHE a medias, G_FRENO dos veces a tope mas un resplandor rojo), lentes y luz de los faros del parachoques (G_FARO), y el ESCANER: una tira aditiva de 8 columnas en la
   ranura del morro (con halo arriba y abajo) cuyo color pone la demo en cada cuadro (`kit_paso`): una lampara que va y
   viene en 0,9 s con estela. Siempre encendido.
+- Matricula trasera (pedido: "anade la matricula, quita california y pon BLOSTE"): un cuadrilatero de 30,5 x 15,2 cm
+  (placa americana) centrado en el hueco del parachoques, con una textura de 128x64 (16 KB) DIBUJADA por la herramienta
+  (`placa_rgba`, con la DejaVu del paquete; ninguna foto): placa azul, borde y letras amarillas, "BLOSTE" arriba,
+  "KNIGHT" en grande, pegatina "MAY" a la izquierda y "19 82" a la derecha (sin mas rotulos). Delante no lleva. Las
+  matriculas "BL-05-TE" de los Ferrari van pintadas en las texturas de su carroceria (tools/matricula.py): aqui no hay
+  nada que ocultar. +1 malla, +4 vertices, +1 textura.
 - Sombra plana del donante ajustada a la planta; SVL1: 6 franjas convexas de la carroceria y un cilindro por rueda;
   GHO1 (fantasma) de las mismas (436 caras).
 

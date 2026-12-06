@@ -86,7 +86,9 @@ def param(ruta):
 ZONAS = {'zonas': [{'nombre': 'techo', 'mat': cs.MAT_CRISTAL, 'vista': 'arriba', 'nmin': 0.5, 'prof': [1.2 * U, 1.4 * U],
                     'pol': [[-0.4 * U, 0], [-0.4 * U, 0.5 * U], [1.0 * U, 0.5 * U], [1.0 * U, 0]]}],
          'escaner': {'vista': 'frente', 'caja': [-0.3 * U, 0.7 * U, 0.3 * U, 0.76 * U], 'columnas': 6, 'periodo': 0.9, 'color': [255, 48, 16]},
-         'pilotos': {'vista': 'atras', 'rejillas': [[0.1 * U, 0.6 * U, 0.8 * U, 0.85 * U]], 'filas': 4}}
+         'pilotos': {'vista': 'atras', 'rejillas': [[0.1 * U, 0.6 * U, 0.8 * U, 0.85 * U]], 'filas': 4},
+         'matricula': {'vista': 'atras', 'centro': [0.0, 0.45 * U], 'ancho': 0.305, 'alto': 0.152, 'arriba': 'BLOSTE', 'grande': 'KNIGHT',
+                       'mes': 'MAY', 'ano': '19 82'}}
 
 
 class StlCoche(unittest.TestCase):
@@ -147,6 +149,11 @@ class StlCoche(unittest.TestCase):
             self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4)
             ms = [struct.unpack_from('<4I', d, p + 36 + 16 * i) for i in range(nm)]
             self.assertEqual(sum(R['mall'][m[0]][5] for m in ms), nv)
+            # la matricula: una malla de 4 vertices con su textura de 128x64 opaca, de 30,5 x 15,2 cm, detras del coche
+            pl = [m for m in R['mall'] if m[6] >= 0 and R['tex'][m[6]][:2] == (128, 64) and R['tex'][m[6]][3] == 0 and (m[7] >> 8) & 0xFF == 0]
+            self.assertEqual(len(pl), 1); v = R['v'][pl[0][4]:pl[0][4] + pl[0][5]]
+            self.assertAlmostEqual(float(np.ptp(v['x'])), 0.305, places=3); self.assertAlmostEqual(float(np.ptp(v['y'])), 0.152, places=3)
+            self.assertGreater(float(v['z'].min()), 2.0); self.assertLess(float(np.ptp(v['z'])), 1e-6)
             grupos = set(R['grp'].values()); self.assertTrue({cs.G_NOCHE, cs.G_FRENO, cs.G_INTERIOR} <= grupos)
             self.assertTrue(any((m[7] >> 8) & 0xFF == cs.P_VOLANTE for m in R['mall']))
 

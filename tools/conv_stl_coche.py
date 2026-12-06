@@ -30,13 +30,14 @@ Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del ST
     un solo factor saldria de 2,05 m de ancho y 1,50 de alto. --uniforme: un solo factor (el del largo), sin deformar.
     Los pasos de rueda quedan algo ovalados (el eje z se estira mas que el y): detras van las ruedas del juego, redondas.
  3. Decimacion: mitad x >= 0 (el coche es simetrico: la otra mitad es su espejo, y el reflejo sale igual en los dos
-    lados), rejilla de 2 cm (stl_malla.agrupa), fuera lo que no se ve desde las camaras del juego (tools/c/visible.c,
+    lados), rejilla de 14 mm (stl_malla.agrupa: solo para bajar de 500.000 triangulos a ~80.000; la forma la decide el colapso), fuera lo que no se ve desde las camaras del juego (tools/c/visible.c,
     las de tools/conv_coche.py y una vuelta alta; el forro, la placa y unas ruedas de bulto tapan), materiales por
     zonas con el borde cortado en la malla (stl_malla.zonas) y colapso de aristas con cuadricas hasta el presupuesto.
  4. Materiales (el STL no trae color): pintura (CEX2 tipo 2, ranura 0: mapa de entorno + pintura por la luz, como la
     carroceria de los Ferrari: entra en coche_color, coche_entorno / coche_reflejo y luz_aplica), cristales tintados
     opacos (tipo 2 sin ranura: reflejo mas fuerte sobre negro), panel de pilotos ahumado, negro mate (forros, placa).
-    Luces: rejillas de puntos rojos tras el panel trasero (G_NOCHE / G_FRENO), faros del parachoques (lentes y G_FARO)
+    Luces: rejillas de puntos rojos tras el panel trasero (G_NOCHE / G_FRENO), faros del parachoques (lentes y G_FARO),
+    la matricula trasera (una textura de 128x64 dibujada aqui: placa_rgba)
     y el ESCANER rojo del morro (una tira aditiva de columnas cuyo color pone la demo en cada cuadro: bloque KIT1).
  5. Ruedas del donante escaladas al radio del STL, en los ejes y la via del STL (la cara de fuera de la llanta a ras
     de la del STL); ANI1 con esos pivotes. Sombra plana del donante ajustada a la planta. Volumenes de sombra (SVL1) y
@@ -89,6 +90,9 @@ ZONAS = {
     'faros': {'vista': 'frente', 'lentes': [[7.0, 16.45, 12.6, 17.95, 'blanco'], [13.3, 16.45, 19.1, 17.95, 'blanco'],
                                            [19.8, 16.45, 25.1, 17.95, 'ambar']]},
     'pilotos': {'vista': 'atras', 'rejillas': [[3.5, 25.6, 27.8, 32.4]], 'filas': 6},
+    # matricula trasera (placa americana de 30,5 x 15,2 cm) centrada en su hueco del parachoques; delante no lleva
+    'matricula': {'vista': 'atras', 'centro': [0.0, 19.1], 'ancho': 0.305, 'alto': 0.152,
+                  'arriba': 'BLOSTE', 'grande': 'KNIGHT', 'mes': 'MAY', 'ano': '19 82'},
 }
 
 # ------------------------------------------------------------------ ORD7
@@ -340,7 +344,7 @@ def pega(V, F, vista, h, v, fuera):
     return p
 
 # ------------------------------------------------------------------ la carroceria
-def prepara(ruta, cfg, largo=4.87, ancho=1.84, alto=1.27, uniforme=False, gira=False, celda=0.02, ruedas=None, zc_donante=0.0,
+def prepara(ruta, cfg, largo=4.87, ancho=1.84, alto=1.27, uniforme=False, gira=False, celda=0.014, ruedas=None, zc_donante=0.0,
             dice=print):
     """del STL a la mitad x >= 0 en metros, sin ruedas, sin lo que no se ve y con materiales. Devuelve un dict:
     V, F, M (la mitad), E (factores de escala), z0 (desplazamiento en z, unidades del STL), W (ruedas, unidades del
@@ -432,10 +436,10 @@ def normales_stl(B, P, N, radio=0.045, giro=0.5):
 
 # ------------------------------------------------------------------ el fichero
 PINTURA = 0xFF0E0E12            # negro (con un punto de azul): lo que se ve es el reflejo, que se suma
-ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFFBCC8DC, 0xFF303034
-ESP_PINTURA_LADO, ESP_CRISTAL_LADO = 0xFF484848, 0xFF505866   # los costados (lo que no mira arriba): casi negros
+ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFF8CA4D4, 0xFF303034
+ESP_PINTURA_LADO, ESP_CRISTAL_LADO = 0xFF484848, 0xFF3C4A6C   # los costados (lo que no mira arriba): casi negros
 LADO_NY = 0.42                  # componente y de la normal de la cara por debajo de la cual es costado   # el especular (color base x mapa de entorno)
-FIJO_CRISTAL, FIJO_PILOTO = 0xFF000000, 0xFF000000
+FIJO_CRISTAL, FIJO_PILOTO = 0xFF03060E, 0xFF000000
 NEGRO = 0xFF040404
 
 def _hull(P):
@@ -476,6 +480,36 @@ def _cuad(Sa, lista, tex, P4, c, uv=None, **kw):
     Sa.malla(lista, tex, P4[o], c, None if uv is None else np.asarray(uv)[o], **kw)
 
 def _rgb(c, f=1.0): return 0xFF000000 | int(min(255, c[0] * f)) << 16 | int(min(255, c[1] * f)) << 8 | int(min(255, c[2] * f))
+
+def placa_rgba(m, w=128, h=64):
+    """la matricula dibujada aqui (nada de fotos): placa azul con borde y letras amarillas, el rotulo de arriba, el
+    texto grande, la pegatina del mes (rojo sobre blanco) a la izquierda y la del ano (negro sobre amarillo) a la
+    derecha. Con la DejaVu Sans Bold del paquete (tools/fuentes.py), a 4x y reducida"""
+    from PIL import Image, ImageDraw
+    import fuentes
+    SS = 4; W, H = w * SS, h * SS
+    AZ, AM = (22, 78, 168, 255), (250, 222, 40, 255)
+    im = Image.new('RGBA', (W, H), (236, 236, 236, 255)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([SS, SS, W - SS - 1, H - SS - 1], radius=5 * SS, fill=AZ, outline=AM, width=SS + SS // 2)
+    def texto(t, caja, color, estrecha=1.0):
+        """t dentro de la caja (x0, y0, x1, y1), tan alto como quepa; estrecha: factor de ancho de las letras"""
+        x0, y0, x1, y1 = [int(v * SS) for v in caja]; tam = int((y1 - y0) * 1.4)
+        while True:
+            f = fuentes.cargar('DejaVuSans-Bold.ttf', tam); bb = f.getbbox(t)
+            tw, th = (bb[2] - bb[0]) * estrecha, bb[3] - bb[1]
+            if (tw <= x1 - x0 and th <= y1 - y0) or tam <= 6: break
+            tam = max(6, int(tam * min((x1 - x0) / tw, (y1 - y0) / th) * 0.98))
+        c = Image.new('RGBA', (bb[2] - bb[0] + 4, bb[3] - bb[1] + 4), (0, 0, 0, 0))
+        ImageDraw.Draw(c).text((2 - bb[0], 2 - bb[1]), t, font=f, fill=color)
+        c = c.resize((max(1, int(c.width * estrecha)), c.height), Image.LANCZOS)
+        im.alpha_composite(c, ((x0 + x1 - c.width) // 2, (y0 + y1 - c.height) // 2))
+    if m.get('mes'):
+        d.rectangle([9 * SS, 9 * SS, 31 * SS, 19 * SS], fill=(246, 246, 246, 255)); texto(m['mes'], (10, 10, 30, 18), (196, 20, 24, 255))
+    if m.get('ano'):
+        d.rectangle([99 * SS, 9 * SS, 119 * SS, 19 * SS], fill=AM); texto(m['ano'], (100, 10.5, 118, 17.5), (16, 16, 16, 255))
+    if m.get('arriba'): texto(m['arriba'], (34, 9.5, 96, 18.5), AM)
+    if m.get('grande'): texto(m['grande'], (9, 22, 119, 57), AM, 0.74)
+    return np.asarray(im.resize((w, h), Image.LANCZOS), np.uint8).copy()
 
 def luces(Sa, V, F, cfg, B, bits_delante=0):
     """escaner, faros y pilotos pegados a la superficie de la carroceria (V, F en metros). Devuelve el numero de
@@ -521,6 +555,19 @@ def luces(Sa, V, F, cfg, B, bits_delante=0):
                 if color == 'blanco':
                     q = [p + (0, 0, -0.004) for p in q]
                     _cuad(Sa, 2, t_luz, q, 0xFFFFF4D0, np.zeros((4, 2)), grupo=G_FARO, bits=bits_delante)
+    mt = cfg.get('matricula')
+    if mt:                                                      # placa plana, vertical, 1 cm por fuera de su hueco
+        vista = mt['vista']; eh, ev, ee, sg = sm.EJES[vista]; ch, cv = m(vista, *mt['centro'])
+        a2, h2 = float(mt['ancho']) * 0.5, float(mt['alto']) * 0.5
+        ds = [profundidad(V, F, vista, ch + i * a2, cv + j * h2) for i in (-0.9, 0, 0.9) for j in (-0.9, 0, 0.9)]
+        ds = [x for x in ds if x is not None]
+        if ds:
+            dp = max(x * sg for x in ds) * sg + sg * 0.010; q = []
+            for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                pp = np.zeros(3); pp[eh] = ch + i * a2; pp[ev] = cv + j * h2; pp[ee] = dp; q.append(pp)
+            t_mat = Sa.textura_rgba('matricula', placa_rgba(mt), 0, 1)
+            u0, u1 = (0.0, 1.0) if vista == 'atras' else (1.0, 0.0)   # (desde detras -x queda a la izquierda)
+            _cuad(Sa, 0, t_mat, q, 0xFFE8E8E8, [(u0, 1), (u1, 1), (u1, 0), (u0, 0)])
     p = cfg.get('pilotos')
     if p:
         vista = p['vista']; filas = int(p.get('filas', 6))
