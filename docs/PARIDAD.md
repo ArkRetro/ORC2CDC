@@ -11060,6 +11060,111 @@ coche) no se puede medir en Flycast; (2) meta, final, INFARTO y fantasma con los
 (3) el interior visto desde fuera queda oscuro de dia en carrera (bajo el techo y tras el ahumado); (4) aleron con hueco,
 escape y dibujo de los neumaticos de las fotos, sin hacer; (5) el tacometro del HUD y los rotulos de arriba tapan parte
 de la vista interior; (6) colores y brillos elegidos a ojo contra las fotos.
+### Firebird: ocupantes recolocados e interior realista (rama kitt-int, 2026-12-06)
+
+DESVIACION pedida ("Conductor y copiloto creo que estan mal colocados, deberian situarse un poco mas adelante y que les
+tape el respaldo, estudia bien la posicion y tambien las referencias enviadas, el interior debe tener un toque mas
+realista"). SIN REVISION. Solo el Mod y solo este coche, por datos (COCHE12.DAT / COCHE12L.DAT: el habitaculo y la cola
+`KT2` de KIT1; ningun otro fichero de datos cambia, comprobado con cmp sobre los 983 de la carpeta). TODO VISTO SOLO EN
+FLYCAST. Sustituye de la seccion de arriba: "dos asientos con reposacabezas, un volante de bulto", "la cola KT2 baja el
+asiento 20 cm" y los puntos (2) y (3) de su "Queda".
+
+**Regenerar** (repetible byte a byte, comprobado con dos pasadas):
+`cd tools && python3 -I conv_stl_coche.py <kitt.stl> <salida> --ficha 12 --donante <datos de antes>`.
+
+**Estudio de la posicion (causas, con numeros).** Marco del coche: x a los lados, y desde el suelo, z hacia atras; eje
+delantero en z -1,18, trasero en 1,25 (batalla 2,43), techo (cristal por fuera) a 1,25 sobre los asientos, borde trasero
+de la puerta en z 0,69, placa de los bajos a 0,226. Los ocupantes se han medido con el propio motor de animacion del
+juego (comun/robot.c compilado en el anfitrion sobre CHR1109.DAT) y se han dibujado sobre la carroceria del fichero; el
+origen de cada personaje (a media espalda) es el asiento del modelo de la ficha (tabla ASNT, modelo 13:
+(-0,375 0,75 0,55) y (0,375 0,725 0,525)) mas la cola KT2.
+- ANTES (Rev 2.15.20, KT2 (0, -0,20, 0)): el 550 es un descapotable y sus ocupantes van tiesos y muy atras: origen del
+  piloto en z 0,55 (71 % de la batalla desde el eje delantero), nuca en z 0,69, coronilla en y 1,07. Los asientos de la
+  herramienta estaban 20 cm por delante: **el cuerpo atravesaba el respaldo 18 cm y la cabeza quedaba 18 cm metida en el
+  respaldo** (acompanante: 21 y 18 cm); el reposacabezas subia hasta 1,17, 10 cm por encima de la coronilla. Las manos
+  del piloto (z 0,08..0,14, y 0,58..0,63) quedaban a 36 cm del volante de bulto (z -0,13, y 0,87). Ademas las
+  animaciones eran las de un coche ABIERTO (tablas MODC / MIRA / CERR / METR de comun/robot.c por modelo): el piloto
+  apoya el brazo en la puerta (0x60007: el codo llega a x -0,895; el cristal esta en 0,78), en la meta levanta el puno
+  0,37 m por encima de la cabeza (a traves del techo; capturado) y la acompanante hace las reacciones de descapotable.
+- DESPUES (KT2 (0, -0,16, -0,15) y animaciones del modelo 12, un coche cerrado: 0x60066): origen del piloto en z 0,40
+  (65 % de la batalla, 15 cm mas adelante) y 4 cm mas alto; espalda mas reclinada, nuca en z 0,59, coronilla en 1,10
+  (holgura al cristal 12 cm en todas las posturas); **la nuca 2 cm por delante del reposacabezas (z 0,61) y la espalda a
+  2 cm del respaldo**; las manos (z -0,12, y 0,775, separadas 33 cm) en las empunaduras del yugo. Acompanante: origen en
+  z 0,375, nuca 6..13 cm por delante del reposacabezas, 9 cm entre espalda y respaldo, coronilla 1,11..1,12. Desde
+  atras el respaldo (50 cm de ancho, hombros a 0,89..0,95) y el reposacabezas integrado (20 cm de ancho, tope en 1,065)
+  los tapan: asoma la cabeza por encima y por los lados.
+- Comprobacion sin emulador (57 posturas del motor: salida, recta, mirar, giros, los 7 choques en el aire y al caer,
+  arena, hierba y tiempo agotado; 0 vertices fuera del techo o de los costados): holgura minima piloto 12,0 cm al techo y
+  13,9 al costado; acompanante 3,2 cm al techo (tiempo agotado) y 5,4 al costado. Las celebraciones de meta de los
+  modelos cerrados sacan el brazo por la ventanilla (aqui un cristal): por eso la bandera 8 (abajo).
+
+**Datos y codigo** (demo/main.c; con otros datos no hace nada: sin la cola larga, `kit.rmod` 0 y los brillos de siempre).
+- Cola `KT2` de 12 palabras (la de 8 sigue valiendo; un binario anterior lee las 8 primeras): [8] u32 modelo + 1 cuyas
+  animaciones llevan los ocupantes (`ROBOT_MODELO` en `robot_carrera` y `robot_paso`; el asiento sigue siendo el del
+  modelo del coche), [9] / [10] f32 brillo de la pintura de tipo 1 del CEX2 de dia y de noche o en tunel (`kit.b1`,
+  `kit.b1n` en `coche_color`, con saturacion hasta 2; `coche_luces` la rehace al cambiar la bandera de noche), [11] 0.
+  Bandera 8 de KIT1 (`KIT_META_SENTADOS`): en la meta `robot_paso` sigue recibiendo la fase de carrera (los ocupantes
+  siguen conduciendo; el trompo, el publico y el rotulo no cambian). `coche_cex` pone los brillos de siempre antes de
+  leer el KIT1 del coche nuevo (visto: el F430 detras del Firebird en la seleccion sale como antes).
+- **Por que quedaba oscuro de dia**: el tapizado es pintura de tipo 1 (color x luz del coche) x CARRO_BRILLO 0,75 y
+  detras del cristal (alfa 0,45) solo llega el 55 %. Luz medida en PALM (`-DDIAG_KITLUZ`): sol 0,60, cielo 0,40, suelo
+  0,25, altura 0,64: una cara que mira arriba recibe 0,757 -> 0,757 x 0,75 x 0,55 = 0,31 del color. De noche (METR) la
+  luz de los coches es MAS alta (sol 0,6, cielo 0,6, altura 0,88: satura a 1,0), asi que subir el brillo sin mas hacia
+  brillar el habitaculo de noche. Ahora brillo 1,3 de dia (0,54 del color tras el cristal) y 0,5 de noche o en tunel.
+- **Sombreado por vertice** del tapizado: la normal de cada vertice es vertical y de largo s (0..1), asi que su luz no
+  depende del rumbo (luz = 0,325 + 0,432 s en PALM) y s hace de color de vertice: costuras, pliegues y cantos oscuros,
+  caras de arriba claras; en el menu, lo mismo con el octeto de luz. Lo negro (salpicadero, consola, suelo, yugo) va sin
+  luz con su color de vertice.
+- `tools/stl_interior.py exterior` (rehecho alrededor de `ASIENTO_BASE` + 'asiento'): suelo oscuro, salpicadero negro con
+  visera, frente, bajo y hueco de los pies; el **cuadro encendido en el frente del salpicadero** (por la luneta se ve
+  entre los respaldos, como en la foto); consola central con la subida al salpicadero, palanca, reposabrazos y dos
+  botoneras encendidas (regiones `teclas` del atlas); paneles de puerta con banda tostada, reposabrazos y bajo oscuro;
+  **dos asientos de respaldo alto con el reposacabezas integrado** (banqueta con laterales y faldones, respaldo con
+  pliegues y laterales que salen 4 cm, hombros y reposacabezas, espalda con su panel y la rejilla oscura del
+  reposacabezas, cantos); pared trasera y bandeja con sus juntas; **yugo** (escudo, brazos y dos empunaduras) con su
+  columna donde el piloto lleva las manos; retrovisor interior. La banqueta del piloto es mas alta por delante (rodillas
+  altas) que la de la acompanante (piernas estiradas). Por debajo, el suelo va 4 mm bajo el tapizado y la pared y la
+  bandeja llevan una cara negra (en el vuelco se veia una tira tostada por el hueco de los bajos; capturado negro).
+- Zonas (`ZONAS['habitaculo']`): 'asiento' (0, -0,16, -0,15), 'animacion' 12, 'meta_sentados', 'brillo' 1,3,
+  'brillo_noche' 0,5; 'asiento_base' opcional para otro modelo.
+- Vista 1 (`hace`): el capo negro por encima del salpicadero (dos mitades con el lomo mas claro) y un retrovisor
+  interior arriba a la derecha, bajo los rotulos del HUD (un espejo liso con su marco: no refleja). 20 vertices.
+
+**Fichero** (bytes / mallas / vertices / triangulos de tiras / vertices de CEX2):
+
+    antes   menu 452640 / 1033 /  9655 / 7589 / 5628    ligero 388416 /  882 / 7608 / 5844 / 4042
+    ahora   menu 464576 / 1083 / 10019 / 7853 / 5872    ligero 400128 /  932 / 7964 / 6100 / 4278
+    F40     menu 617632 / 1727 / 13331 / 9877 / 6404    ligero 538528 / 1830 / 10304 / 6644 / 4553
+
+  Ligero: +356 vertices (336 del habitaculo visto desde fuera, 20 de la vista 1), +50 mallas; de tipo 1, 304 (antes 68).
+  Triangulos translucidos, los mismos (346 de cristal; 445 la lista entera).
+
+**Medido (Flycast; `-DPRUEBA_AUTO -DPRUEBA_FICHA=12 -DPRUEBA_SIN_TIEMPO -DDIAG_MS`, PALM, s 247..2338, el mismo binario
+con los datos de antes y los de ahora):** `dib` 20,06 -> 20,08 ms de media (p90 24,53 -> 24,72, maximo 24,93 los dos),
+38,7 -> 38,8 fps; `luz_aplica` maximo 1,55 -> 1,27 ms. **RAM libre al arrancar con el binario de entrega: 479K** (antes
+487K): el codigo nuevo son 384 bytes y el `.text` pasa el limite de 8 KB del enlazado que ya se avisaba arriba (0xC3FC4
+-> 0xC4144); "VOZ: VOCES.DAT, 35 muestras"; sin "Out of memory" en ninguna de las 35 tandas (INFARTO 335K en carrera).
+
+**Visto en Flycast** (capturas en la hoja): carrera de dia y de noche por la luneta (vista normal y camara cercana
+`-DPRUEBA_FRENTE=-4.6`), seleccion de coche (giro entero), 3/4 delantero de dia y de noche, salida, curvas de PALM,
+choque con vuelco (`-DPRUEBA_GUION -DPRUEBA_CHOQUE`), meta de OUTRUN (`-DPRUEBA_NODO=14 -DPRUEBA_FIN=300`: antes el
+brazo del piloto atravesaba el techo; ahora los dos sentados), INFARTO (`-DPRUEBA_VARIANTE=2`, con la camara normal y la
+cercana: peticion, corazones y fin de la mision), LASV de noche con su tunel y la vista 1 de dia y de noche.
+
+**Pruebas**: tools/pruebas/test_stl_coche.py `test_ocupantes_y_asientos` (cola de 12 palabras, bandera 8, normales
+verticales y octeto de luz del tapizado, respaldo y reposacabezas por detras de la espalda y la nuca del piloto y por
+debajo de su coronilla, yugo en las manos) y `test_habitaculo` (la cola de 8 palabras sigue saliendo sin las claves
+nuevas). `-DDIAG_KITLUZ`: escribe la luz que recibe la pintura del coche ("KITLUZ: L ... sol ... cielo ... suelo ...").
+
+Queda / dudoso: (1) la consola real (relleno translucido y coste real) sin medir; (2) el yugo de fuera no gira: en las
+curvas las manos suben y bajan unos 9 cm sobre el; (3) en la meta los ocupantes ya no celebran (decision: sus
+celebraciones atraviesan el cristal o el techo); (4) la acompanante se hunde 3..5 cm en el borde de su banqueta y en la
+postura de tiempo agotado se recuesta ~2 cm dentro del respaldo (visto solo en el previsualizador); el tiempo agotado y
+los choques con cada tipo de caida no se han capturado en Flycast (si medidos con el motor en el anfitrion); (5) el paso
+de dia a tunel del brillo del habitaculo (`kit.b1n`) solo se ha visto en una etapa de noche; (6) las peticiones del
+INFARTO que mueven a la acompanante (CHRH.DAT) solo en una mision de 40 s; (7) de noche el tapizado queda muy tenue
+(0,5: elegido para que no brille bajo la luz de coches de METR); (8) RAM libre 479K, 8 KB menos; (9) colores y brillos
+elegidos a ojo contra las fotos; el aleron con hueco y el escape siguen sin hacer.
 ## Tarjeta KNIGHT RIDER en la radio del Mod: la 15 de la lista 2 (rama kitt-mus, 2026-12-06; DESVIACION pedida)
 
 DESVIACION pedida: una tarjeta mas en el selector de musica del Mod con una cancion del usuario (un mp3 de 278,5 s; es
