@@ -105,6 +105,19 @@ class StlCoche(unittest.TestCase):
                                 '--tri', '900', '--tri-ligero', '500'], capture_output=True, text=True)
             assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
             cls.sal.append(r.stdout)
+        # la misma caja con habitaculo visto por los cristales, lamas con bloque ambar y lineas de panel
+        z2 = dict(ZONAS); z2['habitaculo'] = {'alfa': 0.55, 'ocupantes': True, 'asiento': [0.0, -0.2, 0.0, 1.0]}
+        z2['pilotos'] = {'vista': 'atras', 'rejillas': [[0.35 * U, 0.6 * U, 0.8 * U, 0.85 * U]], 'ambar': [[0.1 * U, 0.6 * U, 0.3 * U, 0.85 * U]],
+                         'lamas': 5, 'apagado': None}
+        z2['lineas'] = [{'vista': 'arriba', 'ancho': 0.02, 'color': [3, 3, 4], 'centro': True, 'pts': [[-1.5 * U, 0], [-1.5 * U, 0.6 * U]]},
+                        {'vista': 'lado', 'ancho': 0.02, 'color': [30, 30, 34], 'pts': [[-1.0 * U, 0.4 * U], [-1.0 * U, 0.8 * U]]}]
+        z2['suaves'] = [{'vista': 'arriba', 'pol': [[-2.1 * U, 0], [-2.1 * U, 0.8 * U], [-0.7 * U, 0.8 * U], [-0.7 * U, 0]]}]
+        (d / 'z2.json').write_text(json.dumps(z2))
+        r = subprocess.run([sys.executable, '-I', str(TOOLS / 'conv_stl_coche.py'), str(d / 'c.stl'), str(d / 'c'), '--ficha', '12',
+                            '--donante', str(d / 'don'), '--zonas', str(d / 'z2.json'), '--largo', '4.4', '--ancho', '1.8', '--alto', '1.3',
+                            '--tri', '900', '--tri-ligero', '500'], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+        cls.sal_hab = r.stdout
 
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
@@ -165,6 +178,53 @@ class StlCoche(unittest.TestCase):
             self.assertGreater(float(v['z'].min()), 2.0); self.assertLess(float(np.ptp(v['z'])), 1e-6)
             grupos = set(R['grp'].values()); self.assertTrue({cs.G_NOCHE, cs.G_FRENO, cs.G_INTERIOR} <= grupos)
             self.assertTrue(any((m[7] >> 8) & 0xFF == cs.P_VOLANTE for m in R['mall']))
+
+    def test_habitaculo(self):
+        """con 'habitaculo': cristales en la lista translucida (una copia del mapa de entorno en la lista 2, el alfa en
+        el color del vertice), interior opaco de pintura de tipo 1 por debajo de los cristales, la cola KT2 de KIT1
+        con el asiento, ocupantes a la vista; lamas de los pilotos sin malla de apagado y el ambar en el grupo 8;
+        lineas de panel sin textura ni CEX2"""
+        self.assertRegex(self.sal_hab, r'cristales translucidos [1-9]\d* triangulos; lineas [1-9]\d* mallas')
+        for n in ('COCHE12.DAT', 'COCHE12L.DAT'):
+            R = cs.lee_ord7(self.d / 'c' / n); R0 = cs.lee_ord7(self.d / 'a' / n); v = R['v']
+            lista = lambda k, Q=R: sum(1 for l in range(1, 5) if k >= Q['ini'][l])
+            cris = [mk for mk, t in R['esp'].items() if t[0] == 2 and t[1] < 0 and t[2] == cs.FIJO_CRISTAL]
+            self.assertTrue(cris); ymin = 9.0
+            for mk in cris:
+                m = R['mall'][mk]; self.assertEqual(lista(mk), 2); self.assertEqual(R['tex'][m[6]][3], 2)
+                c = v['c'][m[4]:m[4] + m[5]]; self.assertTrue(((c >> 24) == round(0.55 * 255)).all())
+                ymin = min(ymin, float(v['y'][m[4]:m[4] + m[5]].min()))
+            self.assertFalse(any(lista(mk, R0) == 2 for mk, t in R0['esp'].items() if t[0] == 2 and t[1] < 0))   # (sin habitaculo: opacos)
+            inte = [mk for mk, t in R['esp'].items() if t[0] == 1 and t[1] < 0]
+            self.assertGreaterEqual(len(inte), 8)
+            for mk in inte:
+                m = R['mall'][mk]; self.assertEqual(lista(mk), 0); self.assertEqual((m[7] >> 8) & 0xFF, 0); self.assertEqual(m[6], -1)
+                self.assertLess(float(v['y'][m[4]:m[4] + m[5]].max()), 1.3)                 # por debajo del techo de la caja
+            # pilotos: nada en G_PILOTOS (apagado = panel negro continuo), rojo en noche y freno, ambar en el grupo 8 de la pieza 0
+            g = {}
+            for mk, gr in R['grp'].items(): g.setdefault(gr, []).append(mk)
+            self.assertNotIn(cs.G_PILOTOS, g); self.assertIn(cs.G_NOCHE, g); self.assertIn(cs.G_FRENO, g)
+            amb = [mk for mk in g.get(cs.G_NOCHE_SIEMPRE, []) if (R['mall'][mk][7] >> 8) & 0xFF == 0]
+            self.assertEqual(len(amb), 2)
+            for mk in g[cs.G_FRENO] + amb: self.assertEqual(lista(mk), 0); self.assertEqual(R['mall'][mk][6], -1)   # geometria lisa, opaca
+            # KIT1: sin la bandera de ocultar ocupantes y con la cola KT2 detras de sus tablas
+            d = (self.d / 'c' / n).read_bytes(); p = d.find(b'KIT1')
+            pal, ban, nm, nv = struct.unpack_from('<4I', d, p + 4)
+            self.assertEqual(ban & cs.KIT_OCULTA, 0); self.assertEqual(ban & cs.KIT_COLOR_FIJO, cs.KIT_COLOR_FIJO)
+            q = p + 4 * (9 + 4 * nm + (2 * nv + 3) // 4); self.assertEqual(d[q:q + 4], b'KT2\0'); self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4 + 8)
+            n2, alfa, ax, ay, az, esc, _ = struct.unpack_from('<I6f', d, q + 4)
+            self.assertEqual(n2, 8); self.assertAlmostEqual(alfa, 0.55, places=5); self.assertAlmostEqual(ay, -0.2, places=5)
+            self.assertLessEqual(len(R['v']) - len(R0['v']), 1400)                            # lo que cuesta todo ello en vertices
+
+    def test_atlas_del_cuadro(self):
+        """el atlas de la vista 1: 256x128, las regiones no se pisan y los huecos de lo animado caen dentro de la suya"""
+        a = si.textura(); self.assertEqual(a.shape, (128, 256, 4)); self.assertTrue((a[..., 3] == 255).all())
+        usado = np.zeros((128, 256), int)
+        for x0, y0, x1, y1 in si.REG.values(): usado[y0:y1, x0:x1] += 1
+        self.assertLessEqual(int(usado.max()), 1)
+        for reg, h in (('izq', si.H_DIG), ('izq', si.H_REV), ('izq', si.H_VEL), ('col', si.H_VOZ), ('der', si.H_BAR)):
+            r = si.REG[reg]; self.assertTrue(0 < h[0] < h[2] < r[2] - r[0] and 0 < h[1] < h[3] < r[3] - r[1], (reg, h))
+        self.assertTrue((a == si.textura()).all())
 
     def test_malla(self):
         """stl_malla: el corte por un plano no deja grietas y el espejo cierra la mitad"""
