@@ -10790,10 +10790,19 @@ que SE DEFORMA (x 0,895 en ancho y x 0,844 en alto respecto al largo; `--uniform
 (3) Mitad x >= 0 (el coche es simetrico; la otra mitad es su espejo), rejilla de 2 cm, fuera lo que no se ve desde las
 camaras del juego (tools/c/visible.c: 245 camaras; bajos, ejes, escape por el centro), materiales por zonas con el borde
 cortado en la malla y colapso de aristas con cuadricas (limites de material y plano de simetria sujetos). Normales
-suaves con aristas vivas a 45 grados; tiras voraces.
+suaves con aristas vivas a 45 grados; tiras voraces. Las normales de la pintura y los cristales NO son las de la malla
+decimada (sus facetas se veian en el reflejo como parches grises): salen del STL original, media por area de los
+triangulos originales a menos de 4,5 cm de cada vertice que miran al mismo lado de la arista viva (`normales_stl`).
 - Presupuesto (Ferrari del Mod medidos: ligero 4214-5694 triangulos y 6543-9024 vertices por fuera, 1279-4083 vertices
-  de entorno; menu 7540-9788 / 9538-12051 / 2054-5825): **ligero 2466 triangulos de carroceria, 5957 vertices en total
-  (3940 de entorno); menu 4122, 9098 (6620)**. Ficheros 260 / 359 KB (el 550: 419 / 514 KB).
+  de entorno; menu 7540-9788 / 9538-12051 / 2054-5825). Fichero entero (con ruedas, luces y habitaculo), bytes / mallas
+  (= tiras) / vertices / triangulos de las tiras / vertices de entorno:
+    Firebird   menu 341568 / 1015 /  8439 /  6409 / 5629    ligero 273536 /  848 /  6286 / 4590 / 3937
+    550 (12)   menu 513664 / 1101 / 12263 / 10061 / 4144    ligero 419168 / 1373 /  8552 / 5806 / 2311
+    F40 (04)   menu 617632 / 1727 / 13331 /  9877 / 5825    ligero 538528 / 1830 / 10304 / 6644 / 4083
+    Dino (13)  menu 577600 / 1254 / 14349 / 11841 / 5418    ligero 481056 / 1329 / 10605 / 7947 / 4000
+  (carroceria sola: 3354 triangulos en 737 tiras el menu, 2318 en 526 el ligero; `--tri 3400 --tri-ligero 2350`). Por
+  debajo del 550 en todo menos en vertices de entorno (casi toda la carroceria es pintura con reflejo), que quedan por
+  debajo de los del F40.
 - Las tiras salen cortas (1,6 vertices por triangulo): por eso el tope de triangulos es mas bajo que el de un Ferrari.
 
 **Materiales y luz** (el STL no trae color). Pintura = CEX2 tipo 2, ranura 0 (los 8 colores de la ficha, negro
@@ -10804,12 +10813,15 @@ los tuneles). Cristales (parabrisas, ventanillas, techo en T y luneta) opacos y 
 - Sobre negro la luz que multiplica no se ve, asi que manda lo que se SUMA: el reflejo (textura x especular) y el
   brillo de tunel (suma del color del emisor, ya era asi). Solo para este coche (KIT1: brillo 1,0 y f0 0,55; los
   Ferrari siguen con CARRO_BRILLO 0,75 y REFL_F0 0,6) el reflejo va sin el x 0,75: capo, techo y luneta toman el color
-  del cielo y los costados quedan casi negros.
+  del cielo. Lo que no mira arriba (normal de la cara con y < 0,42: costados, morro, zaga) va en mallas aparte con el
+  especular a un tercio (484848; cristales 505866): costados casi negros tambien en la seleccion, sobre fondo blanco.
 - Ruedas: las del donante (llanta, neumatico, pinza y discos, piezas 4..11 de ANI1: giran y se orientan como en
   cualquier Ferrari) escaladas x 1,018 al radio del STL (0,332 m) y puestas en sus ejes y con la cara de fuera a ras de
-  la del STL; el color de vertice de la llanta x 0,45 (tapacubos oscuros; `--llantas 1` las deja como son).
-- Luces: rejillas de puntos rojos tras el panel (una textura de 8x8 repetida, aditiva; G_PILOTOS tenue, G_NOCHE,
-  G_FRENO), lentes y luz de los faros del parachoques (G_FARO), y el ESCANER: una tira aditiva de 8 columnas en la
+  la del STL; el color de vertice de la llanta x 0,45 y el de la pinza x 0,22 (`--llantas 1` las deja como son) y,
+  delante de la llanta, un tapacubos propio: disco negro liso con un aro fino gris (14 lados, gira con la rueda;
+  `--sin-tapacubos`).
+- Luces: rejillas de puntos rojos tras el panel negro ahumado (una textura de 8x8 repetida, aditiva, en 8 columnas
+  pegadas a la superficie: G_PILOTOS casi apagada, G_NOCHE a medias, G_FRENO dos veces a tope mas un resplandor rojo), lentes y luz de los faros del parachoques (G_FARO), y el ESCANER: una tira aditiva de 8 columnas en la
   ranura del morro (con halo arriba y abajo) cuyo color pone la demo en cada cuadro (`kit_paso`): una lampara que va y
   viene en 0,9 s con estela. Siempre encendido.
 - Sombra plana del donante ajustada a la planta; SVL1: 6 franjas convexas de la carroceria y un cilindro por rueda;
@@ -10831,14 +10843,15 @@ vertices por cuadro), `kit.brillo` / `kit.f0` en `coche_reflejo`, `robot_matrice
 `-DPRUEBA_VISTA_FIJA` (la vista de `-DPRUEBA_VISTA`, no la de la configuracion).
 
 **Medido (SOLO en Flycast: no emula el coste de relleno de la PVR ni la cache).** `-DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO
--DDIAG_MS`, PALM, mismo recorrido: 575 Superamerica (COCHE01L) dib 22,1-25,5 ms, 35-40 fps; Firebird dib 18,8-21,9 ms,
-39-40 fps. `luz_aplica` (LUZMS, medias de 30 cuadros): picos 1,36-1,44 ms frente a 1,07-1,16 del Ferrari (mas vertices
-de entorno: 3940 frente a 3498); en el tunel de LASV 1,2-2,5 ms.
+-DDIAG_MS`, PALM, mismo recorrido: 575 Superamerica (COCHE01L, la gemela del 550; el 550 ya no esta en estos datos) dib
+22,1-25,5 ms, 35-40 fps; Firebird dib 19,0-22,2 ms, 39-41 fps. `luz_aplica` (LUZMS, medias de 30 cuadros): picos
+1,37-1,49 ms frente a 1,07-1,16 del 575 (mas vertices de entorno: 3937 frente a 3498); en el tunel de LASV hasta 2,4 ms
+(sin medida de un Ferrari en ese tunel en esta tanda; lamp2 dio 1,42 de media).
 RAM libre al arrancar con el binario de entrega (sin defines) y los datos del Mod con el Firebird: **457K** (como antes:
 el arranque carga el Testarossa; el codigo nuevo ocupa ~2 KB); "VOZ: VOCES.DAT, 35 muestras"; sin "Out of memory"
 (recorrido de tools/prueba/menu.sh hasta la carrera). Con el Firebird elegido el menu gasta ~9 KB mas de monton que
-con el Testarossa (6620 vertices de entorno x 7 bytes de tablas de luz; el F40 gasta casi lo mismo) y la carrera
-menos que con el 550 (fichero ligero de 260 KB frente a 419).
+con el Testarossa (5629 vertices de entorno x 7 bytes de tablas de luz; el F40 gasta casi lo mismo) y la carrera
+menos que con el 550 (fichero ligero de 274 KB frente a 419).
 
 Queda / dudoso: (1) **Salon**: la fila y el rotulo de la ficha siguen diciendo "550 BARCHETTA" (estan en atlas VQ de las
 escenas SPRANI de SALON.DAT; tools/menu_coche.py solo cambia la seleccion de coche); el coche 3D que se ve si es el
@@ -10846,8 +10859,8 @@ Firebird. Tampoco cambian el escudo de Ferrari de la cabecera, la clase ni las p
 550, cuya fisica lleva). (2) Sin probar con este coche: las escenas de meta y del final, los choques con vuelco (por
 debajo solo hay una placa negra), el fantasma de la Contrarreloj, OUTRUN2SP (el frontal de recreativa usa la misma
 ficha) y la consola real. (3) La caja de choque y la camara son las del 550 (4,55 m): el morro del Firebird (4,87 m)
-sobresale ~16 cm por delante y por detras. (4) El giro de las ruedas apenas se aprecia con los tapacubos oscuros y
-lisos (es la misma pieza y la misma matriz que en los Ferrari). (5) Zonas de material y luces medidas a mano sobre este
+sobresale ~16 cm por delante y por detras. (4) El giro de las ruedas no se aprecia con el tapacubos negro liso (es la
+misma pieza y la misma matriz que en los Ferrari; la direccion si se ve). (5) Zonas de material y luces medidas a mano sobre este
 STL (tabla ZONAS de la herramienta; otro STL necesita su `--zonas`). (6) El brillo, el Fresnel y los colores se han
 elegido a ojo en Flycast contra los fotogramas del video. (7) Programa de Windows del Mod (aparcado): tendria que pedir
 el STL al usuario (no puede ir en el paquete), guardar los COCHEnn.DAT / MENU.DAT de antes como donante y pasar las dos

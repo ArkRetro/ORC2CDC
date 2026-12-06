@@ -47,11 +47,11 @@ def textura():
         d.rectangle([94, 6 + i * 5, 94 + w, 8 + i * 5], fill=c)
     # monitores: azul oscuro con un barrido claro y una figura
     for x0 in (0, 64):
-        d.rectangle([x0 + 1, 41, x0 + 62, 62], fill=(8, 14, 30, 255), outline=(44, 44, 50, 255))
-        for y in range(43, 62, 2): d.line([(x0 + 3, y), (x0 + 60, y)], fill=(14, 24, 48, 255))
-    d.polygon([(14, 56), (22, 49), (40, 48), (50, 53), (48, 57), (16, 58)], fill=(90, 120, 170, 255))   # un coche de perfil
-    d.ellipse([84, 46, 104, 58], outline=(120, 150, 200, 255)); d.line([(94, 46), (94, 58)], fill=(120, 150, 200, 255))
-    d.line([(84, 52), (104, 52)], fill=(120, 150, 200, 255))
+        d.rectangle([x0 + 1, 41, x0 + 62, 62], fill=(5, 8, 16, 255), outline=(36, 36, 42, 255))
+        for y in range(43, 62, 2): d.line([(x0 + 3, y), (x0 + 60, y)], fill=(8, 13, 26, 255))
+    d.polygon([(14, 56), (22, 49), (40, 48), (50, 53), (48, 57), (16, 58)], fill=(44, 60, 92, 255))   # un coche de perfil
+    d.ellipse([84, 46, 104, 58], outline=(60, 78, 110, 255)); d.line([(94, 46), (94, 58)], fill=(60, 78, 110, 255))
+    d.line([(84, 52), (104, 52)], fill=(60, 78, 110, 255))
     return np.asarray(im, np.uint8).copy()
 
 SEGS = {   # segmento -> rectangulo (x0, y0, x1, y1) en una celda de 1 x 1,8 (a arriba ... g en medio)
@@ -139,11 +139,11 @@ def hace(ojo):
             cuad([C(sg * (an - 0.05), -0.24, 1.02), C(sg * (an + 0.03), -0.24, 0.95), C(sg * (an - 0.17), 0.16, 0.24), C(sg * (an - 0.25), 0.16, 0.31)], [GR, NG, NG, GR])
         cuad([C(-an, 0.175, 0.36), C(an, 0.175, 0.36), C(an, 0.22, 0.10), C(-an, 0.22, 0.10)], [GR, GR, NG, NG])
         # --- volante de yugo (pieza 1), en el marco de su pivote: el plano del volante es xy, el eje de giro z
-        pz[P_VOLANTE] = (ex, ey - 0.350, ez - 0.41, -0.42, 0.0)
+        pz[P_VOLANTE] = (ex, ey - 0.255, ez - 0.43, -0.42, 0.0)
         kv = dict(pieza=P_VOLANTE)
         def cv(pts, c):
             o2 = [0, 1, 3, 2]; Sa.malla(0, -1, np.array([(x, y, 0.0) for x, y in pts])[o2], np.array(c)[o2] if isinstance(c, list) else c, **kv)
-        Y0, Y1 = 0xFF0C0C0E, 0xFF2A2A30
+        Y0, Y1 = 0xFF18181C, 0xFF46464E
         cv([(-0.19, -0.035), (0.19, -0.035), (0.19, 0.035), (-0.19, 0.035)], [Y0, Y0, Y1, Y1])                 # travesano
         for sg in (-1, 1):
             cv([(sg * 0.155, 0.02), (sg * 0.20, 0.02), (sg * 0.185, 0.135), (sg * 0.145, 0.135)], [Y0, Y0, Y1, Y1])  # empunadura de arriba

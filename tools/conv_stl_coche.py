@@ -5,7 +5,7 @@ fantastico, un Pontiac Firebird de 3a generacion): docs/PARIDAD.md "KITT".
 
 Uso:
   conv_stl_coche.py <stl> <salida> --ficha N --donante <dir> [--zonas zonas.json] [--largo 4.87] [--ancho 1.84]
-                    [--alto 1.27] [--uniforme] [--tri 4200] [--tri-ligero 2500] [--sin-interior] [--param PARAM.DAT]
+                    [--alto 1.27] [--uniforme] [--tri 3400] [--tri-ligero 2350] [--sin-interior] [--sin-tapacubos] [--llantas 0.45] [--param PARAM.DAT]
     <stl>      STL binario: largo en Y (el morro hacia -Y), alto en Z, ancho en X (--gira: el morro hacia +Y)
     <salida>   carpeta donde se escriben COCHEnn.DAT y (si el donante tiene ligero) COCHEnnL.DAT
     --ficha    ficha del menu que se sustituye (0..14; nunca la 7, el taxi del Mod). Es el UNICO sitio donde se elige
@@ -368,6 +368,7 @@ def prepara(ruta, cfg, largo=4.87, ancho=1.84, alto=1.27, uniforme=False, gira=F
     z0 = zc_donante / E[2] - (W['z'][0] + W['z'][1]) * 0.5       # el centro de los ejes, donde el del donante
     def esc(P): return (np.asarray(P, float) + (0.0, 0.0, z0)) * E
     V = esc(V); Vn, Fn = junta([(esc(Vf), Ff), (esc(Vp), Fp)])
+    On, Oa = sm.normales_cara(V, F); Oc = V[F].mean(1)           # el STL entero (ya escalado): de aqui salen las normales
     # los bajos por el centro (transmision, escape) hasta pasado el eje trasero: debajo de la placa, fuera
     C = V[F]; yb = (suelo + 0.02 * W['r']) * E[1]
     den = (C[:, :, 1].max(1) < yb) & (np.abs(C[:, :, 0]).max(1) < (W['x0'] - 0.1 * W['r']) * E[0]) & \
@@ -400,7 +401,7 @@ def prepara(ruta, cfg, largo=4.87, ancho=1.84, alto=1.27, uniforme=False, gira=F
         zs.append(q)
     V, F, M = sm.zonas(V, F, M, zs)
     for k in sorted(set(M.tolist())): dice('   material %d: %d triangulos' % (k, int((M == k).sum())))
-    return dict(V=V, F=F, M=M, E=E, z0=z0, W=W, ra=ra, suelo=suelo, Vn=Vn, Fn=Fn, esc=esc)
+    return dict(V=V, F=F, M=M, E=E, z0=z0, W=W, ra=ra, suelo=suelo, Vn=Vn, Fn=Fn, esc=esc, On=On, Oa=Oa, Oc=Oc)
 
 def nivel(B, objetivo, dice=print):
     """la carroceria entera (las dos mitades) con `objetivo` triangulos: V, F, M"""
@@ -412,10 +413,29 @@ def nivel(B, objetivo, dice=print):
     dice('nivel de %d: %d triangulos (%d vistos)' % (objetivo, len(F) * 2, len(Fe)))
     return Ve, Fe, Me
 
+def normales_stl(B, P, N, radio=0.045, giro=0.5):
+    """las normales de la malla decimada (P posiciones, N normales por esquina) cambiadas por las del STL original:
+    media por area de las normales de los triangulos originales con el centro a menos de `radio` m y que miran hacia
+    el mismo lado que la esquina (coseno >= giro: asi cada lado de una arista viva coge solo los suyos). Las facetas
+    de la decimacion dejan de verse en el reflejo; sin triangulos cerca, la normal que habia"""
+    from scipy.spatial import cKDTree
+    if '_arbol' not in B: B['_arbol'] = cKDTree(B['Oc'])
+    res = N.copy()
+    for i, L in enumerate(B['_arbol'].query_ball_point(P, radio)):
+        if not L: continue
+        L = np.array(sorted(L)); n = B['On'][L]; d = n @ N[i]; ok = d >= giro
+        if not ok.any(): continue
+        w = B['Oa'][L][ok] * (1.0 - np.linalg.norm(B['Oc'][L][ok] - P[i], axis=1) / radio).clip(0.05)
+        m = (n[ok] * w[:, None]).sum(0); l = np.linalg.norm(m)
+        if l > 1e-9: res[i] = m / l
+    return res
+
 # ------------------------------------------------------------------ el fichero
 PINTURA = 0xFF0E0E12            # negro (con un punto de azul): lo que se ve es el reflejo, que se suma
-ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFFBCC8DC, 0xFF705858   # el especular (color base x mapa de entorno)
-FIJO_CRISTAL, FIJO_PILOTO = 0xFF000000, 0xFF120000
+ESP_PINTURA, ESP_CRISTAL, ESP_PILOTO = 0xFFD8D8D8, 0xFFBCC8DC, 0xFF303034
+ESP_PINTURA_LADO, ESP_CRISTAL_LADO = 0xFF484848, 0xFF505866   # los costados (lo que no mira arriba): casi negros
+LADO_NY = 0.42                  # componente y de la normal de la cara por debajo de la cual es costado   # el especular (color base x mapa de entorno)
+FIJO_CRISTAL, FIJO_PILOTO = 0xFF000000, 0xFF000000
 NEGRO = 0xFF040404
 
 def _hull(P):
@@ -510,16 +530,24 @@ def luces(Sa, V, F, cfg, B, bits_delante=0):
         t_pil = Sa.textura_rgba('piloto', a, 2, 1, 0x400)
         for (x0, y0, x1, y1) in p['rejillas']:
             for sx in (1, -1):
-                q = [punto(vista, sx * x, y, 0.006) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
-                if any(pp is None for pp in q): continue
-                cols = max(1, int(round(abs(x1 - x0) * E[0] / (abs(y1 - y0) * E[1]) * filas)))
-                uv = [(0, filas), (cols, filas), (cols, 0), (0, 0)]
-                _cuad(Sa, 2, t_pil, q, 0xFF909090, uv, grupo=G_NOCHE)
-                _cuad(Sa, 2, t_pil, [pp + (0, 0, 0.002) for pp in q], 0xFFFFFFFF, uv, grupo=G_FRENO)
-                _cuad(Sa, 2, t_pil, [pp + (0, 0, 0.001) for pp in q], 0xFF242424, uv, grupo=G_PILOTOS)
+                # por columnas, cada una pegada a la superficie (el panel es curvo: un solo cuadrilatero se hundia en el)
+                nc = 8; cols = max(1, int(round(abs(x1 - x0) * E[0] / (abs(y1 - y0) * E[1]) * filas)))
+                P = []; uv = []
+                for k in range(nc + 1):
+                    t = k / nc; x = sx * (x0 + (x1 - x0) * t)
+                    for y, v in ((y0, filas), (y1, 0)): P.append(punto(vista, x, y, 0.014)); uv.append((cols * t, v))
+                if any(pp is None for pp in P): continue
+                P = np.array(P); uv = np.array(uv, float)
+                def tira(dz, tex, c, grupo, uvs=uv): Sa.malla(2, tex, P + (0, 0, dz), c, uvs, grupo=grupo)
+                tira(0.0, t_pil, 0xFF707070, G_NOCHE)
+                tira(0.001, t_pil, 0xFF181818, G_PILOTOS)
+                # freno: un resplandor rojo liso y la rejilla a tope dos veces (que se vea desde detras)
+                tira(0.002, t_luz, 0xFF6C0A04, G_FRENO, np.zeros((len(P), 2)))
+                tira(0.003, t_pil, 0xFFFFFFFF, G_FRENO)
+                tira(0.004, t_pil, 0xFFFFFFFF, G_FRENO)
     return ncol
 
-def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, dice=print):
+def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, dice=print, tapacubos=True):
     """el fichero ORD7 (bytes) con la carroceria de B (prepara) a `objetivo` triangulos y las ruedas, la sombra y la
     tabla ANI1 del donante D (lee_ord7)"""
     import conv_coche as cc
@@ -562,13 +590,31 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
             P[:, 2] = ck0[2] + (P[:, 2] - cd0[2]) * (ck1[2] - ck0[2]) / (cd1[2] - cd0[2])
         else: P *= fr
         esp = D['esp'].get(k); gr = D['grp'].get(k, 0)
-        if p >= P_RUEDA and not gr and llantas != 1.0:            # llantas oscuras (el color del vertice modula la textura)
-            r = ((c >> 16) & 255) * llantas; g = ((c >> 8) & 255) * llantas; b = (c & 255) * llantas
+        if p != P_SOMBRA and not gr and llantas != 1.0:           # llantas y pinzas oscuras (el color del vertice modula la textura)
+            ll = llantas if p >= P_RUEDA else llantas * 0.5
+            r = ((c >> 16) & 255) * ll; g = ((c >> 8) & 255) * ll; b = (c & 255) * ll
             c = (c & 0xFF000000) | (r.astype(np.uint32) << 16) | (g.astype(np.uint32) << 8) | b.astype(np.uint32)
         bits = m[7] & 0xFFFF0000 if m[7] >= 0 else 0
         if not ligero: bits = 0
         Sa.malla(lista_de(k), tex_d(m[6]), P, c, np.stack([dv['u'][i0:i0 + n], dv['v'][i0:i0 + n]], 1), pieza=p, bits=bits,
                  esp=None if esp is None else esp[:3], vd=None if esp is None else D['vd'][esp[3]:esp[3] + n], grupo=gr)
+    if tapacubos:                                               # tapacubos negro liso con un aro fino gris (gira con la rueda)
+        n = 14; rr = W['r'] * E[1]; r0, r1 = rr * 0.63, rr * 0.69
+        for k in range(4):
+            sx = -1.0 if pz[P_RUEDA + k][0] < 0 else 1.0
+            idx = np.concatenate([np.arange(D['mall'][j][4], D['mall'][j][4] + D['mall'][j][5]) for j in de_pieza(P_RUEDA + k)])
+            # a ras de lo mas saliente de la llanta (dentro del radio del tapacubos), 4 mm por fuera
+            q = Pd[idx] * fr; den = np.hypot(q[:, 1], q[:, 2]) < r1
+            x = sx * (float((q[den if den.any() else slice(None)][:, 0] * sx).max()) + 0.004)
+            an = [2 * np.pi * i / n for i in range(n)]
+            orden = [0]; a, b = 1, n - 1
+            while a <= b:
+                orden.append(a); a += 1
+                if a <= b: orden.append(b); b -= 1
+            Sa.malla(0, -1, [(x, r0 * np.sin(an[i]), r0 * np.cos(an[i])) for i in orden], 0xFF08080A, pieza=P_RUEDA + k)
+            P = []
+            for i in range(n + 1): t = an[i % n]; P += [(x, r0 * np.sin(t), r0 * np.cos(t)), (x, r1 * np.sin(t), r1 * np.cos(t))]
+            Sa.malla(0, -1, P, 0xFF70747A, pieza=P_RUEDA + k)
     # --- carroceria
     mats = {MAT_PINTURA: (t_env, ESP_PINTURA, (2, 0, 0)), MAT_CRISTAL: (t_env, ESP_CRISTAL, (2, -1, FIJO_CRISTAL)),
             MAT_PILOTO: (t_env, ESP_PILOTO, (2, -1, FIJO_PILOTO))}
@@ -576,12 +622,18 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
     for mat in sorted(set(M.tolist())):
         Fm = F[M == mat]
         Fn, pos, N = sm.normales(V, Fm, np.zeros(len(Fm), int), 45.0)
-        for s in sm.tiras([tuple(int(i) for i in t) for t in Fn]):
-            nt += 1
-            if mat in mats:
-                tex, c, esp = mats[mat]
-                Sa.malla(0, tex, V[pos[s]], c, np.zeros((len(s), 2)), esp=esp, N=N[s])
-            else: Sa.malla(0, -1, V[pos[s]], NEGRO)
+        if mat in mats: N = normales_stl(B, V[pos], N)
+        Nc, _ = sm.normales_cara(V, Fm)
+        lado = (Nc[:, 1] < LADO_NY) if mat in (MAT_PINTURA, MAT_CRISTAL) else np.zeros(len(Fm), bool)
+        for es_lado in (False, True):
+            T = [tuple(int(i) for i in t) for t in Fn[lado == es_lado]]
+            for s in (sm.tiras(T) if T else []):
+                nt += 1
+                if mat in mats:
+                    tex, c, esp = mats[mat]
+                    if es_lado: c = ESP_PINTURA_LADO if mat == MAT_PINTURA else ESP_CRISTAL_LADO
+                    Sa.malla(0, tex, V[pos[s]], c, np.zeros((len(s), 2)), esp=esp, N=N[s])
+                else: Sa.malla(0, -1, V[pos[s]], NEGRO)
     # --- forros y placa (negro mate, las dos mitades)
     Vn, Fn2 = sm.espejo(B['Vn'], B['Fn'])
     for s in sm.tiras([tuple(int(i) for i in t) for t in Fn2]): Sa.malla(0, -1, Vn[s], NEGRO); nt += 1
@@ -611,8 +663,8 @@ def main():
         if n in a: a.remove(n); return True
         return False
     ficha = op('--ficha'); don = op('--donante'); zon = op('--zonas'); largo = float(op('--largo', 4.87)); ancho = float(op('--ancho', 1.84))
-    alto = float(op('--alto', 1.27)); tri = int(op('--tri', 4200)); tril = int(op('--tri-ligero', 2500));
-    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior')
+    alto = float(op('--alto', 1.27)); tri = int(op('--tri', 3400)); tril = int(op('--tri-ligero', 2350));
+    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos')
     if len(a) != 2 or ficha is None or don is None: print(__doc__); raise SystemExit(1)
     ficha = int(ficha)
     if not 0 <= ficha <= 14 or ficha == TAXI: raise SystemExit('--ficha: 0..14 y nunca la %d (el taxi del Mod)' % TAXI)
@@ -635,7 +687,7 @@ def main():
     for nombre, objetivo, lig in ((nom, tri, False), (noml, tril, True)):
         if lig and not os.path.exists(os.path.join(don, noml)): continue
         Dn = lee_ord7(os.path.join(don, nombre))
-        b, info = construye(B, Dn, cfg, objetivo, lig, llantas, inte)
+        b, info = construye(B, Dn, cfg, objetivo, lig, llantas, inte, tapacubos=not sin_tap)
         ruta = os.path.join(sal, nombre)
         if os.path.islink(ruta): os.unlink(ruta)                # (carpeta de enlaces: el fichero real, sin tocar el enlazado)
         with open(ruta, 'wb') as f: f.write(b)
