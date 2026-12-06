@@ -98,7 +98,9 @@ static int busca(const char *nombre, uint32_t *lba, uint32_t *tam)
 {
     uint32_t rl, rs, o; size_t ln = strlen(nombre);
     if (!dir_tam) {
-        if (lee(45016, 1, sec) || memcmp(sec + 1, "CD001", 5)) return -1;
+        /* (Rev 3.9.17, CD-R / CDI: sin zona de alta densidad, el volumen de datos es el de la segunda sesion, que
+           cdi4dc / mkdcdisc ponen en el LBA 11702; los LBA del directorio son absolutos: mkisofs -C 0,11702) */
+        if ((lee(45016, 1, sec) || memcmp(sec + 1, "CD001", 5)) && (lee(11702 + 16, 1, sec) || memcmp(sec + 1, "CD001", 5))) return -1;
         rl = sec[158] | sec[159] << 8 | sec[160] << 16 | (uint32_t)sec[161] << 24;
         rs = sec[166] | sec[167] << 8 | sec[168] << 16 | (uint32_t)sec[169] << 24;
         if (rs <= DIR_MAX && !(rs & 2047) && !lee(rl, rs / 2048, dir_c)) dir_tam = rs;
@@ -124,9 +126,13 @@ static int busca(const char *nombre, uint32_t *lba, uint32_t *tam)
 /* Las etapas tambien (SEGS.PAK, tools/pak_union.py --prefijo=SEG): su descriptor ocupa varios sectores y se lee al final
    del hueco de destino; la ventana es lo que queda entre el fichero y el descriptor (el empaquetador solo empaqueta
    la etapa que deja 64 KB de ventana en el hueco de la etapa). */
+/* Y los personajes de los finales (FINCHRgg.DAT, FINGgg.DAT, FINHgg.DAT): en los datos van como descriptores de
+   ACTORES.PAK (repiten modelo: 46 MB sueltos, 6,4 MB empaquetados) y sin recomponerlos el final de recreativa salia
+   sin la pareja ("FINAL: sin FINCHRgg.DAT (-2)"). Un FIN* suelto (FINE, FINSKY, FINAL) cuesta solo leer un sector. */
 static int es_union(const char *n)
 {
-    return (n[0] == 'B' && n[1] == 'K' && n[2] >= '0' && n[2] <= '9') || (n[0] == 'S' && n[1] == 'E' && n[2] == 'G' && n[3] >= '0' && n[3] <= '9');
+    return (n[0] == 'B' && n[1] == 'K' && n[2] >= '0' && n[2] <= '9') || (n[0] == 'S' && n[1] == 'E' && n[2] == 'G' && n[3] >= '0' && n[3] <= '9')
+        || (n[0] == 'F' && n[1] == 'I' && n[2] == 'N' && (n[3] == 'C' || n[3] == 'G' || n[3] == 'H'));
 }
 static uint8_t desc[2048] __attribute__((aligned(32)));
 static char pak_nom[17]; static uint32_t pak_lba, pak_tam;
