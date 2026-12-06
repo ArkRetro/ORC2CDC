@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""menu_tema.py: la tarjeta 15 de la lista 2 del selector de musica del Mod (tema 30: MUS72.ADP y su avance
+MUS73.ADP), con una cancion del usuario. DESVIACION pedida: docs/PARIDAD.md "Tarjeta KNIGHT RIDER".
+
+Uso: python3 -I tools/menu_tema.py <MENU.DAT de entrada> <dir de salida> [--cancion fichero.mp3|.wav|...]
+                                   [--nombre "KNIGHT RIDER"] [--etiqueta "SYNTHWAVE REMIX"] [--artista "REBORN SYNTH"]
+                                   [--avance-ini 40] [--maqueta fichero.png] [--quita]
+  Escribe <dir de salida>/MENU.DAT (el de entrada no se toca; la salida tiene que ser otra carpeta) y, con --cancion,
+  <dir de salida>/MUS72.ADP (el tema entero) y MUS73.ADP (el avance del selector: 26 s desde --avance-ini con fundidos
+  de 1,5 s), ADPCM de Yamaha estereo a 44,1 kHz con tools/c/musica.c y la ganancia de tools/menu_musica.py (la cancion
+  a -13,6 dBFS RMS sin pasar el pico de -0,5). --quita: solo quita la tarjeta (el MENU.DAT de antes).
+
+Es un parche de MENU.DAT como tools/menu_musica.py (SPLASH WAVE REMASTER, la tarjeta 14) y usa su lector / escritor:
+el MENU.DAT de entrada tiene que llevar ya esa tarjeta (marca 'SWR2'), porque esta va detras. Orden con los otros
+parches de MENU.DAT: menu_musica.py antes que este (y no despues: menu_musica.py se niega si ya esta esta tarjeta; se
+quita con --quita, se pasa menu_musica.py y se vuelve a poner); menu_coche.py (el nombre de una ficha de coche: redibuja
+sprites en su sitio) antes o despues, da el mismo fichero. Repetible: si la tarjeta ya esta, se quita y se pone de
+nuevo (dos pasadas, el mismo fichero byte a byte).
+
+Que anade (nada mas cambia; los indices de sprites, grupos y usos que habia se quedan igual, y las texturas de las
+pantallas de detras de MUSICA2 se corren dos sitios):
+  - dos texturas al final de las de MUSICA2: un atlas de 512 x 64 en 16 bits con los textos (64 KB) y la caratula de
+    64 x 64 (8 KB), y sus siete sprites al final de la tabla;
+  - las piezas de los cuadros 579 y 580 del carrusel MUSICA_L2 y 1540..1704 del titulo MUSICA_T2;
+  - los tramos TEMA14 (580, quieto; titulo 1540..1704 en bucle) y MUEVE1314 (579 -> 580);
+  - la marca 'TM15' en el segundo campo libre de la pantalla MUSICA2 de MNU1 (comun/musica.h MUSICA_MARCA_EXTRA2): el
+    menu solo ofrece la tarjeta con ella (y con la 'SWR2' de la 14 en el primero).
+
+El arte se compone aqui, sin imagenes de fuera: rotulo, etiqueta, visor de la radio (nombre / etiqueta / artista) y
+tira con la fuente 14 del propio MENU.DAT (como menu_musica.py); la caratula es la caja de CD de la del tema 11 (el
+sprite del original, tal cual) con un dibujo procedural encima: fondo negro y una barra roja de escaner con su estela.
+El icono y el rotulo de la lista son los de la lista 2, y los puntos de la lista los del tema 11 mas tres (15), con el
+encendido en el ultimo.
+
+La cancion es del usuario: no va al repositorio."""
+import argparse, os, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import menu_musica as mm
+
+TEMA = 14                                 # sitio en la lista 2 (0..11 los del original, 12 ALL I WANT, 13 SPLASH WAVE)
+CUADRO = 20 + 40 * TEMA                   # 580: el cuadro quieto del carrusel
+C0 = CUADRO - 1                           # 579: MUEVE1314 va del 579 al 580 (un movimiento de 0 cuadros no acaba)
+TITULO = 110 * TEMA                       # 1540: el primer cuadro del titulo de la radio
+T_TEXTO = 55                              # cuadros de cada texto del visor (como los del original)
+C_REF = mm.C_REF                          # 460: el cuadro del tema 11 (rotulo de la lista, icono, caja de CD, puntos)
+MARCA = 0x35314D54                        # 'TM15' (comun/musica.h MUSICA_MARCA_EXTRA2), en pan[MUSICA2]._r[1]
+PISTA, PISTA_AVANCE = 72, 73              # MUS72.ADP / MUS73.ADP (MUSICA_PISTA_EXTRA2 / MUSICA_AVANCE_EXTRA2)
+AVANCE_INI, AVANCE_S, FUNDIDO_S = 40.0, 26.0, 1.5
+NOMBRE, ETIQUETA, ARTISTA = 'KNIGHT RIDER', 'SYNTHWAVE REMIX', 'REBORN SYNTH'
+COL_TAG = (204, 24, 32, 255)              # la pastilla de la etiqueta (rojo, como la del genero de otras del original)
+ARTE = 64                                 # la caratula: textura de ARTE x ARTE, dibujada en el hueco de la caja de CD
+
+
+# ---------------------------------------------------------------- el arte
+def _logo(gl, F, nombre):
+    from PIL import Image
+    im = Image.new('RGBA', (234, 31), (0, 0, 0, 0))
+    t = mm.texto_rgba(nombre, 1.75, mm.COL_ROTULO, gl, F, contorno=0, bold=0.75, track=1.5)
+    im.alpha_composite(mm._ajusta(t, 234), (0, (31 - t.height) // 2 + 1))
+    return im
+
+
+def _tag(gl, F, etiqueta):
+    from PIL import Image, ImageDraw
+    t = mm.texto_rgba(etiqueta, 0.8, mm.BLANCO, gl, F, contorno=0, bold=0.3, track=1.0)
+    w = min(mm.TAG_MAX, t.width + 10)
+    im = Image.new('RGBA', (w, 19), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 1, w - 1, 17], radius=8, fill=COL_TAG)
+    t = mm._ajusta(t, w - 8)
+    im.alpha_composite(t, ((w - t.width) // 2, (19 - t.height) // 2))
+    return im
+
+
+def _tira(gl, F, nombre, artista):
+    from PIL import Image
+    im = Image.new('RGBA', (271, 18), (0, 0, 0, 0))
+    a = mm.texto_rgba(nombre, 1.1, mm.COL_TIRA, gl, F, contorno=0, bold=0.5, track=1.0)
+    b = mm.texto_rgba(b' - ' + artista + b' -', 0.75, mm.COL_TIRA, gl, F, contorno=0, bold=0.3, track=1.0)
+    im.alpha_composite(a, (0, 18 - a.height + 1 if a.height < 19 else 0)); x = a.width - 6
+    b = mm._ajusta(b, 271 - x)
+    im.alpha_composite(b, (x, 18 - b.height))
+    return im
+
+
+def caratula(n=ARTE):
+    """fondo negro y la barra roja de un escaner con su estela (procedural; siempre el mismo dibujo)"""
+    y, x = np.mgrid[:n, :n].astype(np.float64) / (n - 1)            # 0..1
+    a = np.zeros((n, n, 3))
+    yc, alto = 0.50, 0.075                                          # la ranura del escaner
+    x0, x1 = 0.06, 0.94
+    dentro = np.clip(np.minimum(x - x0, x1 - x) / 0.02, 0, 1)
+    banda = np.exp(-((y - yc) / alto) ** 4)                         # (de borde firme)
+    a[..., 0] += 0.26 * banda * dentro                              # los segmentos apagados (rojo oscuro)
+    cab = 0.72                                                      # la luz, y su estela hacia la izquierda
+    luz = np.where(x <= cab, np.exp(-(cab - x) / 0.30), np.exp(-((x - cab) / 0.05) ** 2)) * dentro
+    a[..., 0] += 1.2 * luz * banda
+    a[..., 1] += 0.75 * luz ** 2.5 * banda                          # el centro, casi blanco
+    a[..., 2] += 0.55 * luz ** 2.5 * banda
+    a[..., 0] += 0.60 * luz * np.exp(-((y - yc) / 0.22) ** 2)       # el resplandor alrededor
+    a[..., 0] += 0.22 * luz * np.exp(-((y - 0.86) / 0.07) ** 2)     # y su reflejo abajo
+    seg = np.abs(((x - x0) / (x1 - x0) * 8) % 1.0 - 0.5) > 0.42     # las juntas de los 8 segmentos
+    a *= np.where(seg & (np.abs(y - yc) < 1.1 * alto), 0.35, 1.0)[..., None]
+    o = np.zeros((n, n, 4), np.uint8)
+    o[..., :3] = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8); o[..., 3] = 255
+    return o
+
+
+def genera(D, nombre, etiqueta, artista):
+    from PIL import Image
+    F = D.fuente(); gl = mm.glifos(D, F)
+    return {'logo': _logo(gl, F, nombre), 'tag': _tag(gl, F, etiqueta), 'tira': _tira(gl, F, nombre, artista),
+            'lcd': mm._lcd(gl, F, nombre), 'lcd2': mm._lcd(gl, F, b'(' + etiqueta + b')'), 'lcd3': mm._lcd(gl, F, artista),
+            'arte': Image.fromarray(caratula(), 'RGBA')}
+
+
+# ---------------------------------------------------------------- el parche
+def _es_mia(D, p):
+    g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2')
+    return (p[0] == g_l2 and p[1] >= C0) or (p[0] == g_t2 and p[1] >= TITULO)
+
+
+def quita(D):
+    """quita la tarjeta si esta (la marca): piezas, tramos, texturas (las de MUSICA2 que solo usan sus piezas) y sus
+    sprites, que tienen que seguir al final de la tabla. Devuelve las texturas quitadas"""
+    pm = D.p('MUSICA2')
+    if D.pan[pm][9] != MARCA: return []
+    g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2'); u_l2, u_t2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
+    t0, nt = D.pan[pm][5], D.pan[pm][6]
+    suyas = {D.spr[p[2]][0] for p in D.pie if _es_mia(D, p)}
+    otras = {D.spr[p[2]][0] for p in D.pie if not _es_mia(D, p)}
+    ts = sorted(t for t in suyas - otras if t0 <= t < t0 + nt)
+    D.pie = [p for p in D.pie if not _es_mia(D, p)]
+    D.grp[g_l2][1] = CUADRO - 40 + 1; D.grp[g_t2][1] = TITULO
+    fuera = {b'TEMA%d' % TEMA, b'MUEVE%d%d' % (TEMA - 1, TEMA)}
+    D.tra = [t for t in D.tra if not (t[1] in (u_l2, u_t2) and t[0].rstrip(b'\0') in fuera)]
+    mm._reordena(D)
+    for t in reversed(ts): mm._quita_tex(D, t)
+    D.pan[pm][9] = 0
+    return ts
+
+
+def _pon_tex(D, rgba, fmt=None):
+    """una textura mas al final de las de MUSICA2 (las de detras se corren); devuelve su indice"""
+    from modelo import textura_dc, codifica16
+    pm = D.p('MUSICA2'); ti = D.pan[pm][5] + D.pan[pm][6]
+    if fmt is None: fmt, li, datos = textura_dc(rgba)
+    else: li, datos = {0: 1, 1: 0, 2: 2}[fmt], codifica16(rgba, fmt)
+    H, W = rgba.shape[:2]
+    D.tex.insert(ti, (W, H, fmt, li, bytes(datos)))
+    D.spr = [tuple([s[0] + 1 if s[0] >= ti else s[0]] + list(s[1:])) for s in D.spr]
+    for i, p in enumerate(D.pan):
+        if i != pm and p[5] >= ti: p[5] += 1
+    D.pan[pm][6] += 1; D.pan[pm][7] += len(datos)
+    return ti
+
+
+def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
+    """anade la tarjeta al MENU.DAT leido; devuelve el arte y la VRAM de MUSICA2 (antes, despues)"""
+    pm = D.p('MUSICA2')
+    if D.pan[pm][8] != mm.MARCA_13:
+        raise SystemExit('el MENU.DAT no lleva la tarjeta 14 de la lista 2 (marca SWR2 de tools/menu_musica.py): esta va detras')
+    quita(D)
+    vram0 = D.pan[pm][7]
+    g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2')
+    if D.grp[g_l2][1] != CUADRO - 40 + 1 or D.grp[g_t2][1] != TITULO:
+        raise SystemExit('lista 2 con %d / %d cuadros: se esperaban %d / %d (14 tarjetas)' % (
+            D.grp[g_l2][1], D.grp[g_t2][1], CUADRO - 40 + 1, TITULO))
+    art = genera(D, nombre.encode('ascii'), etiqueta.encode('ascii'), artista.encode('ascii'))
+    # atlas de los textos (512 x 64, ARGB4444) y la caratula aparte (64 x 64 opaca, en ARGB1555 como las opacas del
+    # original de esta pantalla)
+    W, H = 512, 64
+    pos = {'logo': (0, 0), 'tag': (234, 0), 'tira': (0, 31), 'lcd': (271, 31), 'lcd2': (0, 49), 'lcd3': (134, 49)}
+    atlas = np.zeros((H, W, 4), np.uint8)
+    for k, (x, y) in pos.items():
+        w, h = art[k].size; assert x + w <= W and y + h <= H, k
+        atlas[y:y + h, x:x + w] = np.array(art[k])
+    ti = _pon_tex(D, atlas, 2)
+    spr = {}
+    for k, (x, y) in pos.items():
+        w, h = art[k].size; spr[k] = len(D.spr)
+        D.spr.append((ti, w, h, 0, x / W, y / H, (x + w) / W, (y + h) / H))
+    ta = _pon_tex(D, np.array(art['arte']), 0)
+    x0, y0, x1, y1 = mm.PORTADA_DIBUJO; spr['arte'] = len(D.spr)   # (medio texel dentro: sin el borde del filtro)
+    D.spr.append((ta, x1 - x0, y1 - y0, 0, 0.5 / ARTE, 0.5 / ARTE, 1 - 0.5 / ARTE, 1 - 0.5 / ARTE))
+    D.pan[pm][9] = MARCA
+    # del cuadro del tema 11: el rotulo de la lista (126x17 en y = 350), el icono de la lista 2 (83, 118), la caja de
+    # CD de la caratula (136x126 en 507, 265) y los 12 puntos apagados de la lista (y = 391,5) con el encendido
+    en = lambda p, c: p[1] <= c < p[1] + max(1, p[3] >> 4)
+    puntos = []; caja = 0
+    for p in list(D.pie):
+        if p[0] != g_l2 or not en(p, C_REF): continue
+        _, fr, si, fl, x, y, ax, ay, ang, sx, sy, al = p
+        w, h = D.spr[si][1:3]
+        if abs(y - 391.5) < 0.3 and al > 0.5: puntos.append(p)
+        elif (abs(y - 350.0) < 0.3 and (w, h) == (126, 17)) or (abs(x - 83.0) < 0.3 and abs(y - 118.0) < 0.3) \
+                or ((w, h) == (136, 126) and abs(x - 507.0) < 0.5 and abs(y - 265.0) < 0.5):
+            caja += (w, h) == (136, 126)
+            D.pie.append((g_l2, C0, si, (fl & 15) | 2 << 4, x, y, ax, ay, ang, sx, sy, al))
+    assert caja == 1, 'la caja de CD del tema 11: %d piezas' % caja
+    from collections import Counter
+    cnt = Counter(p[2] for p in puntos); apagado = max(cnt, key=cnt.get)
+    enc = [p for p in puntos if p[2] != apagado]; apag = sorted((p for p in puntos if p[2] == apagado), key=lambda p: p[4])
+    assert len(apag) == 12 and len(enc) == 1, 'puntos de la lista: %d apagados, %d encendidos' % (len(apag), len(enc))
+    paso = (apag[-1][4] - apag[0][4]) / 11; q = apag[0]
+    for k in range(TEMA + 1):
+        D.pie.append((g_l2, C0, apagado, (q[3] & 15) | 2 << 4, q[4] + paso * k) + tuple(q[5:]))
+    e = enc[0]
+    D.pie.append((g_l2, C0, e[2], (e[3] & 15) | 2 << 4, q[4] + paso * TEMA) + tuple(e[5:]))
+    for k, w, h, x, y, ax, ay in mm.PIEZAS:
+        if k == 'portada':                                   # el dibujo, encima de la caja (507 - 68 + 13, 265 - 63 + 3)
+            mm._pon(D, g_l2, C0, spr['arte'], x - ax + x0, y - ay + y0, 0.0, 0.0, dura=2)
+        else: mm._pon(D, g_l2, C0, spr[k], x, y, ax, ay, dura=2)
+    k, w, h, x, y, ax, ay = mm.LCD
+    for i, n in enumerate(('lcd', 'lcd2', 'lcd3')):
+        D.pie.append((g_t2, TITULO + T_TEXTO * i, spr[n], T_TEXTO << 4, x, y, ax, ay, 0.0, 1.0, 1.0, 1.0))
+    D.grp[g_l2][1] = CUADRO + 1; D.grp[g_t2][1] = TITULO + 3 * T_TEXTO
+    mm._reordena(D)
+    u_l2, u_t2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
+    for n, u, a, b, modo in (('TEMA%d' % TEMA, u_l2, CUADRO, CUADRO, 2),
+                             ('MUEVE%d%d' % (TEMA - 1, TEMA), u_l2, C0, CUADRO, 0),
+                             ('TEMA%d' % TEMA, u_t2, TITULO, TITULO + 3 * T_TEXTO - 1, 1)):
+        D.tra.append([n.encode(), u, a, b, modo, 0, 0])
+    return art, (vram0, D.pan[pm][7])
+
+
+def tiene(ruta):
+    try: D = mm.Dat(ruta); return D.pan[D.p('MUSICA2')][9] == MARCA
+    except (OSError, AssertionError, StopIteration): return False
+
+
+def maqueta(D, ruta, texto=0):
+    """la pantalla MUSICA2 con la tarjeta (texto: cual de los tres del visor)"""
+    from PIL import Image
+    from conv_hud import dibuja_grupo
+    V = mm.Vista(D); img = Image.new('RGBA', (640, 480), (54, 62, 74, 255))
+    lst = [('FONDO', 0), ('CABECERA_MUSICA', 90), ('MUSICA_RADIO', 25), ('MUSICA_AYUDA', 35),
+           ('MUSICA_L2', CUADRO), ('MUSICA_T2', TITULO + T_TEXTO * texto), ('MUSICA_LISTA', 0), ('AYUDA_MUSICA', 0)]
+    lay = {u[0].rstrip(b'\0').decode(): u for u in D.lay}
+    for n, c in sorted(lst, key=lambda x: lay[x[0]][6]):
+        u = lay[n]; G = V.grp[u[1]]; dibuja_grupo(img, V, u[1], min(c, G['n'] - 1), u[3], u[4])
+    img.save(ruta)
+
+
+def audio(cancion, sal, ini=AVANCE_INI):
+    g = mm.ganancia(cancion)
+    print('cancion: ganancia %.2f (%+.1f dB) hasta %.1f dBFS RMS' % (g, 20 * np.log10(g), mm.NIVEL_DBFS))
+    mm.adp(cancion, os.path.join(sal, 'MUS%d.ADP' % PISTA), gan=g)
+    mm.adp(cancion, os.path.join(sal, 'MUS%d.ADP' % PISTA_AVANCE), ini, AVANCE_S, FUNDIDO_S, gan=g)
+    for k in (PISTA, PISTA_AVANCE):
+        f = os.path.join(sal, 'MUS%d.ADP' % k)
+        print('MUS%d.ADP: %d bytes (%.1f s a 44,1 kHz)' % (k, os.path.getsize(f), os.path.getsize(f) / 44100))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('menu'); ap.add_argument('salida')
+    ap.add_argument('--cancion'); ap.add_argument('--nombre', default=NOMBRE); ap.add_argument('--etiqueta', default=ETIQUETA)
+    ap.add_argument('--artista', default=ARTISTA); ap.add_argument('--avance-ini', type=float, default=AVANCE_INI)
+    ap.add_argument('--maqueta'); ap.add_argument('--quita', action='store_true')
+    a = ap.parse_args()
+    dest = os.path.join(a.salida, 'MENU.DAT')
+    if os.path.exists(dest) and os.path.samefile(a.menu, dest): raise SystemExit('la salida es el MENU.DAT de entrada: otra carpeta')
+    os.makedirs(a.salida, exist_ok=True)
+    D = mm.Dat(a.menu)
+    if a.quita:
+        ts = quita(D); n = D.escribe(dest)
+        print('MENU.DAT: %d bytes; tarjeta 15 quitada (texturas %s)' % (n, ts)); return
+    art, (v0, v1) = anade(D, a.nombre, a.etiqueta, a.artista)
+    n = D.escribe(dest)
+    print('MENU.DAT: %d bytes; tarjeta en el sitio %d de la lista 2 (tema %d); MUSICA2 VRAM %d -> %d KB' % (
+        n, TEMA, 16 + TEMA, v0 // 1024, v1 // 1024))
+    if a.maqueta: maqueta(mm.Dat(dest), a.maqueta)
+    if a.cancion: audio(a.cancion, a.salida, a.avance_ini)
+
+
+if __name__ == '__main__':
+    main()

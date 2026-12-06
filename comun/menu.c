@@ -99,13 +99,14 @@ static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_STA
    tema k (0..28, 4C9750: lista 0, luego la 1 y la 2) es la pista k de MUSIC.PS2 (68F370: la misma) y su avance la
    k + 0x21; los temas 0..6 siempre estan y los demas con su bit de la licencia (5C9AB0). El 28 es ALL I WANT (Crazy
    Taxi, MUS67.ADP): una tarjeta mas al final de la lista 2 y siempre disponible, para cualquier coche; el 29, SPLASH
-   WAVE REMASTER (MUS70 / avance MUS71), detras, solo si MENU.DAT la lleva (musica.h). */
+   WAVE REMASTER (MUS70 / avance MUS71), detras, solo si MENU.DAT la lleva (musica.h); el 30, KNIGHT RIDER (MUS72 /
+   avance MUS73), detras de las dos, igual (tools/menu_tema.py). */
 #define N_LISTAS 3
-#define N_TEMAS 30
-static int8_t TEMAS_LISTA[N_LISTAS] = { 9, 7, 13 };          /* (14 en la 2 con SPLASH WAVE: menu_inicia) */
+#define N_TEMAS 31
+static int8_t TEMAS_LISTA[N_LISTAS] = { 9, 7, 13 };          /* (14 en la 2 con SPLASH WAVE y 15 con KNIGHT RIDER: menu_inicia) */
 static const uint8_t DESBLOQ_TEMA[N_TEMAS] = { 174, 174, 174, 174, 174, 174, 174, 172, 173, 174, 175, 176, 177, 178,
                                                179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192,
-                                               192, 192 };
+                                               192, 192, 192 };
 #define T_DEMO (8 * 60)                                     /* inactividad en el titulo hasta la demo */
 #define T_FUNDIDO 12
 #define T_CARGA_MAX 90                                      /* cuadros que se espera a la VRAM de una pantalla */
@@ -830,7 +831,8 @@ int menu_inicia(void)
         if (h[6] && !memcmp(mnu2 + h[6], "PRG1", 4)) prg = mnu2 + h[6] + 4;
     }
     /* tema de mas (tools/menu_musica.py): la marca en MUSICA2 y su tarjeta detras de ALL I WANT (14 en la lista 2) */
-    if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA) TEMAS_LISTA[2] = 14;
+    if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA)       /* (y otro detras: tools/menu_tema.py) */
+        TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] == MUSICA_MARCA_EXTRA2 ? 15 : 14;
     dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas\n", TEMAS_LISTA[2]);
 #ifdef PRUEBA_TAXI_DESBLOQUEO
     prueba_taxi_desbloqueo();
@@ -937,7 +939,7 @@ static void pon_musica(int k)
 {
     int a = musica_avance_tema(k), p = musica_pista_tema(k);   /* (PISTA_AVANCE + k y k; el 29: 71 y 70; el 28: 67) */
     if (k == MUSICA_TEMA_ALL_I_WANT) { pon_pista(p); return; }   /* ALL I WANT: suena entero (MUS67, sin avance) */
-    if (pista_sonando != a && pista_sonando != p && pon_pista(a) && (k < n_ok || k == MUSICA_TEMA_EXTRA)) pon_pista(p);
+    if (pista_sonando != a && pista_sonando != p && pon_pista(a) && (k < n_ok || MUSICA_ES_EXTRA(k))) pon_pista(p);
 }
 static void musica_menu(void)
 {
@@ -946,7 +948,7 @@ static void musica_menu(void)
 /* 4C9750: tema de la lista y el cursor actuales */
 static int tema_actual(void) { int k = curs[lista], l; for (l = 0; l < lista; l++) k += TEMAS_LISTA[l]; return k; }
 static int lic_bit(int b);
-static int tema_libre(int k) { return k <= 6 || k == MUSICA_TEMA_ALL_I_WANT || k == MUSICA_TEMA_EXTRA || lic_bit(DESBLOQ_TEMA[k]); }   /* 4474E0 solo por encima del 6; los de mas siempre */
+static int tema_libre(int k) { return k <= 6 || k == MUSICA_TEMA_ALL_I_WANT || MUSICA_ES_EXTRA(k) || lic_bit(DESBLOQ_TEMA[k]); }   /* 4474E0 solo por encima del 6; los de mas siempre */
 static void musica_lista(void)                              /* carrusel y titulo de la lista actual en su tema */
 {
     static const int UL[N_LISTAS] = { U_L0, U_L1, U_L2 }, UT[N_LISTAS] = { U_T0, U_T1, U_T2 };
@@ -1051,7 +1053,8 @@ void menu_entra(int man, int pista, int npistas)
 {
     manual = man; pista_sonando = -2; n_ok = npistas < N_TEMAS ? npistas : N_TEMAS;
     pista = musica_tema_pista(pista);                      /* (la 70 y la 67: los temas de mas) */
-    elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (pista == MUSICA_TEMA_EXTRA && TEMAS_LISTA[2] > 13)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
+    elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (pista == MUSICA_TEMA_EXTRA && TEMAS_LISTA[2] > 13)
+                            || (pista == MUSICA_TEMA_EXTRA2 && TEMAS_LISTA[2] > 14)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
     inact = 0; a_cab.u = -1; pant = -1;
     /* vuelta a los menus: 4457B7 del PC guarda (416420) si la licencia activa tiene cambios (+3F4 bit 1), p. ej. el
        tiempo de juego que suma la carrera (menu_suma_tiempo) */
@@ -1167,7 +1170,7 @@ int menu_preset(void) { return sp_sel ? fsp_preset() : 0; }
 int menu_manual(void) { return sp_sel ? fsp_manual() : manual; }
 int menu_pista(void) {
     if (sp_sel) return fsp_musica();
-    if (elegido == MUSICA_TEMA_EXTRA || elegido == MUSICA_TEMA_ALL_I_WANT) return musica_pista_tema(elegido);   /* 70 / 67 */
+    if (MUSICA_ES_EXTRA(elegido) || elegido == MUSICA_TEMA_ALL_I_WANT) return musica_pista_tema(elegido);   /* 70 / 72 / 67 */
     return elegido < n_ok ? elegido : 0;
 }
 int menu_coche3d(void)
