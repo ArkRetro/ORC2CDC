@@ -65,19 +65,43 @@ float boost_cabeceo(float u);
 /* el punto mas bajo del coche: la altura menos lo que baja el extremo con el cabeceo (medio = mitad del largo, m) */
 float boost_bajo(float h, float cabeceo, float medio);
 
-/* el vuelo: fase 0 en el suelo, 1 volando (la parabola), 2 cayendo (tras un golpe en el aire: caida libre desde donde
-   estaba, sin cabeceo) */
+/* el vuelo: fase 0 en el suelo, 1 volando (la parabola), 2 cayendo tras un golpe en el aire (caida libre desde donde
+   estaba, con la fisica normal del juego), 3 apoyado en el techo de un vehiculo o cayendo de el (sin fisica, como la
+   parabola: la velocidad del despegue se conserva). El APOYO: si al bajar el coche tiene debajo un vehiculo (su huella
+   solapa en planta) y la parabola lo llevaria por debajo de su techo, el techo hace de suelo: el coche se queda a esa
+   altura (lo roza) mientras lo tenga debajo y cae, con la misma gravedad, al librarlo. Asi no hay golpe ni separacion
+   de golpe (antes el choque normal lo sacaba de la caja 3-10 m en un paso) y la altura es continua */
+#define BOOST_ROCE       0.05f     /* m: lo que queda el punto mas bajo del coche sobre el techo en el que se apoya        */
+#define BOOST_APOYO_VENT 0.60f     /* m: un techo cuenta como apoyo si el coche esta por encima de el a menos de esto (lo
+                                      mas que baja en un paso son 0,21 m: 12,8 m/s a 60 pasos por segundo)                */
+#ifndef BOOST_APOYO_T               /* (las pruebas lo acortan para ver la retirada del apoyo)                             */
+#define BOOST_APOYO_T    2.0f      /* s apoyado como mucho en un vuelo (el trafico va a 27,7 m/s y el coche despega a mas
+                                      de 44: librar 22 m de camion y coche lleva 1,4 s como mucho)                        */
+#endif
 typedef struct {
     int   fase;
     float t, T, cima;       /* tiempo de vuelo transcurrido y total, cima                                               */
     float h, vh, cab;       /* altura, velocidad vertical y cabeceo de ahora                                           */
     float v;                /* la velocidad del despegue (m/s): la del vuelo entero y la del aterrizaje               */
+    float t_apoyo;          /* s que lleva apoyado en techos en este vuelo                                             */
+    int   apoyado;          /* 1 en el paso en que el techo lo sostiene                                                */
 } boost_vuelo_t;
 void boost_despega(boost_vuelo_t *b, float cima, float v);
-/* un paso de dt s; devuelve 1 en el paso en que toca el suelo (fase vuelve a 0, h = 0) */
-int  boost_vuelo_paso(boost_vuelo_t *b, float dt);
-/* un golpe en el aire: de la parabola a la caida libre (BOOST_G), con la velocidad vertical que llevaba si bajaba */
+/* un paso de dt s. apoyo: la altura minima del punto de apoyo en este paso (0: la calzada; si no, el techo que tiene
+   debajo + BOOST_ROCE + lo que baja el extremo con el cabeceo). Devuelve 1 en el paso en que toca la calzada (fase
+   vuelve a 0, h = 0) */
+int  boost_vuelo_paso(boost_vuelo_t *b, float dt, float apoyo);
+/* un golpe en el aire: de la parabola (o del apoyo) a la caida libre con fisica (fase 2), con la velocidad vertical
+   que llevaba si bajaba */
 void boost_golpe(boost_vuelo_t *b);
+/* s que tarda en llegar a la calzada en caida libre desde la altura h con la velocidad vertical vh */
+float boost_t_caida(float h, float vh);
+/* la caja de A solapa en planta con la de B alargada m metros por delante y por detras. Centros (ax, ay) y (bx, by) en
+   el plano del mundo (x a la derecha, y adelante), rumbos en rad (+ a la derecha) y cajas como las de or2_forma_t
+   (x0, alto, z0, x1, -, z1 en ejes del coche: x a la derecha, z hacia atras; x0 >= x1, z0 >= z1). Las esquinas de A
+   en los ejes de B y su envolvente contra la caja de B: exacto con A alineado con B; girado, algo de mas (se apoya
+   un instante antes). m cubre lo que avanza la huella en un paso: el apoyo se decide un paso antes de usarlo */
+int boost_solapa(float ax, float ay, float ra, const float *ca, float bx, float by, float rb, const float *cb, float m);
 
 /* ---- las zonas (SALTO.DAT 'SLT1': tools/salto_zonas.py) ---- */
 typedef struct { const uint8_t *d; uint32_t tam, n; float libre; } boost_zonas_t;

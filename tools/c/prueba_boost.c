@@ -6,6 +6,19 @@
  *   prueba_boost ley <techo m>                                       cima, tiempo de vuelo y metros a 150 / 220 / 290 km/h
  *   prueba_boost curva <cima> <n>                                    n + 1 muestras: u, altura, cabeceo, punto mas bajo
  *   prueba_boost vuelo <cima> <v> <dt> [u del golpe]                 un vuelo paso a paso: t, fase, h, vh, cabeceo, v
+ *   prueba_boost apoyo <cima> <v> <dt> <techo> <t0> <t1> [u golpe]   lo mismo con un techo de esa altura debajo entre t0
+ *                                                                    y t1 s: t, fase, h, vh, cabeceo, v, apoyado, t_apoyo
+ *   prueba_boost aceleron <punta> <objetivo> <dt> <t suelta> <pausa> [arm]   el aceleron (comun/turbo_taxi.c) paso a paso:
+ *                                                                    freno 1,1 s y gas; a los <t suelta> s del disparo (< 0:
+ *                                                                    nunca) el coche despega (turbo_taxi_suelta) y pasa
+ *                                                                    <pausa> s en el aire (sin pasos); "arm": despega armado,
+ *                                                                    antes del gas. t, estado, tope, acel, chispa, activo, v
+ *   prueba_boost sobre <cima> <v> <vt> <medio largo> <techo> <d0> <dx>   un vuelo con un vehiculo (a vt m/s, de ese medio
+ *                                                                    largo y ese techo) d0 m por delante y dx m al lado al despegar,
+ *                                                                    con el orden del juego (el apoyo se decide un paso antes): clase
+ *                                                                    (0 no lo toca, 2 golpe, 3 se apoya), holgura minima sobre el techo
+ *                                                                    mientras lo tiene debajo (mirada 10 veces por paso), lo metido a
+ *                                                                    lo largo al detectar el golpe, s apoyado y mayor cambio de altura
  *   prueba_boost zona <SALTO.DAT>                                    de la entrada "seg s largo" por linea: 1 / 0
  *   prueba_boost calzada                                             de la entrada "x lim f0 m0 .. f9 m9": 1 xa xb / 0
  * La usa tools/pruebas/test_boost.py. Sin datos del juego.
@@ -15,6 +28,7 @@
 #include <string.h>
 #include <math.h>
 #include "boost.h"
+#include "turbo_taxi.h"
 
 #define HUD 0.627604187f                                        /* el factor del velocimetro (PARAM.DAT 0x2438) */
 
@@ -46,9 +60,70 @@ int main(int n, char **a)
         printf("%.6f %d %.6f %.6f %.6f %.6f\n", (double)b.t, b.fase, (double)b.h, (double)b.vh, (double)b.cab, (double)b.v);
         for (k = 1; k <= 100000 && !toca; k++) {
             if (ug >= 0.0f && b.fase == 1 && b.t / b.T >= ug) boost_golpe(&b);
-            toca = boost_vuelo_paso(&b, dt);
+            toca = boost_vuelo_paso(&b, dt, 0.0f);
             printf("%.6f %d %.6f %.6f %.6f %.6f\n", (double)(k * dt), b.fase, (double)b.h, (double)b.vh, (double)b.cab, (double)b.v);
         }
+    } else if (n >= 8 && !strcmp(a[1], "apoyo")) {
+        boost_vuelo_t b; float dt = (float)atof(a[4]), te = (float)atof(a[5]), t0 = (float)atof(a[6]), t1 = (float)atof(a[7]);
+        float ug = n >= 9 ? (float)atof(a[8]) : -1.0f; int k, toca = 0;
+        memset(&b, 0, sizeof b);
+        boost_despega(&b, (float)atof(a[2]), (float)atof(a[3]));
+        for (k = 1; k <= 100000 && !toca; k++) {
+            float t = (float)k * dt, ap = t >= t0 && t < t1 && b.h > te && b.h - te < BOOST_APOYO_VENT + 1.0f ? te + BOOST_ROCE : 0.0f;
+            if (ug >= 0.0f && (b.fase == 1 || b.fase == 3) && t / b.T >= ug) boost_golpe(&b);   /* (ug: del tiempo del vuelo previsto) */
+            toca = boost_vuelo_paso(&b, dt, ap);
+            printf("%.6f %d %.6f %.6f %.6f %.6f %d %.6f\n", (double)t, b.fase, (double)b.h, (double)b.vh, (double)b.cab, (double)b.v, b.apoyado, (double)b.t_apoyo);
+        }
+        printf("%.6f\n", (double)boost_t_caida(te + BOOST_ROCE, 0.0f));
+    } else if (n >= 7 && !strcmp(a[1], "aceleron")) {
+        turbo_taxi_t tt; float punta = (float)atof(a[2]), dt = (float)atof(a[4]), ts = (float)atof(a[5]), pausa = (float)atof(a[6]), v = punta * 0.8f, t = 0.0f, td = -1.0f;
+        int arm = n >= 8 && !strcmp(a[7], "arm"), hecho = 0, k;
+        memset(&tt, 0, sizeof tt); turbo_taxi_inicia(&tt, punta, (float)atof(a[3]));
+        for (k = 0; k < 4000 && t < 30.0f; k++) {
+            float gas = t < 0.2f ? 1.0f : t < 1.3f ? 0.0f : 1.0f, freno = t >= 0.2f && t < 1.3f ? 1.0f : 0.0f, lim;
+            if (arm && !hecho && tt.estado == 1) { hecho = 1; turbo_taxi_suelta(&tt); t += pausa; }
+            if (!arm && !hecho && td >= 0.0f && ts >= 0.0f && t - td >= ts) { hecho = 1; turbo_taxi_suelta(&tt); t += pausa; printf("%.4f %d %.4f %.4f %.4f %d %.4f\n", (double)t, tt.estado, (double)tt.tope, (double)tt.acel, (double)tt.chispa_t, tt.activo, (double)v); }
+            turbo_taxi_paso(&tt, gas, freno, v, dt);
+            if (td < 0.0f && tt.estado == 2) td = t;
+            v += (tt.acel != 0.0f ? tt.acel : freno > 0.0f ? -8.0f : v < punta ? 6.0f : tt.activo ? 0.0f : -3.0f) * dt;   /* (un coche de juguete) */
+            lim = tt.activo && tt.tope > 166.666672f ? tt.tope : 166.666672f;
+            if (v > lim) v = lim;
+            if (v < 0.0f) v = 0.0f;
+            t += dt;
+            printf("%.4f %d %.4f %.4f %.4f %d %.4f\n", (double)t, tt.estado, (double)tt.tope, (double)tt.acel, (double)tt.chispa_t, tt.activo, (double)v);
+        }
+    } else if (n >= 9 && !strcmp(a[1], "sobre")) {
+        boost_vuelo_t b; float v = (float)atof(a[3]), vt = (float)atof(a[4]), lk = (float)atof(a[5]), techo = (float)atof(a[6]), sv = (float)atof(a[7]), dx = (float)atof(a[8]);
+        const float MEDIO = 2.2f, dt = 1.0f / 60; float ca[7] = { 0.95f, 1.27f, 2.2f, -0.95f, 0.0f, -2.2f, 0.0f }, cb[7] = { 0.9f, 0.0f, 0.0f, -0.9f, 0.0f, 0.0f, 0.0f };
+        float s = 0.0f, apoyo = 0.0f, hol = 1e9f, met = 0.0f, dh = 0.0f, s_a, sv_a, bj_a = 0.0f, h_a = 0.0f; int clase = 0, encima = 0, dentro = 0, k, j;
+        cb[1] = techo; cb[2] = lk; cb[5] = -lk;
+        boost_despega(&b, (float)atof(a[2]), v);
+        for (k = 0; k < 100000 && b.fase; k++) {
+            float bajo, apn = 0.0f; int toca;
+            s_a = s; sv_a = sv;
+            toca = boost_vuelo_paso(&b, dt, apoyo);            /* (boost_vuela: con el apoyo del paso anterior) */
+            s += v * dt; sv += vt * dt;
+            bajo = boost_bajo(b.h, b.cab, MEDIO);
+            if (fabsf(b.h - h_a) > dh) dh = fabsf(b.h - h_a);
+            for (j = 1; j <= 10 && k > 0; j++) {               /* entre los dos pasos: lo tiene debajo y no se hunde */
+                float f = (float)j / 10, si = s_a + (s - s_a) * f, vi = sv_a + (sv - sv_a) * f, bi = bj_a + (bajo - bj_a) * f;
+                int so = boost_solapa(dx, si, 0.0f, ca, 0.0f, vi, 0.0f, cb, 0.0f);
+                if (so && !dentro) encima = bi >= techo - 1e-3f;
+                if (so && encima && bi - techo < hol) hol = bi - techo;
+                dentro = so;
+            }
+            if (toca) break;
+            /* traf_choques: por encima del techo pasa (y si lo tiene justo debajo, ese techo es el suelo del paso siguiente); si no, el golpe */
+            if (bajo > techo) {
+                if ((b.fase == 1 || b.fase == 3) && bajo - techo < BOOST_APOYO_VENT && boost_solapa(dx, s, 0.0f, ca, 0.0f, sv, 0.0f, cb, fabsf(v - vt) * dt + 0.3f)) apn = techo;
+            } else if (boost_solapa(dx, s, 0.0f, ca, 0.0f, sv, 0.0f, cb, 0.0f)) {
+                clase = 2; met = fminf(s + MEDIO - (sv - lk), sv + lk - (s - MEDIO)); break;
+            }
+            apoyo = apn > 0.0f ? apn + BOOST_ROCE + (b.h - bajo) : 0.0f;
+            if (b.apoyado) clase = 3;
+            bj_a = bajo; h_a = b.h;
+        }
+        printf("%d %.4f %.4f %.4f %.4f\n", clase, (double)(hol > 1e8f ? 99.0f : hol), (double)met, (double)b.t_apoyo, (double)dh);
     } else if (n >= 3 && !strcmp(a[1], "zona")) {
         static unsigned char d[65536]; boost_zonas_t z; FILE *f = fopen(a[2], "rb"); size_t t; int seg; float s, l;
         if (!f) return 2;

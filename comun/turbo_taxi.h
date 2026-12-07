@@ -46,6 +46,11 @@ void turbo_taxi_paso(turbo_taxi_t *t, float gas, float freno, float velocidad, f
 /* Corta el turbo y vuelve al reposo (choque, grua, cambio de coche, etc.). */
 void turbo_taxi_corta(turbo_taxi_t *t);
 
+/* Deja de empujar sin frenar en seco (el coche despega: el turbo boost del Firebird; el taxi no lo llama nunca):
+   del empuje pasa a la caida, que baja el tope poco a poco hasta la punta normal cuando se vuelva a llamar a
+   turbo_taxi_paso (en el aire no se llama: no avanza); se apagan las chispas y se olvida una secuencia a medias. */
+void turbo_taxi_suelta(turbo_taxi_t *t);
+
 #ifdef __cplusplus
 }
 #endif

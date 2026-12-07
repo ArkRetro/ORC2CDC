@@ -17,7 +17,7 @@ def setUpModule():
     if not shutil.which('gcc'): return
     _tmp = tempfile.mkdtemp(); BIN = os.path.join(_tmp, 'prueba_boost')
     subprocess.run(['gcc', '-O2', '-std=gnu99', '-Wall', '-Werror', '-I' + str(RAIZ / 'comun'), str(RAIZ / 'tools' / 'c' / 'prueba_boost.c'),
-                    str(RAIZ / 'comun' / 'boost.c'), '-lm', '-o', BIN], check=True)
+                    str(RAIZ / 'comun' / 'boost.c'), str(RAIZ / 'comun' / 'turbo_taxi.c'), '-lm', '-o', BIN], check=True)
 
 
 def tearDownModule():
@@ -81,6 +81,74 @@ class Boost(unittest.TestCase):
                 self.assertTrue((np.diff(g[k:, 2]) <= 1e-6).all())                 # desde el golpe solo baja
                 self.assertLess(g[-1, 0] - g[k, 0], T)                             # y toca antes de lo que duraba el vuelo
                 self.assertTrue((g[:, 5] == g[0, 5]).all())
+
+    def test_apoyo(self):
+        """el techo hace de suelo: con un vehiculo debajo al bajar, el coche se queda sobre su techo (roce de 5 cm) sin
+        hundirse, cae al librarlo con la gravedad del salto y toca; la altura es continua (sin saltos) y la velocidad no cambia"""
+        dt = 1 / 60
+        for cima, techo in ((4.0, 3.20), (5.21, 4.41), (5.21, 3.18)):
+            T = math.sqrt(8 * cima / G)
+            for t0, t1 in ((0.5 * T, 0.5 * T + 0.7), (0.0, T + 0.3), (0.7 * T, T + 1.2)):
+                r = corre('apoyo', cima, 97.4, dt, techo, t0, t1); tc = r[-1][0]; v = np.array(r[:-1]); t, fase, h, vh, cab, vel, ap, tap = v.T
+                self.assertEqual(fase[-1], 0); self.assertEqual(h[-1], 0); self.assertTrue((vel == vel[0]).all())
+                dentro = (t >= t0) & (t < t1) & (np.arange(len(t)) > int(0.5 * T / dt) + 1)      # bajando con el techo debajo
+                self.assertTrue((h[dentro[:len(h)]][:-1] >= techo + 0.05 - 1e-4).all())           # nunca se hunde en el
+                self.assertTrue(ap.any()); self.assertTrue((np.abs(h[ap == 1] - (techo + 0.05)) < 1e-4).all()); self.assertTrue((vh[ap == 1] == 0).all())
+                self.assertTrue((np.abs(np.diff(np.r_[0.0, h])) <= 4 * cima / T * dt + 0.25).all())  # continua: lo de un paso de caida como mucho
+                k1 = int(np.nonzero(ap)[0][-1])                                                   # el ultimo paso apoyado
+                self.assertTrue((np.diff(h[k1:]) <= 1e-6).all()); self.assertTrue((fase[k1:-1] == 3).all())
+                self.assertAlmostEqual(t[-1] - t[k1], tc, delta=2.5 * dt)                         # la caida libre desde el techo
+                self.assertAlmostEqual(tc, math.sqrt(2 * (techo + 0.05) / G), places=4)
+                self.assertAlmostEqual(tap[-1], ap.sum() * dt, delta=1e-3); self.assertTrue((np.abs(cab[ap == 1][8:]) < 0.02).all())
+            # un techo que ya no esta cuando baja: la parabola de siempre
+            r = np.array(corre('apoyo', cima, 97.4, dt, techo, 0.0, 0.3 * T)[:-1]); self.assertFalse(r[:, 6].any()); self.assertTrue((r[:-1, 1] == 1).all())
+            self.assertAlmostEqual(r[-1, 0], T, delta=1.5 * dt)
+            # un golpe estando apoyado: a la caida con fisica (fase 2), sin apoyo ya
+            r = np.array(corre('apoyo', cima, 97.4, dt, techo, 0.0, 0.85 * T, 0.8)[:-1]); k = int(np.argmax(r[:, 1] == 2)); self.assertTrue(k > 0 and r[-1, 1] == 0)
+
+    def test_aceleron(self):
+        """el aceleron del taxi en el Firebird: la ley de siempre (3 s hasta el objetivo, 6 de empuje, 4 de caida) y el
+        despegue (turbo_taxi_suelta): deja de empujar, no avanza en el aire y al tocar baja con la caida del turbo, sin escalon"""
+        dt = 1 / 60; punta, obj = 141.6, 177.26
+        base = np.array(corre('aceleron', punta, obj, dt, -1, 0)); t, est, tope, acel, chis, act, v = base.T
+        k0 = int(np.argmax(est == 2)); self.assertAlmostEqual(t[k0], 1.3 + dt, delta=2.5 * dt)       # freno 1,1 s y gas
+        self.assertFalse((est[:k0] >= 2).any()); self.assertTrue((est[k0:k0 + 359] == 2).all()); self.assertEqual(est[k0 + 361], 3)
+        self.assertAlmostEqual(v[k0 + 180], obj, delta=0.6); self.assertTrue((v <= obj + 1e-3).all())   # 3 s hasta el objetivo; nunca lo pasa
+        self.assertTrue((chis[k0:k0 + 83] > 0).all() and (chis[k0 + 85:] == 0).all())               # 1,40 s de chispas
+        k3 = k0 + 360; self.assertTrue((np.diff(tope[k3:k3 + 240]) <= 1e-4).all()); self.assertAlmostEqual(tope[k3 + 241], punta, places=3)
+        self.assertEqual(est[-1], 0); self.assertAlmostEqual(v[k3 + 300], punta, delta=0.5)
+        for ts, pausa in ((1.0, 1.432), (3.5, 1.635), (0.2, 3.6)):                                  # despega a ts s del disparo
+            r = np.array(corre('aceleron', punta, obj, dt, ts, pausa))
+            ks = int(np.argmax(np.abs(r[:len(base), 0] - base[:len(r), 0]) > 1e-3)) if len(r) else 0  # la primera linea distinta: el despegue
+            self.assertTrue((r[:ks] == base[:ks]).all()); self.assertAlmostEqual(base[ks - 1, 0] - base[k0, 0], ts, delta=3 * dt)
+            d = r[ks]; self.assertEqual(list(d[[1, 3, 4]]), [3, 0, 0]); self.assertAlmostEqual(d[2], obj, places=3)   # a la caida, sin empuje ni chispas
+            self.assertAlmostEqual(d[0] - r[ks - 1, 0], pausa, delta=1e-3); self.assertEqual(d[6], r[ks - 1, 6])     # en el aire: ni avanza ni cambia la velocidad
+            tr = r[ks + 1:]; self.assertTrue((tr[:, 3] <= 0).all()); self.assertTrue((tr[:, 4] == 0).all())         # ya no empuja
+            self.assertTrue((np.diff(tr[:240, 2]) <= 1e-4).all()); self.assertAlmostEqual(tr[241, 2], punta, places=3)   # el tope baja en 4 s desde el objetivo
+            self.assertTrue((np.diff(tr[:, 6]) >= -22.0 * dt - 1e-4).all())                         # sin escalon de velocidad al tocar
+            self.assertLessEqual(abs(tr[0, 6] - d[6]), 22.0 * dt + 6.0 * dt + 1e-4); self.assertAlmostEqual(tr[400, 6], punta, delta=0.5)
+        r = np.array(corre('aceleron', punta, obj, dt, -1, 1.5, 'arm'))                             # despega armado (frenando): la secuencia se olvida
+        self.assertFalse((r[:, 1] >= 2).any()); self.assertTrue((r[:, 3] == 0).all()); self.assertTrue((r[:, 6] <= punta + 0.2).all())
+
+    def test_sobre(self):
+        """caer sobre un vehiculo con el orden del juego (el apoyo se decide un paso antes, con la huella alargada lo que
+        avanza en un paso): a 150 m/s de diferencia sobre un coche corto y bajo ni se lo salta ni se hunde en el; y un golpe
+        solo es de los que entran desde fuera (lo metido, lo de un paso), nunca desde dentro"""
+        dt = 1 / 60
+        for cima, v, vt, lk, techo in ((4.0, 177.3, 27.3, 2.0, 1.32), (5.21, 177.3, 27.3, 2.0, 1.32), (4.0, 177.3, 27.3, 5.6, 3.20), (5.21, 109.2, 27.7, 8.3, 4.41),
+                                       (4.0, 44.3, 27.7, 5.6, 3.20), (4.0, 60.0, 62.0, 2.0, 1.50), (5.21, 130.0, 27.7, 2.0, 1.32)):
+            T = math.sqrt(8 * cima / G); clases = {0: 0, 2: 0, 3: 0}; rel = v - vt
+            for dx in (0.0, 0.9, 1.7):
+                d = -14.0
+                while d < rel * T + 14.0:
+                    if abs(d) <= lk + 2.2 + 0.05 and dx < 1.9: d += 0.37; continue                      # (ya solapados al despegar: no es un salto)
+                    cl, hol, met, tap, dh = corre('sobre', cima, v, vt, lk, techo, d, dx)[0]; clases[int(cl)] += 1
+                    if hol < 90: self.assertGreaterEqual(hol, -1e-3, (cima, v, vt, techo, d, dx))        # con el debajo, nunca por debajo de su techo
+                    if cl == 2: self.assertLessEqual(met, abs(rel) * dt + 0.05, (cima, v, vt, techo, d, dx))   # el golpe: de frente o por detras, lo de un paso
+                    if cl == 3: self.assertGreater(tap, 0)                                               # (el tope de BOOST_APOYO_T lo pone el juego: boost_apoyo_vale)
+                    self.assertLessEqual(dh, 4 * cima / T * dt + 0.25)                                   # la altura, continua
+                    d += 0.37 if abs(rel) > 5 else 0.11
+            self.assertGreater(clases[3], 0, (cima, v, vt, techo)); self.assertGreater(clases[0], 0)     # se apoya en unos (no se lo salta) y pasa limpio en otros
 
     def test_zonas(self):
         """SALTO.DAT de tools/salto_zonas.py leido en C: las mismas respuestas que cabe() y un fichero roto se rechaza"""

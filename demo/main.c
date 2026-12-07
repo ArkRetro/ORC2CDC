@@ -3860,7 +3860,8 @@ static int turbo_auto_armado;                                   /* prueba: solo 
    (variante 1) y con SALTO.DAT (tools/salto_zonas.py): si falta algo, bst.on = 0 y nada de esto corre (los Ferrari y el
    taxi, como antes). La barra (carga) sube derrapando; llena, el boton libre (X, o B si X es de la disposicion) lanza
    el salto si TODO el vuelo cabe en una zona de la tabla. En el aire (bst.v.fase): 1 la parabola, sin fisica (la
-   velocidad del despegue se conserva exacta: boost_vuela); 2 la caida tras un golpe en el aire, con la fisica normal.
+   velocidad del despegue se conserva exacta: boost_vuela); 2 la caida tras un golpe en el aire, con la fisica normal;
+   3 apoyado en el techo de un vehiculo que tenia debajo al bajar, o cayendo de el (sin fisica, como la 1).
    El coche sigue en (s, x) de la ruta y yo.pos en la calzada: la altura y el cabeceo solo los ven el dibujo
    (pon_coche), la camara (camara_paso) y los choques (traf_choques: por encima del techo de la caja, pasa limpio). */
 #ifdef PRUEBA_BOOST
@@ -3872,6 +3873,7 @@ static unsigned bms_us[4], bms_n[4];                            /* medida: us y 
 #else
 #define BMS(k, x) do { x; } while (0)
 #endif
+#define BOOST_VUELA (bst.v.fase == 1 || bst.v.fase == 3)       /* en el aire sin fisica (la parabola o un techo) */
 #define BOOST_NMOD 20                                           /* >= NMODT (trafico, coches de carreras y camiones) */
 static struct {
     boost_zonas_t z; int ok;                                    /* SALTO.DAT (boost_busca; sin el, no hay salto) */
@@ -3888,6 +3890,10 @@ static struct {
     uint32_t boton; int x_retiene;                              /* el boton del salto (CONT_X / CONT_B / 0) y X sin soltar tras pedirlo */
     float v0; int t_tierra;                                     /* medida: el velocimetro al despegar y pasos desde el aterrizaje */
     float techo_m[BOOST_NMOD][2];                               /* el techo de cada modelo de trafico: su caja y su remolque */
+    float apoyo, techo_bajo;                                    /* (traf_choques) la altura minima del paso siguiente: el techo que
+                                                                   tiene debajo + el roce + lo del cabeceo (0: la calzada); y ese techo */
+    int sin_apoyo;                                              /* en este vuelo ya no hay apoyo: se acabo su margen (boost_apoyo_vale) */
+    float s_pas;                                                /* hasta donde llega el pasillo x_lo..x_hi (boost_pasillo_hasta) */
     int n_saltos, n_golpes;                                     /* cuentas de la carrera (registro) */
 } bst;
 /* mando del jugador para or2_volante (volante del original: eje -128..127, cruceta, etapa para CheckWanderer); usa = 1
@@ -4187,10 +4193,7 @@ static int fisica_modelo(int m)
 /* El turbo solo existe en el taxi de Crazy Taxi (ficha 7 / modelo 0).  La punta normal sale de
    PARAM.DAT; los 400 km/h son los del velocimetro, asi que se pasan a m/s del mundo con el factor
    hud de la tabla (400 / (hud * 3.6)). */
-static int turbo_taxi_es(void)
-{
-    return coche_ficha == TURBO_TAXI_FICHA && modelo_jug == TURBO_TAXI_MODELO;
-}
+static int turbo_taxi_es(void);                                 /* (mas abajo, detras de kit: el taxi o un coche con KIT_TURBO) */
 static void turbo_taxi_prepara(void)
 {
     float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f;
@@ -5037,6 +5040,12 @@ static void traf_aparece(void)
      todos); los golpeados (+B64 > 0, 120 cuadros) no entran en la pasada: ni con el jugador ni con el resto del trafico. */
 static float yo_wa[3]; static int yo_wa_ok;                     /* pose del jugador en el cuadro anterior */
 static void boost_golpe_aire(void);
+/* (turbo boost) la caja de A (el jugador) solapa en planta con la de B alargada m metros por delante y por detras
+   (comun/boost.c boost_solapa, con su prueba de anfitrion) */
+static int boost_sobre(const or2_forma_t *a, const or2_forma_t *b, float m)
+{
+    return boost_solapa(a->x, a->y, a->rumbo, a->caja, b->x, b->y, b->rumbo, b->caja, m);
+}
 static int vib_toca, vib_otro = -1;                             /* +4 0x10000 del jugador en este cuadro y +DD4 */
 #ifdef DIAG_CHOQUE
 static int diag_cuadro;                                         /* prueba: cuadros de la pasada de choques */
@@ -5177,6 +5186,7 @@ static void traf_choques(void)
     if (fpar.modelo >= 0 && fpar.modelo < 30) {                 /* el jugador contra el trafico */
         mundo_de(yo.s, yo.x, &ox, &oy, &th);
         f[0] = sinf(th); f[1] = cosf(th); r[0] = cosf(th); r[1] = -sinf(th);
+        float ap_ = 0.0f;                                       /* (turbo boost) el techo mas alto que tiene justo debajo */
         if (!yo_wa_ok) yo_pose_ant();
         forma_de(yo.s, yo.x, yo.a + yo.deriva, yo_wa, cjm + fpar.modelo, yo.pose_t[1], ox, oy, &fa);
         ult = -1;
@@ -5186,12 +5196,20 @@ static void traf_choques(void)
             nb = formas_traf(t, ox, oy, fb);
             for (kb = 0; kb < nb; kb++) {                       /* cada caja del otro (el remolque: la 1) */
             /* (turbo boost) en el aire, con el punto mas bajo del coche por encima del techo de esa caja: pasa limpio.
-               Si no, el golpe normal del juego, con su separacion entera en el paso (4F8490): tambien al caer sobre el
-               vehiculo, con las cajas ya solapadas (las esquinas que ya estan dentro cuentan: 4F86C0 "dentro"), y
-               entonces el coche sale por donde entro, de golpe, lo que tuviera metido. Repartir esa separacion en varios
-               pasos se probo y no vale: la prueba de esquinas no es monotona con el coche a medio sacar y lo lleva
-               adelante y atras (docs/PARIDAD.md "Turbo boost") */
-            if (bst.v.fase && t->modelo < BOOST_NMOD && bst.bajo > bst.techo_m[t->modelo][kb]) continue;
+               Si no (salta tarde y lo alcanza de frente o de lado, aun bajo), el golpe normal del juego, con su
+               separacion entera en el paso (4F8490). Al caer SOBRE el vehiculo no llega aqui: su techo hace de suelo
+               (abajo). Antes si llegaba, con las cajas ya solapadas, y la prueba de esquinas (4F86C0 "dentro") sacaba
+               el coche por donde entro, de golpe, lo que tuviera metido: 3-10 m en un paso (docs/PARIDAD.md "Turbo
+               boost"); eso solo queda si el apoyo se retira a medio vuelo (boost_apoyo_vale) */
+            if (bst.v.fase && t->modelo < BOOST_NMOD && bst.bajo > bst.techo_m[t->modelo][kb]) {
+                /* y si lo tiene justo debajo (su huella solapa en planta con esta caja y esta a menos de
+                   BOOST_APOYO_VENT sobre su techo), ese techo es el suelo del paso siguiente: el coche se apoya en el en
+                   lugar de hundirse en la caja (antes: el golpe normal con una separacion de 3-10 m en un paso) */
+                float tc_ = bst.techo_m[t->modelo][kb];
+                if (BOOST_VUELA && !bst.sin_apoyo && tc_ > ap_ && bst.bajo - tc_ < BOOST_APOYO_VENT &&
+                    boost_sobre(&fa, &fb[kb], fabsf(yo.v - t->c.v) * (1.0f / 60) + 0.3f)) ap_ = tc_;
+                continue;
+            }
             if (!contacto_cajas(&fa, &fa, &fb[0], &fb[kb], &k)) continue;
 #ifdef DIAG_CAMION
             if (trem[t->modelo].ok || trc[t->modelo].modelo >= 39)
@@ -5217,6 +5235,7 @@ static void traf_choques(void)
             k_ult = k; ult = i;
             }
         }
+        bst.techo_bajo = ap_; bst.apoyo = ap_ > 0.0f ? ap_ + BOOST_ROCE + (bst.v.h - bst.bajo) : 0.0f;
         if (ult >= 0) { traf_choca(traf + ult, ult, &k_ult, ox, oy, th); coche_coloca(&yo); vib_toca = 1; vib_otro = ult; bo_toca_coche = 1; boost_golpe_aire(); }
     }
     for (i = 0; i < NTRAF; i++) {                               /* el trafico entre si */
@@ -6440,6 +6459,7 @@ static int muro_original(coche_t *c, float th, float *nx, float *ny, float *pen)
      solo lo mueve de lado BOOST_LATERAL m/s. Si despego fuera del pasillo (junto al borde), vuelve a BOOST_CORRIGE m/s;
    - sin muros (dentro del pasillo no los hay), sin derrape (ni humo ni marcas: efectos_paso mira c->derrape) */
 FRIO static void boost_aterriza(coche_t *c);
+static int boost_apoyo_vale(float s, float ap);
 static void boost_vuela(coche_t *c, float giro, float dt)
 {
     float p[3], th, k = dt / (BOOST_T_ENDEREZA + dt), v = bst.v.v, h, x, d;
@@ -6460,7 +6480,15 @@ static void boost_vuela(coche_t *c, float giro, float dt)
     fis.corr_lat = 0.0f; vib_izq = vib_der = 100.0f;
     memcpy(c->pose_t, fis.pose_t, sizeof c->pose_t); memcpy(c->pose_r, fis.pose_r, sizeof c->pose_r);
     coche_coloca(c);
-    if (boost_vuelo_paso(&bst.v, dt)) boost_aterriza(c);
+    {   /* el apoyo: el techo que tenia debajo en el paso anterior (traf_choques), mientras valga (boost_apoyo_vale) */
+        float ap = bst.sin_apoyo ? 0.0f : bst.apoyo; int antes = bst.v.t_apoyo > 0.0f;
+        if (ap > 0.0f && !boost_apoyo_vale(c->s, ap)) { bst.sin_apoyo = 1; ap = 0.0f; }
+        if (boost_vuelo_paso(&bst.v, dt, ap)) boost_aterriza(c);
+        else if (bst.v.apoyado && !antes) {                     /* toca el techo: el golpe sordo, flojo */
+            if (sfx_ok) sfx_golpe(0.3f);
+            dbglog(DBG_INFO, "BOOST: se apoya en un techo a %.2f m (s %.1f)\n", (double)bst.techo_bajo, (double)c->s);
+        }
+    }
     bst.bajo = boost_bajo(bst.v.h, bst.v.cab, bst.medio);
 }
 /* toca el suelo (fin de la parabola, o de la caida tras un golpe): la fisica sigue desde aqui con la velocidad que
@@ -6478,7 +6506,7 @@ FRIO static void boost_aterriza(coche_t *c)
 /* un golpe con el trafico en el aire: la parabola se acaba y el coche cae (la fisica normal desde el paso siguiente) */
 FRIO static void boost_golpe_aire(void)
 {
-    if (bst.v.fase != 1) return;
+    if (!BOOST_VUELA) return;
     boost_golpe(&bst.v); bst.n_golpes++;
     dbglog(DBG_INFO, "BOOST: golpe en el aire a %.2f m\n", (double)bst.v.h);
 }
@@ -6487,7 +6515,7 @@ FRIO static void boost_golpe_aire(void)
 static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
 {
     float p[3], th0, th1, iz, de, g, yaw, lim, sesgo, obj, x0; int f;
-    if (c == &yo && bst.v.fase == 1 && fis_ok && dt > 0) { boost_vuela(c, giro, dt); return; }   /* (turbo boost) en el aire */
+    if (c == &yo && BOOST_VUELA && fis_ok && dt > 0) { boost_vuela(c, giro, dt); return; }   /* (turbo boost) en el aire */
     ruta_en(c->s, p, &th0, &iz, &de);
     if (c == &yo && fis_ok && dt > 0) {                        /* el modelo del original */
         or2_entrada_t e; float q[3], tq, dx, dz;
@@ -6652,7 +6680,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         memcpy(c->pose_t, fis.pose_t, sizeof c->pose_t); memcpy(c->pose_r, fis.pose_r, sizeof c->pose_r);
         coche_coloca(c);
         if (bst.v.fase == 2) {                                  /* (turbo boost) cayendo tras un golpe en el aire */
-            if (boost_vuelo_paso(&bst.v, dt)) boost_aterriza(c);
+            if (boost_vuelo_paso(&bst.v, dt, 0.0f)) boost_aterriza(c);
             bst.bajo = boost_bajo(bst.v.h, bst.v.cab, bst.medio);
             c->derrape = 0;                                     /* (ni humo ni marcas hasta tocar) */
         }
@@ -14238,7 +14266,7 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
    no es del original (cerrado, negro, con luces animadas). Sin el bloque (todos los Ferrari y el taxi) todo queda como
    antes: kit.ok = 0, el brillo y el Fresnel de siempre.
    banderas: 1 sin ocupantes en las vistas de fuera (cristales opacos); 2 la pieza 1 (el volante) solo en la vista
-   interior; 4 color fijo; 8 ocupantes sentados en la meta; 16 el turbo boost (el salto: bst). brillo / f0: los de coche_reflejo para las mallas de entorno de este coche (CARRO_BRILLO / REFL_F0 en los
+   interior; 4 color fijo; 8 ocupantes sentados en la meta; 16 el turbo boost (el salto: bst); 32 el aceleron del taxi. brillo / f0: los de coche_reflejo para las mallas de entorno de este coche (CARRO_BRILLO / REFL_F0 en los
    demas). Mallas animadas: el color de cada vertice = apagado + (encendido - apagado) x canal x ganancia (kit_paso). */
 #define KIT_OCULTA 1
 #define KIT_VOLANTE 2
@@ -14246,6 +14274,7 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
 #define KIT_META_SENTADOS 8                                     /* en la meta los ocupantes siguen como en carrera (cristales cerrados:
                                                                    las celebraciones sacan los brazos por la ventanilla y el techo) */
 #define KIT_SALTO 16                                            /* el turbo boost (bst): barra de carga y salto en el modo OutRun */
+#define KIT_TURBO 32                                            /* el aceleron del taxi (comun/turbo_taxi.c) tambien en este coche */
 #define KIT_CAN 128
 typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
 static struct {
@@ -14261,6 +14290,13 @@ static struct {
 #define ROBOT_MODELO (kit.rmod ? (int)kit.rmod - 1 : modelo_jug)   /* car+0x11 para comun/robot.c (tablas MODC, MIRA, CERR, METR) */
 /* el color del coche del jugador (1..8): el del menu (boton Y, licencia) salvo en un coche de color fijo (KIT1) */
 static int color_jug(void) { return kit.ok && (kit.ban & KIT_COLOR_FIJO) ? 1 : menu_color(); }
+/* el aceleron (comun/turbo_taxi.c: freno 1 s seguido y despues gas): el taxi de Crazy Taxi (ficha 7 / modelo 0), como
+   siempre, o un coche cuyo KIT1 lleva la bandera KIT_TURBO (el Firebird: tools/conv_stl_coche.py; DESVIACION pedida). La
+   ley y los tiempos son los mismos; la punta y el objetivo salen de la fisica del coche (turbo_taxi_prepara) */
+static int turbo_taxi_es(void)
+{
+    return (coche_ficha == TURBO_TAXI_FICHA && modelo_jug == TURBO_TAXI_MODELO) || (kit.ok && (kit.ban & KIT_TURBO));
+}
 /* ---- turbo boost (ver bst): carga de la tabla, la carrera, las condiciones del despegue y el HUD ---- */
 /* SALTO.DAT (tools/salto_zonas.py, < 2 KB): entero en la RAM de arranque, como LAMPARAS.DAT. Sin el no hay salto */
 FRIO static void boost_busca(void)
@@ -14303,9 +14339,12 @@ FRIO static float boost_techos(void)
 FRIO static void boost_carrera(int piloto_)
 {
     float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; int k;
+#ifdef PRUEBA_BOOST
+    dbglog(DBG_INFO, "BOOSTCARRERA: carrera nueva (ficha %d, variante %d, piloto %d); llega con on %d fase %d h %.2f carga %.2f\n", coche_ficha, variante, piloto_, bst.on, bst.v.fase, (double)bst.v.h, (double)bst.carga);
+#endif
     memset(&bst.v, 0, sizeof bst.v);
     bst.carga = 0.0f; bst.bajo = 0.0f; bst.puede = 0; bst.motivo = 0; bst.t_lleno = 0; bst.ofs = bst.ofs_sig = 0.0f;
-    bst.rueda = 0.0f; bst.cam_k = 0.0f; bst.x_retiene = 0; bst.t_tierra = 1000; bst.n_saltos = bst.n_golpes = 0;
+    bst.rueda = 0.0f; bst.cam_k = 0.0f; bst.x_retiene = 0; bst.apoyo = bst.techo_bajo = 0.0f; bst.sin_apoyo = 0; bst.t_tierra = 1000; bst.n_saltos = bst.n_golpes = 0;
     bst.on = bst.ok && kit.ok && (kit.ban & KIT_SALTO) && variante == 1 && fis_ok && cjm_ok && !piloto_;
 #ifdef PRUEBA_BOOST
     bst.on = bst.ok && kit.ok && (kit.ban & KIT_SALTO) && variante == 1 && fis_ok && cjm_ok;   /* prueba: tambien con el piloto */
@@ -14329,27 +14368,81 @@ FRIO static void boost_carrera(int piloto_)
    de material de carretera de la colision que contiene el centro de la ruta, como tools/salto_zonas.py) menos
    BOOST_BORDE por lado; el pasillo es lo comun a todos. 0 si en algun punto no hay calzada, si se queda sin ancho o si
    el coche no esta ahora sobre esa calzada (otra calzada paralela: FLOR, NEWY) */
-static int boost_pasillo(float largo)
+static int boost_pasillo_hasta(float s1)                        /* lo alarga (y lo estrecha) hasta s1; 0 si se queda sin calzada */
 {
-    float s, lo = -1e9f, hi = 1e9f, xa, xb, li, ld; int primero = 1;
+    float s, xa, xb, li, ld;
     if (!CON_SUP) return 0;
-    for (s = yo.s; s <= yo.s + largo + PASO; s += PASO) {
+    for (s = bst.s_pas; s <= s1 + PASO; s += PASO) {
         if (s > longitud - PASO) return 0;                      /* (la ruta se acaba: la union aun sin leer) */
         limites(s, &li, &ld);
         if (!boost_calzada(franjas(s), NBANDA, ld, 0.0f, &xa, &xb)) return 0;
-        if (primero) { if (yo.x < xa + 0.9f || yo.x > xb - 0.9f) return 0; primero = 0; }
-        if (xa + BOOST_BORDE > lo) lo = xa + BOOST_BORDE;
-        if (xb - BOOST_BORDE < hi) hi = xb - BOOST_BORDE;
+        if (xa + BOOST_BORDE > bst.x_lo) bst.x_lo = xa + BOOST_BORDE;
+        if (xb - BOOST_BORDE < bst.x_hi) bst.x_hi = xb - BOOST_BORDE;
+        if (bst.x_hi - bst.x_lo < 1.0f) return 0;
     }
-    if (hi - lo < 1.0f) return 0;
-    bst.x_lo = lo; bst.x_hi = hi;
+    bst.s_pas = s;
     return 1;
 }
+static int boost_pasillo(float largo)
+{
+    float xa, xb, li, ld;
+    if (!CON_SUP) return 0;
+    limites(yo.s, &li, &ld);
+    if (!boost_calzada(franjas(yo.s), NBANDA, ld, 0.0f, &xa, &xb) || yo.x < xa + 0.9f || yo.x > xb - 0.9f) return 0;
+    bst.x_lo = -1e9f; bst.x_hi = 1e9f; bst.s_pas = yo.s;
+    return boost_pasillo_hasta(yo.s + largo);
+}
+/* el apoyo en un techo alarga el vuelo mas alla de lo comprobado al despegar: vale mientras TODO lo que le queda en el
+   aire si el techo se acabara ahora (la caida libre desde el, a la velocidad del vuelo, mas BOOST_MARGEN_M) quepa en
+   una zona de SALTO.DAT (ni curva, ni tunel, ni nada por encima, ni final de etapa) y en el pasillo de la calzada, fuera
+   de la union, y BOOST_APOYO_T s como mucho. Si deja de valer, el apoyo se retira para el resto del vuelo: el coche
+   baja y, como sigue sobre el vehiculo, es el golpe normal del juego (determinista: no flota fuera de lo comprobado) */
+static int boost_apoyo_vale(float s, float ap)
+{
+    float largo = bst.v.v * boost_t_caida(ap, 0.0f) + BOOST_MARGEN_M; int vale;
+    vale = bst.v.t_apoyo < BOOST_APOYO_T && cur_nodo >= 0 && cur_nodo < ncurso && !cur_en_union && !(s_union >= 0 && s >= s_union) &&
+           boost_zona(&bst.z, curso[cur_nodo].seg, s - s_etapa + bst.ofs, largo) && boost_pasillo_hasta(s + largo);
+    if (!vale) dbglog(DBG_INFO, "BOOST: sin apoyo desde la etapa %.1f (%.2f s apoyado)\n", (double)(s - s_etapa + bst.ofs), (double)bst.v.t_apoyo);
+    return vale;
+}
+/* la reserva del apoyo: si al bajar va a tener debajo un vehiculo (su techo hara de suelo y alargara el vuelo), los
+   metros de mas que tienen que caber YA, al despegar, en la zona y en el pasillo, para que boost_apoyo_vale no se quede
+   sin margen a medio vuelo (y el apoyo no acabe en golpe). Prevision con el trafico de ahora (su s, su velocidad y su
+   x): el coche baja a la altura de su techo en t0 y toca en T; si en ese rato el vehiculo queda a menos de su medio
+   largo (con el remolque) mas el del coche mas 2 m, puede caerle encima: lo que tarda en librarlo (hasta BOOST_APOYO_T)
+   mas la caida libre desde su techo, menos lo que ya le quedaba de parabola y el margen de siempre */
+static float boost_reserva(void)
+{
+    float T = bst.t_vuelo, res = 0.0f; int i;
+#ifdef PRUEBA_BOOST_SIN_RESERVA
+    return 0.0f;                                                /* (prueba: sin ella, para ver la retirada del apoyo) */
+#endif
+    for (i = 0; i < NTRAF; i++) {
+        const trafico_t *t = traf + i; int m = t->modelo; float lk, tc, ap, t0, rel, d0, d1, tap, e;
+        if (t->carril < 0 || t->b64 > 0 || m < 0 || m >= BOOST_NMOD) continue;
+        if (fabsf(t->c.x - yo.x) > 3.2f + BOOST_LATERAL * T) continue;   /* de lado no llegan a solaparse */
+        tc = fmaxf(bst.techo_m[m][0], bst.techo_m[m][1]);
+        if (!(tc > 0.0f)) continue;
+        lk = largo_traf[m];
+        if (trem[m].ok) lk = fmaxf(lk, fabsf(trem[m].piv[2]) + fmaxf(fabsf(trem[m].caja1[2]), fabsf(trem[m].caja1[5])));
+        lk += bst.medio + 2.0f;
+        ap = fminf(tc + BOOST_ROCE + 0.25f, bst.cima);          /* (el apoyo con el coche aun cabeceado) */
+        t0 = T * (0.5f + 0.5f * sqrtf(1.0f - ap / bst.cima));
+        rel = t->c.v - yo.v; d0 = t->c.s - yo.s + rel * t0; d1 = t->c.s - yo.s + rel * T;
+        if (fminf(d0, d1) > lk || fmaxf(d0, d1) < -lk) continue;   /* ni entonces ni al tocar lo tiene debajo */
+        tap = fabsf(rel) > 1.0f ? 2.0f * lk / fabsf(rel) : BOOST_APOYO_T;
+        if (tap > BOOST_APOYO_T) tap = BOOST_APOYO_T;
+        e = yo.v * (tap + boost_t_caida(ap, 0.0f) - (T - t0) - BOOST_MARGEN_T + 0.15f);
+        if (e > res) res = e;
+    }
+    return res;
+}
 /* por que no se puede saltar aqui y ahora (0: se puede). 1 fuera de zona (curva, tunel, algo por encima, extremo de la
-   etapa: SALTO.DAT), 2 despacio, 3 fuera del asfalto, 4 choque o recuperacion, 5 cruzado, 6 en la union, 7 el pasillo */
+   etapa: SALTO.DAT), 2 despacio, 3 fuera del asfalto, 4 choque o recuperacion, 5 cruzado, 6 en la union, 7 el pasillo,
+   8 caeria sobre un vehiculo y la zona o el pasillo no dan para librarlo (boost_reserva) */
 static int boost_motivo(void)
 {
-    float largo;
+    float largo, res;
     if (!fis_ok || cur_nodo < 0 || cur_nodo >= ncurso) return 6;
     if (cur_en_union || (s_union >= 0 && yo.s >= s_union)) return 6;
     if (fis.velocidad_hud < BOOST_KMH_MIN) return 2;
@@ -14359,14 +14452,20 @@ static int boost_motivo(void)
     largo = boost_distancia(yo.v, bst.t_vuelo);
     if (!boost_zona(&bst.z, curso[cur_nodo].seg, yo.s - s_etapa + bst.ofs, largo)) return 1;
     if (!boost_pasillo(largo)) return 7;
+    res = boost_reserva();
+    if (res > 0.0f && (!boost_zona(&bst.z, curso[cur_nodo].seg, yo.s - s_etapa + bst.ofs, largo + res) || !boost_pasillo_hasta(yo.s + largo + res))) return 8;
     return 0;
 }
 FRIO static void __attribute__((noinline)) boost_dispara(void)
 {
     bst.carga = 0.0f; bst.t_lleno = 0; bst.puede = 0; bst.n_saltos++;
     boost_despega(&bst.v, bst.cima, yo.v);
-    bst.v0 = fis.velocidad_hud; bst.bajo = 0.0f;
+    bst.v0 = fis.velocidad_hud; bst.bajo = 0.0f; bst.apoyo = bst.techo_bajo = 0.0f; bst.sin_apoyo = 0;
     yo.derrape = 0; yo.t_derrape = 0;
+    if (turbo_taxi_ok) {                                        /* el aceleron deja de empujar al despegar: el vuelo lleva la velocidad de este instante y, al tocar, el tope baja con la caida del turbo */
+        if (turbo_taxi.activo) dbglog(DBG_INFO, "BOOST: el aceleron (estado %d, %.2f s) deja de empujar al despegar\n", turbo_taxi.estado, (double)turbo_taxi.t);
+        turbo_taxi_suelta(&turbo_taxi);
+    }
     if (sfx_ok) sfx_menu(SFX_ACEPTA);
     dbglog(DBG_INFO, "BOOST: despega %.4s s %.1f (etapa %.1f) x %.2f (%.1f..%.1f) a %.1f km/h (%.2f m/s), %.1f m\n", curso[cur_nodo].zona, (double)yo.s,
            (double)(yo.s - s_etapa + bst.ofs), (double)yo.x, (double)bst.x_lo, (double)bst.x_hi, (double)bst.v0, (double)yo.v, (double)(yo.v * bst.t_vuelo));
@@ -14421,8 +14520,8 @@ static uint32_t __attribute__((noinline)) boost_mezcla(uint32_t a, uint32_t b, f
 }
 static void boost_hud_dibuja(uint32_t cuadro_)
 {
-    pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; int i, lleno = bst.carga >= 1.0f || bst.v.fase == 1;
-    float f = bst.v.fase == 1 ? 0.0f : bst.carga * BOOST_HUD_NSEG, at = lleno && !bst.puede && !bst.v.fase ? 0.45f : 1.0f;
+    pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; int i, lleno = bst.carga >= 1.0f || BOOST_VUELA;
+    float f = BOOST_VUELA ? 0.0f : bst.carga * BOOST_HUD_NSEG, at = lleno && !bst.puede && !bst.v.fase ? 0.45f : 1.0f;
     float brillo = (float)(cuadro_ % 48u) * (1.0f / 48.0f) * (BOOST_HUD_NSEG + 3) - 1.5f;   /* el segmento por el que pasa el brillo */
     if (!bst.on) return;
     pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY); cx.gen.fog_type = PVR_FOG_DISABLE; pvr_poly_compile(&hd, &cx); pvr_prim(&hd, sizeof hd);
@@ -14440,7 +14539,7 @@ static void boost_hud_dibuja(uint32_t cuadro_)
     }
     if (lleno && kit.rot && kit.rot <= coche.ntex && coche.tv && coche.tv[kit.rot - 1]) {
         const tex_t *t = coche.texs + (kit.rot - 1); pvr_vertex_t v; float x = BOOST_HUD_X - 8.0f, y = BOOST_HUD_Y - 19.0f, a;
-        a = bst.v.fase == 1 ? 1.0f : !bst.puede ? 0.5f : (cuadro_ % 24u) < 16u ? 1.0f : 0.35f;   /* parpadea: 16 cuadros encendido, 8 a medias */
+        a = BOOST_VUELA ? 1.0f : !bst.puede ? 0.5f : (cuadro_ % 24u) < 16u ? 1.0f : 0.35f;   /* parpadea: 16 cuadros encendido, 8 a medias */
         pvr_poly_cxt_txr(&cx, PVR_LIST_TR_POLY, FMT[t->fmt & 0xff] | PVR_TXRFMT_TWIDDLED, t->w, t->h, coche.tv[kit.rot - 1], PVR_FILTER_NONE);
         cx.gen.fog_type = PVR_FOG_DISABLE; cx.txr.env = PVR_TXRENV_MODULATEALPHA;
         pvr_poly_compile(&hd, &cx); pvr_prim(&hd, sizeof hd);
@@ -14465,7 +14564,13 @@ static void boost_hud_dibuja(uint32_t cuadro_)
        numero en el rojo del 8, decenas x 20, y del 9, unidades x 20): 1 barra vacia, 2 a medias, 3 llena con permiso, 4 llena sin permiso, 5 sin permiso en
        tunel, 10 n + 1 / 2 / 3 el despegue, la cima y la caida del salto n, 9 un golpe en el aire;
    128 no pulsa hasta PRUEBA_BOOST_S m de la etapa (la s del fichero);
-   256 con 4 u 8: no salta (embiste el vehiculo por el suelo: la reaccion del juego sin el salto, para comparar) */
+   256 con 4 u 8: no salta (embiste el vehiculo por el suelo: la reaccion del juego sin el salto, para comparar);
+   512 espera al ultimo punto de despegue de la zona (pulsa, o pone el vehiculo, cuando PRUEBA_BOOST_ULT m mas alla ya
+       no cabria);
+  1024 en el aire y 1,5 s despues de tocar, el volante a fondo hacia PRUEBA_BOOST_MURO (1 / -1): el borde del pasillo
+       y el muro nada mas aterrizar;
+  2048 el salto de antes de la bifurcacion (a menos de 420 m de s_decide): en el aire el volante a fondo hacia
+       PRUEBA_BOOST_MURO y, al tocar, a x = 7 m de ese lado hasta que se elige la rama (registro RECORRIDO) */
 #ifndef PRUEBA_BOOST_T
 #define PRUEBA_BOOST_T 5.0f
 #endif
@@ -14480,6 +14585,12 @@ static void boost_hud_dibuja(uint32_t cuadro_)
 #endif
 #ifndef PRUEBA_BOOST_S
 #define PRUEBA_BOOST_S 0.0f
+#endif
+#ifndef PRUEBA_BOOST_ULT
+#define PRUEBA_BOOST_ULT 3.0f
+#endif
+#ifndef PRUEBA_BOOST_MURO
+#define PRUEBA_BOOST_MURO 1
 #endif
 #ifndef PRUEBA_BOOST_CONG_S
 #define PRUEBA_BOOST_CONG_S -1.0f                               /* con la barra llena, congela (marca 6) al pasar por esa s de la etapa */
@@ -14505,6 +14616,8 @@ static void boost_prueba(float *giro, float *gas, float *freno, uint32_t *nuevo)
         else if (fabsf(tb - ta) > 0.10f && fis.velocidad_hud > 150.0f && !yo.t_derrape) derr = 150;
         if (n_ % 20 == 0 && (yo.t_derrape || derr > 100)) dbglog(DBG_INFO, "BOOSTDERRAPE carga %.3f deriva %.1f temporizador %d kmh %.0f s %.0f\n", (double)bst.carga, (double)fis.desliz_grados, yo.t_derrape, (double)fis.velocidad_hud, (double)sr);
     }
+    if ((PRUEBA_BOOST & 4096) && n_ % 20 == 0)                  /* 4096: la carga y el derrape cada 20 pasos (para afinar guiones de teclas) */
+        dbglog(DBG_INFO, "BOOSTCARGA %.3f t_derrape %d deriva %.1f kmh %.0f s %.0f x %.1f t_muro %d puede %d motivo %d\n", (double)bst.carga, yo.t_derrape, (double)fis.desliz_grados, (double)fis.velocidad_hud, (double)sr, (double)yo.x, yo.t_muro, bst.puede, bst.motivo);
     if (!hecho[0] && n_ == 3) { hecho[0] = 1; boost_congela(1); }
     if (!hecho[1] && carga_ant < 0.5f && bst.carga >= 0.5f) { hecho[1] = 1; boost_congela(2); }
     carga_ant = bst.carga;
@@ -14514,11 +14627,13 @@ static void boost_prueba(float *giro, float *gas, float *freno, uint32_t *nuevo)
         if (!hecho[4] && !bst.puede && tun_dato() == 1) { hecho[4] = 1; boost_congela(5); }
         if (!hecho[5] && (PRUEBA_BOOST_CONG_S) >= 0.0f && sr >= (PRUEBA_BOOST_CONG_S)) { hecho[5] = 1; boost_congela(6); }
         if ((PRUEBA_BOOST & 16) && bst.t_lleno % 40 == 20 && !bst.puede) *nuevo |= 0x80000000u;
-        if ((PRUEBA_BOOST & 2) && !(PRUEBA_BOOST & 12) && bst.puede && bst.t_lleno > (PRUEBA_BOOST_ESPERA) && (!(PRUEBA_BOOST & 128) || sr >= (PRUEBA_BOOST_S))) *nuevo |= 0x80000000u;
+        if ((PRUEBA_BOOST & 2) && !(PRUEBA_BOOST & 12) && bst.puede && bst.t_lleno > (PRUEBA_BOOST_ESPERA) && (!(PRUEBA_BOOST & 128) || sr >= (PRUEBA_BOOST_S)) &&
+            (!(PRUEBA_BOOST & 512) || !boost_zona(&bst.z, curso[cur_nodo].seg, sr + (PRUEBA_BOOST_ULT), boost_distancia(yo.v, bst.t_vuelo)))) *nuevo |= 0x80000000u;
         if ((PRUEBA_BOOST & 2) && (PRUEBA_BOOST & 12)) {        /* el vehiculo alto: aparece 1 s antes, en el desvio del jugador */
             float fr = (PRUEBA_BOOST & 8) ? (PRUEBA_BOOST_TARDE) : 0.5f, largo = boost_distancia(yo.v, bst.t_vuelo);
             if (obj < 0 && bst.puede && bst.t_lleno > (PRUEBA_BOOST_ESPERA) && (!(PRUEBA_BOOST & 128) || sr >= (PRUEBA_BOOST_S)) &&
-                boost_zona(&bst.z, curso[cur_nodo].seg, sr + yo.v * 1.0f, largo + 10.0f)) {
+                ((PRUEBA_BOOST & 512) ? boost_zona(&bst.z, curso[cur_nodo].seg, sr + yo.v * 1.0f, largo) && !boost_zona(&bst.z, curso[cur_nodo].seg, sr + yo.v * 1.0f + (PRUEBA_BOOST_ULT), largo)
+                                      : boost_zona(&bst.z, curso[cur_nodo].seg, sr + yo.v * 1.0f, largo + 10.0f))) {
                 int m = traf_modelo_de(PRUEBA_BOOST_MODELO), j = -1, pos, nd; float d = -1.0f, vt, so;
                 if (m < 0) m = traf_modelo_de(31);
                 for (k = 0; k < NTRAF; k++) { if (traf[k].carril < 0) { j = k; break; } if (fabsf(traf[k].c.s - yo.s) > d) { d = fabsf(traf[k].c.s - yo.s); j = k; } }
@@ -14550,6 +14665,46 @@ static void boost_prueba(float *giro, float *gas, float *freno, uint32_t *nuevo)
     if ((PRUEBA_BOOST & 4) && (bst.v.fase || bst.t_tierra < 90))   /* (pista libre por delante para medir el aterrizaje) */
         for (k = 0; k < NTRAF; k++) if (k != obj_k && traf[k].carril >= 0 && traf[k].c.s > yo.s + 25.0f) traf_aparca(traf + k);
     if (obj_k >= 0 && bst.v.fase == 1 && traf[obj_k].carril >= 0) traf[obj_k].c.v = traf[obj_k].v_des = obj_v;
+    {   /* continuidad: el mayor salto de posicion entre pasos en el aire (lo que se aparta de v dt, de lado y de alto) */
+        static float s_a, x_a, h_a, mx[3]; static int en;
+        if (bst.v.fase) {
+            if (en) { float d0 = fabsf(yo.s - s_a - yo.v * (1.0f / 60)), d1 = fabsf(yo.x - x_a), d2 = fabsf(bst.v.h - h_a);
+                if (d0 > mx[0]) mx[0] = d0;
+                if (d1 > mx[1]) mx[1] = d1;
+                if (d2 > mx[2]) mx[2] = d2; }
+            else mx[0] = mx[1] = mx[2] = 0;
+            en = 1;
+        } else if (en) { en = 0; dbglog(DBG_INFO, "BOOSTCONT mayor salto entre pasos: %.3f m a lo largo (sobre v dt), %.3f de lado, %.3f de alto; apoyado %.2f s\n", (double)mx[0], (double)mx[1], (double)mx[2], (double)bst.v.t_apoyo); }
+        s_a = yo.s; x_a = yo.x; h_a = bst.v.h;
+    }
+    {   static int t_ap, hecho7;                                /* marcas 8 (apoyado en el techo) y 7 (cayendo de el) */
+        if (!bst.v.fase) { t_ap = 0; hecho7 = 0; }
+        else if (bst.v.apoyado && ++t_ap == 6) boost_congela(8);
+        else if (bst.v.fase == 3 && !bst.v.apoyado && t_ap >= 6 && !hecho7 && bst.v.h < 2.2f) { hecho7 = 1; boost_congela(7); }
+        if (bst.v.fase == 3 && n_ % 4 == 0) dbglog(DBG_INFO, "BOOSTAPOYO fase 3 apoyado %d h %.2f vh %.2f techo %.2f s %.1f x %.2f kmh %.1f\n", bst.v.apoyado, (double)bst.v.h, (double)bst.v.vh, (double)bst.techo_bajo, (double)yo.s, (double)yo.x, (double)(yo.v * 3.6f * fpar.hud));
+    }
+    if ((PRUEBA_BOOST & 1024) && (bst.v.fase || bst.t_tierra < 90)) {   /* al borde del pasillo en el aire y al muro al tocar */
+        *giro = (float)(PRUEBA_BOOST_MURO); *gas = 1; *freno = 0;
+        if (!bst.v.fase && bst.t_tierra % 6 == 0) dbglog(DBG_INFO, "BOOSTMURO %d x %.2f (pasillo %.1f..%.1f) kmh %.1f t_muro %d choque %d t_choque %.2f recup %.2f grua %d estado %d\n", bst.t_tierra, (double)yo.x, (double)bst.x_lo, (double)bst.x_hi,
+                                                                (double)fis.velocidad_hud, yo.t_muro, yo.choque, (double)fis.t_choque, (double)fis.t_recup, fis.grua, fis.choque);
+    }
+    if (PRUEBA_BOOST & 2048) {
+        static int lado_, n2_;
+        if (cur_rama >= 0 || s_decide < 0) lado_ = 0;
+        else if (bst.v.fase && yo.s > s_decide - 420.0f) lado_ = 1;
+        if (lado_) {
+            float xt = (float)(PRUEBA_BOOST_MURO) * 7.0f, g_ = fmaxf(0.05f, fminf(yo.v / 8.0f, 1.0f) * (1.0f - 0.45f * yo.v / VMAX));
+            if (bst.v.fase) *giro = (float)(PRUEBA_BOOST_MURO);
+            else *giro = fmaxf(-1.0f, fminf(1.0f, (fmaxf(-0.25f, fminf(0.25f, 0.06f * (xt - yo.x))) - yo.a) * 3.0f / (1.6f * g_)));
+            if (n2_++ % 15 == 0) dbglog(DBG_INFO, "BOOSTRAMA hacia %d: fase %d x %.2f (pasillo %.1f..%.1f) s %.1f; s_union %.1f s_decide %.1f\n", PRUEBA_BOOST_MURO, bst.v.fase, (double)yo.x, (double)bst.x_lo, (double)bst.x_hi,
+                                        (double)sr, (double)(s_union - s_etapa + bst.ofs), (double)(s_decide - s_etapa + bst.ofs));
+        }
+    }
+    {   static float su_ = -2.0f, sd_ = -2.0f, sm_ = -2.0f;      /* la union, la separacion y la meta en la s del fichero de la etapa */
+        if (s_union != su_ || s_decide != sd_ || s_meta != sm_) { su_ = s_union; sd_ = s_decide; sm_ = s_meta;
+            dbglog(DBG_INFO, "BOOSTUNION %.4s (seg %d): s_union %.1f s_decide %.1f s_meta %.1f del fichero (-1: aun no); el coche en %.1f, rama %d\n", curso[cur_nodo].zona, curso[cur_nodo].seg,
+                   s_union < 0 ? -1.0 : (double)(s_union - s_etapa + bst.ofs), s_decide < 0 ? -1.0 : (double)(s_decide - s_etapa + bst.ofs), s_meta < 0 ? -1.0 : (double)(s_meta - s_etapa + bst.ofs), (double)sr, cur_rama); }
+    }
     if (bst.v.fase == 1) {
         float u = bst.v.t / bst.v.T;
         if (!fase_ant) { salto_n++; cong_f = 0; }
@@ -16528,8 +16683,9 @@ static void coche_anima_matrices(int titulo)
     m_id(ani_m[PZ_SOMBRA]);
     if (bst.v.fase && !titulo) {                                /* (turbo boost) la sombra plana se queda en la calzada, bajo el
                                                                    coche, y encoge con la altura (hasta un 35 % en la cima) */
-        float e_ = 1.0f - 0.35f * fminf(bst.v.h / (bst.cima > 0.1f ? bst.cima : 1.0f), 1.0f); int j_;
-        m_rx(ani_m[PZ_SOMBRA], -bst.v.cab); m_tras(ani_m[PZ_SOMBRA], 0, -bst.v.h, 0);
+        float hs_ = fmaxf(bst.v.h - bst.techo_bajo, 0.0f);     /* (sobre un techo: en el) */
+        float e_ = 1.0f - 0.35f * fminf(hs_ / (bst.cima > 0.1f ? bst.cima : 1.0f), 1.0f); int j_;
+        m_rx(ani_m[PZ_SOMBRA], -bst.v.cab); m_tras(ani_m[PZ_SOMBRA], 0, -hs_, 0);
         for (j_ = 0; j_ < 4; j_++) { ani_m[PZ_SOMBRA][0][j_] *= e_; ani_m[PZ_SOMBRA][2][j_] *= e_; }
     }
     m_tras(ani_m[PZ_SOMBRA], 0, 0.05f, 0);
@@ -18837,7 +18993,10 @@ int main(int argc, char **argv)
         }
         if (estado == TITULO) {
             int rm;
-            bst.on = 0; bst.v.fase = 0;                         /* (turbo boost) fuera de la carrera, nada */
+#ifdef PRUEBA_BOOST
+            if (bst.on || bst.v.fase) dbglog(DBG_INFO, "BOOSTLIMPIA: fuera de la carrera con on %d fase %d h %.2f carga %.2f (reintenta %d): a cero\n", bst.on, bst.v.fase, (double)bst.v.h, (double)bst.carga, reintenta);
+#endif
+            if (bst.on || bst.v.fase) { bst.on = 0; memset(&bst.v, 0, sizeof bst.v); bst.bajo = bst.rueda = bst.cam_k = 0.0f; }   /* (turbo boost) fuera de la carrera, nada: tampoco la altura de un salto a medias (pausa en el aire y REINTENTAR / ABANDONAR) */
             if (!reintenta) curso_al_menu();                    /* la VRAM del curso, para el menu */
             if (!reintenta && rc_nmod) {                        /* los modelos de los coches de carreras */
                 for (i = 0; i < NTRAF; i++) if (traf[i].carril >= 0 && traf[i].modelo >= NMODTRAF) traf_aparca(traf + i);
@@ -19200,10 +19359,18 @@ int main(int argc, char **argv)
                 if (auto_) piloto(&yo, &giro, &gas, &freno);
 #ifdef PRUEBA_TURBO_AUTO
                 {   /* prueba: el piloto conduce y, en una recta a mas de 250 km/h, se le mete la
-                       secuencia del turbo (freno 2 s -> gas) para medir 0-400 y la caida */
+                       secuencia del turbo (freno 1,27 s -> gas) para medir 0-400 y la caida */
                     static int n_ta, dispara;
                     if (auto_ && t_estado > 1) {
-                        if (!dispara && yo.s > 450.0f && fis.velocidad_hud > 200.0f &&
+                        #ifndef PRUEBA_TURBO_S
+#define PRUEBA_TURBO_S 450.0f                                   /* (la s desde la que dispara el guion) */
+#endif
+#ifndef PRUEBA_TURBO_FRENO
+#define PRUEBA_TURBO_FRENO 90                                   /* (el paso del guion en que suelta el freno: lo pisa desde el 14. Eran 150,
+                                                                   2,27 s, y con la ley de hoy no encendia nada: armado al segundo de
+                                                                   freno, hay 1,20 s para pisar el gas, cuente o no el freno) */
+#endif
+                        if (!dispara && yo.s > (PRUEBA_TURBO_S) && fis.velocidad_hud > 200.0f &&
                             abs((int)fis.d4e - (int)fis.d4c) < 1500 && fabsf(fis.desliz_grados) < 8.0f) {
                             dispara = 1; turbo_auto_armado = 1; n_ta = 0;
                             dbglog(DBG_INFO, "TURBO AUTO: disparo t %d s %.1f hud %.1f (recta)\n",
@@ -19213,10 +19380,16 @@ int main(int argc, char **argv)
                             int t = ++n_ta;
                             if (t <= 8) { gas = 1.0f; freno = 0.0f; }
                             else if (t < 14) { gas = 0.0f; freno = 0.0f; }
-                            else if (t < 150) { gas = 0.0f; freno = 1.0f; }   /* 2,27 s de freno */
-                            else if (t < 158) { gas = 0.0f; freno = 0.0f; }
+                            else if (t < (PRUEBA_TURBO_FRENO)) { gas = 0.0f; freno = 1.0f; }   /* el freno: 1,27 s */
+                            else if (t < (PRUEBA_TURBO_FRENO) + 8) { gas = 0.0f; freno = 0.0f; }
                             else { gas = 1.0f; freno = 0.0f; }
                             if (turbo_taxi.activo) { gas = 1.0f; freno = 0.0f; }   /* sin freno durante la medida */
+#ifdef PRUEBA_BOOST
+                            {   static int m91, m92;            /* marcas de captura: 92 las chispas del arranque, 91 a tope */
+                                if (!m92 && turbo_taxi.estado == 2 && turbo_taxi.t > 0.5f) { m92 = 1; boost_congela(92); }
+                                if (!m91 && turbo_taxi.estado == 2 && fis.velocidad_hud >= turbo_taxi.objetivo * fpar.hud * 3.6f - 3.0f) { m91 = 1; boost_congela(91); }
+                            }
+#endif
                         }
                     }
                 }
@@ -19311,7 +19484,7 @@ int main(int argc, char **argv)
                            ));                                  /* (turbo boost) la barra y el disparo */
                 {   int f_ = bst.v.fase == 1 ? 3 : 2; (void)f_; BMS(f_, coche_paso(&yo, giro, gas, freno, 1.0f / 60)); }
                 mando.usa = 0;
-                bst.rueda += ((bst.v.fase ? fminf(bst.v.h * 4.0f, 1.0f) : 0.0f) - bst.rueda) * 0.3f;   /* las ruedas cuelgan en el aire */
+                bst.rueda += ((bst.v.fase && !bst.v.apoyado ? fminf(bst.v.h * 4.0f, 1.0f) : 0.0f) - bst.rueda) * 0.3f;   /* las ruedas cuelgan en el aire (no sobre un techo) */
                 if (rival_n()) { rc_jug_actualiza(1); rival_paso(&rc_j); rc_diag(); }   /* 47EC00: los coches de carreras */
                 if (variante == 6) {                            /* 496A30: la mision (comun/mision.c) */
                     c2c_paso(); jug_escala = mision_escala();
@@ -19520,7 +19693,16 @@ int main(int argc, char **argv)
                     }
                 }
 #ifdef PRUEBA_SIN_TIEMPO
+#ifdef PRUEBA_BOOST_AGOTA
+                {   static int ag_;                             /* prueba: el tiempo se acaba en el salto, a PRUEBA_BOOST_AGOTA del vuelo */
+                    if (!ag_ && bst.v.fase == 1 && bst.v.t >= (PRUEBA_BOOST_AGOTA) * bst.v.T) { ag_ = 1; tim_cuadros = 0; dbglog(DBG_INFO, "BOOSTAGOTA: tiempo a cero en el aire (h %.2f, s %.1f)\n", (double)bst.v.h, (double)yo.s); }
+                    if (ag_) { if (ag_++ % 20 == 1 || estado != CARRERA) dbglog(DBG_INFO, "BOOSTAGOTA: estado %d fase %d h %.2f s %.1f v %.1f tim %d\n", estado, bst.v.fase, (double)bst.v.h, (double)yo.s, (double)yo.v, tim_cuadros); }
+                    else
+#endif
                 if (tim_cuadros < 600 && !c2c_falla) tim_cuadros = 600;   /* prueba: el tiempo no se acaba (rutas enteras hasta GOAL) */
+#ifdef PRUEBA_BOOST_AGOTA
+                }
+#endif
 #ifdef PRUEBA_ORDEN
                 if (crono % 60 == 0 && (cur_rama >= 0 || s_union >= 0)) {   /* prueba: donde va el coche en la union */
                     float p_[3], th_; ruta_en(yo.s, p_, &th_, NULL, NULL);
@@ -19532,6 +19714,11 @@ int main(int argc, char **argv)
                 if (po_fin) tim_cuadros = 0;                    /* prueba: tres veces seguidas la misma etapa (o atascado): la siguiente */
 #endif
 #endif
+                /* (turbo boost) con el tiempo a cero en el aire, el fin se declara al tocar el suelo: AGOTADO deja el
+                   coche quieto donde esta (sin coche_paso) y se quedaria colgado. En el aire no se gana tiempo (las zonas
+                   de salto acaban 100 m antes de la union: no hay checkpoint que cruzar) y son 2-3 s como mucho */
+                if (estado != META && tim_cuadros <= 0 && bst.v.fase) { tim_cuadros = 0; tiempo = 0; }
+                else
                 if (estado != META && tim_cuadros <= 0) {
                     tiempo = 0; estado = AGOTADO; t_estado = 0; texto_centro("TIEMPO AGOTADO"); if (voz_ok) voces_tiempo_fuera();
                     {   /* 450CC0 al acabarse: 4AEEF0(car+5C, nivel de car+68, car+64 / 43D470) para el mapa de la ruta */

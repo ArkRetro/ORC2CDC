@@ -6,7 +6,7 @@ fantastico, un Pontiac Firebird de 3a generacion): docs/PARIDAD.md "KITT".
 Uso:
   conv_stl_coche.py <stl> <salida> --ficha N --donante <dir> [--zonas zonas.json] [--largo 4.87] [--ancho 1.84]
                     [--alto 1.27] [--uniforme] [--tri 3400] [--tri-ligero 2350] [--sin-interior] [--sin-tapacubos] [--llantas 0.45] [--param PARAM.DAT]
-                    [--sin-salto]
+                    [--sin-salto] [--sin-aceleron]
     <stl>      STL binario: largo en Y (el morro hacia -Y), alto en Z, ancho en X (--gira: el morro hacia +Y)
     <salida>   carpeta donde se escriben COCHEnn.DAT y (si el donante tiene ligero) COCHEnnL.DAT
     --ficha    ficha del menu que se sustituye (0..14; nunca la 7, el taxi del Mod). Es el UNICO sitio donde se elige
@@ -19,6 +19,7 @@ Uso:
     --param    el PARAM.DAT (por defecto el de la carpeta del donante): de su tabla CAM1 sale el ojo de la vista
                interior del modelo, alrededor del cual se hace el habitaculo (--sin-interior: sin el)
     --sin-salto  sin el turbo boost (la bandera 16 de KIT1 y el rotulo del HUD): el fichero de antes de la rama kitt-sal
+    --sin-aceleron  sin el aceleron del taxi (la bandera 32 de KIT1): el fichero de antes de ella, byte a byte
   Repetible byte a byte: sin azar, sin fechas, sin orden de diccionarios dependiente de la ejecucion.
 
 Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del STL):
@@ -53,7 +54,8 @@ Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del ST
 Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como antes):
   'KIT1', u32 palabras del bloque, u32 banderas (1: ocupantes ocultos en las vistas de fuera; 2: la pieza 1, el
   volante, solo en la vista interior; 4: color fijo, el 1, sin el boton Y; 8: ocupantes sentados en la meta; 16: el turbo
-  boost, la barra de carga y el salto del modo OutRun: demo/main.c bst, docs/PARIDAD.md "Turbo boost"), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
+  boost, la barra de carga y el salto del modo OutRun: demo/main.c bst, docs/PARIDAD.md "Turbo boost"; 32: el aceleron del
+  taxi, comun/turbo_taxi.c, tambien en este coche: demo/main.c turbo_taxi_es), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
   columnas del escaner, f32 brillo y f32 f0 (el reflejo de este coche en coche_reflejo: x brillo, Fresnel de f0 a 1;
   en los Ferrari 0,75 y 0,6: aqui la pintura es negra y lo que se ve es el reflejo); por malla {u32 malla, u32 primer vertice en la tabla, u32 ARGB encendido, u32 ARGB apagado};
   por vertice {u8 canal, u8 ganancia} (relleno a 4). Canales: 0..31 columnas del escaner; 32..52 segmentos de los
@@ -84,7 +86,7 @@ G_NOCHE_SIEMPRE = 8             # demo G_INT_NOCHE: de noche o en tunel, se fren
 P_VOLANTE, P_PINZA, P_RUEDA, P_SOMBRA, P_INTERIOR = 1, 4, 8, 12, 13
 NODO_TRASERO = 0x20000
 MAT_PINTURA, MAT_CRISTAL, MAT_NEGRO, MAT_PILOTO = 0, 1, 2, 3
-KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO, KIT_META_SENTADOS, KIT_SALTO = 1, 2, 4, 8, 16
+KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO, KIT_META_SENTADOS, KIT_SALTO, KIT_TURBO = 1, 2, 4, 8, 16, 32
 TAXI = 7
 
 # Zonas por defecto: las del STL del encargo, en unidades del STL ya en los ejes del juego y centrado (x a los lados
@@ -886,6 +888,7 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
         if cola.get('ocupantes'): kit_ban &= ~KIT_OCULTA
         if cola.get('meta_sentados'): kit_ban |= KIT_META_SENTADOS
     if interior is not None: kit_ban |= interior(Sa, B, pz) or 0
+    if cfg.get('aceleron', True): kit_ban |= KIT_TURBO           # el aceleron del taxi (freno 1 s y gas): solo la bandera
     if cfg.get('salto', True):                                  # el turbo boost: la bandera y el rotulo del HUD (la ultima textura)
         kit_ban |= KIT_SALTO; cola = dict(cola or {}); cola['rotulo'] = Sa.textura_rgba('boost', rotulo_boost(), 2, 2)
     # --- extension
@@ -912,7 +915,7 @@ def main():
         return False
     ficha = op('--ficha'); don = op('--donante'); zon = op('--zonas'); largo = float(op('--largo', 4.87)); ancho = float(op('--ancho', 1.84))
     alto = float(op('--alto', 1.27)); tri = int(op('--tri', 3400)); tril = int(op('--tri-ligero', 2350));
-    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos'); sin_salto = si('--sin-salto')
+    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos'); sin_salto = si('--sin-salto'); sin_acel = si('--sin-aceleron')
     if len(a) != 2 or ficha is None or don is None: print(__doc__); raise SystemExit(1)
     ficha = int(ficha)
     if not 0 <= ficha <= 14 or ficha == TAXI: raise SystemExit('--ficha: 0..14 y nunca la %d (el taxi del Mod)' % TAXI)
@@ -922,6 +925,7 @@ def main():
     else:
         with open(zon) as f: cfg = json.load(f)
     if sin_salto: cfg['salto'] = False
+    if sin_acel: cfg['aceleron'] = False
     nom = 'COCHE%02d.DAT' % ficha; noml = 'COCHE%02dL.DAT' % ficha
     D = lee_ord7(os.path.join(don, nom))
     zc = float(D['pz'][P_RUEDA][2] + D['pz'][P_RUEDA + 2][2]) * 0.5

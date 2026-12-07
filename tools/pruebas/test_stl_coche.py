@@ -108,7 +108,12 @@ class StlCoche(unittest.TestCase):
         # sin el turbo boost (--sin-salto): el fichero de antes de la rama kitt-sal
         r = subprocess.run([sys.executable, '-I', str(TOOLS / 'conv_stl_coche.py'), str(d / 'c.stl'), str(d / 'e'), '--ficha', '12',
                             '--donante', str(d / 'don'), '--zonas', str(d / 'z.json'), '--largo', '4.4', '--ancho', '1.8', '--alto', '1.3',
-                            '--tri', '900', '--tri-ligero', '500', '--sin-salto'], capture_output=True, text=True)
+                            '--tri', '900', '--tri-ligero', '500', '--sin-salto', '--sin-aceleron'], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+        # y solo sin el aceleron (--sin-aceleron): el fichero de antes de la bandera 32
+        r = subprocess.run([sys.executable, '-I', str(TOOLS / 'conv_stl_coche.py'), str(d / 'c.stl'), str(d / 'f'), '--ficha', '12',
+                            '--donante', str(d / 'don'), '--zonas', str(d / 'z.json'), '--largo', '4.4', '--ancho', '1.8', '--alto', '1.3',
+                            '--tri', '900', '--tri-ligero', '500', '--sin-aceleron'], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
         # la misma caja con habitaculo visto por los cristales, lamas con bloque ambar y lineas de panel
         z2 = dict(ZONAS); z2['habitaculo'] = {'alfa': 0.55, 'ocupantes': True, 'asiento': [0.0, -0.2, 0.0, 1.0]}
@@ -191,7 +196,7 @@ class StlCoche(unittest.TestCase):
             # KIT1 detras de GHO1, como lo busca coche_ani_lee: banderas, mallas y vertices coherentes
             d = (self.d / 'a' / n).read_bytes(); p = d.find(b'KIT1'); self.assertGreater(p, d.find(b'GHO1'))
             pal, ban, nm, nv, per, ncol, bri, f0 = struct.unpack_from('<4IfI2f', d, p + 4)
-            self.assertEqual(ban, cs.KIT_OCULTA | cs.KIT_VOLANTE | cs.KIT_COLOR_FIJO | cs.KIT_SALTO); self.assertEqual(ncol, 6); self.assertGreaterEqual(nm, 3 + 2)
+            self.assertEqual(ban, cs.KIT_OCULTA | cs.KIT_VOLANTE | cs.KIT_COLOR_FIJO | cs.KIT_SALTO | cs.KIT_TURBO); self.assertEqual(ncol, 6); self.assertGreaterEqual(nm, 3 + 2)
             # (turbo boost) la bandera 16 trae la cola KT2 de 12 palabras con la textura + 1 de su rotulo (128x16 ARGB4444, lista 2)
             base = 9 + 4 * nm + (2 * nv + 3) // 4; q = p + 4 * base
             self.assertEqual(pal, base + 12); self.assertEqual(d[q:q + 4], b'KT2\0'); self.assertEqual(struct.unpack_from('<I', d, q + 4)[0], 12)
@@ -203,6 +208,10 @@ class StlCoche(unittest.TestCase):
             self.assertEqual(ban0, cs.KIT_OCULTA | cs.KIT_VOLANTE | cs.KIT_COLOR_FIJO); self.assertEqual((nm0, nv0), (nm, nv))
             self.assertEqual(pal0, base); self.assertEqual(len(cs.lee_ord7(self.d / 'e' / n)['tex']), len(R['tex']) - 1)
             self.assertTrue(4096 <= len(d) - len(d0) <= 4096 + 96)
+            # el aceleron (bandera 32) no cambia nada mas: --sin-aceleron da el mismo fichero salvo ese bit de las banderas
+            d1 = (self.d / 'f' / n).read_bytes(); self.assertEqual(len(d1), len(d)); p1 = d1.find(b'KIT1'); self.assertEqual(p1, p)
+            self.assertEqual(struct.unpack_from('<I', d1, p + 8)[0], ban & ~cs.KIT_TURBO)
+            self.assertEqual(d1[:p + 8], d[:p + 8]); self.assertEqual(d1[p + 12:], d[p + 12:])
             ms = [struct.unpack_from('<4I', d, p + 36 + 16 * i) for i in range(nm)]
             self.assertEqual(sum(R['mall'][m[0]][5] for m in ms), nv)
             # la matricula: una malla de 4 vertices con su textura de 128x64 opaca, de 30,5 x 15,2 cm, detras del coche

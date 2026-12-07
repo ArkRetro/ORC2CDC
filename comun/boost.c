@@ -27,32 +27,50 @@ float boost_bajo(float h, float cabeceo, float medio) { return h - medio * fabsf
 void boost_despega(boost_vuelo_t *b, float cima, float v)
 {
     b->fase = 1; b->t = 0.0f; b->cima = cima; b->T = boost_tiempo(cima); b->v = v;
-    b->h = 0.0f; b->cab = 0.0f; b->vh = 4.0f * cima / b->T;
+    b->h = 0.0f; b->cab = 0.0f; b->vh = 4.0f * cima / b->T; b->t_apoyo = 0.0f; b->apoyado = 0;
 }
 
-int boost_vuelo_paso(boost_vuelo_t *b, float dt)
+static int toca(boost_vuelo_t *b) { b->fase = 0; b->h = b->vh = b->cab = 0.0f; b->apoyado = 0; return 1; }
+
+int boost_vuelo_paso(boost_vuelo_t *b, float dt, float apoyo)
 {
+    b->apoyado = 0;
     if (b->fase == 1) {
         float u;
         b->t += dt; u = b->t / b->T;
-        if (u >= 1.0f) { b->fase = 0; b->h = b->vh = b->cab = 0.0f; return 1; }
-        b->h = boost_altura(b->cima, u); b->cab = boost_cabeceo(u);
-        b->vh = 4.0f * b->cima / b->T * (1.0f - 2.0f * u);
+        if (u < 1.0f) {
+            float h = boost_altura(b->cima, u);
+            if (h >= apoyo) {                                   /* la parabola, libre */
+                b->h = h; b->cab = boost_cabeceo(u); b->vh = 4.0f * b->cima / b->T * (1.0f - 2.0f * u);
+                return 0;
+            }
+        } else if (!(apoyo > 0.0f)) return toca(b);
+        b->fase = 3; b->h = apoyo; b->vh = 0.0f;                /* la parabola ya va por debajo del techo: se apoya */
+        b->cab *= 0.8f; b->apoyado = 1; b->t_apoyo += dt;
         return 0;
     }
-    if (b->fase == 2) {
+    if (b->fase == 2 || b->fase == 3) {
         b->vh -= BOOST_G * dt; b->h += b->vh * dt;
         b->cab *= 0.8f;                                         /* (se endereza en ~0,1 s) */
-        if (b->h <= 0.0f) { b->fase = 0; b->h = b->vh = b->cab = 0.0f; return 1; }
+        if (b->h <= apoyo) {
+            if (!(apoyo > 0.0f)) return toca(b);
+            b->h = apoyo; b->vh = 0.0f; b->apoyado = 1; b->t_apoyo += dt;
+        }
     }
     return 0;
 }
 
 void boost_golpe(boost_vuelo_t *b)
 {
-    if (b->fase != 1) return;
-    b->fase = 2;
+    if (b->fase != 1 && b->fase != 3) return;
+    b->fase = 2; b->apoyado = 0;
     if (b->vh > 0.0f) b->vh = 0.0f;                             /* subiendo: el golpe lo para; bajando: sigue cayendo */
+}
+
+float boost_t_caida(float h, float vh)
+{
+    if (!(h > 0.0f)) return 0.0f;
+    return (vh + sqrtf(vh * vh + 2.0f * BOOST_G * h)) / BOOST_G;
 }
 
 /* SALTO.DAT: 'SLT1', u32 n, f32 libre, f32 k_max; n x (u16 desplazamiento / 2, u16 intervalos); intervalos (u16 s0,
@@ -122,4 +140,18 @@ int boost_calzada(const float *f, int nb, float lim_der, float x, float *xa, flo
 #undef X1
 #undef VALE
 #undef CARR
+}
+
+int boost_solapa(float ax, float ay, float ra, const float *ca, float bx, float by, float rb, const float *cb, float m)
+{
+    float c0 = cosf(ra), s0 = sinf(ra), c1 = cosf(rb), s1 = sinf(rb), x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f; int i;
+    for (i = 0; i < 4; i++) {
+        float x = i < 2 ? ca[0] : ca[3], z = (i == 0 || i == 3) ? ca[2] : ca[5];
+        float dx = ax + x * c0 - z * s0 - bx, dy = ay - x * s0 - z * c0 - by, lx = dx * c1 - dy * s1, lz = -dx * s1 - dy * c1;
+        if (lx < x0) x0 = lx;
+        if (lx > x1) x1 = lx;
+        if (lz < z0) z0 = lz;
+        if (lz > z1) z1 = lz;
+    }
+    return x1 > cb[3] && x0 < cb[0] && z1 > cb[5] - m && z0 < cb[2] + m;
 }

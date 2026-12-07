@@ -103,4 +103,17 @@ Turbo boost del Firebird (rama kitt-sal; demo/main.c boost_prueba, con -DPRUEBA_
   PRUEBA_BOOST_LADO=<m>  la camara a un lado mientras vuela (la holgura sobre el techo); PRUEBA_BOOST_CONG_S=<s> congela al
                          pasar por esa s con la barra llena; PRUEBA_BOOST_CALLA sin los registros por paso (con -DDIAG_MS:
                          "BOOSTMS", us de boost_paso, del HUD y de coche_paso en el suelo y en el aire).
-  Registro: "BOOST: modelo .. techo", "BOOST: techo .. cima .. vuelo", "BOOST: despega / aterriza / golpe en el aire".
+                         Ronda 2: con 8 y PRUEBA_BOOST_TARDE=0.74f cae SOBRE el vehiculo (el techo como suelo; marcas
+                         8 apoyado y 7 cayendo de el); 512 espera al ultimo punto de despegue de la zona
+                         (PRUEBA_BOOST_ULT m); 1024 volante a fondo hacia PRUEBA_BOOST_MURO (1 / -1) en el aire y al
+                         tocar (el muro al aterrizar); 2048 lo mismo antes de la bifurcacion, hasta elegir rama
+                         ("RECORRIDO"); 4096 la carga cada 20 pasos ("BOOSTCARGA", para guiones de teclas).
+  PRUEBA_BOOST_AGOTA=<u> el tiempo se acaba a esa fraccion del vuelo; PRUEBA_BOOST_SIN_RESERVA sin la reserva del apoyo;
+                         -DBOOST_APOYO_T=<s> acorta el tope del apoyo (para ver su retirada).
+  Aceleron (el del taxi, tambien en el Firebird): -DPRUEBA_TURBO_AUTO -DDIAG_TURBO [-DPRUEBA_TURBO_S=<s>]
+                         [-DPRUEBA_TURBO_FRENO=<pasos>] con -DPRUEBA_FICHA=7 o 12: "TURBO taxi: .. punta .. objetivo" y
+                         una linea "TURBO f .." por paso; con PRUEBA_BOOST=195 y PRUEBA_BOOST_S, aceleron y salto.
+  Registro: "BOOST: modelo .. techo", "BOOST: techo .. cima .. vuelo", "BOOST: despega / aterriza / golpe en el aire",
+            "BOOST: se apoya en un techo", "BOOST: sin apoyo desde ..", "BOOSTCONT mayor salto entre pasos" (continuidad),
+            "BOOSTUNION" (union, separacion y meta en la s del fichero), "BOOSTLIMPIA" / "BOOSTCARRERA" (estado al salir
+            de la carrera y al empezar otra).
