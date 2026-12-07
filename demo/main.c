@@ -3834,6 +3834,7 @@ static uint32_t efe_mascara;                                   /* 95AFAC del gui
    demo (0 del. der., 1 del. izq., 2 tras. der., 3 tras. izq.: la rueda n del original es la n ^ 1).  El turbo del
    taxi pide las dos traseras (2 y 3) durante su arranque. */
 static unsigned chispa_muro, chispa_coche, chispa_turbo;      /* chispa_turbo: 2 y 3, las traseras, al arrancar el turbo */
+static unsigned chispa_suelo;                                  /* (turbo boost) las 4 ruedas al tocar el suelo tras el salto (boost_aterriza) */
 static float lejos_guion = LEJOS_MAX;                           /* el lejano del original (op 20 de la meta: 1900) */
 /* fisica del original para el coche del jugador (comun/or2_fisica.c) con la tabla de PARAM.DAT */
 #ifndef MODELO
@@ -6494,13 +6495,15 @@ static void boost_vuela(coche_t *c, float giro, float dt)
 /* toca el suelo (fin de la parabola, o de la caida tras un golpe): la fisica sigue desde aqui con la velocidad que
    lleva; la suspension recibe el golpe (la carroceria baja y vuelve: v_alt) y suena el golpe sordo de las ruedas */
 #ifndef BOOST_V_POSA
-#define BOOST_V_POSA 1.2f                                       /* m/s hacia abajo de la carroceria al tocar */
+#define BOOST_V_POSA 2.0f                                       /* m/s hacia abajo de la carroceria al tocar (1,2 hasta la 2.15.22:
+                                                                   el usuario pidio que el impacto se notara) */
 #endif
 FRIO static void boost_aterriza(coche_t *c)
 {
     bst.bajo = 0.0f; bst.t_tierra = 0;
     if (fis_ok) fis.v_alt -= BOOST_V_POSA;
-    if (sfx_ok) sfx_golpe(0.45f);
+    chispa_suelo = 0x0Fu;                                       /* chispas en las cuatro ruedas, las del aceleron (chispas_paso) */
+    if (sfx_ok) sfx_golpe(0.85f);
     dbglog(DBG_INFO, "BOOST: aterriza s %.1f x %.2f a %.2f m/s\n", (double)c->s, (double)c->x, (double)c->v);
 }
 /* un golpe con el trafico en el aire: la parabola se acaba y el coche cae (la fisica normal desde el paso siguiente) */
@@ -6839,6 +6842,8 @@ static float ani_ty, ani_base;                                  /* medida: subid
 #ifndef BOOST_CAM
 #define BOOST_CAM 0.8f                                          /* (turbo boost) lo que suben las vistas de fuera con el salto */
 #endif
+#define BOOST_CAM_GOLPE   0.45f                                 /* m que baja la camara en el impacto del aterrizaje */
+#define BOOST_CAM_GOLPE_T 24                                    /* pasos (0,4 s) que dura ese golpe de camara */
 static void camara_paso(int boton, int salida, int agotado)
 {
     cam_entrada_t e; float th, q[3], h, v;
@@ -6867,6 +6872,12 @@ static void camara_paso(int boton, int salida, int agotado)
         if (bst.v.fase) {
             e.pos[1] += bst.v.h * bst.cam_k;
             if (cam.vista <= 1) { e.choque_activo = 1; e.pose_r[0] += bst.v.cab; }
+        } else if (bst.on && bst.t_tierra < BOOST_CAM_GOLPE_T) {   /* el impacto al tocar: la camara baja de golpe y vuelve
+                                                                   amortiguada (BOOST_CAM_GOLPE_T pasos); en las vistas del
+                                                                   coche, ademas, el morro cabecea hacia abajo */
+            float u = (float)bst.t_tierra * (1.0f / BOOST_CAM_GOLPE_T), d = sinf(u * 3.14159265f) * (1.0f - u);
+            e.pos[1] -= BOOST_CAM_GOLPE * d;
+            if (cam.vista <= 1) { e.choque_activo = 1; e.pose_r[0] -= 0.05f * sinf(u * 6.2831853f) * (1.0f - u); }
         }
     }
     e.boton_vista = boton; e.salida = salida; e.suelo = cam_suelo;
@@ -7018,7 +7029,7 @@ static void chispas_paso(const coche_t *c, const float *r)
     }
     for (k = 0; k < 3; k++) vc[k] = c->pos[k] - chispa_coche_ant[k];
     if (!chispa_hay || vc[0] * vc[0] + vc[1] * vc[1] + vc[2] * vc[2] > 25.0f) {   /* recien colocado (salida, grua): sin rastro */
-        chispa_hay = 1; memset(chispa_cnt, 0, sizeof chispa_cnt); chispa_muro = chispa_coche = chispa_turbo = 0;
+        chispa_hay = 1; memset(chispa_cnt, 0, sizeof chispa_cnt); chispa_muro = chispa_coche = chispa_turbo = chispa_suelo = 0;
         for (i = 0; i < 4; i++) mov[i] = 0;
         vc[0] = vc[1] = vc[2] = 0;
     }
@@ -7030,15 +7041,16 @@ static void chispas_paso(const coche_t *c, const float *r)
         nacer[i] = 30;                                          /* chispas por cuadro y rueda */
         if (chispa_muro >> i & 1) { chispa_disp[i][0] = e; chispa_disp[i][1] = e * 3.0f; chispa_disp[i][2] = e; chispa_cnt[i] = 15; }
         else if (chispa_coche >> i & 1) { chispa_disp[i][0] = e * 3.0f; chispa_disp[i][1] = e; chispa_disp[i][2] = e * 3.0f; chispa_cnt[i] = 15; }
-        else if (chispa_turbo >> i & 1) {                       /* turbo: mas chispas y algo mas abiertas */
+        else if ((chispa_turbo | chispa_suelo) >> i & 1) {      /* turbo (y el aterrizaje del salto): mas chispas y algo mas abiertas */
             chispa_disp[i][0] = e * 1.6f; chispa_disp[i][1] = e * 4.8f; chispa_disp[i][2] = e * 1.6f; chispa_cnt[i] = 15; nacer[i] = 50;
         }
     }
 #ifdef DIAG_CHISPA
+    if (chispa_suelo) dbglog(DBG_INFO, "CHISPA suelo %x vivas %d\n", chispa_suelo, chispa_n);
     if (chispa_muro | chispa_coche | chispa_turbo) { static int m; if (m++ % 10 == 0) dbglog(DBG_INFO, "CHISPA muro %x coche %x turbo %x mov %.3f %.3f %.3f %.3f vivas %d\n",
         chispa_muro, chispa_coche, chispa_turbo, (double)mov[0], (double)mov[1], (double)mov[2], (double)mov[3], chispa_n); }
 #endif
-    chispa_muro = chispa_coche = chispa_turbo = 0;
+    chispa_muro = chispa_coche = chispa_turbo = chispa_suelo = 0;
     for (n = 0; n < 4; n++) {                                   /* nacen (0x10b970..): en el orden de las ruedas del original */
         float a[3], paso[3], base[3]; int j, lleno = 0;
         i = n ^ 1;
@@ -7577,7 +7589,7 @@ static void efectos_borra(void)
 {
     memset(marca_n, 0, sizeof marca_n); memset(marca_sig, 0, sizeof marca_sig); memset(rmarca, 0, sizeof rmarca);
     part_borra();
-    chispa_n = 0; chispa_hay = 0; chispa_muro = chispa_coche = chispa_turbo = 0;
+    chispa_n = 0; chispa_hay = 0; chispa_muro = chispa_coche = chispa_turbo = chispa_suelo = 0;
 }
 /* 41FDD0: un tramo de la marca de la rueda r (borde nuevo L, R) en el anillo de su clase; devuelve la fraccion de v */
 static float marca_tramo(rueda_marca_t *r, const float *L, const float *R, float a_nuevo, float a_viejo, int clase)

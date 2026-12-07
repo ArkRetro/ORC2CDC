@@ -11466,3 +11466,24 @@ boost". El original no tiene nada parecido: todo es nuevo y solo existe con el F
   400 km/h), pero conduciendo a ciegas con teclas la barra no llega a llenarse antes de que se acabe el tiempo (el
   mejor guion carga un 1,8 % por segundo): el salto por el menu real con el mando se hizo con el binario de prueba
   que llena la barra sola, y el aceleron con el guion del piloto.
+
+## Turbo boost: el impacto del aterrizaje (mod-integra, Rev 2.15.23, 2026-12-07; DESVIACION pedida)
+
+Pedido del usuario tras probar la 2.15.22: "cuando el coche caiga al suelo debe notarse que impacta y suelte chispas (se
+pueden usar las mismas que cuando se acelera estilo crazy taxi)". Todo en `boost_aterriza` (demo/main.c), que se llama al
+tocar la calzada al final de la parabola, al caer de un techo y al caer tras un golpe en el aire; solo existe con
+`bst.on` (Firebird en el modo OutRun), asi que los Ferrari y el taxi no cambian.
+
+- **Chispas**: `chispa_suelo = 0x0F` pide en las cuatro ruedas las chispas del aceleron del taxi (la misma rama de
+  `chispas_paso` que `chispa_turbo`: dispersion 1,6 / 4,8 / 1,6 x 0,02, 50 por rueda y cuadro, 15 cuadros). Se limpia
+  con las demas peticiones (y al recolocar el coche o empezar carrera).
+- **Suspension**: el golpe a la carroceria al tocar, `BOOST_V_POSA`, pasa de 1,2 a 2,0 m/s hacia abajo (or2_fisica.c lo
+  integra con su muelle: baja y vuelve).
+- **Camara**: durante 24 pasos (0,4 s) baja `BOOST_CAM_GOLPE` = 0,45 m x sen(pi u) (1 - u) y vuelve; en las vistas 0 y
+  1 el morro cabecea ademas 0,05 rad x sen(2 pi u) (1 - u) por la pose de choque (484810). El ojo sigue con su minimo de
+  0,75 m sobre el suelo. Cuenta con `bst.t_tierra` (pasos desde el aterrizaje; 1000 al empezar la carrera: sin golpe en
+  la salida).
+- **Sonido**: el golpe sordo (`sfx_golpe`) de 0,45 a 0,85.
+- Verificado solo en Flycast, con un binario de prueba (`-DPRUEBA_AUTO -DPRUEBA_FICHA=12 -DPRUEBA_NODO=1 -DPRUEBA_BOOST=3
+  -DDIAG_CHISPA`): dos saltos en LAKE, en los dos aterrizajes el registro pide las chispas de las cuatro ruedas
+  ("CHISPA suelo f"). La intensidad del golpe de camara y de la suspension, elegida a ojo; sin medir en consola real.
