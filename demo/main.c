@@ -14102,18 +14102,25 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
    no es del original (cerrado, negro, con luces animadas). Sin el bloque (todos los Ferrari y el taxi) todo queda como
    antes: kit.ok = 0, el brillo y el Fresnel de siempre.
    banderas: 1 sin ocupantes en las vistas de fuera (cristales opacos); 2 la pieza 1 (el volante) solo en la vista
-   interior. brillo / f0: los de coche_reflejo para las mallas de entorno de este coche (CARRO_BRILLO / REFL_F0 en los
+   interior; 4 color fijo; 8 ocupantes sentados en la meta. brillo / f0: los de coche_reflejo para las mallas de entorno de este coche (CARRO_BRILLO / REFL_F0 en los
    demas). Mallas animadas: el color de cada vertice = apagado + (encendido - apagado) x canal x ganancia (kit_paso). */
 #define KIT_OCULTA 1
 #define KIT_VOLANTE 2
 #define KIT_COLOR_FIJO 4                                        /* siempre el color 1 (decision del usuario: el Firebird no cambia de color) */
+#define KIT_META_SENTADOS 8                                     /* en la meta los ocupantes siguen como en carrera (cristales cerrados:
+                                                                   las celebraciones sacan los brazos por la ventanilla y el techo) */
 #define KIT_CAN 128
 typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
 static struct {
     int ok; uint32_t ban, nm, nv, ncol; float per, brillo, f0; const kit_m_t *m; const uint8_t *v;
     float t, luz[32]; uint8_t can[KIT_CAN]; uint64_t ms;
     float as[3];                                                /* (cola KT2) desplazamiento del asiento de los ocupantes */
-} kit = { .brillo = CARRO_BRILLO, .f0 = REFL_F0 };
+    uint32_t rmod; float b1, b1n;                               /* (cola KT2 de 12 palabras) modelo + 1 cuyas animaciones llevan los
+                                                                   ocupantes (0: el del coche) y brillo de la pintura de tipo 1 (el
+                                                                   habitaculo tras el cristal ahumado) de dia y de noche o en tunel
+                                                                   (CARRO_BRILLO en los demas) */
+} kit = { .brillo = CARRO_BRILLO, .f0 = REFL_F0, .b1 = CARRO_BRILLO, .b1n = CARRO_BRILLO };
+#define ROBOT_MODELO (kit.rmod ? (int)kit.rmod - 1 : modelo_jug)   /* car+0x11 para comun/robot.c (tablas MODC, MIRA, CERR, METR) */
 /* el color del coche del jugador (1..8): el del menu (boton Y, licencia) salvo en un coche de color fijo (KIT1) */
 static int color_jug(void) { return kit.ok && (kit.ban & KIT_COLOR_FIJO) ? 1 : menu_color(); }
 #ifndef CRISTAL_ALFA
@@ -14144,7 +14151,9 @@ FRIO static void coche_color(int c)                             /* (c2c9: FRIO, 
                 }
                 col = 0xFF000000u | (uint32_t)(((p >> 16) & 255) * lr[0]) << 16 | (uint32_t)(((p >> 8) & 255) * lr[1]) << 8 | (uint32_t)((p & 255) * lr[2]);
             } else col = cex_mul(p, q >> 24);
-            if (e->tipo <= 2) col = cex_mul(col, (uint32_t)(255.0f * CARRO_BRILLO));   /* la pintura (1 y 2; no los cristales) */
+            if (e->tipo <= 2)                                   /* la pintura (1 y 2; no los cristales); (KT2) el habitaculo, x kit.b1 / b1n */
+                col = e->tipo == 1 && kit.b1 != CARRO_BRILLO ? luz_por(col, (uint32_t)(256.0f * (cex_luces > 0 && (cex_luces & 32) ? kit.b1n : kit.b1)))
+                                                             : cex_mul(col, (uint32_t)(255.0f * CARRO_BRILLO));
 #ifdef LUCES_COCHE
             if (cex_luz_on && luz_bin && e->tipo >= LUZ_TIPO0 && refl_pos) {   /* Rev 3.9.6: el lado del sol (luz_aplica lo quita en la sombra) */
                 const float dl = luz_dl[luz_bin[2 * luz_tot + refl_pos[k] + i]];
@@ -14207,6 +14216,10 @@ static void coche_luz(matrix_t mc, int on)
 #endif
     if (!cambia && cex_luz_on) return;
     memcpy(cex_L, L, sizeof L); memcpy(cex_lv, v, sizeof cex_lv); cex_luz_on = 1; espera = 3;
+#ifdef DIAG_KITLUZ                                              /* diagnostico: la luz que recibe la pintura del coche (coche_color) */
+    {   static int n_; if (!(n_++ & 15)) dbglog(DBG_INFO, "KITLUZ: L %.2f %.2f %.2f sol %.2f %.2f %.2f cielo %.2f %.2f %.2f suelo %.2f %.2f %.2f\n", (double)L[0], (double)L[1], (double)L[2],
+            (double)v[0], (double)v[1], (double)v[2], (double)v[6], (double)v[7], (double)v[8], (double)v[9], (double)v[10], (double)v[11]); }
+#endif
     coche_color(cex_color);
 }
 /* luces del coche como 46A560 / 469600 con vm = 1 (tools/conv_coche.py llamadas): car+4 (banderas) & 0x300 (noche o
@@ -14235,7 +14248,8 @@ static void coche_luces(uint32_t banderas, int freno, int caliente)
             coche.mallas[mk].n = (g == (uint32_t)pil || (g == G_FARO && (est & 8)) || (g == G_DISCO && !(est & 16)) ||
                                   (g == G_DISCO_CAL && (est & 16)) || g == G_INTERIOR || (g == G_INT_NOCHE && (est & 32))) ? cex_n0[mk] : 0;
         }
-        cex_luces = est;
+        k = (uint32_t)(est ^ cex_luces); cex_luces = est;
+        if ((k & 32) && kit.b1n != kit.b1) coche_color(cex_color);   /* (KT2) el habitaculo cambia de brillo al anochecer / entrar en un tunel */
         return;
     }
     /* Solo el taxi: no lleva quads de pilotos/noche; los pilotos del modelo son textura.  El grupo 3 se
@@ -14655,6 +14669,7 @@ FRIO static void coche_cex(int c, int taxi)
 {
     const uint32_t *w = (const uint32_t *)coche.ruta; uint32_t k;
     cex_n = 0; cex_ngrp = 0; cex_color = 0; cex_luces = -1; cex_taxi = taxi; cex_freno_hold = 0; free(cex_n0); cex_n0 = NULL; nsvol = 0;
+    kit.b1 = kit.b1n = CARRO_BRILLO;                            /* (el KIT1 de este coche se lee despues: coche_ani_lee) */
     if (!w || coche.paso_ruta != 1 || coche.nruta < 6 || memcmp(w, "CEX2", 4) || w[1] != 8) return;
     if (6 + 8 * w[2] + 5 * w[3] + w[4] + 2 * w[5] > coche.nruta) return;
     cex_nsl = w[2]; cex_col = w + 6; cex_m = (const cex_t *)(cex_col + 8 * cex_nsl); cex_vd = (const uint32_t *)(cex_m + w[3]);
@@ -15857,7 +15872,7 @@ FRIO static void coche_ani_lee(void)
 {
     const uint32_t *w = (const uint32_t *)coche.ruta, *q, *fin; uint32_t j, n;
     free(ani.idx); memset(&ani, 0, sizeof ani);
-    memset(&kit, 0, sizeof kit); kit.brillo = CARRO_BRILLO; kit.f0 = REFL_F0;
+    memset(&kit, 0, sizeof kit); kit.brillo = kit.b1 = kit.b1n = CARRO_BRILLO; kit.f0 = REFL_F0;
     if (!w || coche.paso_ruta != 1 || coche.nruta < 6 || memcmp(w, "CEX2", 4) || w[1] != 8) return;
     fin = w + coche.nruta;
     q = w + 6 + 8 * w[2] + 5 * w[3] + w[4] + 2 * w[5];
@@ -15883,7 +15898,15 @@ FRIO static void coche_ani_lee(void)
             {   /* cola opcional 'KT2' (habitaculo visto por los cristales): [2] alfa de los cristales (va tambien en el
                    color de sus vertices, que es lo que se usa), [3..5] desplazamiento del asiento de los ocupantes */
                 const uint32_t *t_ = g + 9 + 4 * kit.nm + (kit.nv * 2 + 3) / 4;
-                if (t_ + 8 <= g + g[1] && !memcmp(t_, "KT2", 4) && t_[1] >= 8) memcpy(kit.as, t_ + 3, sizeof kit.as);
+                if (t_ + 8 <= g + g[1] && !memcmp(t_, "KT2", 4) && t_[1] >= 8) {
+                    memcpy(kit.as, t_ + 3, sizeof kit.as);
+                    if (t_[1] >= 12 && t_ + 12 <= g + g[1]) {   /* [8] modelo + 1 de las animaciones, [9] / [10] brillo del tipo 1 (dia / noche) */
+                        kit.rmod = t_[8] <= 30 ? t_[8] : 0; memcpy(&kit.b1, t_ + 9, 8);
+                        if (!(kit.b1 > 0.0f && kit.b1 <= 2.0f)) kit.b1 = CARRO_BRILLO;
+                        if (!(kit.b1n > 0.0f && kit.b1n <= 2.0f)) kit.b1n = kit.b1;
+                        if (cex_n && cex_color) coche_color(cex_color);   /* (coche_cex ya pinto con el brillo de antes) */
+                    }
+                }
             }
             kit.ok = 1;
             dbglog(DBG_INFO, "KIT1: banderas %x, %u mallas animadas (%u vertices), escaner %u columnas\n",   /* (corto: el .text va justo
@@ -18620,7 +18643,7 @@ int main(int argc, char **argv)
                     (void)vo; (void)vista_opc;
                     cam_inicia(&cam, &cam_tab); cam_t_choque = 0;
                 }   /* 484EE0 */
-                if (chr_ok == 1) robot_carrera(modelo_jug);          /* 4884D0 / 4885A0 */
+                if (chr_ok == 1) robot_carrera(ROBOT_MODELO);        /* 4884D0 / 4885A0 */
                 ram_mapa(variante == 2 ? "carrera INFARTO" : variante == 0 || variante == 7 ? "carrera CONTRARRELOJ" : variante == 6 ? "carrera COAST 2 COAST" : "carrera OutRun");
                 ram_vuelta = 1;
                 etapa_precalienta();                            /* (con la pantalla de carga aun en pantalla: el reparto
@@ -19159,7 +19182,8 @@ int main(int argc, char **argv)
         if (!pausa && estado != AGOTADO) coche_anima_paso(estado == TITULO);   /* ruedas, volante, faros, carroceria (46AE70) */
         if (!pausa && chr_ok == 1 && estado != TITULO && !mundo_fuera) {   /* el piloto y la acompanante (488DD0 / 489A90) */
             robot_coche_t rc;
-            rc.modelo = modelo_jug; rc.s204 = ani.s204; rc.fase = estado == CUENTA ? 0 : estado == CARRERA ? 1 : estado == META ? 2 : 3;
+            rc.modelo = ROBOT_MODELO; rc.s204 = ani.s204;
+            rc.fase = estado == CUENTA ? 0 : estado == CARRERA || (estado == META && (kit.ban & KIT_META_SENTADOS)) ? 1 : estado == META ? 2 : 3;
             rc.choque = fis_ok ? fis.choque : 0; rc.t_choque = fis_ok ? fis.t_choque : 0; rc.t_recup = fis_ok ? fis.t_recup : 0;
             rc.sup = sup_cen; rc.kmh = meta_pas ? meta.kmh : fis_ok ? fis.kmh : (int)(yo.v * 3.6f); rc.s4e = fis_ok ? fis.s4e : 0;
             rc.clase_meta = -1;                                 /* 44DC50 de la clave: en el curso de OutRun 0..14 */

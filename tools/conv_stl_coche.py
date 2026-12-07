@@ -50,7 +50,7 @@ Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del ST
 
 Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como antes):
   'KIT1', u32 palabras del bloque, u32 banderas (1: ocupantes ocultos en las vistas de fuera; 2: la pieza 1, el
-  volante, solo en la vista interior; 4: color fijo, el 1, sin el boton Y), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
+  volante, solo en la vista interior; 4: color fijo, el 1, sin el boton Y; 8: ocupantes sentados en la meta), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
   columnas del escaner, f32 brillo y f32 f0 (el reflejo de este coche en coche_reflejo: x brillo, Fresnel de f0 a 1;
   en los Ferrari 0,75 y 0,6: aqui la pintura es negra y lo que se ve es el reflejo); por malla {u32 malla, u32 primer vertice en la tabla, u32 ARGB encendido, u32 ARGB apagado};
   por vertice {u8 canal, u8 ganancia} (relleno a 4). Canales: 0..31 columnas del escaner; 32..52 segmentos de los
@@ -60,7 +60,11 @@ Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como 
   Cola opcional detras de las tablas (contada en las palabras del bloque): 'KT2\0', u32 8 (palabras), f32 alfa de los
   cristales (informativo: la demo usa el del color de sus vertices), 3 x f32 desplazamiento del asiento de los ocupantes
   (x hacia fuera de cada uno, y, z), f32 escala (sin usar: 1), f32 0. Con 'ocupantes' en el habitaculo no se pone la
-  bandera 1. Grupo 8 de CEX2 (G_NOCHE_SIEMPRE): mallas que solo se dibujan de noche o en tunel, se frene o no.
+  bandera 1. Con 'animacion' o 'brillo' en el habitaculo la cola es de 12 palabras: detras, u32 modelo + 1 (car+0x11)
+  cuyas animaciones llevan los ocupantes (0: el del coche; un coupe cerrado en la ficha de un descapotable necesita las de
+  un modelo cerrado: tablas MODC, MIRA, CERR y METR de comun/robot.c), f32 brillo de la pintura de tipo 1 (el habitaculo
+  tras el cristal ahumado; 0,75 en los demas coches; hasta 2, con saturacion) de dia, f32 el de noche o en tunel, u32 0. Bandera 8 ('meta_sentados'): en la meta los ocupantes
+  siguen como en carrera. Grupo 8 de CEX2 (G_NOCHE_SIEMPRE): mallas que solo se dibujan de noche o en tunel, se frene o no.
 """
 import ctypes, json, os, struct, sys
 import numpy as np
@@ -75,7 +79,7 @@ G_NOCHE_SIEMPRE = 8             # demo G_INT_NOCHE: de noche o en tunel, se fren
 P_VOLANTE, P_PINZA, P_RUEDA, P_SOMBRA, P_INTERIOR = 1, 4, 8, 12, 13
 NODO_TRASERO = 0x20000
 MAT_PINTURA, MAT_CRISTAL, MAT_NEGRO, MAT_PILOTO = 0, 1, 2, 3
-KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO = 1, 2, 4
+KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO, KIT_META_SENTADOS = 1, 2, 4, 8
 TAXI = 7
 
 # Zonas por defecto: las del STL del encargo, en unidades del STL ya en los ejes del juego y centrado (x a los lados
@@ -126,7 +130,13 @@ ZONAS = {
         {'nombre': 'aleron', 'vista': 'atras', 'ancho': 0.012, 'color': [58, 58, 64], 'centro': True, 'pts': [[0, 35.3], [9, 35.3], [18, 35.3], [26.5, 35.2]]},
     ],
     # habitaculo que se ve desde fuera por los cristales (el STL se vacia por dentro): tools/stl_interior.py exterior
-    'habitaculo': {'alfa': 0.45, 'ocupantes': True, 'asiento': (0.0, -0.20, 0.0, 1.0)},
+    # 'asiento': desplazamiento de los ocupantes respecto al asiento del modelo de la ficha (un descapotable: sentados
+    # altos y atras); 'animacion': el modelo cerrado cuyas animaciones llevan (12: manos altas y juntas, espalda
+    # reclinada, sin el brazo en la puerta ni ponerse de pie); 'meta_sentados': en la meta siguen conduciendo (las
+    # celebraciones de los cerrados sacan el brazo por la ventanilla, que aqui es un cristal); 'brillo' /
+    # 'brillo_noche': la luz del tapizado, de dia y de noche o en tunel (0,75 en los demas coches)
+    'habitaculo': {'alfa': 0.45, 'ocupantes': True, 'asiento': (0.0, -0.16, -0.15, 1.0), 'animacion': 12, 'meta_sentados': True,
+                   'brillo': 1.3, 'brillo_noche': 0.5},
     # zonas de reflejo suave: las normales de la pintura que mira arriba dentro del poligono salen de una media mucho mas
     # ancha del STL (el capo trae nervios y juntas que, con el mapa de entorno, se veian como ondas de cerca)
     'suaves': [{'vista': 'arriba', 'pol': [[-70.5, 0], [-70.0, 17.5], [-63, 29.2], [-22.5, 29.8], [-22.5, 0]]}],
@@ -206,7 +216,12 @@ class Sal:
             t = b''.join(struct.pack('<4I', *x) for x in km) + b''.join(struct.pack('<2B', int(a), int(b)) for a, b in kv)
             t += b'\0' * (-len(t) % 4)
             if cola:                                            # la cola 'KT2' (opcional; sin ella, todo como antes)
-                t += struct.pack('<4sI6f', b'KT2\0', 8, float(cola.get('alfa', 0.5)), *[float(x) for x in cola.get('asiento', (0, 0, 0, 1))], 0.0)
+                larga = cola.get('animacion') is not None or cola.get('brillo') is not None      # (12 palabras: demo/main.c kit.rmod, kit.b1)
+                t += struct.pack('<4sI6f', b'KT2\0', 12 if larga else 8, float(cola.get('alfa', 0.5)), *[float(x) for x in cola.get('asiento', (0, 0, 0, 1))], 0.0)
+                if larga:
+                    an = cola.get('animacion')
+                    br = float(cola.get('brillo') or 0.75)
+                    t += struct.pack('<I2fI', 0 if an is None else int(an) + 1, br, float(cola.get('brillo_noche') or br), 0)
             e.append(b'KIT1' + struct.pack('<4IfI2f', 9 + len(t) // 4, kit_ban, len(km), len(kv), kit_periodo, kit_col, brillo, f0) + t)
         e = b''.join(e); assert len(e) % 4 == 0
         out = [b'ORD7', struct.pack('<13I', len(M), nv, len(e) // 4, 1, len(s.tex), *inicio, 0, 0, 0)]
@@ -836,6 +851,7 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
         import stl_interior
         cola = stl_interior.exterior(Sa, V, F, B, hab, lambda vista, h, v: profundidad(V, F, vista, h, v), ligero)
         if cola.get('ocupantes'): kit_ban &= ~KIT_OCULTA
+        if cola.get('meta_sentados'): kit_ban |= KIT_META_SENTADOS
     if interior is not None: kit_ban |= interior(Sa, B, pz) or 0
     # --- extension
     col = [list(PINTURAS)] + [list(int(x) for x in r) for r in D['col'][1:]]

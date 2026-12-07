@@ -118,6 +118,14 @@ class StlCoche(unittest.TestCase):
                             '--tri', '900', '--tri-ligero', '500'], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
         cls.sal_hab = r.stdout
+        # y con los ocupantes recolocados: animaciones de un modelo cerrado, sentados en la meta y brillo del tapizado
+        z3 = dict(z2); z3['habitaculo'] = {'alfa': 0.45, 'ocupantes': True, 'asiento': [0.0, -0.16, -0.15, 1.0], 'animacion': 12,
+                                           'meta_sentados': True, 'brillo': 1.3, 'brillo_noche': 0.5}
+        (d / 'z3.json').write_text(json.dumps(z3))
+        r = subprocess.run([sys.executable, '-I', str(TOOLS / 'conv_stl_coche.py'), str(d / 'c.stl'), str(d / 'd'), '--ficha', '12',
+                            '--donante', str(d / 'don'), '--zonas', str(d / 'z3.json'), '--largo', '4.4', '--ancho', '1.8', '--alto', '1.3',
+                            '--tri', '900', '--tri-ligero', '500'], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
 
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
@@ -215,6 +223,47 @@ class StlCoche(unittest.TestCase):
             n2, alfa, ax, ay, az, esc, _ = struct.unpack_from('<I6f', d, q + 4)
             self.assertEqual(n2, 8); self.assertAlmostEqual(alfa, 0.55, places=5); self.assertAlmostEqual(ay, -0.2, places=5)
             self.assertLessEqual(len(R['v']) - len(R0['v']), 1400)                            # lo que cuesta todo ello en vertices
+
+    def test_ocupantes_y_asientos(self):
+        """la cola KT2 de 12 palabras (modelo de las animaciones, brillo del tapizado de dia y de noche) y la bandera 8;
+        el tapizado (tipo 1) con la normal vertical de largo s y el octeto de luz que le corresponde; los asientos
+        alrededor del origen de cada ocupante (ASIENTO_BASE + 'asiento'): el respaldo por detras de la espalda, el
+        reposacabezas por detras de la nuca y por debajo de la coronilla, y el yugo donde lleva las manos el piloto"""
+        (bx, by, bz), (cx2, cy2, cz2) = si.ASIENTO_BASE; Yd, zs = by - 0.16, bz - 0.15
+        for n in ('COCHE12.DAT', 'COCHE12L.DAT'):
+            R = cs.lee_ord7(self.d / 'd' / n); R1 = cs.lee_ord7(self.d / 'c' / n); v = R['v']
+            d = (self.d / 'd' / n).read_bytes(); p = d.find(b'KIT1'); pal, ban, nm, nv = struct.unpack_from('<4I', d, p + 4)
+            self.assertEqual(ban & (cs.KIT_OCULTA | cs.KIT_META_SENTADOS), cs.KIT_META_SENTADOS)
+            q = p + 4 * (9 + 4 * nm + (2 * nv + 3) // 4); self.assertEqual(d[q:q + 4], b'KT2\0'); self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4 + 12)
+            n2, alfa, ax, ay, az, esc, _, rmod, b1, b1n, cero = struct.unpack_from('<I6fI2fI', d, q + 4)
+            self.assertEqual((n2, rmod, cero), (12, 13, 0)); self.assertAlmostEqual(ay, -0.16, places=5); self.assertAlmostEqual(az, -0.15, places=5)
+            self.assertAlmostEqual(b1, 1.3, places=5); self.assertAlmostEqual(b1n, 0.5, places=5)
+            P = np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64); T1 = []
+            for mk, (tipo, ran, fijo, v0) in R['esp'].items():
+                if tipo != 1: continue
+                m = R['mall'][mk]; w = R['vd'][v0:v0 + m[5]]; T1.append(P[m[4]:m[4] + m[5]])
+                self.assertTrue(((w & 0xFF) == 0).all() and (((w >> 16) & 0xFF) == 0).all())          # normal vertical
+                s = -((w >> 8) & 0xFF).astype(np.int8).astype(np.float64) / 127.0
+                self.assertTrue((s >= 0).all() and (s <= 1).all())
+                self.assertTrue((np.abs((w >> 24).astype(np.float64) - (si.LUZ_0 + si.LUZ_1 * s) * 255) <= 1.0).all())
+            T1 = np.concatenate(T1)
+            for c0, cz in ((bx, bz - 0.15), (cx2, cz2 - 0.15)):
+                A = T1[(np.abs(T1[:, 0] - c0) <= 0.251) & (T1[:, 2] > zs - 0.41) & (T1[:, 2] < zs + 0.31)]
+                self.assertGreater(len(A), 60)
+                alto = A[A[:, 1] > Yd + 0.31]                                           # de los hombros arriba: el reposacabezas
+                self.assertLess(float(np.abs(alto[alto[:, 1] > Yd + 0.37][:, 0] - c0).max()), 0.115)
+                self.assertGreater(float(alto[:, 2].min()), zs + 0.19 + 0.01)               # por detras de la nuca del piloto (zs + 0,19)
+                self.assertLess(float(A[:, 1].max()), Yd + 0.52)                            # y por debajo de su coronilla (Yd + 0,52)
+                self.assertLess(float(A[:, 2].max()), 0.74)                                 # sin llegar a la pared trasera
+                resp = A[(A[:, 1] > Yd + 0.15) & (A[:, 1] < Yd + 0.31)]
+                self.assertGreater(float(resp[:, 2].min()), zs + 0.19 - 0.045)              # el respaldo, detras de la espalda (los laterales salen 4 cm)
+            # el yugo (sin luz ni textura) con las empunaduras donde el piloto lleva las manos: x del asiento - 0,19 y + 0,14
+            lisas = [mk for mk, m in enumerate(R['mall']) if mk not in R['esp'] and m[6] < 0 and (m[7] >> 8) & 0xFF == 0]
+            Q = np.concatenate([P[R['mall'][mk][4]:R['mall'][mk][4] + R['mall'][mk][5]] for mk in lisas])
+            for hx in (bx - 0.19, bx + 0.14):
+                dist = np.sqrt(((Q - (hx, Yd + 0.185, zs - 0.515)) ** 2).sum(1)).min(); self.assertLess(float(dist), 0.09)
+            self.assertLessEqual(len(R['v']) - len(R1['v']), 0)                              # (la misma herramienta: el mismo habitaculo)
+            self.assertLessEqual(sum(R['mall'][mk][5] for mk, t in R['esp'].items() if t[0] == 1), 360)
 
     def test_atlas_del_cuadro(self):
         """el atlas de la vista 1: 256x128, las regiones no se pisan y los huecos de lo animado caen dentro de la suya"""

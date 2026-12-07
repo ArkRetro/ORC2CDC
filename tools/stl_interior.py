@@ -7,8 +7,9 @@
    esta vista). Lo fijo va en un atlas de 256x128 dibujado aqui (textura); lo que cambia son mallas animadas de KIT1
    encima (digitos de 7 segmentos con la velocidad, barra de revoluciones, columnas de barras, modulador de voz,
    intermitentes). Nada lleva la luz del coche (emite); el grupo 8 es un resplandor aditivo solo de noche o en tunel.
- - exterior(...): el que se ve DESDE FUERA por los cristales translucidos (pieza 0): banera, asientos, bandeja, tapa del
-   salpicadero, un cuadro encendido en pequeno y un volante de bulto.
+ - exterior(...): el que se ve DESDE FUERA por los cristales translucidos (pieza 0), hecho alrededor de los ocupantes:
+   suelo, salpicadero con el cuadro encendido en su frente, consola central, paneles de puerta, dos asientos de respaldo
+   alto con reposacabezas integrado, pared trasera y bandeja, volante de yugo y retrovisor.
 Nada sale de una foto: formas y colores hechos a mano (DESVIACION pedida, docs/PARIDAD.md "Pontiac Firebird")."""
 import struct
 import numpy as np
@@ -29,70 +30,167 @@ def ojo_de(param, modelo):
     t = np.frombuffer(d[p + 4:p + 4 + CAM_BYTES], '<f4')
     return t[31 * 13 + 20 * 30 * 9:].reshape(30, 9)[modelo, :3].astype(np.float64)
 
+# Asiento de los ocupantes del modelo de la ficha 12 (tabla ASNT del RBT1 de CHRppaa.DAT, modelo 13: comun/robot.c
+# robot_asiento): el origen de cada personaje (a media espalda) en el marco del coche. La demo le suma el desplazamiento
+# 'asiento' de la cola KT2; los asientos se hacen alrededor de ese punto.
+ASIENTO_BASE = ((-0.375, 0.75, 0.55), (0.375, 0.725, 0.525))
+# Luz de la pintura de tipo 1 en carrera (demo/main.c coche_color): sol x max(n.l, 0) + suelo + (cielo - suelo) (1 + n.l) / 2.
+# Con la normal vertical de largo s (0..1) y la luz de dia de PALM (sol 0,60, cielo 0,40, suelo 0,25, 0,64 de altura):
+LUZ_0, LUZ_1 = 0.325, 0.432       # luz = LUZ_0 + LUZ_1 s (por el brillo de la cola KT2)
+
 def exterior(Sa, V, F, B, cfg, prof, ligero=False):
     """el habitaculo que se ve DESDE FUERA por los cristales translucidos (pieza 0, lista opaca: va antes que el
-    cristal): una banera (suelo, costados, frente del salpicadero y su tapa, respaldo trasero y bandeja bajo la luneta),
-    dos asientos con reposacabezas y un volante de bulto. Pocos cuadrilateros lisos, sin textura; pintura de tipo 1 del
-    CEX2 con color fijo (recibe la luz del coche: sombras, noche, tuneles) menos el volante. Todo queda por debajo de
-    la superficie de la carroceria: las alturas salen de prof('arriba', z, x). Devuelve la cola de KIT1 (alfa de los
-    cristales, asiento de los ocupantes)"""
+    cristal), hecho alrededor de los ocupantes (ASIENTO_BASE + 'asiento' de las zonas): suelo, salpicadero con visera,
+    frente y hueco de los pies, el cuadro encendido en el frente, consola central con su reposabrazos, la palanca y
+    dos botoneras encendidas, paneles de puerta con reposabrazos, dos asientos de respaldo alto con el reposacabezas
+    integrado (banqueta y respaldo con laterales, espalda con su panel y la rejilla del reposacabezas), pared trasera,
+    bandeja bajo la luneta, volante de yugo con su columna y retrovisor.
+    El tapizado (beige / tostado) es pintura de tipo 1 del CEX2 con color fijo: recibe la luz del coche (sombras, noche,
+    tuneles). Su SOMBREADO va por vertice: la normal es vertical y de largo s (0..1), asi que la luz de cada vertice no
+    depende del rumbo y s hace de color de vertice (costuras y pliegues oscuros, caras de arriba claras); en el menu,
+    lo mismo con el octeto de luz. Lo negro (salpicadero, consola, suelo, volante) va sin luz, con su color de vertice.
+    Todo queda por debajo de la carroceria: las alturas del cristal salen de prof('arriba', z, x). Devuelve la cola de
+    KIT1 (alfa de los cristales, asiento y animaciones de los ocupantes, brillo del habitaculo)"""
     def techo(z, x):
         d = prof('arriba', z, abs(x))
         return 9.0 if d is None else d
-    BEIGE, TOSTADO, PARED, SUELO, NEGRO = 0xFFF0C890, 0xFFC89C68, 0xFF6C5238, 0xFF3A2C20, 0xFF101012
-    REF = np.array([0.0, 1.7, 0.3])                             # las caras miran hacia aqui (arriba del habitaculo): su luz
-    def cuad(P4, col, liso=False):
-        P4 = np.array(P4, float); n = np.cross(P4[1] - P4[0], P4[3] - P4[0]); n /= np.linalg.norm(n) + 1e-12
-        if n @ (REF - P4.mean(0)) < 0: n = -n
-        if liso: Sa.malla(0, -1, P4[[0, 1, 3, 2]], col)
-        else: Sa.malla(0, -1, P4[[0, 1, 3, 2]], col, esp=(1, -1, col), N=np.tile(n, (4, 1)))
-    def banda(perfil, x0, x1, col):
-        """un perfil [(z, y)] barrido de x0 a x1 como una tira; normales por tramo promediadas (superficie suave)"""
-        pf = np.array(perfil, float); P = []; N = []
-        t = np.gradient(pf, axis=0); nn = np.stack([np.zeros(len(pf)), t[:, 0], -t[:, 1]], 1)   # (x, y, z): gira (dz, dy) 90 grados
-        nn /= np.linalg.norm(nn, axis=1)[:, None] + 1e-12
-        for (z, y), n in zip(pf, nn): P += [(x0, y, z), (x1, y, z)]; N += [n, n]
-        N = np.array(N); P = np.array(P, float)
-        if ((REF - P) * N).sum() < 0: N = -N
-        Sa.malla(0, -1, P, col, esp=(1, -1, col), N=N)
-    xs, xp = 0.70, 0.74                                         # media anchura de la bandeja / de los costados
-    zd0, zd1, zr, zf = -0.52, -0.14, 0.84, 2.00                 # salpicadero (de, a), respaldo trasero, fin de la bandeja
-    ys, yp, yb = 0.42, 0.875, 0.855                             # suelo, borde de los costados (bajo la ventanilla), bandeja
-    yd0 = min(0.90, min(techo(zd0, x) for x in (0.0, 0.35, xs)) - 0.03)
-    ybf = min(yb, min(techo(zf, x) for x in (0.0, 0.3, 0.6)) - 0.05)
-    # salpicadero: tapa (negra) y frente; suelo; respaldo trasero y bandeja
-    banda([(zd0, yd0), (zd1, yb + 0.01)], -xs, xs, NEGRO)
-    banda([(zd1, yb + 0.01), (zd1 + 0.04, ys)], -xp, xp, NEGRO)
-    banda([(zd1 + 0.04, ys), (zr - 0.10, ys)], -xp, xp, SUELO)
-    banda([(zr - 0.10, ys), (zr, yb)], -xs, xs, TOSTADO)
+    BEIGE, TOSTADO, CUERO, MARRON = 0xFFF2D2A0, 0xFFD0A674, 0xFF9A7650, 0xFF5A4634
+    def gris(v, t=0): return 0xFF000000 | int(v) << 16 | int(v) << 8 | min(255, int(v) + t)
+    def vd_de(s):
+        """palabras de CEX2 de cada vertice: normal hacia dentro (0, -s, 0) x 127 y el octeto de luz del menu"""
+        s = np.clip(np.asarray(s, np.float64), 0.0, 1.0)
+        q = np.round(-s * 127).astype(np.int8).view(np.uint8).astype(np.uint32)
+        return (q << 8) | (np.round((LUZ_0 + LUZ_1 * s) * 255).astype(np.uint32) << 24)
+    def cinta(A, Bp, col, sa=1.0, sb=None):
+        """tira entre dos polilineas A y B de puntos (x, y, z); sa / sb: sombreado por punto (o uno para todos)"""
+        A = np.asarray(A, np.float64); Bp = np.asarray(Bp, np.float64); n = len(A)
+        sa = np.broadcast_to(np.asarray(sa, np.float64), (n,)); sb = sa if sb is None else np.broadcast_to(np.asarray(sb, np.float64), (n,))
+        P = np.empty((2 * n, 3)); P[0::2] = A; P[1::2] = Bp; s = np.empty(2 * n); s[0::2] = sa; s[1::2] = sb
+        Sa.malla(0, -1, P, col, esp=(1, -1, col), vd=vd_de(s))
+    def banda(perfil, x0, x1, col, s=1.0):
+        """un perfil [(z, y)] barrido de x0 a x1"""
+        cinta([(x0, y, z) for z, y in perfil], [(x1, y, z) for z, y in perfil], col, s)
+    def lisa(P, c):
+        """tira sin luz (lo negro): c un color o uno por vertice"""
+        Sa.malla(0, -1, np.asarray(P, np.float64), np.asarray(c, np.uint32) if isinstance(c, (list, tuple)) else c)
+    def lisa2(A, Bp, ca, cb=None):
+        A = np.asarray(A, np.float64); Bp = np.asarray(Bp, np.float64); n = len(A); P = np.empty((2 * n, 3)); P[0::2] = A; P[1::2] = Bp
+        ca = ca if isinstance(ca, (list, tuple)) else [ca] * n; cb = ca if cb is None else (cb if isinstance(cb, (list, tuple)) else [cb] * n)
+        c = np.empty(2 * n, np.uint32); c[0::2] = ca; c[1::2] = cb
+        Sa.malla(0, -1, P, c)
+    des = [float(x) for x in cfg.get('asiento', (0.0, 0.0, 0.0, 1.0))[:3]]
+    base = cfg.get('asiento_base', ASIENTO_BASE)
+    cx, Yd, zs = base[0][0] + des[0], base[0][1] + des[1], base[0][2] + des[2]      # el origen del piloto (el asiento del otro, su espejo)
+    xp, xs = 0.74, 0.70                                         # media anchura de los costados / de la bandeja
+    yf, yp, yb = 0.235, 0.875, 0.855                            # suelo, borde de los costados (bajo la ventanilla), bandeja
+    yt = yf + 0.012                                             # hasta donde baja el tapizado (el suelo va por debajo)
+    zc, zd, zw, zr, zf = -0.54, -0.27, 0.74, 0.84, 2.00         # base del parabrisas, frente del salpicadero, pared trasera, bandeja (de, a)
+    # ---------------- suelo, salpicadero (tapa, visera, frente, bajo y hueco de los pies) y costados
+    N0, N1, N2, N3 = gris(8, 2), gris(15, 2), gris(24, 3), gris(40, 5)
+    # (el suelo, 4 mm por debajo de donde acaba el tapizado y algo mas ancho: por debajo del coche, en un vuelco, lo tapa)
+    lisa2([(-xp - 0.015, yf - 0.004, zd - 0.18), (-xp - 0.015, yf - 0.004, zw + 0.03)], [(xp + 0.015, yf - 0.004, zd - 0.18), (xp + 0.015, yf - 0.004, zw + 0.03)], [gris(14), gris(26, 2)])
+    yd0 = min(0.90, min(techo(zc, x) for x in (0.0, 0.35, xs)) - 0.03)
+    pf = [(zc, yd0), (zd, 0.905), (zd + 0.015, 0.72), (zd - 0.13, 0.64), (zd - 0.17, yf)]
+    lisa2([(-xp, y, z) for z, y in pf], [(xp, y, z) for z, y in pf], [N1, N3, N2, N0, N0])
+    for sg in (-1, 1):                                          # paneles de puerta: banda alta tostada, reposabrazos, y lo de abajo oscuro
+        x = sg * xp; z0, z1 = zd - 0.17, zw
+        def fila(xx, yy): return [(sg * xx, yy, z0), (sg * xx, yy, z1)]
+        cinta(fila(xp, yp), fila(xp, 0.625), TOSTADO, 0.85, 0.6)
+        cinta(fila(xp, 0.625), fila(xp - 0.055, 0.61), BEIGE, 1.0)
+        cinta(fila(xp - 0.055, 0.61), fila(xp - 0.04, 0.54), CUERO, 0.55, 0.35)
+        cinta(fila(xp - 0.04, 0.54), fila(xp, yt), MARRON, 0.5, 0.25)
+    # ---------------- el cuadro encendido, en el frente del salpicadero bajo la visera (por la luneta se ve entre los
+    # asientos, como en la referencia): la region 'mini' del atlas; sin luz del coche (emite: no se apaga de noche)
+    at = Sa.textura_rgba('cuadro', textura(), 0, 1); r = REG['mini']
+    q = np.array([(-0.63, 0.742, zd + 0.021), (0.41, 0.742, zd + 0.021), (-0.63, 0.895, zd + 0.008), (0.41, 0.895, zd + 0.008)])
+    Sa.malla(0, at, q, 0xFFFFFFFF, np.array([(r[0] / 256, r[3] / 128), (r[2] / 256, r[3] / 128), (r[0] / 256, r[1] / 128), (r[2] / 256, r[1] / 128)]))
+    # ---------------- consola central: sube al salpicadero por delante, la palanca, y el reposabrazos entre los respaldos
+    wc = 0.085; pc = [(zd + 0.015, 0.63), (zd + 0.20, 0.50), (zs - 0.26, 0.47), (zs - 0.08, 0.47), (zs - 0.08, 0.525), (zs + 0.22, 0.525), (zs + 0.24, yt)]
+    lisa2([(-wc, y, z) for z, y in pc[:4]], [(wc, y, z) for z, y in pc[:4]], [N3, N2, N2, N2])
+    cinta([(-wc, y, z) for z, y in pc[3:]], [(wc, y, z) for z, y in pc[3:]], CUERO, [0.4, 0.95, 0.95, 0.4])
+    for sg in (-1, 1): lisa2([(sg * wc, y, z) for z, y in pc], [(sg * wc, yf, z) for z, y in pc], N2, N0)
+    for k, reg in enumerate(('teclas', 'teclas2')):             # las dos botoneras encendidas de la consola (emiten)
+        r = REG[reg]; xa, xb = (-0.075, -0.008) if k == 0 else (0.008, 0.075)
+        def pt(t, x): return (x, pc[0][1] + (pc[1][1] - pc[0][1]) * t + 0.006, pc[0][0] + (pc[1][0] - pc[0][0]) * t + 0.004)
+        Sa.malla(0, at, np.array([pt(0.88, xa), pt(0.88, xb), pt(0.22, xa), pt(0.22, xb)]), 0xFFFFFFFF,
+                 np.array([(r[0] / 256, r[3] / 128), (r[2] / 256, r[3] / 128), (r[0] / 256, r[1] / 128), (r[2] / 256, r[1] / 128)]))
+    zp = zs - 0.19                                              # la palanca: un vastago y su pomo
+    lisa([(-0.012, 0.47, zp), (0.012, 0.47, zp), (-0.012, 0.565, zp - 0.02), (0.012, 0.565, zp - 0.02)], N3)
+    lisa([(-0.028, 0.555, zp - 0.045), (0.028, 0.555, zp - 0.045), (-0.028, 0.60, zp), (0.028, 0.60, zp)], [N2, N2, gris(70, 6), gris(70, 6)])
+    # ---------------- asientos de respaldo alto con el reposacabezas integrado
+    wa, wl = 0.25, 0.19                                         # media anchura, y la del panel central (lo demas, los laterales)
+    yc0 = 0.27                                                  # banqueta: atras; el borde de delante, segun las piernas de cada uno
+    # el frente del respaldo (z, y), 1,5 cm por detras de la espalda del piloto en su postura de conducir, y su espalda
+    fr = [(zs + 0.03, yc0), (zs + 0.10, Yd - 0.12), (zs + 0.155, Yd + 0.02), (zs + 0.19, Yd + 0.16), (zs + 0.205, Yd + 0.30)]
+    es = [(zs + 0.17, yf + 0.015), (zs + 0.245, Yd - 0.10), (zs + 0.29, Yd + 0.10), (zs + 0.30, Yd + 0.30)]
+    # de los hombros arriba (media anchura, z del frente, z de la espalda, y): hombro, cuello, reposacabezas y su canto
+    ar = [(wa, zs + 0.205, zs + 0.30, Yd + 0.30), (0.11, zs + 0.21, zs + 0.30, Yd + 0.36), (0.10, zs + 0.212, zs + 0.298, Yd + 0.44), (0.075, zs + 0.215, zs + 0.29, Yd + 0.475)]
+    sal = [0.0, 0.035, 0.04, 0.03, 0.0]                         # lo que salen los laterales del respaldo hacia delante
+    for c0, yc1 in ((cx, Yd - 0.215), (-cx, 0.30)):             # (el piloto lleva las rodillas altas; la acompanante, las piernas estiradas)
+        def X(dx): return c0 + dx
+        # banqueta: panel central con su pliegue, laterales mas altos, frente y faldones
+        bq = [(zs - 0.38, yc1), (zs - 0.36, yc1 + 0.012), (zs - 0.15, yc0 + (yc1 - yc0) * 0.3), (zs + 0.03, yc0)]
+        banda(bq, X(-wl), X(wl), BEIGE, [0.55, 1.0, 0.9, 0.4])
+        for sg in (-1, 1):
+            cinta([(X(sg * wl), y, z) for z, y in bq], [(X(sg * wa), y + (0.035 if 0 < i < 3 else 0.02), z) for i, (z, y) in enumerate(bq)], TOSTADO, 0.35, [0.7, 0.95, 0.95, 0.6])
+            if not ligero: cinta([(X(sg * wa), y + 0.035, z) for z, y in bq[1:]], [(X(sg * wa), yt, z) for z, y in bq[1:]], CUERO, 0.6, 0.3)
+        cinta([(X(-wa), yc1, zs - 0.38), (X(wa), yc1, zs - 0.38)], [(X(-wa), yt, zs - 0.39), (X(wa), yt, zs - 0.39)], CUERO, 0.55, 0.3)
+        # respaldo por delante: panel central con pliegues y laterales que salen
+        banda(fr, X(-wl), X(wl), BEIGE, [0.35, 0.9, 0.55, 0.9, 0.6])
+        for sg in (-1, 1):
+            cinta([(X(sg * wl), y, z) for z, y in fr], [(X(sg * wa), y, z - d) for (z, y), d in zip(fr, sal)], TOSTADO, 0.4, [0.5, 0.85, 0.9, 0.85, 0.65])
+        # de los hombros arriba, por delante y por detras; y la espalda
+        P = []; s = []
+        for (w, z0, z1, y), sh in zip(ar, (0.6, 0.45, 0.9, 0.75)): P += [(X(-w), y, z0), (X(w), y, z0)]; s += [sh, sh]
+        Sa.malla(0, -1, np.array(P), BEIGE, esp=(1, -1, BEIGE), vd=vd_de(s))
+        P = [(X(-wa), y, z) for z, y in es[:3]] ; Q = [(X(wa), y, z) for z, y in es[:3]]
+        P += [(X(-w), y, z1) for w, z0, z1, y in ar]; Q += [(X(w), y, z1) for w, z0, z1, y in ar]
+        cinta(P, Q, TOSTADO, [0.35, 0.62, 0.78, 0.85, 0.55, 0.9, 0.95])
+        # el panel de la espalda (el bolsillo) y la rejilla del reposacabezas, 5 mm por fuera
+        def esp(t, k): return (es[k][1] + (es[k + 1][1] - es[k][1]) * t, es[k][0] + (es[k + 1][0] - es[k][0]) * t + 0.005)
+        (ya, za), (yb2, zb) = esp(0.12, 1), esp(0.9, 1)
+        cinta([(X(-0.17), ya, za), (X(-0.17), yb2, zb)], [(X(0.17), ya, za), (X(0.17), yb2, zb)], CUERO, [0.5, 0.75])
+        (w1, _, z1, y1), (w2, _, z2, y2) = ar[1], ar[2]
+        cinta([(X(-0.07), y1 + 0.014, z1 + 0.005), (X(-0.07), y2 - 0.012, z2 + 0.005)], [(X(0.07), y1 + 0.014, z1 + 0.005), (X(0.07), y2 - 0.012, z2 + 0.005)], MARRON, [0.3, 0.5])
+        # cantos: los dos lados del respaldo, y el contorno de hombros y reposacabezas (de un hombro al otro)
+        for sg in (-1, 1):
+            A = [(X(sg * wa), y, z - d) for (z, y), d in zip(fr, sal)]
+            em = ((es[1][0] + es[2][0]) * 0.5, (es[1][1] + es[2][1]) * 0.5)
+            Bq = [(X(sg * wa), y, z) for z, y in (es[0], es[1], em, es[2], es[3])]
+            cinta(A, Bq, CUERO, [0.4, 0.6, 0.65, 0.7, 0.75])
+        A = [(X(-w), y, z0) for w, z0, z1, y in ar] + [(X(w), y, z0) for w, z0, z1, y in ar[::-1]]
+        Bq = [(X(-w), y, z1) for w, z0, z1, y in ar] + [(X(w), y, z1) for w, z0, z1, y in ar[::-1]]
+        cinta(A, Bq, TOSTADO, [0.9, 0.7, 0.75, 1.0, 1.0, 0.75, 0.7, 0.9])
+    # ---------------- pared trasera (el respaldo de atras abatido) y la bandeja bajo la luneta
+    banda([(zw, yt), (zr, yb)], -xs, xs, TOSTADO, [0.3, 0.7])
+    # (su espalda, negra: por debajo del coche, en un vuelco, no se ve el tapizado por el hueco de detras de la placa de los bajos)
+    lisa([(-xs - 0.02, yf - 0.004, zw + 0.02), (xs + 0.02, yf - 0.004, zw + 0.02), (-xs - 0.02, yb - 0.02, zr + 0.02), (xs + 0.02, yb - 0.02, zr + 0.02)], N0)
     # la bandeja: un trapecio (mas estrecha atras, como la luneta), cada esquina 4 cm por debajo del cristal
     xf = 0.60; q = [(-xs, zr), (xs, zr), (xf, zf), (-xf, zf)]
     q = [(x, min(yb, techo(z, x * 0.98) - 0.04, techo(z - 0.05, x * 0.9) - 0.04), z) for x, z in q]
-    cuad([q[0], q[1], q[2], q[3]], TOSTADO)
-    for sg in (-1, 1):                                          # costados (los paneles de las puertas)
-        cuad([(sg * xp, ys, zd0), (sg * xp, ys, zr), (sg * xp, yp, zr), (sg * xp, yp, zd0)] if sg > 0 else
-             [(sg * xp, ys, zr), (sg * xp, ys, zd0), (sg * xp, yp, zd0), (sg * xp, yp, zr)], PARED)
-    # asientos (el del conductor a la izquierda, x < 0): banqueta, respaldo (cara, canto y espalda) y reposacabezas
-    for cx in (-0.36, 0.36):
-        w = 0.23; a = -0.20                                      # (a: los asientos, 20 cm por delante del montante)
-        yt = min(1.04, techo(0.78 + a, cx) - 0.20); yh = min(yt + 0.13, techo(0.80 + a, cx) - 0.06)
-        banda([(0.16 + a, 0.54), (0.60 + a, 0.58)], cx - w, cx + w, BEIGE)
-        banda([(0.57 + a, 0.56), (0.745 + a, yt), (0.80 + a, yt), (0.67 + a, 0.46)], cx - w, cx + w, BEIGE)
-        banda([(0.752 + a, yt + 0.015), (0.768 + a, yh), (0.815 + a, yh), (0.805 + a, yt + 0.015)], cx - 0.13, cx + 0.13, BEIGE)
-        if not ligero:                                          # los cantos del respaldo (se ven de lado, de cerca)
-            for sg in (-1, 1):
-                q = [(cx + sg * w, 0.56, 0.57 + a), (cx + sg * w, yt, 0.745 + a), (cx + sg * w, yt, 0.80 + a), (cx + sg * w, 0.46, 0.67 + a)]
-                cuad(q if sg < 0 else q[::-1], TOSTADO)
-    # el cuadro encendido (referencia del usuario: por la luneta se ve el salpicadero iluminado al fondo): un cuadrilatero
-    # de cara a la luneta con la region 'mini' del atlas del cuadro; sin luz del coche (emite: no se apaga de noche)
-    at = Sa.textura_rgba('cuadro', textura(), 0, 1); r = REG['mini']
-    yq = min(0.985, techo(zd1 - 0.01, 0.55) - 0.05, techo(zd1 - 0.01, 0.0) - 0.05)
-    q = np.array([(-0.60, yb + 0.02, zd1 + 0.012), (0.36, yb + 0.02, zd1 + 0.012), (-0.60, yq, zd1 - 0.01), (0.36, yq, zd1 - 0.01)])
-    Sa.malla(0, at, q, 0xFFFFFFFF, np.array([(r[0] / 256, r[3] / 128), (r[2] / 256, r[3] / 128), (r[0] / 256, r[1] / 128), (r[2] / 256, r[1] / 128)]))
-    Sa.malla(0, -1, q + (0, 0.004, -0.014) + np.array([(-0.02, 0, 0), (0.02, 0, 0), (-0.02, 0.012, 0), (0.02, 0.012, 0)]), NEGRO)   # su espalda (por el parabrisas se ve negra, no el dibujo del reves)
-    # volante de bulto (yugo): un cuadrilatero inclinado delante del asiento del conductor
-    cuad([(-0.53, 0.80, -0.10), (-0.19, 0.80, -0.10), (-0.19, 0.945, -0.16), (-0.53, 0.945, -0.16)], 0xFF1C1C20, liso=True)
-    return dict(alfa=float(cfg.get('alfa', 0.6)), asiento=cfg.get('asiento', (0.0, 0.0, 0.0, 1.0)), ocupantes=bool(cfg.get('ocupantes')))
+    cinta([q[0], q[3]], [q[1], q[2]], TOSTADO, [0.9, 0.6])
+    lisa([(x * 1.02, y - 0.012, z + (0.0 if z < 1.0 else 0.01)) for x, y, z in (q[0], q[1], q[3], q[2])], N0)     # (su cara de abajo, negra)
+    def bj(u, v, dy=0.006):                                     # un punto de la bandeja (u a lo ancho, v a lo largo), algo por encima
+        a = np.array(q[0]) + (np.array(q[1]) - q[0]) * u; b = np.array(q[3]) + (np.array(q[2]) - q[3]) * u; p = a + (b - a) * v
+        return (p[0], p[1] + dy, p[2])
+    cinta([bj(0.0, 0.0), bj(0.0, 0.035)], [bj(1.0, 0.0), bj(1.0, 0.035)], CUERO, 0.45)            # la junta con la pared
+    cinta([bj(0.494, 0.035), bj(0.494, 1.0)], [bj(0.506, 0.035), bj(0.506, 1.0)], CUERO, 0.45)    # la junta central
+    # ---------------- volante de yugo delante del piloto (donde lleva las manos en su postura de conducir) y su columna
+    vy, vz, vx = Yd + 0.185, zs - 0.515, cx - 0.025; inc = 0.36   # centro (entre las dos manos) e inclinacion (la parte alta, hacia delante)
+    def Yg(u, v, f=0.0): return (vx + u, vy + v * np.cos(inc) + f * np.sin(inc), vz - v * np.sin(inc) + f * np.cos(inc))
+    G0, G1, G2 = gris(18, 3), gris(36, 4), gris(86, 8)
+    lisa([Yg(-0.115, 0.05), Yg(0.115, 0.05), Yg(-0.10, 0.0), Yg(0.10, 0.0), Yg(-0.05, -0.075), Yg(0.05, -0.075)], [G2, G2, G1, G1, G0, G0])
+    for sg in (-1, 1):
+        lisa([Yg(sg * 0.10, -0.012), Yg(sg * 0.155, -0.02), Yg(sg * 0.10, 0.034), Yg(sg * 0.155, 0.03)], [G1, G1, G2, G2])
+        lisa([Yg(sg * 0.148, -0.07, 0.004), Yg(sg * 0.186, -0.07, 0.004), Yg(sg * 0.148, 0.085, 0.004), Yg(sg * 0.186, 0.085, 0.004)], [G0, G0, G2, G2])
+    lisa([(vx - 0.035, 0.80, zd + 0.01), (vx + 0.035, 0.80, zd + 0.01), Yg(-0.035, 0.012, -0.004), Yg(0.035, 0.012, -0.004)], [N0, N0, N2, N2])
+    # ---------------- retrovisor interior, colgado bajo el borde del techo (por el parabrisas se ve su espalda)
+    zm = -0.055; ym = min(techo(zm, 0.0), techo(zm - 0.03, 0.12)) - 0.045
+    lisa([(-0.11, ym - 0.05, zm), (0.11, ym - 0.05, zm), (-0.11, ym, zm - 0.012), (0.11, ym, zm - 0.012)], [N1, N1, N3, N3])
+    lisa([(-0.10, ym - 0.045, zm + 0.004), (0.10, ym - 0.045, zm + 0.004), (-0.10, ym - 0.005, zm - 0.008), (0.10, ym - 0.005, zm - 0.008)], [gris(46, 14), gris(46, 14), gris(96, 26), gris(96, 26)])
+    return dict(alfa=float(cfg.get('alfa', 0.6)), asiento=cfg.get('asiento', (0.0, 0.0, 0.0, 1.0)), ocupantes=bool(cfg.get('ocupantes')),
+                animacion=cfg.get('animacion'), brillo=cfg.get('brillo'), brillo_noche=cfg.get('brillo_noche'),
+                meta_sentados=bool(cfg.get('meta_sentados')))
 
 # ------------------------------------------------------------------ el cuadro de la vista interior (vista 1)
 # Atlas de 256x128 (ARGB1555, 64 KB de VRAM) dibujado aqui, sin fotos. Regiones (x0, y0, x1, y1), en texeles:
@@ -307,6 +405,14 @@ def hace(ojo):
         for sg in (-1, 1):
             cuad([C(sg * (an - 0.05), -0.24, 1.02), C(sg * (an + 0.03), -0.24, 0.95), C(sg * (an - 0.17), 0.16, 0.24), C(sg * (an - 0.25), 0.16, 0.31)], [GR, NG, NG, GR])
         cuad([C(-an, 0.175, 0.36), C(an, 0.175, 0.36), C(an, 0.22, 0.10), C(-an, 0.22, 0.10)], [GR, GR, NG, NG])
+        # --- el capo negro por encima del salpicadero (dos mitades: el lomo del centro algo mas claro, como un reflejo) y
+        # el retrovisor interior arriba a la derecha (un espejo liso con su marco; debajo de los rotulos del HUD)
+        CP0, CP1, CP2 = 0xFF0B0C10, 0xFF2A3242, 0xFF55657E
+        for sg in (-1, 1):
+            cuad([C(0.0, -0.212, 1.06), C(sg * an * 0.97, -0.222, 1.06), C(sg * an * 0.84, -0.335, 2.7), C(0.0, -0.315, 2.7)], [CP1, CP0, CP1, CP2])
+        cuad([E(0.245, 0.100, 0.52), E(0.415, 0.100, 0.50), E(0.415, 0.160, 0.50), E(0.245, 0.160, 0.52)], NG)
+        cuad([E(0.252, 0.106, 0.515), E(0.408, 0.106, 0.495), E(0.408, 0.154, 0.495), E(0.252, 0.154, 0.515)], [0xFF1E242C, 0xFF1A2028, 0xFF566476, 0xFF66788E])
+        cuad([E(0.318, 0.158, 0.512), E(0.342, 0.158, 0.508), E(0.338, 0.215, 0.44), E(0.322, 0.215, 0.44)], NG)
         # --- el resplandor de noche (grupo 8, aditivo): azul violeta sobre la tapa y rojizo bajo la capilla
         luz = Sa.textura_rgba('luz', np.full((8, 8, 4), 255, np.uint8), 2, 1, 0x400)
         kn = dict(pieza=P_INTERIOR, grupo=8, lista=2)
