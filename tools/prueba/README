@@ -92,3 +92,15 @@ Medidas de los cambios de etapa (defines de demo/main.c y comun/gd.c; make -C de
   TRAMO_LISTA=0 INDICES_FINO=0 RECORTE_TIRAS=0 ETAPA_FINO=0 PVS_RACHAS=0
                          (Rev 2.9.9.c) cada optimizacion del dibujo apagada, para medirla (docs/PARIDAD.md); con
                          RECORTE_TIRAS=0 la imagen es identica pixel a pixel a la de antes.
+Turbo boost del Firebird (rama kitt-sal; demo/main.c boost_prueba, con -DPRUEBA_AUTO -DPRUEBA_FICHA=12 -DPRUEBA_SIN_TIEMPO):
+  PRUEBA_BOOST=<suma>    1 la barra se llena sola (PRUEBA_BOOST_T s), 2 pulsa el boton en cuanto se puede, 4 pone delante
+                         un vehiculo alto (PRUEBA_BOOST_MODELO: 31 el autobus; 39 / 41 / 43 los camiones, con -DPRUEBA_SP)
+                         para pasarle por encima, 8 lo mismo saltando tarde (el golpe; PRUEBA_BOOST_TARDE: la fraccion
+                         del vuelo en que lo alcanza), 16 pulsa tambien sin permiso ("BOOST: aqui no (motivo)"), 32
+                         derrapa en las curvas (carga la barra de verdad), 64 congela 1,5 s y marca en la tira de abajo
+                         las capturas (barra vacia, a medias, llena, sin permiso, tunel, despegue / cima / bajada de cada
+                         salto, golpe), 128 no salta hasta PRUEBA_BOOST_S m de la etapa, 256 embiste el vehiculo sin saltar.
+  PRUEBA_BOOST_LADO=<m>  la camara a un lado mientras vuela (la holgura sobre el techo); PRUEBA_BOOST_CONG_S=<s> congela al
+                         pasar por esa s con la barra llena; PRUEBA_BOOST_CALLA sin los registros por paso (con -DDIAG_MS:
+                         "BOOSTMS", us de boost_paso, del HUD y de coche_paso en el suelo y en el aire).
+  Registro: "BOOST: modelo .. techo", "BOOST: techo .. cima .. vuelo", "BOOST: despega / aterriza / golpe en el aire".

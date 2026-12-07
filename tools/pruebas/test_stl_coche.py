@@ -105,6 +105,11 @@ class StlCoche(unittest.TestCase):
                                 '--tri', '900', '--tri-ligero', '500'], capture_output=True, text=True)
             assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
             cls.sal.append(r.stdout)
+        # sin el turbo boost (--sin-salto): el fichero de antes de la rama kitt-sal
+        r = subprocess.run([sys.executable, '-I', str(TOOLS / 'conv_stl_coche.py'), str(d / 'c.stl'), str(d / 'e'), '--ficha', '12',
+                            '--donante', str(d / 'don'), '--zonas', str(d / 'z.json'), '--largo', '4.4', '--ancho', '1.8', '--alto', '1.3',
+                            '--tri', '900', '--tri-ligero', '500', '--sin-salto'], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
         # la misma caja con habitaculo visto por los cristales, lamas con bloque ambar y lineas de panel
         z2 = dict(ZONAS); z2['habitaculo'] = {'alfa': 0.55, 'ocupantes': True, 'asiento': [0.0, -0.2, 0.0, 1.0]}
         z2['pilotos'] = {'vista': 'atras', 'rejillas': [[0.35 * U, 0.6 * U, 0.8 * U, 0.85 * U]], 'ambar': [[0.1 * U, 0.6 * U, 0.3 * U, 0.85 * U]],
@@ -162,6 +167,17 @@ class StlCoche(unittest.TestCase):
                     d = (np.hypot(P[:, 1] - 0.33, P[:, 2] - z) < 0.30) & (np.abs(P[:, 0]) > 0.68)
                     self.assertFalse((d[:-2] & d[1:-1] & d[2:]).any())             # ningun triangulo entero dentro
 
+    def test_rotulo_boost(self):
+        """el rotulo "TURBO BOOST" del HUD: 128x16, letras en degradado de amarillo a naranja con contorno azul noche, siempre igual"""
+        a = cs.rotulo_boost(); self.assertEqual(a.shape, (16, 128, 4)); self.assertTrue((a == cs.rotulo_boost()).all())
+        al = a[..., 3]; cols = np.nonzero((al > 0).any(0))[0]; self.assertTrue(1 <= cols[0] <= 8 and 80 <= cols[-1] <= 110)
+        rell = (a[..., 0] > 200) & (al > 200); filas = np.nonzero(rell.any(1))[0]      # el relleno: rojo alto
+        self.assertGreater(rell.sum(), 200); self.assertGreaterEqual(filas[-1] - filas[0], 6)
+        arriba = a[filas[0]:filas[0] + 2][rell[filas[0]:filas[0] + 2]]; abajo = a[filas[-1] - 1:filas[-1] + 1][rell[filas[-1] - 1:filas[-1] + 1]]
+        self.assertGreater(arriba[:, 1].mean(), abajo[:, 1].mean() + 40)                            # amarillo arriba, naranja abajo
+        self.assertGreater(a[..., 0][rell].mean(), 225); self.assertLess(a[..., 2][rell].mean(), 110)
+        cont = (al > 200) & (a[..., 0] < 60) & (a[..., 2] > a[..., 0]); self.assertGreater(cont.sum(), 150)   # el contorno azul
+
     def test_cex_y_kit(self):
         for n, tope in (('COCHE12.DAT', 900), ('COCHE12L.DAT', 500)):
             R = cs.lee_ord7(self.d / 'a' / n)
@@ -175,8 +191,18 @@ class StlCoche(unittest.TestCase):
             # KIT1 detras de GHO1, como lo busca coche_ani_lee: banderas, mallas y vertices coherentes
             d = (self.d / 'a' / n).read_bytes(); p = d.find(b'KIT1'); self.assertGreater(p, d.find(b'GHO1'))
             pal, ban, nm, nv, per, ncol, bri, f0 = struct.unpack_from('<4IfI2f', d, p + 4)
-            self.assertEqual(ban, cs.KIT_OCULTA | cs.KIT_VOLANTE | cs.KIT_COLOR_FIJO); self.assertEqual(ncol, 6); self.assertGreaterEqual(nm, 3 + 2)
-            self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4)
+            self.assertEqual(ban, cs.KIT_OCULTA | cs.KIT_VOLANTE | cs.KIT_COLOR_FIJO | cs.KIT_SALTO); self.assertEqual(ncol, 6); self.assertGreaterEqual(nm, 3 + 2)
+            # (turbo boost) la bandera 16 trae la cola KT2 de 12 palabras con la textura + 1 de su rotulo (128x16 ARGB4444, lista 2)
+            base = 9 + 4 * nm + (2 * nv + 3) // 4; q = p + 4 * base
+            self.assertEqual(pal, base + 12); self.assertEqual(d[q:q + 4], b'KT2\0'); self.assertEqual(struct.unpack_from('<I', d, q + 4)[0], 12)
+            rmod, b1, b1n, rot = struct.unpack_from('<I2fI', d, q + 32)
+            self.assertEqual(rmod, 0); self.assertAlmostEqual(b1, 0.75, places=5); self.assertAlmostEqual(b1n, 0.75, places=5)
+            self.assertEqual(tuple(int(x) for x in R['tex'][rot - 1][:4]), (128, 16, 2, 2)); self.assertEqual(rot, len(R['tex']))
+            # sin el salto (--sin-salto): ni bandera ni cola ni textura (4 KB menos), el fichero de antes
+            d0 = (self.d / 'e' / n).read_bytes(); p0 = d0.find(b'KIT1'); pal0, ban0, nm0, nv0 = struct.unpack_from('<4I', d0, p0 + 4)
+            self.assertEqual(ban0, cs.KIT_OCULTA | cs.KIT_VOLANTE | cs.KIT_COLOR_FIJO); self.assertEqual((nm0, nv0), (nm, nv))
+            self.assertEqual(pal0, base); self.assertEqual(len(cs.lee_ord7(self.d / 'e' / n)['tex']), len(R['tex']) - 1)
+            self.assertTrue(4096 <= len(d) - len(d0) <= 4096 + 96)
             ms = [struct.unpack_from('<4I', d, p + 36 + 16 * i) for i in range(nm)]
             self.assertEqual(sum(R['mall'][m[0]][5] for m in ms), nv)
             # la matricula: una malla de 4 vertices con su textura de 128x64 opaca, de 30,5 x 15,2 cm, detras del coche
@@ -219,9 +245,9 @@ class StlCoche(unittest.TestCase):
             d = (self.d / 'c' / n).read_bytes(); p = d.find(b'KIT1')
             pal, ban, nm, nv = struct.unpack_from('<4I', d, p + 4)
             self.assertEqual(ban & cs.KIT_OCULTA, 0); self.assertEqual(ban & cs.KIT_COLOR_FIJO, cs.KIT_COLOR_FIJO)
-            q = p + 4 * (9 + 4 * nm + (2 * nv + 3) // 4); self.assertEqual(d[q:q + 4], b'KT2\0'); self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4 + 8)
+            q = p + 4 * (9 + 4 * nm + (2 * nv + 3) // 4); self.assertEqual(d[q:q + 4], b'KT2\0'); self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4 + 12)
             n2, alfa, ax, ay, az, esc, _ = struct.unpack_from('<I6f', d, q + 4)
-            self.assertEqual(n2, 8); self.assertAlmostEqual(alfa, 0.55, places=5); self.assertAlmostEqual(ay, -0.2, places=5)
+            self.assertEqual(n2, 12); self.assertAlmostEqual(alfa, 0.55, places=5)    # (12 palabras: lleva el rotulo del turbo boost); self.assertAlmostEqual(ay, -0.2, places=5)
             self.assertLessEqual(len(R['v']) - len(R0['v']), 1400)                            # lo que cuesta todo ello en vertices
 
     def test_ocupantes_y_asientos(self):
@@ -235,8 +261,8 @@ class StlCoche(unittest.TestCase):
             d = (self.d / 'd' / n).read_bytes(); p = d.find(b'KIT1'); pal, ban, nm, nv = struct.unpack_from('<4I', d, p + 4)
             self.assertEqual(ban & (cs.KIT_OCULTA | cs.KIT_META_SENTADOS), cs.KIT_META_SENTADOS)
             q = p + 4 * (9 + 4 * nm + (2 * nv + 3) // 4); self.assertEqual(d[q:q + 4], b'KT2\0'); self.assertEqual(pal, 9 + 4 * nm + (2 * nv + 3) // 4 + 12)
-            n2, alfa, ax, ay, az, esc, _, rmod, b1, b1n, cero = struct.unpack_from('<I6fI2fI', d, q + 4)
-            self.assertEqual((n2, rmod, cero), (12, 13, 0)); self.assertAlmostEqual(ay, -0.16, places=5); self.assertAlmostEqual(az, -0.15, places=5)
+            n2, alfa, ax, ay, az, esc, _, rmod, b1, b1n, rot = struct.unpack_from('<I6fI2fI', d, q + 4)
+            self.assertEqual((n2, rmod), (12, 13)); self.assertEqual(tuple(int(x) for x in R['tex'][rot - 1][:4]), (128, 16, 2, 2));   # ([11]: el rotulo del turbo boost) self.assertAlmostEqual(ay, -0.16, places=5); self.assertAlmostEqual(az, -0.15, places=5)
             self.assertAlmostEqual(b1, 1.3, places=5); self.assertAlmostEqual(b1n, 0.5, places=5)
             P = np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64); T1 = []
             for mk, (tipo, ran, fijo, v0) in R['esp'].items():
