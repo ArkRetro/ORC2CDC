@@ -6,6 +6,7 @@ fantastico, un Pontiac Firebird de 3a generacion): docs/PARIDAD.md "KITT".
 Uso:
   conv_stl_coche.py <stl> <salida> --ficha N --donante <dir> [--zonas zonas.json] [--largo 4.87] [--ancho 1.84]
                     [--alto 1.27] [--uniforme] [--tri 3400] [--tri-ligero 2350] [--sin-interior] [--sin-tapacubos] [--llantas 0.45] [--param PARAM.DAT]
+                    [--sin-salto] [--sin-aceleron]
     <stl>      STL binario: largo en Y (el morro hacia -Y), alto en Z, ancho en X (--gira: el morro hacia +Y)
     <salida>   carpeta donde se escriben COCHEnn.DAT y (si el donante tiene ligero) COCHEnnL.DAT
     --ficha    ficha del menu que se sustituye (0..14; nunca la 7, el taxi del Mod). Es el UNICO sitio donde se elige
@@ -17,6 +18,8 @@ Uso:
                entorno. NO debe ser la carpeta de salida (el fichero de salida ya no tiene las piezas del Ferrari)
     --param    el PARAM.DAT (por defecto el de la carpeta del donante): de su tabla CAM1 sale el ojo de la vista
                interior del modelo, alrededor del cual se hace el habitaculo (--sin-interior: sin el)
+    --sin-salto  sin el turbo boost (la bandera 16 de KIT1 y el rotulo del HUD): el fichero de antes de la rama kitt-sal
+    --sin-aceleron  sin el aceleron del taxi (la bandera 32 de KIT1): el fichero de antes de ella, byte a byte
   Repetible byte a byte: sin azar, sin fechas, sin orden de diccionarios dependiente de la ejecucion.
 
 Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del STL):
@@ -50,7 +53,9 @@ Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del ST
 
 Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como antes):
   'KIT1', u32 palabras del bloque, u32 banderas (1: ocupantes ocultos en las vistas de fuera; 2: la pieza 1, el
-  volante, solo en la vista interior; 4: color fijo, el 1, sin el boton Y; 8: ocupantes sentados en la meta), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
+  volante, solo en la vista interior; 4: color fijo, el 1, sin el boton Y; 8: ocupantes sentados en la meta; 16: el turbo
+  boost, la barra de carga y el salto del modo OutRun: demo/main.c bst, docs/PARIDAD.md "Turbo boost"; 32: el aceleron del
+  taxi, comun/turbo_taxi.c, tambien en este coche: demo/main.c turbo_taxi_es), u32 mallas animadas, u32 vertices animados, f32 periodo del escaner (s), u32
   columnas del escaner, f32 brillo y f32 f0 (el reflejo de este coche en coche_reflejo: x brillo, Fresnel de f0 a 1;
   en los Ferrari 0,75 y 0,6: aqui la pintura es negra y lo que se ve es el reflejo); por malla {u32 malla, u32 primer vertice en la tabla, u32 ARGB encendido, u32 ARGB apagado};
   por vertice {u8 canal, u8 ganancia} (relleno a 4). Canales: 0..31 columnas del escaner; 32..52 segmentos de los
@@ -63,7 +68,9 @@ Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como 
   bandera 1. Con 'animacion' o 'brillo' en el habitaculo la cola es de 12 palabras: detras, u32 modelo + 1 (car+0x11)
   cuyas animaciones llevan los ocupantes (0: el del coche; un coupe cerrado en la ficha de un descapotable necesita las de
   un modelo cerrado: tablas MODC, MIRA, CERR y METR de comun/robot.c), f32 brillo de la pintura de tipo 1 (el habitaculo
-  tras el cristal ahumado; 0,75 en los demas coches; hasta 2, con saturacion) de dia, f32 el de noche o en tunel, u32 0. Bandera 8 ('meta_sentados'): en la meta los ocupantes
+  tras el cristal ahumado; 0,75 en los demas coches; hasta 2, con saturacion) de dia, f32 el de noche o en tunel, u32
+  textura + 1 del rotulo "TURBO BOOST" del HUD (rotulo_boost: una textura mas del fichero, 128x16 ARGB4444, 4 KB de
+  VRAM; 0 sin el). Con la bandera 16 la cola va siempre, de 12 palabras. Bandera 8 ('meta_sentados'): en la meta los ocupantes
   siguen como en carrera. Grupo 8 de CEX2 (G_NOCHE_SIEMPRE): mallas que solo se dibujan de noche o en tunel, se frene o no.
 """
 import ctypes, json, os, struct, sys
@@ -79,7 +86,7 @@ G_NOCHE_SIEMPRE = 8             # demo G_INT_NOCHE: de noche o en tunel, se fren
 P_VOLANTE, P_PINZA, P_RUEDA, P_SOMBRA, P_INTERIOR = 1, 4, 8, 12, 13
 NODO_TRASERO = 0x20000
 MAT_PINTURA, MAT_CRISTAL, MAT_NEGRO, MAT_PILOTO = 0, 1, 2, 3
-KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO, KIT_META_SENTADOS = 1, 2, 4, 8
+KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO, KIT_META_SENTADOS, KIT_SALTO, KIT_TURBO = 1, 2, 4, 8, 16, 32
 TAXI = 7
 
 # Zonas por defecto: las del STL del encargo, en unidades del STL ya en los ejes del juego y centrado (x a los lados
@@ -216,12 +223,13 @@ class Sal:
             t = b''.join(struct.pack('<4I', *x) for x in km) + b''.join(struct.pack('<2B', int(a), int(b)) for a, b in kv)
             t += b'\0' * (-len(t) % 4)
             if cola:                                            # la cola 'KT2' (opcional; sin ella, todo como antes)
-                larga = cola.get('animacion') is not None or cola.get('brillo') is not None      # (12 palabras: demo/main.c kit.rmod, kit.b1)
+                larga = cola.get('animacion') is not None or cola.get('brillo') is not None or cola.get('rotulo') is not None   # (12 palabras: demo/main.c kit.rmod, kit.b1, kit.rot)
                 t += struct.pack('<4sI6f', b'KT2\0', 12 if larga else 8, float(cola.get('alfa', 0.5)), *[float(x) for x in cola.get('asiento', (0, 0, 0, 1))], 0.0)
                 if larga:
                     an = cola.get('animacion')
                     br = float(cola.get('brillo') or 0.75)
-                    t += struct.pack('<I2fI', 0 if an is None else int(an) + 1, br, float(cola.get('brillo_noche') or br), 0)
+                    ro = cola.get('rotulo')
+                    t += struct.pack('<I2fI', 0 if an is None else int(an) + 1, br, float(cola.get('brillo_noche') or br), 0 if ro is None else int(ro) + 1)
             e.append(b'KIT1' + struct.pack('<4IfI2f', 9 + len(t) // 4, kit_ban, len(km), len(kv), kit_periodo, kit_col, brillo, f0) + t)
         e = b''.join(e); assert len(e) % 4 == 0
         out = [b'ORD7', struct.pack('<13I', len(M), nv, len(e) // 4, 1, len(s.tex), *inicio, 0, 0, 0)]
@@ -742,6 +750,33 @@ def lineas(Sa, V, F, cfg, B, paso=0.13, fuera=0.008):
             if len(P) >= 4: Sa.malla(0, -1, P, _rgb(L['color'])); nm += 1; nv += len(P)
     return nm, nv
 
+def rotulo_boost(w=128, h=16, texto='TURBO BOOST'):
+    """el rotulo del turbo boost para el HUD (demo/main.c boost_hud_dibuja lo dibuja 1:1 encima de la barra de carga):
+    RGBA (h, w, 4). Con la estetica de los rotulos "Tiempo" / "Puntuacion" del HUD del juego: negrita en cursiva, relleno
+    en degradado de amarillo (arriba) a naranja (abajo) y contorno azul noche. Se dibuja a 4x y se reduce (bordes
+    suaves: ARGB4444). Sin datos del juego: la fuente es tools/fuentes/DejaVuSans-Bold.ttf"""
+    from PIL import Image, ImageDraw, ImageFilter
+    import fuentes
+    E = 4; W, H = w * E, h * E
+    f = fuentes.cargar('DejaVuSans-Bold.ttf', 11 * E)
+    m = Image.new('L', (W, H), 0); d = ImageDraw.Draw(m)
+    bb = d.textbbox((0, 0), texto, font=f)
+    d.text((5 * E - bb[0], (H - (bb[3] - bb[1])) // 2 - bb[1]), texto, font=f, fill=255)
+    k = 0.24                                                    # la cursiva: cada fila se corre a la derecha hacia arriba
+    m = m.transform((W, H), Image.AFFINE, (1, k, -k * H * 0.5, 0, 1, 0), Image.BICUBIC)
+    borde = m.filter(ImageFilter.MaxFilter(2 * E + 1))          # el contorno: el relleno ensanchado 1 px (a 1x)
+    rl = np.asarray(m.resize((w, h), Image.LANCZOS)).astype(np.float64) / 255.0
+    bo = np.asarray(borde.resize((w, h), Image.LANCZOS)).astype(np.float64) / 255.0
+    ys = np.nonzero(rl.max(1) > 0.5)[0]; y0, y1 = (int(ys[0]), int(ys[-1])) if len(ys) else (0, h - 1)
+    g = np.clip((np.arange(h) - y0) / max(y1 - y0, 1), 0, 1)[:, None, None]
+    relleno = np.array([255.0, 244.0, 96.0]) * (1 - g) + np.array([255.0, 128.0, 16.0]) * g
+    contorno = np.array([14.0, 22.0, 78.0])
+    a = np.zeros((h, w, 4), np.float64)
+    a[..., :3] = contorno + (relleno - contorno) * rl[..., None]
+    a[..., 3] = np.clip(np.maximum(rl, bo), 0, 1) * 255.0
+    return np.clip(np.round(a), 0, 255).astype(np.uint8)
+
+
 def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, dice=print, tapacubos=True):
     """el fichero ORD7 (bytes) con la carroceria de B (prepara) a `objetivo` triangulos y las ruedas, la sombra y la
     tabla ANI1 del donante D (lee_ord7)"""
@@ -853,6 +888,9 @@ def construye(B, D, cfg, objetivo, ligero=False, llantas=0.45, interior=None, di
         if cola.get('ocupantes'): kit_ban &= ~KIT_OCULTA
         if cola.get('meta_sentados'): kit_ban |= KIT_META_SENTADOS
     if interior is not None: kit_ban |= interior(Sa, B, pz) or 0
+    if cfg.get('aceleron', True): kit_ban |= KIT_TURBO           # el aceleron del taxi (freno 1 s y gas): solo la bandera
+    if cfg.get('salto', True):                                  # el turbo boost: la bandera y el rotulo del HUD (la ultima textura)
+        kit_ban |= KIT_SALTO; cola = dict(cola or {}); cola['rotulo'] = Sa.textura_rgba('boost', rotulo_boost(), 2, 2)
     # --- extension
     col = [list(PINTURAS)] + [list(int(x) for x in r) for r in D['col'][1:]]
     Vg, Fg, _ = sm.simplifica(B['V'], B['F'], np.zeros(len(B['F']), np.int64), 160)   # la forma en ~300 triangulos
@@ -877,15 +915,17 @@ def main():
         return False
     ficha = op('--ficha'); don = op('--donante'); zon = op('--zonas'); largo = float(op('--largo', 4.87)); ancho = float(op('--ancho', 1.84))
     alto = float(op('--alto', 1.27)); tri = int(op('--tri', 3400)); tril = int(op('--tri-ligero', 2350));
-    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos')
+    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos'); sin_salto = si('--sin-salto'); sin_acel = si('--sin-aceleron')
     if len(a) != 2 or ficha is None or don is None: print(__doc__); raise SystemExit(1)
     ficha = int(ficha)
     if not 0 <= ficha <= 14 or ficha == TAXI: raise SystemExit('--ficha: 0..14 y nunca la %d (el taxi del Mod)' % TAXI)
     stl, sal = a
     if os.path.abspath(don) == os.path.abspath(sal): raise SystemExit('--donante no puede ser la carpeta de salida')
-    if zon is None: cfg = ZONAS
+    if zon is None: cfg = dict(ZONAS)
     else:
         with open(zon) as f: cfg = json.load(f)
+    if sin_salto: cfg['salto'] = False
+    if sin_acel: cfg['aceleron'] = False
     nom = 'COCHE%02d.DAT' % ficha; noml = 'COCHE%02dL.DAT' % ficha
     D = lee_ord7(os.path.join(don, nom))
     zc = float(D['pz'][P_RUEDA][2] + D['pz'][P_RUEDA + 2][2]) * 0.5

@@ -11228,3 +11228,241 @@ lo comprueba) y al elegir el Firebird la musica abre donde siempre (lista 0, SPL
   el paso opcional de tools/regenera.py / el programa de Windows (no se ha anadido: la herramienta se llama a mano).
   Al pasar de la tarjeta 12 a ALL I WANT desde la izquierda sigue sin sonar su tema (fallo ya anotado, no es de esta
   tarjeta).
+
+## Turbo boost: el salto del Firebird (rama kitt-sal, 2026-12-07; DESVIACION pedida; ronda 2 el mismo dia: el techo
+como suelo y el aceleron del taxi)
+
+Pedido del usuario: "el coche fantastico es capaz de saltar pero quiero aplicar reglas, 1. No puede saltar mas alto que
+el coche de trafico mas alto, 80cm por encima de autobus o camion como maximo, el salto debe mantener la velocidad, solo
+en rectas, nunca en tuneles, nunca salirse de pista, tendra una barra de carga que ira aumentando con los derrapes, solo
+en modo outrun2, la barra posicionala al lado del velocimetro, estetica de outrun cuando este cargada que indique turbo
+boost". El original no tiene nada parecido: todo es nuevo y solo existe con el Firebird (ficha 12) en el modo OutRun.
+
+- **Guiado por datos**. Bandera nueva de KIT1, 16 (`KIT_SALTO`), que pone tools/conv_stl_coche.py (por defecto;
+  `--sin-salto` da el fichero de antes byte a byte). Con ella la cola KT2 va siempre de 12 palabras y su ultima palabra
+  es la textura + 1 del rotulo "TURBO BOOST" del HUD: una textura mas del propio coche (`rotulo_boost`: 128x16 ARGB4444,
+  4 KB de VRAM y 4 KB mas de fichero; DejaVuSans-Bold en cursiva, degradado de amarillo a naranja y contorno azul noche,
+  como los rotulos "Tiempo" / "Puntuacion"). Sin la bandera `bst.on = 0` y no corre nada (los Ferrari y el taxi, igual;
+  la ficha 7 no se regenera). Ademas hace falta SALTO.DAT (abajo): sin el, tampoco hay salto. Ronda 2: otra bandera,
+  32 (`KIT_TURBO`), el aceleron del taxi (abajo); tambien por defecto, `--sin-aceleron` da el fichero de la ronda 1
+  byte a byte y `--sin-salto --sin-aceleron` el de antes de las dos (comprobado con cmp).
+- **Modo**: `variante == 1` (el modo OutRun: el arbol 0 de OutRun 2 y el 1 de OutRun 2 SP, tambien sus cursos seguidos
+  290 / 291 y el modo OutRun del frontal de OUTRUN2SP, que es la misma variante). Nada en INFARTO (2), CONTRARRELOJ (0 /
+  7), COAST 2 COAST (5 / 6) ni con el piloto de la demo de atraccion: ni barra ni salto (`boost_carrera`).
+- **Barra** (`bst.carga`, comun/boost.c `boost_carga_paso`): sube solo mientras el coche derrapa de verdad: temporizador
+  de derrape de la fisica (event+D36) > 0, deriva trasera >= 8,4 grados (el 0x600 de RearGripCtrl, lo que mantiene el
+  derrape) y 60 km/h o mas. Ritmo 1 / 7 s x (deriva / 25 grados, entre 0,80 y 1,15): llena con 6,1 s de derrape ancho
+  (>= 28,75 grados), 7 s a 25 y 8,75 s con derrapes cortos. No baja sola, se vacia al despegar, se conserva al cambiar de
+  etapa y empieza a cero en cada carrera (y con REINTENTAR). Un choque NO la quita: el castigo del choque ya es el
+  choque, y perder ademas 7 s de derrapes hace que no se intente usar.
+- **Boton**: el frontal libre de la disposicion: X si no es de ella y si no B. Config A X, B B, C B, D X, E B, F B, G X,
+  H X, I X, J X, K X. Con la barra llena X es el salto y no la bocina (hasta soltarlo); con la barra sin llenar X sigue
+  siendo la bocina. Pulsado donde no se puede suena el aviso de "bloqueado" de los menus.
+- **Altura** (de los datos, `boost_techos` al empezar la carrera, en el registro): techo de cada modelo de trafico
+  cargado = lo mayor entre el alto de su caja de choque (520950) y lo mas alto de la malla de su carroceria; el
+  remolque sobre su enganche. Las cajas NO dan siempre el techo: la del modelo 43 dice 3,17 m y su cabina sube a 4,22.
+
+  | modelo | 30 | 32 | 33 | 35 | 38 | 36 | 34 | 37 | 31 (autobus) | 39 | 40 | 41 | 43 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | caja | 1,32 | 1,54 | 1,33 | 1,39 | 2,33 | 1,88 | 1,50 | 1,34 | 3,20 | 3,17 | 3,17 | 3,17 | 3,17 |
+  | malla | 1,30 | 1,52 | 1,31 | 1,39 | 2,39 | 1,86 | 1,50 | 1,45 | 3,16 | 3,18 | 3,18 | 3,18 | 4,22 |
+  | remolque (enganche + caja / malla) | | | | | | | | | | 1,40 + 2,91 / 2,86 | | 1,45 + 2,12 / 2,12 | 1,35 + 3,06 / 3,01 |
+  | techo | 1,32 | 1,54 | 1,33 | 1,39 | 2,39 | 1,88 | 1,50 | 1,45 | 3,20 | 4,31 | 3,18 | 3,57 | 4,41 |
+
+  Cima (el punto mas bajo del coche) = techo mas alto + 0,80 m: **4,00 m** en el juego de la consola (el autobus; los
+  camiones solo se cargan en OUTRUN2SP) y **5,21 m** en OUTRUN2SP (el remolque del 43).
+- **Trayectoria**: parabola sobre la calzada, h = 4 cima u (1 - u), con g = 15,6 m/s2 (9,81 / 0,6276: el mundo del juego
+  va estirado 1 / hud, 1 m/s son 2,26 km/h del velocimetro; con 9,81 la caida se veria a camara lenta al lado de la
+  velocidad del coche). T = sqrt(8 cima / g): 1,432 s (cima 4,00) y 1,635 s (5,21).
+
+  | velocimetro | m/s del mundo | vuelo, cima 4,00 | zona que pide | vuelo, cima 5,21 | zona que pide |
+  |---|---|---|---|---|---|
+  | 150 km/h | 66,4 | 95,1 m | 123,0 m | 108,5 m | 136,4 m |
+  | 220 km/h | 97,4 | 139,5 m | 176,7 m | 159,2 m | 196,4 m |
+  | 290 km/h | 128,4 | 183,8 m | 230,3 m | 209,8 m | 256,3 m |
+
+  Cabeceo 6,3 grados x sen(2 pi u): morro arriba en la subida, plano en la cima, abajo en la bajada y plano al tocar (el
+  punto mas bajo nunca queda bajo la calzada). Las ruedas cuelgan hasta el tope de la suspension y siguen girando; la
+  sombra de volumenes (SVL1) sale sola en la calzada (se extruye 25 m por la luz desde el coche en el aire) y la sombra
+  plana se queda en el suelo y encoge hasta un 35 %; la luz de los faros sigue en la calzada. Ni humo ni marcas (en el
+  aire no hay derrape). La camara sube con el coche: entera en las vistas 0 y 1 (con el cabeceo, por la pose de 484810)
+  y un 80 % en las de fuera (el coche sube en el cuadro); el ojo sigue 0,75 m sobre el suelo como poco.
+- **Mantiene la velocidad**: en el aire no corre or2_paso (`boost_vuela`): la velocidad es la del despegue, exacta, y el
+  estado de la fisica (marcha, revoluciones, ruedas, suspension) se queda como estaba y solo se le gira la velocidad y
+  el cuerpo con la carretera; gas y freno no hacen nada. Al tocar sigue la fisica desde ahi (la carroceria baja y
+  vuelve: -1,2 m/s en la suspension).
+- **El aceleron del taxi en el Firebird** (ronda 2; pedido: "agrega tambien al Pontiac firebird la mecanica de
+  aceleron que tiene el taxi"). comun/turbo_taxi.c sin tocar su ley: `turbo_taxi_es()` = el taxi (ficha 7 / modelo 0)
+  o un coche con `KIT_TURBO`. Frenar 1 s seguido y pisar el gas antes de 1,2 s: 3 s de subida hasta 400 km/h del
+  velocimetro (177,26 m/s), 6 s de empuje en total, 4 s bajando el tope hasta la punta, 1 s de espera y 1,40 s de
+  chispas traseras (las del choque, genericas); no tiene sonido propio. La punta y el objetivo salen de la fisica del
+  coche: Firebird **301 km/h** de punta (133,09 m/s) y 400 con el aceleron (medido: 400,5 a los 3,3 s, mantenidos
+  hasta los 6 s, 300,7 a los 4 s de la caida); el taxi 303 y 400. Es un +33 % de velocidad durante unos 8 s, igual
+  que en el taxi: no se ha capado. Modos: los mismos que el taxi, todos los que se conducen (OutRun, INFARTO,
+  Contrarreloj, COAST 2 COAST, OUTRUN2SP); probado en OutRun y en INFARTO (393 km/h con su trafico). El salto sigue
+  solo en el modo OutRun. **Con el salto**: el gesto solo cuenta en el suelo (en el aire no corre turbo_taxi_paso);
+  al despegar el aceleron deja de empujar (`turbo_taxi_suelta`: del empuje a la caida, sin chispas; una secuencia a
+  medias se olvida), el vuelo lleva la velocidad de ese instante y al tocar el tope baja con la caida del turbo, sin
+  escalon (cortado en seco, la fisica recortaria a 166,67 m/s de golpe: -24 km/h). Medido: despega a 394,8 km/h
+  (174,74 m/s), 250,4 m de vuelo, toca a 174,74 m/s; 390,7 km/h dos pasos despues y 367,6 un segundo despues (el
+  arrastre del juego por encima de la punta, sin empuje). La zona pedida usa la velocidad real: a 400 km/h 315 m
+  (cima 4,00) y 351 m (5,21); caben en 34 intervalos de 21 etapas (28 / 18): 7,2 km (6,0) de puntos de despegue.
+  Nada desborda: s en octavos de metro en 16 bits (8191 m; la etapa mas larga 5444) y el pasillo se recorre punto a
+  punto sin tablas. El gesto usa gas y freno y el salto el boton libre (nunca gas ni freno en las 11 disposiciones);
+  frenar recto no carga la barra (pide derrape de la fisica y deriva >= 8,4 grados). El guion de prueba
+  `PRUEBA_TURBO_AUTO` frenaba 2,27 s y con la ley de hoy no encendia nada (hay 1,2 s desde que se arma): ahora 1,27 s
+  (`PRUEBA_TURBO_FRENO`).
+- **Tiempo agotado, pausa y salida en el aire** (ronda 2). AGOTADO deja el coche quieto donde esta: con el tiempo a
+  cero en el aire el fin se declara al tocar el suelo (forzado: tiempo a cero a 3,38 m, aterriza y entonces "tiempo
+  agotado"). Pausa en el aire: todo parado; VOLVER sigue el vuelo y aterriza; REINTENTAR y ABANDONAR dejan `bst` a
+  cero al salir de la carrera (tambien la altura: antes solo la fase) y la carrera siguiente, con el Firebird o con
+  un Ferrari, empieza limpia (por el menu real, registros BOOSTLIMPIA / BOOSTCARRERA de la prueba).
+- **Union, bifurcacion y meta**. s_union = el final del fichero de la etapa + 8 m; las zonas acaban 100 m antes del
+  final: 108 m como poco entre el fin de la ultima zona y la union en las 30 etapas (PALM 2644, LAKE 108, CAST 108,
+  TULI 108...), y el vuelo entero, con su margen, cabe en la zona (toca 8 m antes de su fin como poco, tambien
+  alargado por un techo): nunca se esta en el aire a menos de 116 m de la union. La separacion de las ramas
+  (s_decide) esta 64 m dentro de la union (PALM 4716 / 4780, LAKE 5412 / 5476, CAST 5124 / 5188) y la meta de las
+  10 etapas finales es el principio de su union (TULI: s_union = s_meta = 5132, ultima zona hasta 5024). Probado: el
+  ultimo despegue posible de LAKE (5130,6, toca en 5265,8) y de CAST (toca en 4983,5) con el volante a cada lado:
+  rama 1 y rama 0 segun el lado; el salto ni fuerza ni cambia la rama. En el modo OutRun no hay objetos en la calzada
+  aparte del trafico (los conos son de INFARTO, `haobj`, variante 2; los de las uniones, `bo_`, cruzan el cielo; el
+  banderero esta en la salida, donde no hay zona): en el aire el coche no sale del pasillo de la calzada (1,3 m
+  dentro de sus bordes) y por eso no llega a los muros; al tocar, el muro es el de siempre (probado: volante a fondo
+  a cada lado al aterrizar, roce normal 252 -> 217 km/h sin estado de choque ni grua).
+- **Donde**: tools/salto_zonas.py -> SALTO.DAT ('SLT1', 672 bytes, en la RAM de arranque): por etapa, los intervalos de
+  la ruta donde se puede estar en el aire. Un punto (cada 4 m) vale si: curvatura suavizada (+-20 m) <= 1 / 1200 m (las
+  carreteras del juego son rectas o curvas de radio 120-330 m: el umbral cae en el hueco); el centro sobre calzada de
+  9 m o mas (franjas de la colision: asfalto 1, tablero 20 / 21, LASV 22, nieve 23; el arcen no); ningun triangulo
+  (opaco, de recorte, carteles en doce giros, y translucido solido) sobre la calzada entre 1,0 y 7,08 m (la cima mas
+  alta 5,21 + el coche 1,27 + 0,60), con 12 m de margen a lo largo; ningun tramo cubierto de 20 m o mas (cualquier
+  techo hasta 80 m: los tuneles, iluminados o no), con 24 m de margen; ni en los 60 m del principio ni en los 100 del
+  final de la etapa (las uniones no tienen zonas: ni bifurcacion, ni checkpoint, ni meta). El juego (`boost_motivo`)
+  exige que [s, s + v (T + 0,30) + 8 m] quepa en un intervalo, y ademas: 100 km/h o mas, las cuatro ruedas sobre
+  calzada, sin choque, recuperacion, grua ni rebote, deriva <= 8 grados y rumbo <= 3,4 grados con la carretera, fuera
+  de la union, y un pasillo (`boost_pasillo`: la calzada de todo el vuelo menos 1,3 m por lado) con el coche dentro.
+  En el aire el coche sigue el eje, el volante solo lo mueve 1,5 m/s y no sale del pasillo.
+- **Zonas por etapa** (m de zona / largo; entre parentesis los metros desde los que se puede despegar a 220 km/h con la
+  cima 4,00): PALM 600 / 4708 (247), LAKE 2948 / 5404 (2105), INDU 2672 / 5072 (1087), ALPI 1376 / 5236 (316), SNOW 1420 /
+  5436 (518), CLOU 1476 / 5384 (635), CAST 2112 / 5116 (1057), GHOS 544 / 5064 (0), FORE 212 / 4884 (35), DESE 1424 / 5140
+  (370), TULI 1380 / 5124 (642), METR 616 / 5284 (151), RUIN 692 / 5040 (375), CAPE 264 / 4636 (0), IMPE 620 / 5224 (90),
+  BEAC 1168 / 4824 (502), SEQU 460 / 5168 (171), NIAG 1956 / 5312 (973), LASV 2044 / 5288 (1053), ALAS 1000 / 4956 (407),
+  GRAN 1128 / 5188 (421), SANF 1932 / 5444 (1283), AMAZ 308 / 4984 (7), MACH 1008 / 5332 (359), YOSE 1940 / 5300 (941),
+  MAYA 360 / 5404 (0), NEWY 976 / 4828 (170), PRIN 804 / 5344 (183), FLOR 944 / 4696 (226), EAST 964 / 5312 (251). Total
+  35348 de 154132 m (22,9 %). En GHOS, CAPE, MAYA, AMAZ y FORE casi no se puede (rectas de menos de 200 m: solo a poca
+  velocidad): son etapas de curvas enlazadas o de copas sobre la calzada.
+- **Choques en el aire** (`traf_choques`): con el punto mas bajo del coche (la altura menos lo que baja el extremo con
+  el cabeceo) por encima del techo de la caja (la del coche o la del remolque, por modelo), pasa limpio; si no (salta
+  tarde y lo alcanza de frente o de lado, aun bajo), el golpe normal del juego (or2_contacto / or2_choque_coche, sin
+  tocar) y la parabola se acaba: el coche cae (fase 2, caida libre con la fisica normal). Entra desde fuera: lo metido
+  es lo de un paso (medido 0,93-1,02 m de separacion; mayor salto de posicion entre pasos 0,19 m contra el autobus y
+  1,02 contra el remolque). La reaccion es la del juego en el suelo, comprobado con el mismo vehiculo embestido sin
+  saltar: el autobus da el estado 7 (249 -> 98 km/h; en el aire 249 -> 107-111) y el remolque de un camion no quita
+  velocidad ni da estado de choque, solo separa cada paso (188 contactos seguidos en el suelo; lo mismo en el aire).
+  El adelantamiento por encima puntua como cualquier otro (una vez por coche) y la voz de susto del "paso rozando"
+  suena una vez por coche sobrevolado a menos de 2,4 m de lado, como al pasarlo por el suelo.
+- **Caida sobre un vehiculo: el techo hace de suelo** (ronda 2). Antes, al bajar sobre un vehiculo las cajas ya
+  estaban solapadas y la prueba de esquinas del original (4F86C0 "dentro") sacaba el coche por donde entro, de golpe:
+  3,2 m sobre el autobus y 9,95 m sobre el remolque del 43 en un cuadro. Ahora, en `traf_choques`, si el coche vuela
+  por encima del techo de una caja, a menos de 0,60 m de el (`BOOST_APOYO_VENT`; en un paso baja 0,21 m como mucho) y
+  su huella solapa en planta con esa caja alargada lo que avanza en un paso (|dv| / 60 + 0,3 m: `boost_solapa`), ese
+  techo es el suelo del paso siguiente: `boost_vuelo_paso(apoyo)` deja el coche 5 cm sobre el (fase 3, sin fisica:
+  misma velocidad del despegue), el cabeceo se apaga, las ruedas no cuelgan, la sombra plana va en el techo y, al
+  librarlo, cae con la misma gravedad (15,6) hasta el techo siguiente (del remolque a la cabina) o la calzada, sin
+  rebote. Medido: sobre el autobus 0,17 s apoyado y sobre el remolque + cabina del 43 0,27 s; mayor salto de posicion
+  entre pasos 0,000 m a lo largo, 0,014-0,023 m de lado y 0,18-0,21 m de alto (lo de un paso de caida); la velocidad,
+  la del despegue (109,17 / 109,17 m/s; 249,3 km/h dos pasos despues). El vehiculo de debajo no se entera (no hay
+  contacto: ni separacion, ni estado, ni chispas); una sola voz de susto por vehiculo y la puntuacion al ritmo de
+  siempre (137-138 puntos/s antes, encima y despues). Suena el golpe sordo de las ruedas, flojo, al posarse.
+  **Limites** (`boost_apoyo_vale`, cada paso apoyado): lo que le queda en el aire si el techo se acabara ahora (la
+  caida libre desde el a la velocidad del vuelo + 8 m) tiene que caber en la zona de SALTO.DAT y en el pasillo de la
+  calzada, fuera de la union, y 2,0 s apoyado como mucho (`BOOST_APOYO_T`). Si deja de valer, el apoyo se retira para
+  el resto del vuelo: el coche baja y, como sigue sobre el vehiculo, es el golpe normal del juego con su separacion
+  de golpe (forzado con el tope a 0,08 s: 6,1 m; forzado en el final de la zona: 1,4 m). Para que no pase,
+  **la reserva** (`boost_reserva`, al pedir permiso): si con el trafico de ahora (su s, su velocidad y su x) algun
+  vehiculo va a quedar debajo cuando el coche baje a la altura de su techo, la zona y el pasillo tienen que dar ya
+  para librarlo y caer de el (lo que tarda en pasarlo, 2 s como mucho, mas la caida desde su techo, menos lo que
+  quedaba de parabola); si no dan, no hay permiso (motivo 8). Probado en el ultimo tramo de una zona con un camion
+  puesto debajo: con la reserva "sin permiso (8)"; sin ella (`-DPRUEBA_BOOST_SIN_RESERVA`) despega, se apoya, se
+  queda sin zona y acaba en golpe. La retirada queda para lo que la prevision no ve: un vehiculo que cambia de carril
+  o de velocidad, o que nace, despues del despegue, y ademas con el despegue en los ultimos 20-55 m utiles de la zona.
+  Dos vehiculos seguidos (apoyado en uno y llega a la trasera de otro mas alto): golpe normal de frente, desde fuera.
+- **HUD** (`boost_hud_dibuja`): la barra justo encima del tacometro (8 segmentos inclinados, de amarillo a naranja; sin
+  textura) y, llena, el rotulo encima. Con permiso: el rotulo parpadea (16 cuadros encendido, 8 a medias) y un brillo
+  recorre la barra; sin permiso (curva, tunel, algo por encima...): todo atenuado y quieto. A la derecha del tacometro
+  no: ahi van las cifras de la velocidad y, en la vista 1, los indicadores del cuadro del coche.
+- **Sonido** (sin muestras nuevas): despegue = el "aceptar" de los menus (SE 0x40); aterrizaje = el golpe sordo del
+  grupo ICS del muro a media fuerza; barra llena = el "cursor" (0x01); sin permiso = "bloqueado" (0x03). El motor sigue
+  con las revoluciones del despegue.
+- **Codigo**: comun/boost.c / boost.h (las cuentas: barra, parabola, vuelo, zonas, calzada; sin KallistiOS, 1,9 KB) y
+  demo/main.c (`bst`, `boost_vuela`, `boost_aterriza`, `boost_golpe_aire`, `boost_busca`, `boost_techos`,
+  `boost_carrera`, `boost_pasillo`, `boost_pasillo_hasta`, `boost_apoyo_vale`, `boost_reserva`, `boost_sobre`,
+  `boost_motivo`, `boost_dispara`, `boost_paso`, `boost_hud_dibuja`, `turbo_taxi_es`; ganchos en
+  `coche_paso`, `traf_choques`, `pon_coche`, `camara_paso`, `coche_anima_matrices`, `ruta_anade` / `curso_paso` (la s
+  del fichero de la etapa = yo.s - s_etapa + lo que ruta_anade se salta) y el mando). Lo frio (carga, carrera, despegue,
+  aterrizaje) con FRIO; lo de cada cuadro (paso, vuelo, HUD) a -O2. Pruebas (fuera del binario normal): `-DPRUEBA_BOOST`
+  (suma de 1 la barra se llena sola, 2 pulsa, 4 / 8 pone un vehiculo alto para pasarlo / golpearlo, 16 pulsa sin
+  permiso, 32 derrapa en las curvas, 64 congela y marca las capturas, 128 desde una s, 256 lo embiste por el suelo,
+  512 el ultimo punto de despegue de la zona, 1024 al muro al aterrizar, 2048 a un lado antes de la bifurcacion, 4096
+  la carga cada 20 pasos), `PRUEBA_BOOST_LADO` (camara de lado), `PRUEBA_BOOST_CALLA`, `PRUEBA_BOOST_AGOTA` (el
+  tiempo se acaba en el aire), `PRUEBA_BOOST_SIN_RESERVA`, `-DBOOST_APOYO_T=` (acorta el tope del apoyo) y, para el
+  aceleron, `PRUEBA_TURBO_AUTO` con `PRUEBA_TURBO_S` / `PRUEBA_TURBO_FRENO` y `DIAG_TURBO`.
+- **Coste** (Flycast, -DDIAG_MS, medias por medio segundo de s 200 a 2900; Flycast no emula el relleno del PVR): PALM
+  dib 20,77 -> 20,74 ms y logica 2,76 -> 2,77 ms; LAKE dib 19,02 -> 18,88 y logica 3,04 -> 3,16 (dentro de la variacion
+  entre tandas). Medido aparte: `boost_paso` 1,0-1,2 us por paso (7 us con la barra llena, cuando mira la zona y el
+  pasillo cada dos pasos), el HUD 37-44 us por cuadro y `coche_paso` en vuelo 93-110 us frente a 213-236 us en el suelo
+  (en el aire no corre la fisica). Ronda 2 (LAKE, mismas medidas): dib 18,84 ms (18,88 en la ronda 1; 19,02 antes) y
+  logica 3,21 (3,16; 3,04); `boost_paso` 2,2 us de media (con la barra llena mira ademas la reserva: un bucle por el
+  trafico), el HUD 37 us y `coche_paso` 235 us en el suelo y 111 en vuelo. El apoyo solo se mira en el aire.
+- **RAM** (binario de entrega, Flycast): libre al arrancar **469K** (479K antes): 9,5 KB de codigo (.text + 9468 B,
+  .bss + 384 B) y SALTO.DAT (672 B). "VOZ: VOCES.DAT, 35 muestras", sin "Out of memory". VRAM: 4 KB del rotulo, solo con
+  el Firebird cargado. Ronda 2: .text + 2892 B mas (872516) y la RAM libre al arrancar sigue en **469K**.
+- **Regenerar**: `cd tools && python3 -I conv_stl_coche.py <kitt.stl> <salida> --ficha 12 --donante <datos del Mod de
+  antes>` (COCHE12.DAT 468.672 B y COCHE12L.DAT 404.256 B: 4 KB mas cada uno) y `python3 -I salto_zonas.py <datos> <salida>
+  [--jobs 4] [--informe] [--png DIR]` (SALTO.DAT; unos 2,5 min con cuatro trabajos). No esta en tools/regenera.py ni en
+  el programa de Windows: se llama a mano, como el coche.
+- **Pruebas de anfitrion** (tools/pruebas: 55 en verde, 5 saltadas; en la ronda 2 test_apoyo, el techo como suelo
+  paso a paso; test_sobre, la caida sobre un vehiculo con el orden del juego, tambien a 150 m/s de diferencia sobre
+  un coche de 1,32 m: ni se lo salta ni se hunde y un golpe solo mete lo de un paso; test_aceleron, la ley del
+  aceleron y el despegue; y las banderas 16 / 32 con sus `--sin-`): test_boost.py (comun/boost.c compilado con gcc por
+  tools/c/prueba_boost.c: la barra, la ley, la parabola, el vuelo paso a paso con y sin golpe, SALTO.DAT leido en C
+  frente a salto_zonas.cabe con 3000 consultas y ficheros rotos, la calzada), test_salto_zonas.py (etapa sintetica:
+  recta, curva, portico de una viga de 10 cm entre dos puntos de la ruta, resplandor translucido que no cuenta, senal
+  translucida que si, puente alto, tunel, copa de arbol en un cartel, calzada estrecha; con OR2_SALTO=<datos>, las 30
+  etapas, ninguna zona en un tunel iluminado de LAMPARAS.DAT y el fichero repetido byte a byte) y test_stl_coche.py
+  (la bandera 16, la cola de 12 palabras con el rotulo, `--sin-salto` y el rotulo).
+- **Verificado SOLO en Flycast, ronda 2** (por registro): caida sobre el autobus y sobre el remolque del 43 (de lado
+  y en la vista 2); salto tarde contra los dos (golpe normal); salto limpio sin cambios; retirada del apoyo forzada
+  por tiempo y por fin de zona, y la reserva que lo evita; tiempo agotado en el aire; muro al aterrizar a cada lado;
+  ultimo despegue antes de la bifurcacion a cada lado en LAKE y CAST y antes de la meta en TULI; aceleron del
+  Firebird en OutRun y en INFARTO, y aceleron seguido de salto a 395 km/h; por el menu real con el mando (binario de
+  prueba): pausa en el aire y VOLVER, REINTENTAR y ABANDONAR en el aire, y un Ferrari despues. El taxi, igual que
+  antes: la traza del turbo paso a paso (velocidad, tope y aceleracion) identica a la de 2b5a4ae (673 lineas seguidas)
+  y a la de de665aa (603 pasos comunes, 0 distintos; las lineas que faltan son las que corta la consola serie), y un
+  Ferrari con `-DDIAG_SUELO_RUEDAS`, 124 lineas de 124 iguales a de665aa.
+- **Verificado SOLO en Flycast** (guiones en el cuaderno de la tanda; capturas congeladas con marca): la barra vacia, a
+  medias, llena con el rotulo y llena sin permiso; saltos sobre el autobus (cima 4,00: holgura 0,80 m vista de lado) en
+  las vistas 2, 1 y 0 y sobre el camion con remolque 43 en OUTRUN2SP (cima 5,21; a 292 km/h, 0,78 m sobre el remolque
+  en el paso mas cercano); de noche en LASV; sin permiso en curva, en el tunel de SNOW y ante los porticos de INDU;
+  salto tarde contra el autobus y contra el remolque (golpe en el aire a 2,76 y 1,56 m) y caida sobre los dos; INFARTO
+  y CONTRARRELOJ con el Firebird y OutRun con un Ferrari, sin barra ("BOOST: no"); por el menu real con el Firebird
+  elegido y el mando (teclas): la bocina con la barra sin llenar, "aqui no" sin permiso y el despegue a 103 km/h en
+  PALM. Velocidad: 109,11 m/s al despegar y 109,11 al tocar (249,0 km/h del velocimetro; 249,2 dos pasos despues y
+  257,1 un segundo despues, con el gas pisado); 128,09 / 128,09 m/s (292,3 km/h; 292,4 y 297,5). Una voz de susto por
+  autobus sobrevolado.
+- **No resuelto / no verificado**: consola real y otros emuladores; el sonido (Flycast sin audio: los efectos elegidos
+  por lo que son, no de oido); la vibracion del aterrizaje; la chispa del golpe en el aire sale en la calzada, no a
+  la altura del coche; las disposiciones B, C, E y F (el boton B) solo por lectura del codigo; 16:9 y PAL; las etapas
+  una a una (saltos hechos en PALM, LAKE, CAST, TULI y LASV; las zonas de las demas salen de la herramienta); el
+  arbol de los cursos seguidos (290 / 291: mismas etapas). En GHOS, CAPE, MAYA, AMAZ y FORE casi no hay donde saltar.
+  Ronda 2: la retirada del apoyo a medio vuelo acaba en el golpe normal con su separacion de golpe (residual:
+  arriba); las 10 caidas seguidas con la reserva sin ninguna retirada que pidio la revision NO se corrieron (hay 5
+  caidas medidas, 2 sobre el autobus y 3 sobre el remolque, sin retirada; solo la ultima con la reserva ya puesta; y
+  el caso del final de zona, denegado);
+  golpe en el aire seguido de grua, solo por lectura (la fase 2 baja la altura cada paso tambien con la grua); el
+  aceleron en Contrarreloj, COAST 2 COAST y OUTRUN2SP, por lectura (es el mismo coche_paso); el taxi tras salir de un
+  salto por el menu (se hizo con un Ferrari); el salto y el aceleron con el binario de entrega: por el menu real con
+  teclas (licencia nueva, truco ENTIRETY, OUTRUN, el Firebird) arranca con 469K libres, "VOZ: VOCES.DAT, 35 muestras",
+  sin "Out of memory", KIT1 con las banderas 3e, la barra sube con los derrapes y el aceleron queda preparado (301 /
+  400 km/h), pero conduciendo a ciegas con teclas la barra no llega a llenarse antes de que se acabe el tiempo (el
+  mejor guion carga un 1,8 % por segundo): el salto por el menu real con el mando se hizo con el binario de prueba
+  que llena la barra sola, y el aceleron con el guion del piloto.

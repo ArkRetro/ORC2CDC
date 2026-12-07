@@ -72,6 +72,23 @@ void turbo_taxi_corta(turbo_taxi_t *t)
     t->chispa_t = 0.0f;
 }
 
+void turbo_taxi_suelta(turbo_taxi_t *t)
+{
+    if (!t) return;
+    t->chispa_t = 0.0f;
+    t->acel = 0.0f;
+    if (t->estado == 2) {                   /* empujando: a la caida desde su principio */
+        t->estado = 3;
+        t->t = 0.0f;
+        t->tope = t->objetivo;
+    } else if (t->estado < 2) {             /* escuchando la secuencia: se olvida */
+        t->estado = 0;
+        t->paso = 0;
+        t->t = 0.0f;
+        t->t_freno = 0.0f;
+    }
+}
+
 void turbo_taxi_paso(turbo_taxi_t *t, float gas, float freno, float velocidad, float dt)
 {
     if (!t) return;
