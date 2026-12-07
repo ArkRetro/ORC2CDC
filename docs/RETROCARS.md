@@ -1,0 +1,72 @@
+# OutRun RetroCars (el Mod)
+
+Producto de la rama `rev-1.0` (integracion en `mod-integra`). Es el port de OutRun 2006 Coast 2 Coast a Dreamcast con
+coches anadidos: el taxi de Crazy Taxi en la ficha 7 y el Pontiac Firebird (el coche fantastico) en la ficha 12, la del
+550 Barchetta. La version Clasica (ramas `integra` / `rev-1.1`, "OUTRUN DC") no lleva nada de esto.
+
+Los datos del juego no estan en el repositorio: el GDI se genera con `tools/mkgdi.py` a partir de los datos extraidos y
+de los ficheros que regeneran las herramientas de abajo. Todo lo verificado lo esta en Flycast salvo que se diga otra
+cosa; en consola real no se ha medido nada de lo que sigue.
+
+## Pontiac Firebird (ficha 12)
+
+Nombre en los menus: PONTIAC FIREBIRD. Siempre negro (el cambio de color esta desactivado). Matricula trasera KNIGHT con
+BLOSTE en lugar del estado. Se compra en el Salon como el coche al que sustituye.
+
+- **Modelo**: carroceria a escala 1,84 x 1,27 x 4,87 m, ruedas del 550, escaner rojo del morro animado (8 columnas, ida
+  y vuelta en 0,9 s), pilotos traseros con lamas negras horizontales, cristales ahumados translucidos, habitaculo con
+  asientos de respaldo alto, consola, salpicadero iluminado y volante de yugo; conductor y acompanante con las
+  animaciones de coche cerrado (en la meta siguen sentados). Vista interior propia (vista 1).
+- **Luces**: brillo de los emisores de los tuneles sobre la carroceria, faros, pilotos y freno como el resto de coches.
+- **Musica**: tarjeta KNIGHT RIDER en la radio (no se elige sola).
+- **Aceleron** (todos los modos, como el taxi): mantener el freno 1 segundo seguido y despues acelerar. Empuja hasta 400
+  km/h de velocimetro en unos 3 s, lo mantiene hasta los 6 s y luego la punta baja poco a poco hasta la normal (301
+  km/h). Al arrancar, chispas en las ruedas traseras. Un golpe lo corta.
+- **Turbo boost** (solo en el modo OutRun):
+  - la barra, encima del velocimetro, se llena derrapando (6 a 9 s de derrape acumulado segun lo abierto); no baja sola,
+    se conserva entre etapas y tras un choque y empieza vacia en cada carrera;
+  - llena, aparece "TURBO BOOST"; X salta (B en las disposiciones de mando que ya usan X). Con la barra sin llenar X
+    sigue siendo la bocina. Si el rotulo sale atenuado, en ese punto no se puede saltar;
+  - solo se salta si todo el vuelo cabe en una recta con calzada ancha, sin tunel, sin nada por encima (puentes,
+    porticos, copas de arboles), sin bifurcacion ni meta: las zonas se precalculan en SALTO.DAT (22,9 % de la pista;
+    casi nada en GHOS, CAPE, MAYA, AMAZ y FORE);
+  - la cima deja los bajos del coche 0,80 m sobre el techo del vehiculo de trafico mas alto de la carrera (4,00 m con el
+    autobus; 5,21 m en OUTRUN2SP, con el remolque del camion 43). Vuelo de 1,4 a 1,6 s;
+  - la velocidad del despegue se conserva en el aire y al tocar; el gas y el freno no actuan en el aire y el coche sigue
+    el eje de la carretera (el volante lo mueve poco, dentro de la calzada);
+  - pasa limpio por encima del trafico; si salta tarde y lo alcanza por debajo del techo, golpe normal; si cae encima de
+    un vehiculo, se apoya en su techo sin perder velocidad y baja al librarlo (2 s como mucho);
+  - al tocar la calzada: chispas en las cuatro ruedas, golpe de camara, de suspension y sonido (Rev 2.15.23);
+  - el aceleron deja de empujar al despegar: el vuelo lleva la velocidad de ese instante.
+
+Detalle tecnico, medidas y lo no verificado: `docs/PARIDAD.md`, secciones "Pontiac Firebird", "Tarjeta KNIGHT RIDER",
+"Turbo boost: el salto del Firebird" y "Turbo boost: el impacto del aterrizaje".
+
+## Regenerar los datos del Firebird
+
+Desde `tools/`, con Python en modo aislado (`-I`) porque leen datos extraidos. `<stl>` es el modelo 3D de partida (no
+esta en el repositorio), `<donante>` la carpeta de datos del Mod anterior al Firebird y `<datos>` la carpeta de datos
+actual del Mod; cada orden escribe en una carpeta de salida distinta de la de entrada.
+
+```
+python3 -I conv_stl_coche.py <stl> <salida> --ficha 12 --donante <donante>
+python3 -I menu_coche.py <donante>/MENU.DAT <salida> --ficha 12 --nombre "PONTIAC FIREBIRD" --color-fijo
+python3 -I salon_coche.py <donante>/SALON.DAT <salida> --nombre "PONTIAC FIREBIRD" --sin-colores
+python3 -I menu_tema.py <MENU.DAT de entrada> <salida> --cancion <mp3>      # (la ultima sobre MENU.DAT)
+python3 -I salto_zonas.py <datos> <salida> --jobs 4 [--informe] [--png DIR]
+```
+
+`conv_stl_coche.py` pone por defecto las banderas del salto (16) y del aceleron (32) en el bloque KIT1 del coche;
+`--sin-salto` y `--sin-aceleron` dan los ficheros anteriores byte a byte. La ficha 7 (el taxi) no se regenera nunca.
+
+## Revisiones
+
+| Revision | Cambios |
+|---|---|
+| 2.15.20 | Firebird: cristales ahumados, pilotos de lamas, interior y vista interior nuevos; anillo de musica de 992 KB (RAM libre al arrancar 487K) |
+| 2.15.21 | Firebird: ocupantes adelantados (el respaldo los tapa) con animaciones de coche cerrado e interior mas realista (479K) |
+| 2.15.22 | Firebird: turbo boost (barra, salto, SALTO.DAT), apoyo en el techo del trafico y aceleron del taxi (469K) |
+| 2.15.23 | Firebird: impacto del aterrizaje del salto (chispas, camara, suspension, sonido) |
+
+Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
+registro de arranque.
