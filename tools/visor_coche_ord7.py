@@ -1,0 +1,113 @@
+"""Visor ortográfico de diagnóstico de coches ORD7 en reposo."""
+import argparse
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from conv_stl_coche import lee_ord7
+import vq
+
+
+def textures(model):
+    result = []
+    for w, h, flags, _, offset, size in model['tex']:
+        data = model['blob'][offset:offset + size]
+        fmt = flags & 255
+        if flags & 0x100:
+            count = ((flags >> 16) & 255) + 1
+            indices = w * h // 4
+            if flags & 0x200:
+                prefix = 1 + (indices - 1) // 3
+                start = 8 * count + prefix
+                data = data[:8 * count] + data[start:start + indices]
+            pixels = vq.decodifica(data, w, h, fmt, count)
+        else:
+            pixels = vq.decodifica16(data[-2*w*h:] if flags & 0x200 else data, w, h, fmt)
+        result.append(pixels)
+    return result
+
+
+def view(model, images, yaw, elevation):
+    width, height = 480, 260
+    color = np.full((height, width, 3), [52, 59, 65], dtype=np.uint8)
+    depth = np.full((height, width), -np.inf)
+    yaw, elevation = np.radians([yaw, elevation])
+    right = np.array([np.cos(yaw), 0, -np.sin(yaw)])
+    eye = np.array([np.sin(yaw)*np.cos(elevation), np.sin(elevation),
+                    np.cos(yaw)*np.cos(elevation)])
+    up = np.cross(eye, right)
+    vs = model['v']
+    for k, record in enumerate(model['mall']):
+        first, count, texture, node = record[4:]
+        piece = (node >> 8) & 255
+        if model['grp'].get(k, 0) in (2, 3, 4, 6, 8):
+            continue
+        chunk = vs[first:first + count]
+        points = np.column_stack([chunk[c] for c in ('x','y','z')])
+        if 0 < piece < 12:
+            points += model['pz'][piece, :3]
+        points -= [0, .64, 0]
+        xy = np.column_stack([width/2 + points @ right * 94, height/2 - points @ up * 94])
+        z = points @ eye
+        uv = np.column_stack([chunk['u'], chunk['v']])
+        argb = chunk['c']
+        rgba = np.column_stack([(argb >> shift) & 255 for shift in (16,8,0,24)])
+        spec = model['esp'].get(k)
+        if spec and spec[0] == 2:
+            packed = model['vd'][spec[3]:spec[3]+count]
+            normals = np.column_stack([(packed >> shift).astype('uint8').view('int8') for shift in (0,8,16)]) / -127.
+            uv = np.column_stack([.5 + .5*(normals @ right), .5 - .5*(normals @ up)])
+        for j in range(count - 2):
+            tri = slice(j, j+3)
+            a,b,c = xy[tri]
+            lo = np.maximum(0, np.floor(xy[tri].min(0)).astype(int))
+            hi = np.minimum([width-1,height-1], np.ceil(xy[tri].max(0)).astype(int))
+            if np.any(hi < lo):
+                continue
+            v, w = b-a, c-a
+            det = v[0]*w[1] - v[1]*w[0]
+            if abs(det) < 1e-5:
+                continue
+            sx = slice(lo[0],hi[0]+1)
+            sy = slice(lo[1],hi[1]+1)
+            y,x = np.mgrid[sy,sx]
+            dx,dy = x+.5-a[0], y+.5-a[1]
+            t = (dx*w[1]-dy*w[0])/det
+            u = (v[0]*dy-v[1]*dx)/det
+            weights = np.stack([1-t-u,t,u],axis=-1)
+            dst = weights @ z[tri]
+            mask = (weights.min(axis=-1)>=0) & (dst>=depth[sy,sx])
+            if not mask.any():
+                continue
+            pixel = weights[mask] @ rgba[tri]
+            if texture >= 0:
+                tex = images[texture]
+                st = (weights[mask] @ uv[tri]) % 1
+                pixel *= tex[(st[:,1]*tex.shape[0]).astype(int),(st[:,0]*tex.shape[1]).astype(int)]/255.
+            alpha = pixel[:,3:4]/255.
+            color[sy,sx][mask] = alpha*pixel[:,:3]+(1-alpha)*color[sy,sx][mask]
+            depth[sy,sx][mask] = np.where(alpha[:,0]>=.99,dst[mask],depth[sy,sx][mask])
+    return Image.fromarray(color)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('model', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    model = lee_ord7(args.model)
+    images = textures(model)
+    angles = [('Frontal',180,0),('Trasera',0,0),('Perfil',90,0),('Perfil opuesto',-90,0),
+              ('Tres cuartos frontal',140,15),('Tres cuartos trasero',35,15),('Superior',90,90)]
+    sheet = Image.new('RGB',(960,1136),'#343b41')
+    draw = ImageDraw.Draw(sheet)
+    for i,(name,yaw,pitch) in enumerate(angles):
+        x,y = i%2*480,i//2*284
+        sheet.paste(view(model,images,yaw,pitch),(x,y+20))
+        draw.text((x+10,y+5),name, fill='white')
+    sheet.save(args.output)
+
+
+if __name__ == '__main__':
+    main()

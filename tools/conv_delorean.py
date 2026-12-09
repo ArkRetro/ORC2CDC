@@ -1,0 +1,165 @@
+"""Exportación geométrica de diagnóstico del STL montado R2 a ORD7.
+
+Uso: python tools/conv_delorean.py DeLorean_montado_R2.stl COCHE10.DAT salida/
+Requiere numpy, scipy y fast-simplification. El donante aporta parámetros de
+animación. La carrocería, el interior, las cuatro ruedas y los volúmenes salen del STL.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import struct
+
+import fast_simplification
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+import delorean_atlas
+import conv_coche
+import conv_stl_coche as native
+import stl_malla as mesh
+
+
+# Identificadores de componentes conexos del STL R2, ordenados por su primer
+# vértice en orden lexicográfico. Cada rueda tiene su propio eje en ANI1.
+WHEELS = {4: 8, 22: 9, 3: 10, 21: 11}
+BUDGET = [1750, 900, 280, 280, 280, 80, 80, 90, 150, 500, 60, 170,
+          140, 50, 80, 80, 32, 170, 280, 80, 80, 280, 280]
+SOURCE_HASH = '305382c6c37998a7c70624bb3a3e4ed30c52fdfafab8e27672213dfdf407da7d'
+
+
+def parts(path):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != SOURCE_HASH:
+        raise ValueError("Este perfil de componentes corresponde al STL R2 suministrado")
+    vertices, faces = mesh.suelda(mesh.lee_stl(path))
+    graph = coo_matrix((np.ones(faces.size, bool),
+                        (faces.ravel(), faces[:, [1, 2, 0]].ravel())),
+                       shape=(len(vertices), len(vertices)))
+    count, labels = connected_components(graph, directed=False)
+    if count != len(BUDGET):
+        raise ValueError(f"Se esperaban 23 componentes, encontrados {count}")
+    face_labels = labels[faces[:, 0]]
+    return [mesh.compacta(vertices, faces[face_labels == i]) for i in range(count)]
+
+
+def plate(model):
+    """Placa personalizada. Crear el atlas sin copiar píxeles de la referencia."""
+    from PIL import Image, ImageDraw, ImageFont
+    scale = 4
+    image = Image.new("RGBA", (256 * scale, 128 * scale), "#e8e7df")
+    draw = ImageDraw.Draw(image)
+    def label(text, y, height, color, width):
+        font = ImageFont.truetype("DejaVuSansCondensed-Bold.ttf", height * scale)
+        left, top, right, bottom = font.getbbox(text)
+        mask = Image.new("L", (right - left, bottom - top))
+        ImageDraw.Draw(mask).text((-left, -top), text, font=font, fill=255)
+        mask = mask.resize((width * scale, height * scale), Image.Resampling.LANCZOS)
+        image.paste(color, ((256 - width) * scale // 2, y * scale), mask)
+    draw.ellipse((111*scale, 5*scale, 145*scale, 39*scale), fill="#e39328")
+    label("CALIFORNIA", 11, 16, "#932c24", 134)
+    label("BLOSTETIME", 44, 58, "#162a50", 228)
+    rgba = np.asarray(image.resize((128, 64), Image.Resampling.LANCZOS))
+    texture = model.textura_rgba("BLOSTETIME", rgba, 0, 1)
+    # Hueco central medido en el STL, por encima del paragolpes trasero.
+    native._cuad(model, 0, texture,
+                 [(-.1525, .61, 2.024), (.1525, .61, 2.024),
+                  (.1525, .4575, 2.024), (-.1525, .4575, 2.024)],
+                 0xffffffff, [(0, 0), (1, 0), (1, 1), (0, 1)])
+
+
+def export(source, donor, ratio):
+    model = native.Sal()
+    env_index = next(donor['mall'][k][6] for k, spec in donor['esp'].items()
+                     if spec[0] == 2 and spec[1] >= 0 and donor['mall'][k][6] >= 0)
+    w, h, fmt, render_list, offset, size = donor['tex'][env_index]
+    environment = model.textura("entorno", w, h, fmt, render_list,
+                                donor['blob'][offset:offset + size])
+    pivots = np.zeros_like(donor['pz'])
+    body, wheels = [], []
+    for i, (vertices, faces) in enumerate(source):
+        # El STL tiene el morro en +Z, el motor en -Z. Conservar el lado del
+        # volante. El cambio de base invierte la orientación de las caras.
+        v = vertices * [1, 1, -1]
+        f = np.ascontiguousarray(faces[:, ::-1], dtype=np.int32)
+        low, high = v.min(axis=0), v.max(axis=0)
+        center = (low + high) / 2
+        tile = 64 if i in (0, 1) else 32
+        textured = i in (0, 1, 2, 18, 3, 4, 21, 22, 9, 12)
+        texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
+        target = int(BUDGET[i] * ratio)
+        if len(f) > target:
+            v, f = fast_simplification.simplify(v, f, target_count=target)
+        if len(f) > 2 * target:
+            v, f, _ = mesh.simplifica(v, f, np.zeros(len(f), int), target)
+        piece = WHEELS.get(i, 0)
+        if i in WHEELS:
+            pivots[piece, :3] = pivots[piece - 4, :3] = center
+            wheels.append((*center, (high[1] - low[1]) / 2, (high[0] - low[0]) / 2))
+            v -= center
+        else:
+            body.append((v, f))
+        normals, _ = mesh.normales_cara(v, f)
+        centers = v[f].mean(axis=1)
+        materials = np.zeros(len(f), int)
+        if i in (2, 18):
+            materials[(centers[:, 1] < .81) & (np.abs(normals[:, 0]) > .75)] = 1
+        if i == 1:
+            materials[(centers[:, 2] < -1.0) & (normals[:, 1] > .82)] = 1
+        if piece:
+            radius = np.linalg.norm(centers[:, 1:], axis=1)
+            materials[:] = 2
+            materials[radius < .197] = 3
+        if i in (11, 17):
+            materials[:] = 4
+        if i == 12:
+            materials[:] = 2
+        axis = np.argmax(abs(normals), axis=1)
+        sides = 2*axis + (normals[np.arange(len(f)),axis] > 0).astype(int)
+        groups = materials*6 + (sides if textured else 0)
+        for key in np.unique(groups):
+            mat, side = divmod(key,6)
+            group = f[groups == key]
+            triangles, mapping, normals = mesh.normales(v, group, np.zeros(len(group), int))
+            luminance = np.clip(.62 + .38 * (normals @ native.LUZ), .25, 1)
+            shade = np.rint(luminance * [145, 190, 43, 170, 105][mat]).astype('uint32')
+            colors = 0xff000000 | shade * 0x010101
+            for strip in mesh.tiras(triangles):
+                points = v[mapping[strip]]
+                if mat == 1:
+                    model.malla(0, environment, points, 0xff707070, pieza=piece,
+                                esp=(2, 0, 0), N=normals[strip])
+                elif textured:
+                    absolute = points + center if piece else points
+                    uv = delorean_atlas.uv(absolute, low, high, side, tile)
+                    model.malla(0, texture, points, 0xffffffff, uv=uv, pieza=piece)
+                else:
+                    model.malla(0, -1, points, colors[strip], pieza=piece)
+    plate(model)
+    bv, bf = native.junta(body)
+    shadows = native.volumenes(bv, wheels, F=bf)
+    ghosts = native.volumenes(bv, wheels, F=bf, solape=0)
+    head = struct.pack('<I6f', *donor['ani'])
+    ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
+    data, stats = model.bytes([[0xffaaaaaa] * 8], conv_coche.bloque_svl(shadows), ani,
+                              conv_coche.fantasma(ghosts)[0])
+    return data, stats
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('stl', 'donante', 'salida'):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    args.salida.mkdir(parents=True, exist_ok=True)
+    if args.donante.resolve().parent == args.salida.resolve():
+        parser.error("Se requiere una salida distinta del directorio donante")
+    source = parts(args.stl)
+    donor = native.lee_ord7(args.donante)
+    for name, ratio in [('COCHE10.DAT', 1.0), ('COCHE10L.DAT', 0.60)]:
+        data, stats = export(source, donor, ratio)
+        (args.salida / name).write_bytes(data)
+        print(name, len(data), stats)
+
+
+if __name__ == '__main__':
+    main()
