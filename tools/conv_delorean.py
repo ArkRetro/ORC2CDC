@@ -193,8 +193,8 @@ def export(source, donor, ratio):
                     model.malla(0, texture, points, 0xffffffff, uv=uv, pieza=piece)
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
-    delorean_panels.emit(model)
-    delorean_panels.finish(model)
+    delorean_panels.emit(model, environment)
+    delorean_panels.finish(model, environment)
     exterior.rear_ducts(model)
     exterior.windshield(model)
     plate(model)

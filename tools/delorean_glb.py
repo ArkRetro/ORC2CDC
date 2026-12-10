@@ -51,35 +51,46 @@ def export(source, output):
         rgb = color[:,:3]
         color[:,:3] = np.where(rgb <= .04045,rgb/12.92,((rgb+.055)/1.055)**2.4)
         spec = car['esp'].get(k)
-        if spec and spec[0] == 2:
+        steel = bool(spec and spec[0] == 2)
+        normals = None
+        if steel:
             packed = car['vd'][spec[3]:spec[3]+count]
-            n = np.column_stack([(packed >> shift).astype('uint8').view('int8') for shift in (0,8,16)]) / -127.
-            uv = np.column_stack((.5+.5*n[:,0], .5-.5*n[:,1]))
+            normals = np.column_stack([(packed >> shift).astype('uint8').view('int8')
+                                       for shift in (0,8,16)]) / -127.
+            normals /= np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-8)
         tri = np.arange(count-2)[:,None] + np.arange(3)
         tri[1::2] = tri[1::2,::-1]
         a,b,c = pos[tri].transpose(1,0,2)
         tri = tri[np.any(np.cross(b-a,c-a) != 0,axis=1)]
         if len(tri):
-            groups[((node>>8)&255, texture, color[:,3].min()<1)].append((pos,uv,color,tri))
+            if steel:
+                a,b,c = pos[tri].transpose(1,0,2)
+                inward = (np.cross(b-a,c-a)*normals[tri].sum(1)).sum(1)<0
+                tri[inward]=tri[inward,::-1]
+            groups[((node>>8)&255,texture,color[:,3].min()<1,steel)].append((pos,uv,color,tri,normals))
 
     by_piece = defaultdict(list)
     materials = {}
-    for (piece, texture, alpha), strips in groups.items():
-        key = texture,alpha
+    for (piece, texture, alpha, steel), strips in groups.items():
+        key = texture,alpha,steel
         if key not in materials:
             pbr = dict(metallicFactor=0, roughnessFactor=1)
-            if texture >= 0:
+            if steel:
+                pbr.update(metallicFactor=.86,roughnessFactor=.34)
+            elif texture >= 0:
                 pbr["baseColorTexture"] = dict(index=texture)
             materials[key] = len(doc["materials"])
             doc["materials"].append(dict(pbrMetallicRoughness=pbr,doubleSided=True,
                                          alphaMode="BLEND" if alpha else "OPAQUE",
-                                         extensions={"KHR_materials_unlit":{}}))
-        pos,uv,col,tri = zip(*strips)
+                                         **({"name":"Acero inoxidable satinado"} if steel else {"extensions":{"KHR_materials_unlit":{}}})))
+        pos,uv,col,tri,normals = zip(*strips)
         start = np.cumsum([0]+[len(v) for v in pos[:-1]])
         indices = np.concatenate([t+base for t,base in zip(tri,start)]).ravel().astype('<u4')
         attrs = dict(POSITION=accessor(np.vstack(pos).astype('<f4'),'VEC3',5126,True),
                      TEXCOORD_0=accessor(np.vstack(uv).astype('<f4'),'VEC2',5126),
                      COLOR_0=accessor(np.vstack(col).astype('<f4'),'VEC4',5126))
+        if steel:
+            attrs["NORMAL"]=accessor(np.vstack(normals).astype('<f4'),'VEC3',5126)
         by_piece[piece].append(dict(attributes=attrs, material=materials[key],
                                     indices=accessor(indices,'SCALAR',5125)))
     for piece, primitives in by_piece.items():

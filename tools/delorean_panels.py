@@ -27,7 +27,7 @@ def replaces(points):
     return flank|sill|roof
 
 
-def emit(model):
+def emit(model, steel):
     stations=list(STATIONS[:,0])+[-.655,-.646,.619,.628]
     for axle,radius in AXLES:
         stations.extend(axle+radius*np.cos(np.linspace(0,np.pi,19)))
@@ -55,6 +55,14 @@ def emit(model):
               line(side,top+.001,.137)]
         # El hombro y la chapa vertical reciben diferente luz en la foto diurna.
         tones=[(54,73),(111,145),(45,51),(146,151),(151,178),(178,193),(193,182)]
+        # Inclinaciones de cada borde del pliegue. La normal depende de la
+        # sección de chapa, incluso donde un arco recorta la tira a altura cero.
+        slopes=(0,.025,.025,.05,.12,.33,.78,3.8)
+        dz=np.gradient(width,z)
+        normals=[]
+        for slope in slopes:
+            n=np.column_stack((np.full(len(z),side),np.full(len(z),slope),-dz))
+            normals.append(n/np.linalg.norm(n,axis=1,keepdims=True))
         for band,(low,high) in enumerate(tones):
             # Cortar una tira larga sólo en los cambios de material.
             factors=np.ones(len(z)-1)
@@ -66,7 +74,11 @@ def emit(model):
             for a,b in zip(cuts,cuts[1:]):
                 points=np.stack((rows[band][a:b+1],rows[band+1][a:b+1]),axis=1).reshape(-1,3)
                 shades=np.tile([low,high],b-a+1)*factors[a]
-                model.malla(0,-1,points,0xff000000|shades.astype('uint32')*0x010101)
+                if band in (1,3,4,5,6) and factors[a]==1:
+                    n=np.stack((normals[band][a:b+1],normals[band+1][a:b+1]),axis=1).reshape(-1,3)
+                    model.malla(0,steel,points,0xffcecece,esp=(2,0,0),N=n)
+                else:
+                    model.malla(0,-1,points,0xff000000|shades.astype('uint32')*0x010101)
         # Labio del arco con retorno hacia el interior del guardabarros.
         for axle,radius in AXLES:
             theta=np.linspace(0,np.pi,19)
@@ -101,7 +113,7 @@ def emit(model):
                         0xff000000|shade*0x010101)
 
 
-def finish(model):
+def finish(model, steel):
     # Dos quiebros bajo las puertas mantienen recto el estribo entre los arcos.
     # El retorno inferior oculta las paredes interiores del ensamblaje impreso.
     for side in (-1,1):
@@ -122,4 +134,11 @@ def finish(model):
             for z,y,width in zip(zvals,center_y,span):
                 for f in (a,b):
                     strip.append((side*f*width,y-.026*f*f,z))
-            model.malla(0,-1,strip,0xff000000|color*0x010101)
+            if color in (78,120):
+                model.malla(0,-1,strip,0xff000000|color*0x010101)
+            else:
+                normals=[(side*.052*f/width,1.,-slope)
+                         for width,slope in zip(span,np.gradient(center_y,zvals)) for f in (a,b)]
+                n=np.array(normals)
+                model.malla(0,steel,strip,0xffcecece,esp=(2,0,0),
+                            N=n/np.linalg.norm(n,axis=1,keepdims=True))

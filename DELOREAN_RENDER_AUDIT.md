@@ -21,3 +21,9 @@ El reactor de esta revisión se obtuvo intersectando la malla original con plano
 Se sustituyó la chapa lateral simplificada del STL por secciones transversales con una línea de cintura continua y pasos de rueda concéntricos a los pivotes. La separación de las puertas corta la moldura y los estribos tienen un retorno inferior propio. Las dos mitades del techo siguen el ancho del marco del parabrisas. Esta interpretación regulariza el acero visible en las fotos y conserva la batalla y los centros de rueda del modelo R2.
 
 La cubierta trasera usa tiras independientes para el travesaño y los conductos. La tapa debajo de ellos tiene sus propios planos. Así se elimina la interpolación diagonal que unía cada tubo con el fondo. El relieve pequeño procede de la proyección superior del STL. El mazo lateral y la corredera del cristal tienen contornos independientes. La simplificación de herrajes, juntas y cableado sigue siendo visible a corta distancia.
+
+## Acero satinado de la carrocería
+
+Las tiras de acero de puertas, aletas y techo usan el material especular CEX2 tipo 2 disponible en el motor. Las normales siguen la curvatura longitudinal y la inclinación de cada sección. La moldura de goma, las juntas, el mazo exterior y los paragolpes conservan sus propios acabados. El capó comparte el mapa de reflejos. El mapa de reserva RGB565 tiene una franja clara de transición suave. En carrera, el motor puede usar el mapa de entorno de la etapa.
+
+Se compararon las tiras de vértices y sus nodos con la revisión de paneles. Las coordenadas coinciden en ambos niveles de detalle. Hay 36 tiras reflectantes adicionales por modelo. El GLB lleva normales explícitas y un material de acero PBR para poder evaluar el cambio al girarlo. La iluminación del render de estudio difiere de la de Flycast.

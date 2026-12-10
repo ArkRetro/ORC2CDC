@@ -175,8 +175,10 @@ def satin_map(model):
     # Reflejo ancho sobre metal cepillado. El mapa se consulta con las normales
     # CEX2 del panel. Una base luminosa mantiene legibles las puertas a la sombra.
     y, x = np.mgrid[-1:1:64j,-1:1:64j]
-    radius = np.sqrt(x*x+y*y)
-    value = 149 + 37*np.exp(-((radius-.53)/.28)**2) + 12*(1-radius)
+    horizon = y+.16*x
+    value = (155+26*np.tanh(-horizon/.4)
+             +57*np.exp(-((horizon+.18)/.27)**2)
+             -18*np.exp(-((horizon-.37)/.26)**2))
     rgba = np.full((64,64,4), 255, np.uint8)
     rgba[:,:,:3] = np.clip(value[:,:,None] + np.array([-1,0,1]),0,255)
     return model.textura_rgba('acero satinado',rgba,0,1)
