@@ -13,3 +13,5 @@ La revisión estilizada para inspección se encuentra en /workspace/retrocars/de
 La revisión de acero conserva la geometría aprobada y está en /workspace/retrocars/delorean/revision-acero. El diagnóstico de Flycast cargó el normal y el ligero y llegó a la salida en PALM con 815 K de RAM libre. Los modelos requieren 488544 y 384800 bytes del bloque fijo de 507904 bytes. El GDI destinado a revisión conserva el ejecutable original del usuario.
 
 El habitáculo de la ficha 10 está en /workspace/retrocars/delorean/revision-cabina-detalle. El volante usa su pivote ANI1 y la columna forma parte del salpicadero. Los moldurados, los mazos de cables y la caja de la consola tienen geometría propia. Los instrumentos, el teclado y el panel superior comparten un atlas VQ de 512 × 512. Las fechas y las luces son estáticas. tools/delorean_camara.py sitúa el ojo del conductor del modelo 11 en la copia de PARAM.DAT que acompaña al disco de esta revisión.
+
+En la revisión privada parabrisas-limpio se retiró la regleta de pilotos que se proyectaba sobre el cristal. La ficha 10 normal y ligera se generan sin esa pieza.

@@ -65,13 +65,6 @@ def instruments(model):
             x,y=318+i*24,119+j*23
             d.rectangle((x,y,x+18,y+16),fill='#75776c',outline='#aaa99e')
             label(x+9,y+8,'123456789*0#'[3*j+i],13,'#161b18',True)
-    bezel((0,325,500,378))
-    for i in range(14):
-        x=10+i*34
-        color=('#e39742','#f18431','#ef4e36','#bb3329')[min(i//3,3)]
-        if i<9:d.rounded_rectangle((x,333,x+26,358),3,fill=color,outline='#c6a37a',width=2)
-        else:d.ellipse((x,332,x+26,358),fill=color,outline='#827469',width=2)
-        label(x+13,368,str(i+1).zfill(2),8)
     # Vinilo de grano fino y costura prensada; el atlas se comparte entre ambas puertas.
     rng=np.random.default_rng(1985)
     grain=rng.normal(0,2.1,(112,256))
@@ -151,7 +144,6 @@ def build(model,pivots,ratio):
     housing(-.139,.183,.487,.660,-.480,.123,0xff696962,(0,152,295,315),.043)
     housing(-.090,-.004,.378,.486,-.454,.07,0xff54564f,(307,108,402,228))
     housing(.235,.625,.684,.780,-.579,.1,0xff73736d,(304,0,508,98))
-    housing(-.20,.60,1.084,1.119,-.083,.045,0xff45423c,(0,325,500,378),.007)
     # Cubrir la cara de la consola y bajar los mazos hasta el túnel central.
     housing(-.094,.108,.216,.327,.055,.49,0xff494a46,tilt=.045)
     for j,col in enumerate((0xffad3932,0xffc7a746,0xff425f86,0xff4b5851)):
