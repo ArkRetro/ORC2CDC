@@ -33,3 +33,9 @@ Se compararon las tiras de vértices y sus nodos con la revisión de paneles. La
 Las fotografías de cabina aportadas orientan la posición relativa del aro respecto al cuadro, la visera acolchada, los tres módulos de tiempo, los instrumentos del acompañante y el recorrido del cableado. Las vistas conductor.png y acompanante.png proceden de la versión normal ORD7 exportada a GLB. El acompañante es un punto de inspección de Blender. El disco gdi-carrera ejecuta el diagnóstico con la vista interior fija. El disco gdi-retrocars usa el ejecutable original. El auditor mide 488256 bytes para el coche normal y 403296 para el ligero en el bloque de 507904 bytes.
 
 En PALM, la primera captura de esta revisión dejó la regleta de pilotos sobre el horizonte. Se elevó y desplazó hacia el acompañante, según las vistas del marco superior. La prueba de cámara usa la copia de PARAM.DAT y el ejecutable de diagnóstico con la ficha 10.
+
+### Encaje de la pareja de carrera
+
+Con CHR1109.DAT y el motor de movimiento de comun/robot.c, el pelo llegaba a Y=1,152 m en el piloto y 1,138 m en la acompañante en la postura de conducción recta de la ficha 10. Ahora KT2 desplaza a ambos 105 mm abajo, 125 mm atrás y 40 mm hacia el exterior. Se ajustaron los cojines y respaldos del STL. El volante tiene una representación exterior para la vista en la que el port dibuja los personajes. En recta, la distancia vertical mínima medida entre los vértices superiores y los triángulos del techo es de 14 y 21 mm respectivamente. Hay vértices de las dos manos a 5 y 9 mm del eje del aro de radio de sección 15,5 mm.
+
+La carpeta privada ocupantes contiene el modelo Blender con la pareja en una postura de carrera, dos vistas en corte y el GDI con el ejecutable original. La captura de Flycast en PALM usa el ejecutable de diagnóstico y una cámara exterior de inspección. El registro confirma la carga de CHR1109.DAT y 815 K de RAM libres en carrera.

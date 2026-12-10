@@ -15,3 +15,5 @@ La revisión de acero conserva la geometría aprobada y está en /workspace/retr
 El habitáculo de la ficha 10 está en /workspace/retrocars/delorean/revision-cabina-detalle. El volante usa su pivote ANI1 y la columna forma parte del salpicadero. Los moldurados, los mazos de cables y la caja de la consola tienen geometría propia. Los instrumentos, el teclado y el panel superior comparten un atlas VQ de 512 × 512. Las fechas y las luces son estáticas. tools/delorean_camara.py sitúa el ojo del conductor del modelo 11 en la copia de PARAM.DAT que acompaña al disco de esta revisión.
 
 En la revisión privada parabrisas-limpio se retiró la regleta de pilotos que se proyectaba sobre el cristal. La ficha 10 normal y ligera se generan sin esa pieza.
+
+La revisión ocupantes ajusta asientos y volante a la pareja nativa de carrera. Los personajes se cargan desde los CHR del port y conservan su animación. Los modelos normal y ligero requieren 494400 y 407904 bytes del bloque fijo. La inspección visual y las mediciones se documentan en DELOREAN_RENDER_AUDIT.md.
