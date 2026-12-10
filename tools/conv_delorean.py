@@ -14,6 +14,8 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
+import delorean_panels
+import delorean_shell
 import delorean_atlas
 import delorean_exterior as exterior
 import conv_coche
@@ -80,6 +82,8 @@ def reduce_rear(vertices, faces, ratio):
     fascia = (z > 1.84) & (y < .8)
     region[fascia] = 4
     region[(region == 0) & (y > .79) & (z > .6)] = 5
+    deck=(np.abs(x)<.79)&(z>.64)&(z<1.77)&(y>.77)
+    region[deck] = 6
     output = []
     for key, budget in enumerate((800, 360, 360, 180, 300, 610)):
         if key in (1, 2, 3):
@@ -113,30 +117,45 @@ def export(source, donor, ratio):
         f = np.ascontiguousarray(faces[:, ::-1], dtype=np.int32)
         low, high = v.min(axis=0), v.max(axis=0)
         center = (low + high) / 2
-        tile = 64 if i in (0, 1) else 32
-        textured = i in (0, 1, 2, 18, 3, 4, 21, 22, 9, 12)
+        if i in (14, 15):
+            # Ejes longitudinales internos de impresión sin superficie de carrocería.
+            continue
+        if i in WHEELS:
+            piece = WHEELS[i]
+            pivots[piece, :3] = pivots[piece - 4, :3] = center
+            wheels.append((*center, (high[1]-low[1])/2, (high[0]-low[0])/2))
+            exterior.road_wheel(model,v,f,center,piece,ratio)
+            continue
+        tile = 128 if i in (0, 1) else 32
+        textured = i in (0, 1, 2, 18, 9, 12)
         texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
         if i == 1:
             nose, nose_faces = v, f
         target = int(BUDGET[i] * ratio)
         if i == 0:
             original_v, original_f = v, f
+            v, f = delorean_shell.shell(v, f)
             v, f = reduce_rear(v, f, ratio)
+            exterior.engine_deck(model, original_v, original_f, ratio)
             exterior.reactor(model, original_v, original_f, ratio)
             exterior.rear_lights(model, original_v, original_f, v, f)
+        elif i in (1, 2, 18):
+            v, f = delorean_shell.shell(v, f)
+            v, f = fast_simplification.simplify(v, f, target_count=target)
         elif len(f) > target:
             v, f = fast_simplification.simplify(v, f, target_count=target)
         if i != 0 and len(f) > 2 * target:
             v, f, _ = mesh.simplifica(v, f, np.zeros(len(f), int), target)
         if i == 1:
             exterior.front_panel(model,nose,nose_faces,v,f)
-        piece = WHEELS.get(i, 0)
-        if i in WHEELS:
-            pivots[piece, :3] = pivots[piece - 4, :3] = center
-            wheels.append((*center, (high[1] - low[1]) / 2, (high[0] - low[0]) / 2))
-            v -= center
-        else:
-            body.append((v, f))
+        piece = 0
+        body.append((v, f))
+        if i in (2,18):
+            side = np.sign(center[0])
+            exterior.side_glass(model,side)
+
+        if i in (0,1,2,18):
+            f = f[~delorean_panels.replaces(v[f].mean(axis=1))]
         normals, _ = mesh.normales_cara(v, f)
         centers = v[f].mean(axis=1)
         materials = np.zeros(len(f), int)
@@ -147,16 +166,15 @@ def export(source, donor, ratio):
             materials[roof] = 1
         if i == 1:
             materials[(centers[:, 2] < -1.0) & (normals[:, 1] > .82)] = 1
-        if piece:
-            radius = np.linalg.norm(centers[:, 1:], axis=1)
-            materials[:] = 2
-            materials[radius < .197] = 3
         if i in (11, 17):
             materials[:] = 4
         if i == 12:
             materials[:] = 2
         axis = np.argmax(abs(normals), axis=1)
         sides = 2*axis + (normals[np.arange(len(f)),axis] > 0).astype(int)
+        if i in (0,1,2,18):
+            flank=(abs(centers[:,0])>.71)&(centers[:,1]<.86)&(abs(normals[:,0])>.36)
+            sides[flank]=(centers[flank,0]>0).astype(int)
         groups = materials*6 + (sides if textured else 0)
         for key in np.unique(groups):
             mat, side = divmod(key,6)
@@ -171,11 +189,12 @@ def export(source, donor, ratio):
                     model.malla(0, environment, points, 0xffededed, pieza=piece,
                                 esp=(2, 0, 0), N=normals[strip])
                 elif textured:
-                    absolute = points + center if piece else points
-                    uv = delorean_atlas.uv(absolute, low, high, side, tile)
+                    uv = delorean_atlas.uv(points, low, high, side, tile)
                     model.malla(0, texture, points, 0xffffffff, uv=uv, pieza=piece)
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
+    delorean_panels.emit(model)
+    delorean_panels.finish(model)
     exterior.rear_ducts(model)
     exterior.windshield(model)
     plate(model)

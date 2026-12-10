@@ -77,7 +77,10 @@ def bake(model, index, vertices, faces, tile):
         duct = (ax > .18) & (ax < .55) & (y > .79) & (z > 1.51)
         paint[duct] = [41, 43, 45]
         paint[(ax < .18) & (y > .82) & (z > 1.64)] = [65, 66, 64]
-        paint[(z > 1.83) & (y < .51)] = [54, 53, 53]
+        deck = (z > .65) & (y > .79) & (ax < .61) & ~duct
+        paint[deck] = [106, 109, 108]
+        paint[deck & (normals[:,1] > .77)] = [137, 139, 137]
+        paint[(z > 1.82) & (y < .627)] = [49, 50, 50]
         # Cara posterior del conjunto óptico. La cuadrícula se mantiene en la
         # textura para que ambos niveles conserven la segmentación de las fotos.
         lens = (z > 1.84) & (ax > .18) & (ax < .81) & (y > .635) & (y < .782)
@@ -97,6 +100,22 @@ def bake(model, index, vertices, faces, tile):
         front, z = project(vertices, faces, centers, low, high, side, tile)
         cavity = np.clip(1 - np.maximum(gaussian_filter(z,1.3)-z,0)*3, .72, 1)
         rgb = paint[front] * (light[front]*cavity)[:,:,None]
+        if index in (0,1) and side < 2:
+            xp,yp,zp=centers[front].transpose(2,0,1)
+            forward=index==1
+            axle=-1.425 if forward else 1.08
+            arch=np.hypot(zp-axle,yp-.33)
+            flank=(abs(xp)>.70)&(yp<.86)
+            shell=flank & (yp>.32)
+            # Reflejo amplio del panel. Conservar el contraste de la canaleta
+            # y de la moldura lateral debajo de la línea de cintura.
+            finish=164+22*np.clip((yp-.5)/.28,-1,1)
+            relief=np.clip(z-gaussian_filter(z,3),-.028,.028)*700
+            rgb[shell]=(finish+relief)[shell,None]*[.994,1.,1.]
+            tubing=flank & (arch>.35)&(arch<.392)&(yp>.34)
+            rgb[tubing]*=.58
+            trim=flank & (yp>.498)&(yp<.535)&(arch>.39)
+            rgb[trim]*=.29
         y,x = (side//4)*tile,(side%4)*tile
         atlas[y:y+tile,x:x+tile,:3] = np.clip(rgb,0,255).astype('uint8')
     data,_ = vq.codifica(atlas,1,tiempo=float('inf'))

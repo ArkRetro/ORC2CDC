@@ -73,8 +73,16 @@ def reactor(model, vertices, faces, ratio):
             ring.append([ray[0]*r, height, 1.539+ray[1]*r])
         ring = np.array(ring)
         if previous is not None:
-            value = (64 if height < 1.113 else 211)
-            colors = (value*(.85+.14*np.cos(angles-.7))).astype(int)
+            if height <= 1.112:
+                value = 48
+            elif height < 1.169:
+                value = 182 if height < 1.145 else 151
+            else:
+                value = 207
+
+            normals = np.cross(np.roll(ring,-1,axis=0)-np.roll(ring,1,axis=0),previous-ring)
+            normals /= np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-12)
+            colors=(value*np.clip(.75+.27*(normals @ np.array([-.65,.65,.39])),.5,1)).astype(int)
             loop = np.arange(len(ring)+1) % len(ring)
             strip = np.stack((previous[loop], ring[loop]), axis=1).reshape(-1,3)
             tint = np.repeat(colors[loop].astype(np.uint32),2)
@@ -127,7 +135,11 @@ def rear_ducts(model):
     for side in (-1, 1):
         def panel(points, color):
             oriented = [(side * x, y, z) for x, y, z in points]
-            native._cuad(model, 0, -1, oriented, color)
+            # Gradiente de oclusión hacia el fondo de la boca.
+            points=np.array(oriented)[[0,1,3,2]]
+            value=color&255
+            shade=np.clip((points[:,2]-1.77)/.33,.12,1.)*value
+            model.malla(0,-1,points,0xff000000|shade.astype(np.uint32)*0x010101)
 
         # Perfil de los costados por altura, desde la boca hacia la cubierta.
         profile = [(0.782, 1.76, 2.084), (.90, 1.76, 2.085),
@@ -164,7 +176,188 @@ def satin_map(model):
     # CEX2 del panel. Una base luminosa mantiene legibles las puertas a la sombra.
     y, x = np.mgrid[-1:1:64j,-1:1:64j]
     radius = np.sqrt(x*x+y*y)
-    value = 162 + 32*np.exp(-((radius-.53)/.22)**2) + 13*(1-radius)
+    value = 149 + 37*np.exp(-((radius-.53)/.28)**2) + 12*(1-radius)
     rgba = np.full((64,64,4), 255, np.uint8)
     rgba[:,:,:3] = np.clip(value[:,:,None] + np.array([-1,0,1]),0,255)
     return model.textura_rgba('acero satinado',rgba,0,1)
+
+
+def side_glass(model, side):
+    # Secciones entre el larguero y el borde inferior de la abertura del R2.
+    sections = [(-.627,.789,.806),(-.49,.790,.870),(-.30,.790,.963),
+                (-.08,.790,1.048),(.47,.790,1.065),(.585,.792,1.044),
+                (.623,.795,1.005)]
+    def point(z,y):
+        return [side*(.801-.81*(y-.79)), y, z]
+
+    for left,right in zip(sections,sections[1:]):
+        z0,b0,t0=left
+        z1,b1,t1=right
+        for lower0,upper0,lower1,upper1,listed,color in (
+                (b0,b0+.01,b1,b1+.01,0,0xff333637),
+                (b0+.01,t0-.008,b1+.01,t1-.008,2,0xa44c6069),
+                (t0-.008,t0,t1-.008,t1,0,0xff313437)):
+            native._cuad(model,listed,-1,
+                         [point(z0,lower0),point(z1,lower1),
+                          point(z1,upper1),point(z0,upper0)],color)
+    # Corredera del pequeño cristal móvil, visible en la vista lateral diurna.
+    edge=[(-.36,.802),(-.12,.889),(.13,.913),(.335,.912),(.40,.893),(.47,.802)]
+    for (z0,y0),(z1,y1) in zip(edge,edge[1:]):
+        points=np.array([point(z0,y0),point(z1,y1),point(z1,y1+.007),point(z0,y0+.007)])
+        points[:,0]+=side*.003
+        native._cuad(model,0,-1,points,0xff404549)
+
+
+def road_wheel(model, vertices, faces, center, piece, ratio):
+    """Perfil de revolución del neumático y relieve radial tomado de la llanta R2."""
+    import delorean_atlas as atlas
+    from scipy.ndimage import gaussian_filter
+    import vq
+    side=np.sign(center[0])
+    low,high=vertices.min(0),vertices.max(0)
+    _,depth=atlas.project(vertices,faces,vertices[faces].mean(1),low,high,
+                          int(side>0),128)
+    row,col=np.mgrid[:128,:128]
+    ry=(row-63.5)/125*(high[1]-low[1])
+    rz=(col-63.5)/125*(high[2]-low[2])
+    rad=np.hypot(ry,rz)
+    # El fondo real entre radios está hundido respecto a la cara del aro.
+    outer=depth-abs(center[0])
+    radial_index=np.minimum((rad/.0025).astype(int),200)
+    envelope=np.zeros(201)
+    np.maximum.at(envelope,radial_index,outer)
+    recess=np.maximum(envelope[radial_index]-outer,0)
+    dy,dz=np.gradient(gaussian_filter(depth,.6))
+    alloy=np.clip(177-4500*recess+2400*(dz-dy),45,203)
+    tire=47-200*np.maximum(rad-.24,0)
+    gray=np.where(rad<.196,alloy,tire)
+    rgba=np.full((128,128,4),255,np.uint8)
+    rgba[:,:,:3]=gray[:,:,None]
+    data,_=vq.codifica(rgba,1,tiempo=float('inf'))
+    tex=model.textura(('rueda',piece),128,128,(255<<16)|0x101,0,data)
+    relative=vertices-center
+    radii=np.hypot(relative[:,1],relative[:,2])
+    axial=side*relative[:,0]
+    radius=radii.max()
+    angles=np.linspace(0,2*np.pi,25 if ratio==1 else 21)
+    profiles=[]
+    for frac in (0,.17,.57,.64,.85,.96,1):
+        r=frac*radius
+        band=abs(radii-r)<.012
+        if not band.any():
+            band=abs(radii-r)<=np.min(abs(radii-r))+.002
+        profiles.append((r,np.percentile(axial[band],95)))
+    # Girar el dibujo con el mismo pivote que la banda de rodadura.
+    def ring(r,x):
+        return np.column_stack((np.full(len(angles),side*x),r*np.sin(angles),r*np.cos(angles)))
+
+    for (ra,xa),(rb,xb) in zip(profiles,profiles[1:]):
+        points=np.stack((ring(ra,xa),ring(rb,xb)),axis=1).reshape(-1,3)
+        uv=atlas.coordinates(points+center,low,high,int(side>0),128)/128
+        model.malla(0,tex,points,0xffffffff,uv=uv,pieza=piece)
+    inner=np.percentile(axial,1)
+    for (ra,xa),(rb,xb),tone in [(profiles[-1],(.985*radius,inner*.78),42),
+                                   ((.985*radius,inner*.78),(.88*radius,inner),48),
+                                   ((.88*radius,inner),(0,inner),45)]:
+        points=np.stack((ring(ra,xa),ring(rb,xb)),axis=1).reshape(-1,3)
+        model.malla(0,-1,points,0xff000000|tone*0x010101,pieza=piece)
+
+
+def engine_deck(model, vertices, faces, ratio):
+    """Transmitir a la cubierta visible el relieve del STL con una proyección superior."""
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    import delorean_atlas as atlas
+    import vq
+    tri=vertices[faces]
+    centroid=tri.mean(1)
+    x,y,z=centroid.T
+    duct=(abs(x)>.18)&(abs(x)<.55)&(z>1.51)&(y>.79)
+    fusion=(abs(x)<.151)&(z>1.38)&(z<1.70)&(y>1.085)
+    selection=(abs(x)<.86)&(z>.56)&(z<1.87)&~duct&~fusion
+    subset=faces[selection]
+    low,high=vertices.min(0),vertices.max(0)
+    _,depth=atlas.project(vertices,subset,centroid[selection],low,high,3,384)
+
+    def heights(x,z):
+        col=1.5+(x-low[0])/(high[0]-low[0])*381-.5
+        row=1.5+(z-low[2])/(high[2]-low[2])*381-.5
+        return map_coordinates(depth,[row,col],order=1,mode='nearest')
+
+    x0,x1,z0,z1=-.79,.79,.64,1.77
+    tx,tz=256,128
+    z,x=np.mgrid[z0:z1:128j,x0:x1:256j]
+    surface=heights(x,z)
+    dz,dx=np.gradient(gaussian_filter(surface,.65),(z1-z0)/(tz-1),(x1-x0)/(tx-1))
+    norm=np.sqrt(1+dx*dx+dz*dz)
+    exposure=np.clip(.55+.55*(.83-.34*dx-.39*dz)/norm,.34,1.12)
+    groove=np.maximum(gaussian_filter(surface,3)-surface,0)
+    exposure*=np.clip(1-5*groove,.55,1)
+    ax=abs(x)
+    metal=np.full((tz,tx,3),[106,107,103],dtype=float)
+    # Tapa grafito, racores metálicos y tuberías de la malla fuente.
+    metal[(z>1.28)&(ax<.35)]=[64,65,63]
+    pipe=(ax>.065)&(ax<.195)&(z>.79)&(z<1.25)
+    metal[pipe]=[157,155,146]
+    metal[(ax>.63)]=[151,151,145]
+    # En la vista de tres cuartos se distinguen los conectores azules y
+    # los depósitos rojos junto al travesaño. Limitar el pigmento al relieve.
+    fittings=(ax>.27)&(ax<.45)&(z>.80)&(z<.93)
+    metal[fittings & (surface>gaussian_filter(surface,8)+.004)]=[129,49,39]
+    metal[pipe & (z>1.105)&(z<1.166) & (surface>.85)]=[68,85,101]
+    rgba=np.full((tz,tx,4),255,np.uint8)
+    rgba[:,:,:3]=np.clip(metal*exposure[:,:,None],0,255)
+    data,_=vq.codifica(rgba,1,tiempo=float('inf'))
+    tex=model.textura('relieve cubierta',tx,tz,(255<<16)|0x101,0,data)
+    # Las discontinuidades de altura entre un tubo y el fondo forman paredes
+    # diagonales si se interpolan en una única rejilla. Dar a cada uno su malla.
+    xs=np.array([x0,-.65,-.48,-.20,0,.20,.48,.65,x1])
+    zs=np.array([z0,.79,1.10,1.29,1.44,1.61,z1])
+    xx,zz=np.meshgrid(xs,zs)
+    yy=np.interp(abs(xx),[0,.35,.60,.79],[.903,.889,.861,.816])
+    yy+=np.interp(zz,[z0,.79,1.3,z1],[.02,0,0,-.012])
+    points=np.stack((xx,yy,zz),axis=-1)
+    u=.5/tx+(xx-x0)/(x1-x0)*(1-1/tx)
+    v=.5/tz+(zz-z0)/(z1-z0)*(1-1/tz)
+    uv=np.stack((u,v),axis=-1)
+    for row in range(len(zs)-1):
+        ps=points[row:row+2].transpose(1,0,2).reshape(-1,3)
+        st=uv[row:row+2].transpose(1,0,2).reshape(-1,2)
+        model.malla(0,tex,ps,0xffffffff,uv=st)
+
+    def swept(path,radius,base,segments):
+        path=np.array(path,dtype=float)
+        axis=np.gradient(path,axis=0)
+        axis/=np.linalg.norm(axis,axis=1,keepdims=True)
+        reference=np.zeros_like(axis)
+        reference[:,0 if abs(axis[0,0])<.9 else 2]=1
+        tangent=np.cross(axis,reference)
+        tangent/=np.maximum(np.linalg.norm(tangent,axis=1,keepdims=True),1e-8)
+        bitangent=np.cross(axis,tangent)
+        angle=np.linspace(0,2*np.pi,segments+1)
+        n=tangent[:,None,:]*np.cos(angle)[None,:,None]+bitangent[:,None,:]*np.sin(angle)[None,:,None]
+        rings=path[:,None,:]+radius*n
+        value=np.clip(.68+.32*(n @ [-.52,.79,.33]),.40,1.05)
+        rgb=(value[:,:,None]*np.array(base)).astype(np.uint32)
+        color=0xff000000|(rgb[:,:,0]<<16)|(rgb[:,:,1]<<8)|rgb[:,:,2]
+        for j in range(len(path)-1):
+            ps=rings[j:j+2].transpose(1,0,2).reshape(-1,3)
+            model.malla(0,-1,ps,color[j:j+2].T.ravel())
+
+    # Travesaño de sección redondeada, ajustado a las secciones del R2 en z=.70–.78.
+    cross=[(x,np.interp(abs(x),[0,.48,.61,.72,.79],[1.098,1.098,1.062,.966,.87]),.714)
+           for x in [-.79,-.72,-.61,-.48,0,.48,.61,.72,.79]]
+    swept(cross,.056,[154,155,151],10)
+    for side in (-1,1):
+        path=[(.143,1.115,.735),(.144,1.123,.797),(.146,1.116,.881),
+              (.147,1.105,.99),(.144,1.077,1.075),(.130,1.012,1.117),(.121,.939,1.126)]
+        swept([(side*x,y,z) for x,y,z in path],.040,[157,158,150],10)
+        rail=[(.516,1.070,.775),(.53,1.050,.84),(.55,.997,1.02),(.58,.959,1.22),
+              (.61,.953,1.40),(.645,.926,1.56),(.655,.888,1.71)]
+        swept([(side*x,y,z) for x,y,z in rail],.024,[121,126,126],8)
+    # Pedestal oscuro medido justo debajo de las secciones del reactor.
+    angles=np.linspace(0,2*np.pi,17)
+    for (r0,h0),(r1,h1) in zip([(.143,.903),(.143,.96),(.126,1.045)],
+                                  [(.143,.96),(.126,1.045),(.125,1.093)]):
+        a=np.column_stack((r0*np.cos(angles),np.full(17,h0),1.539+r0*np.sin(angles)))
+        b=np.column_stack((r1*np.cos(angles),np.full(17,h1),1.539+r1*np.sin(angles)))
+        model.malla(0,-1,np.stack((a,b),axis=1).reshape(-1,3),0xff454646)

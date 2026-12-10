@@ -27,6 +27,9 @@ def inspect(path):
     blob = (end + h[10]*32 + h[11]*64 + 31) & ~31
     require(blob <= len(d) and end-eo >= 24 and d[eo:eo+4] == b"CEX2",
             "truncated data or missing CEX2")
+    fixed_block_bytes = blob + ((4 * nv + 31) & ~31)
+    require(fixed_block_bytes <= 496 * 1024,
+            f"model needs {fixed_block_bytes} bytes in the 496 KiB fixed vehicle block")
     for k in range(nt):
         w, ht, fmt, li, off, size = struct.unpack_from("<6I", d, 56+24*k)
         require(w > 0 and ht > 0 and off+size <= len(d)-blob,
@@ -65,7 +68,8 @@ def inspect(path):
     return dict(file=str(path),bytes=len(d),meshes=nm,vertices=nv,
                 strip_triangle_upper_bound=sum(pieces.values()),
                 piece_triangles=pieces,wheel_pivots=pivots,
-                texture_bytes=len(d)-blob,validation="structural only")
+                texture_bytes=len(d)-blob,fixed_block_bytes=fixed_block_bytes,
+                validation="structure and fixed block")
 
 
 def main():
