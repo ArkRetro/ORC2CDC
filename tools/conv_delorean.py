@@ -15,6 +15,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 import delorean_atlas
+import delorean_exterior as exterior
 import conv_coche
 import conv_stl_coche as native
 import stl_malla as mesh
@@ -62,18 +63,47 @@ def plate(model):
     texture = model.textura_rgba("BLOSTETIME", rgba, 0, 1)
     # Hueco central medido en el STL, por encima del paragolpes trasero.
     native._cuad(model, 0, texture,
-                 [(-.1525, .61, 2.024), (.1525, .61, 2.024),
-                  (.1525, .4575, 2.024), (-.1525, .4575, 2.024)],
+                 [(-.1525, .779, 1.968), (.1525, .779, 1.968),
+                  (.1525, .6265, 1.988), (-.1525, .6265, 1.988)],
                  0xffffffff, [(0, 0), (1, 0), (1, 1), (0, 1)])
+
+
+def reduce_rear(vertices, faces, ratio):
+    """Reservar geometría de ambos conductos, reactor y pilotos antes de reducir."""
+    centers = vertices[faces].mean(axis=1)
+    x, y, z = centers.T
+    region = np.zeros(len(faces), dtype=np.int8)
+    duct = (np.abs(x) > .18) & (np.abs(x) < .55) & (y > .79) & (z > 1.51)
+    region[duct] = np.where(x[duct] < 0, 1, 2)
+    fusion = (np.abs(x) < .151) & (y > 1.085) & (z > 1.38) & (z < 1.70)
+    region[fusion] = 3
+    fascia = (z > 1.84) & (y < .8)
+    region[fascia] = 4
+    region[(region == 0) & (y > .79) & (z > .6)] = 5
+    output = []
+    for key, budget in enumerate((800, 360, 360, 180, 300, 610)):
+        if key in (1, 2, 3):
+            continue
+        points, triangles = mesh.compacta(vertices, faces[region == key])
+        target = int(budget * ratio)
+        if len(triangles) > target:
+            points, triangles = fast_simplification.simplify(points, triangles, target_count=target)
+        # Los cortes dejan bordes abiertos en piezas de impresión. Fusionar
+        # aristas cortas dentro de cada zona evita que bloqueen el presupuesto.
+        cell = max(np.ptp(points, axis=0)) / 250
+        while len(triangles) > 3 * target:
+            points, triangles = mesh.agrupa(points, triangles, cell, plano_x=False)
+            cell *= 1.35
+        if len(triangles) > target:
+            points, triangles, _ = mesh.simplifica(
+                points, triangles, np.zeros(len(triangles), int), target, plano_x=False)
+        output.append((points, triangles))
+    return native.junta(output)
 
 
 def export(source, donor, ratio):
     model = native.Sal()
-    env_index = next(donor['mall'][k][6] for k, spec in donor['esp'].items()
-                     if spec[0] == 2 and spec[1] >= 0 and donor['mall'][k][6] >= 0)
-    w, h, fmt, render_list, offset, size = donor['tex'][env_index]
-    environment = model.textura("entorno", w, h, fmt, render_list,
-                                donor['blob'][offset:offset + size])
+    environment = exterior.satin_map(model)
     pivots = np.zeros_like(donor['pz'])
     body, wheels = [], []
     for i, (vertices, faces) in enumerate(source):
@@ -86,11 +116,20 @@ def export(source, donor, ratio):
         tile = 64 if i in (0, 1) else 32
         textured = i in (0, 1, 2, 18, 3, 4, 21, 22, 9, 12)
         texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
+        if i == 1:
+            nose, nose_faces = v, f
         target = int(BUDGET[i] * ratio)
-        if len(f) > target:
+        if i == 0:
+            original_v, original_f = v, f
+            v, f = reduce_rear(v, f, ratio)
+            exterior.reactor(model, original_v, original_f, ratio)
+            exterior.rear_lights(model, original_v, original_f, v, f)
+        elif len(f) > target:
             v, f = fast_simplification.simplify(v, f, target_count=target)
-        if len(f) > 2 * target:
+        if i != 0 and len(f) > 2 * target:
             v, f, _ = mesh.simplifica(v, f, np.zeros(len(f), int), target)
+        if i == 1:
+            exterior.front_panel(model,nose,nose_faces,v,f)
         piece = WHEELS.get(i, 0)
         if i in WHEELS:
             pivots[piece, :3] = pivots[piece - 4, :3] = center
@@ -103,6 +142,9 @@ def export(source, donor, ratio):
         materials = np.zeros(len(f), int)
         if i in (2, 18):
             materials[(centers[:, 1] < .81) & (np.abs(normals[:, 0]) > .75)] = 1
+        if i in (0, 1, 2, 18):
+            roof = (centers[:,1] > 1.07) & (np.abs(centers[:,2]) < .58) & (normals[:,1] > .83)
+            materials[roof] = 1
         if i == 1:
             materials[(centers[:, 2] < -1.0) & (normals[:, 1] > .82)] = 1
         if piece:
@@ -126,7 +168,7 @@ def export(source, donor, ratio):
             for strip in mesh.tiras(triangles):
                 points = v[mapping[strip]]
                 if mat == 1:
-                    model.malla(0, environment, points, 0xff707070, pieza=piece,
+                    model.malla(0, environment, points, 0xffededed, pieza=piece,
                                 esp=(2, 0, 0), N=normals[strip])
                 elif textured:
                     absolute = points + center if piece else points
@@ -134,6 +176,8 @@ def export(source, donor, ratio):
                     model.malla(0, texture, points, 0xffffffff, uv=uv, pieza=piece)
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
+    exterior.rear_ducts(model)
+    exterior.windshield(model)
     plate(model)
     bv, bf = native.junta(body)
     shadows = native.volumenes(bv, wheels, F=bf)

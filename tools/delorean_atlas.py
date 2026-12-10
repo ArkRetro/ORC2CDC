@@ -17,6 +17,51 @@ def uv(points, low, high, side, tile):
     return (coordinates(points, low, high, side, tile) + offset) / [tile * 4, tile * 2]
 
 
+def project(vertices, faces, centers, low, high, side, tile):
+    """Rasterizar la superficie de alta a resolución de atlas con z-buffer."""
+    xy = coordinates(vertices, low, high, side, tile)
+    depth = vertices[:, side // 2] * (1 if side % 2 else -1)
+    # Las caras subpíxel rellenan huecos entre muestras de centro de píxel.
+    pixel = coordinates(centers, low, high, side, tile).astype(int)
+    z = centers[:, side // 2] * (1 if side % 2 else -1)
+    order = np.argsort(z, kind='stable')
+    front = np.full((tile, tile), -1, int)
+    front[pixel[order,1], pixel[order,0]] = order
+    buffer = np.where(front >= 0, z[front], -np.inf)
+    for start in range(0, len(faces), 32768):
+        subset = faces[start:start+32768]
+        points = xy[subset]
+        lower = np.ceil(points.min(1) - .5).astype(int)
+        upper = np.floor(points.max(1) - .5).astype(int)
+        size = np.maximum(upper - lower + 1, 0)
+        counts = size.prod(axis=1)
+        ids = np.repeat(np.arange(len(subset)), counts)
+        if not len(ids):
+            continue
+        within = np.arange(len(ids)) - np.repeat(np.cumsum(counts)-counts, counts)
+        col = lower[ids,0] + within % size[ids,0]
+        row = lower[ids,1] + within // size[ids,0]
+        a, b, c = points.transpose(1,0,2)
+        dx, dy = (b-a).T
+        ex, ey = (c-a).T
+        det = dx*ey-dy*ex
+        px, py = col+.5-a[ids,0], row+.5-a[ids,1]
+        denom = np.where(abs(det[ids]) > 1e-12, det[ids], np.nan)
+        u = (px*ey[ids]-py*ex[ids])/denom
+        v = (dx[ids]*py-dy[ids]*px)/denom
+        inside = (u >= 0) & (v >= 0) & (u+v <= 1)
+        ids, col, row, u, v = (item[inside] for item in (ids,col,row,u,v))
+        za, zb, zc = depth[subset[ids]].T
+        dist = za + u*(zb-za) + v*(zc-za)
+        take = dist > buffer[row,col]
+        order = np.flatnonzero(take)
+        order = order[np.argsort(dist[order], kind='stable')]
+        buffer[row[order],col[order]] = dist[order]
+        front[row[order],col[order]] = start + ids[order]
+    nearest = distance_transform_edt(front < 0, return_distances=False, return_indices=True)
+    return front[tuple(nearest)], buffer[tuple(nearest)]
+
+
 def bake(model, index, vertices, faces, tile):
     low, high = vertices.min(0), vertices.max(0)
     tri = vertices[faces]
@@ -27,9 +72,20 @@ def bake(model, index, vertices, faces, tile):
     # gráficos se limitan a una pieza para evitar transferir el color entre piezas.
     paint = np.full((len(faces), 3), [158,159,158], dtype=float)
     if index == 0:
-        rear = centers[:, 2] > 1.35
-        paint[rear & (centers[:, 1] > .73)] = [48,49,49]
-        paint[(abs(centers[:,0]) < .16) & (centers[:,1] > 1.12)] = [220,218,210]
+        x, y, z = centers.T
+        ax = abs(x)
+        duct = (ax > .18) & (ax < .55) & (y > .79) & (z > 1.51)
+        paint[duct] = [41, 43, 45]
+        paint[(ax < .18) & (y > .82) & (z > 1.64)] = [65, 66, 64]
+        paint[(z > 1.83) & (y < .51)] = [54, 53, 53]
+        # Cara posterior del conjunto óptico. La cuadrícula se mantiene en la
+        # textura para que ambos niveles conserven la segmentación de las fotos.
+        lens = (z > 1.84) & (ax > .18) & (ax < .81) & (y > .635) & (y < .782)
+        paint[lens] = [155, 34, 30]
+        paint[lens & (ax > .69)] = [202, 106, 34]
+        paint[lens & (ax < .28)] = [173, 169, 148]
+        ribs = ((ax - .18) % .082 < .012) | (abs(y - .706) < .009)
+        paint[lens & ribs] = [45, 37, 36]
     if index in (3,4,21,22):
         radial = np.linalg.norm((centers - (high+low)/2)[:, 1:], axis=1)
         paint[radial > .197] = [49,49,48]
@@ -38,22 +94,9 @@ def bake(model, index, vertices, faces, tile):
     light = np.clip(.68 + .27*normals[:,1] + .09*abs(normals[:,0]), .35, 1)
     atlas = np.full((tile*2,tile*4,4), 255, np.uint8)
     for side in range(6):
-        axis = side // 2
-        sign = 1 if side % 2 else -1
-        xy = coordinates(centers, low, high, side, tile).astype(int)
-        at = xy[:,1] * tile + xy[:,0]
-        depth = centers[:,axis] * sign
-        # Orden estable para empates de profundidad en superficies coplanares.
-        order = np.argsort(depth,kind='stable')
-        front = np.full(tile*tile,-1,int)
-        front[at[order]] = order
-        front = front.reshape(tile,tile)
-        holes = front < 0
-        nearest = distance_transform_edt(holes, return_distances=False, return_indices=True)
-        surface = front[tuple(nearest)]
-        z = depth[surface]
-        cavity = np.clip(1 - np.maximum(gaussian_filter(z,1.3)-z,0)*5, .52, 1)
-        rgb = paint[surface] * (light[surface]*cavity)[:,:,None]
+        front, z = project(vertices, faces, centers, low, high, side, tile)
+        cavity = np.clip(1 - np.maximum(gaussian_filter(z,1.3)-z,0)*3, .72, 1)
+        rgb = paint[front] * (light[front]*cavity)[:,:,None]
         y,x = (side//4)*tile,(side%4)*tile
         atlas[y:y+tile,x:x+tile,:3] = np.clip(rgb,0,255).astype('uint8')
     data,_ = vq.codifica(atlas,1,tiempo=float('inf'))
