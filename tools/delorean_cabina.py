@@ -151,7 +151,7 @@ def build(model,pivots,ratio):
     housing(-.139,.183,.487,.660,-.480,.123,0xff696962,(0,152,295,315),.043)
     housing(-.090,-.004,.378,.486,-.454,.07,0xff54564f,(307,108,402,228))
     housing(.235,.625,.684,.780,-.579,.1,0xff73736d,(304,0,508,98))
-    housing(-.61,.57,.987,1.022,-.363,.045,0xff45423c,(0,325,500,378),.007)
+    housing(-.20,.60,1.084,1.119,-.083,.045,0xff45423c,(0,325,500,378),.007)
     # Cubrir la cara de la consola y bajar los mazos hasta el túnel central.
     housing(-.094,.108,.216,.327,.055,.49,0xff494a46,tilt=.045)
     for j,col in enumerate((0xffad3932,0xffc7a746,0xff425f86,0xff4b5851)):

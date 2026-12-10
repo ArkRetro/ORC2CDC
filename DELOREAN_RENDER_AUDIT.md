@@ -31,3 +31,5 @@ Se compararon las tiras de vértices y sus nodos con la revisión de paneles. La
 ### Habitáculo de Regreso al futuro II
 
 Las fotografías de cabina aportadas orientan la posición relativa del aro respecto al cuadro, la visera acolchada, los tres módulos de tiempo, los instrumentos del acompañante y el recorrido del cableado. Las vistas conductor.png y acompanante.png proceden de la versión normal ORD7 exportada a GLB. El acompañante es un punto de inspección de Blender. El disco gdi-carrera ejecuta el diagnóstico con la vista interior fija. El disco gdi-retrocars usa el ejecutable original. El auditor mide 488256 bytes para el coche normal y 403296 para el ligero en el bloque de 507904 bytes.
+
+En PALM, la primera captura de esta revisión dejó la regleta de pilotos sobre el horizonte. Se elevó y desplazó hacia el acompañante, según las vistas del marco superior. La prueba de cámara usa la copia de PARAM.DAT y el ejecutable de diagnóstico con la ficha 10.
