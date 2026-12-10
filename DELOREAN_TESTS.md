@@ -20,3 +20,5 @@ python tools/zip_gdi.py "$OUT/gdi/disc.gdi" "$OUT/entrega"
 Para observar la salida automática en PALM se usó un ejecutable de diagnóstico compilado con PRUEBA_AUTO, PRUEBA_FICHA=10, PRUEBA_SIN_TIEMPO y DIAG_VTX. El registro identifica el modelo 11 y confirma la carga del DAT ligero durante la carrera. El GDI destinado a revisión privada lleva el ejecutable del usuario.
 
 Pendientes de ensayo en la versión de distribución: selección manual, Salón, vuelta completa, cámaras, colisiones, bifurcación, meta, reintento y comparación en consola. La medida del arranque en PALM cubre solo el comienzo de la etapa.
+
+En la revisión con referencias 3D se volvió a ejecutar el validador para los dos DAT. El modelo normal se exportó con tools/delorean_glb.py y se abrió en Blender 4.3.2 para comprobar que contiene la carrocería y cuatro objetos de rueda con pivotes independientes. El GLB ofrece una previsualización estática de los materiales horneados. El reflejo dinámico se evalúa en Flycast. El ZIP de entrega se comprobó por CRC y se verificó la concatenación de los siete volúmenes frente al ZIP completo.

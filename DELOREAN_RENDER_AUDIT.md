@@ -5,3 +5,13 @@ Los paneles grandes del STL comparten componentes con elementos pequeños. La pr
 Se proyectaron seis vistas del STL por componente texturizado. La cuantización utiliza RGB565, compresión VQ y un libro de 256 entradas. La primera captura de carrera mostró colores azul y verde en superficies grises. La cabecera ORD7 indicaba una sola entrada y el motor de Dreamcast desplazaba la dirección de la textura. Se corrigió el campo de tamaño y se igualó su interpretación en el visor. La repetición de la carrera recuperó los tonos neutros. La matrícula usa otra textura propia y permanece legible.
 
 El reflejo del acero se limita a caras seleccionadas y reutiliza el mapa de entorno del disco del usuario. Hay transiciones de tono duras. El parabrisas, los pilotos segmentados y los accesorios traseros requieren separación de superficies y materiales. La captura en pista prevalece sobre la previsualización ortográfica para evaluar estos defectos.
+
+## Revisión de la zaga con referencias 3D
+
+La vista de persecución anterior mostraba una placa en el paragolpes, pilotos grises y grandes facetas atravesando las dos salidas. Se separó la tapa trasera por zonas antes de reducirla y se sustituyó el muestreo de centros de triángulo por el rasterizado de su superficie completa en el atlas. Un primer ensayo con cortes conservaba demasiados bordes y llegó a 2,5 MB. Se descartó para carrera.
+
+Se reconstruyeron los costados y las lamas como superficies independientes a partir de las secciones del STL. Se añadió una textura de pilotos segmentados y se proyectaron sus apoyos sobre el modelo original y el reducido. El color de las lentes representa su estado diurno. La respuesta al freno necesita un ensayo y materiales conmutables. La matrícula quedó entre las ópticas. Para capó, techo y puertas se creó un mapa de reflejo satinado. La superficie del parabrisas sigue cuatro secciones medidas entre los largueros de la pieza delantera.
+
+La carrocería y la cubierta de maquinaria conservan irregularidades de simplificación. Las pruebas de comparación se hacen con ambas versiones a 640 × 480 y con la misma cámara en PALM. La posición exacta dentro de la salida puede variar entre capturas.
+
+El reactor de esta revisión se obtuvo intersectando la malla original con planos horizontales y muestreando su contorno en torno al eje. El modelo normal tiene 16 sectores por anillo y el ligero tiene 12. Se protegió así la silueta blanca central que se perdía al reducir toda la cubierta junta. En el frontal, una calandra y cuatro ópticas siguen cuatro alturas muestreadas sobre las mallas de alta y baja resolución. La reproducción tipográfica del emblema y la iluminación activa siguen pendientes de validación.
