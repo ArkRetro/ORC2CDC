@@ -1,4 +1,7 @@
 """Exportar el ORD7 del prototipo en reposo a GLB para revisión sin emulador."""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse
 from collections import defaultdict
 from io import BytesIO

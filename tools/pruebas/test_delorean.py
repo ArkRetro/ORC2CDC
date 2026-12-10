@@ -1,0 +1,82 @@
+"""tools/conv_delorean.py sin el STL (que es material del usuario) ni datos del juego: la union de tiras con
+triangulos degenerados (junta_tiras), el alto del coche de la cola KT2 de 13 palabras (alto y conv_stl_coche.Sal.bytes),
+el Firebird sin cambios en su cola de 12 palabras y la tabla de sprites del SALON de la ficha 10 (salon_coche.TABLA)."""
+import struct, unittest
+import numpy as np
+import comun
+import conv_delorean as cd
+import conv_stl_coche as native
+import salon_coche as sc
+
+
+def modelo(tiras, **kw):
+    m = native.Sal()
+    for k, n in enumerate(tiras):
+        P = np.column_stack((np.arange(n), np.full(n, k), np.zeros(n))).astype(float)
+        m.malla(0, -1, P, 0xff808080, **kw)
+    return m
+
+
+def cola_kt2(b):
+    i = b.index(b'KT2\0'); n = struct.unpack_from('<I', b, i + 4)[0]
+    return n, struct.unpack_from('<%df' % (n - 2), b, i + 8)
+
+
+class Delorean(unittest.TestCase):
+    def test_junta_tiras(self):
+        m = modelo([4, 6, 5, 4])
+        m.malla(0, -1, np.zeros((4, 3)), 0xff000000, kit=([1] * 4, [255] * 4, 0xffffffff, 0xff000000))   # con KIT1: aparte
+        m.malla(2, -1, np.ones((4, 3)), 0x80000000)                                                    # translucida: aparte
+        antes = [np.stack([t['v']['x'], t['v']['y'], t['v']['z']], 1) for t in m.mallas[:4]]
+        cd.junta_tiras(m, 3)
+        self.assertEqual(len(m.mallas), 3)
+        v = m.mallas[0]['v']; P = np.stack([v['x'], v['y'], v['z']], 1)
+        # las cuatro tiras seguidas, con el ultimo vertice de una y el primero de la siguiente repetidos
+        esperado = antes[0]
+        for t in antes[1:]: esperado = np.concatenate((esperado, esperado[-1:], t[:1], t))
+        self.assertTrue(np.array_equal(P, esperado))
+        self.assertEqual(len(P), 19 + 2 * 3)
+        self.assertIsNotNone(m.mallas[1]['kit']); self.assertEqual(m.mallas[2]['lista'], 2)
+
+    def test_junta_solo_lo_necesario_y_256(self):
+        m = modelo([4] * 10); cd.junta_tiras(m, 8)                   # dos uniones: 8 mallas, 4 vertices mas
+        self.assertEqual(len(m.mallas), 8); self.assertEqual(sum(len(t['v']) for t in m.mallas), 44)
+        m = modelo([200, 100]); cd.junta_tiras(m, 1)                 # no pasa de 256 vertices por tira (la demo)
+        self.assertEqual(len(m.mallas), 2)
+        m = modelo([4, 4], pieza=0); m.malla(0, -1, np.zeros((4, 3)), 0xff000000, pieza=13)
+        cd.junta_tiras(m, 1)                                         # otra pieza: otra malla
+        self.assertEqual(sorted(t['nodo'] >> 8 for t in m.mallas), [0, 13])
+
+    def test_junta_normales_cex2(self):
+        m = native.Sal()
+        for k in range(2):
+            P = np.random.RandomState(k).rand(4, 3)
+            m.malla(0, 0, P, 0xffcecece, esp=(2, 0, 0), N=np.tile([0, 1.0, 0], (4, 1)), uv=np.zeros((4, 2)))
+        vd = [np.asarray(t['vd']) for t in m.mallas]
+        cd.junta_tiras(m, 1)
+        self.assertEqual(len(m.mallas), 1)
+        self.assertTrue(np.array_equal(m.mallas[0]['vd'], np.concatenate((vd[0], vd[0][-1:], vd[1][:1], vd[1]))))
+
+    def test_alto(self):
+        m = native.Sal()
+        m.malla(0, -1, [(0, 0, 0), (0, 1.374, 0), (1, 0.2, 0)], 0xff000000)
+        m.malla(0, -1, [(0, 0, 0), (0, 1.9, 0), (1, 0, 0)], 0xff000000, pieza=13)   # (el habitaculo no cuenta)
+        self.assertAlmostEqual(cd.alto(m), 1.38, places=6)
+
+    def test_cola_kt2(self):
+        m = modelo([4])
+        base = dict(asiento=(-.04, -.18, .055, 1.0), animacion=15, rotulo=0)
+        b12, _ = m.bytes([[0] * 8], b'', b'', b'', kit_ban=native.KIT_SALTO, cola=dict(base))
+        b13, _ = m.bytes([[0] * 8], b'', b'', b'', kit_ban=native.KIT_SALTO, cola=dict(base, alto=1.38))
+        n12, c12 = cola_kt2(b12); n13, c13 = cola_kt2(b13)
+        self.assertEqual((n12, n13), (12, 13))                       # sin 'alto' (el Firebird), la de siempre
+        self.assertAlmostEqual(c13[-1], 1.38, places=5)
+        self.assertEqual(c13[:-1], c12)                              # lo demas, igual
+
+    def test_tabla_salon(self):
+        self.assertIn('328 GTS', sc.TABLA); self.assertEqual(sc.SIN_COLOR['328 GTS'], (11, 26))
+        self.assertEqual([c for _, _, c in sc.TABLA['328 GTS']], ['logo', 'lista', 'lista'])
+
+
+if __name__ == '__main__':
+    unittest.main()

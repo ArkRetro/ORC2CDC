@@ -25,16 +25,18 @@ def rear_lights(model, vertices, faces, reduced, reduced_faces):
     texture[:,:,:3] = np.where(interior[:,:,None], tint*relief[:,:,None], [37,35,34])
     index = model.textura_rgba('pilotos traseros', texture, 0, 1)
     for side in (-1, 1):
-        for col in range(8):
-            points, texcoords = [], []
-            for u, t in ((col/8,0),((col+1)/8,0),((col+1)/8,1),(col/8,1)):
+        # Una tira por lado: las ocho celdas comparten sus aristas verticales.
+        points, texcoords = [], []
+        for col in range(9):
+            u = col/8
+            for t in (0, 1):
                 x = side * (.165 + u*((.741 if t == 0 else .798)-.165))
                 y = .763 if t == 0 else .633
                 hits = [native.profundidad(v,f,'atras',x,y) for v,f in (high,low)]
                 depth = max(value for value in hits if value is not None)
                 points.append((x,y,depth+.003))
                 texcoords.append((u*(127/128)+.5/128, t*(31/32)+.5/32))
-            native._cuad(model,0,index,points,0xffffffff,texcoords)
+        model.malla(0,index,points,0xffffffff,uv=texcoords)
 
 
 def reactor(model, vertices, faces, ratio):
@@ -45,9 +47,9 @@ def reactor(model, vertices, faces, ratio):
               & (center[:,2] < 1.70) & (center[:,1] > 1.07)]
     heights = (1.087,1.099,1.112,1.145,1.154,1.168,1.18,1.194,
                1.204,1.216,1.235,1.265,1.30,1.34,1.365,1.374)
-    sectors = 16 if ratio == 1 else 12
-    if ratio < 1:
-        heights = tuple(heights[i] for i in (0,2,4,6,8,10,12,15))
+    sectors = 12 if ratio == 1 else 10
+    keep = (0,2,4,5,7,9,11,13,15) if ratio == 1 else (0,2,4,6,9,12,15)
+    heights = tuple(heights[i] for i in keep)
     angles = np.arange(sectors) * (2*np.pi/sectors)
     rays = np.column_stack((np.cos(angles),np.sin(angles)))
     previous = None
@@ -88,19 +90,23 @@ def reactor(model, vertices, faces, ratio):
             tint = np.repeat(colors[loop].astype(np.uint32),2)
             model.malla(0,-1,strip,0xff000000 | tint*0x010101)
         previous = ring
-    for i in range(1,len(ring)-1):
-        model.malla(0,-1,ring[[0,i,i+1]],0xffd8d7ce)
+    # Tapa superior en una sola tira en zigzag (antes un triángulo por malla).
+    order=[0]
+    for k in range(1,len(ring)//2+1):
+        order+= [k, len(ring)-k] if k != len(ring)-k else [k]
+    model.malla(0,-1,ring[order],0xffd8d7ce)
 
 
 def front_panel(model, source, source_faces, low, low_faces):
     """Proyectar la calandra y los cuatro faros sobre la superficie de ambos LOD."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
+    import fuentes
     width, height = 256, 32
     image = Image.new("RGB",(width,height),(36,37,37))
     draw = ImageDraw.Draw(image)
     for y in range(3,30,4):
         draw.line((70,y,185,y),fill=(83,86,86))
-    font = ImageFont.truetype("DejaVuSansCondensed-Bold.ttf",12)
+    font = fuentes.cargar("DejaVuSans-Bold.ttf", 11)
     draw.text((128,16),"DMC",font=font,anchor="mm",fill=(197,197,187),stroke_width=1,stroke_fill=(38,39,39))
     for left,right in ((4,34),(37,65),(190,218),(221,251)):
         draw.rectangle((left,4,right,27),fill=(95,96,88),outline=(150,151,143))
@@ -109,7 +115,9 @@ def front_panel(model, source, source_faces, low, low_faces):
             for y in range(6,26):
                 shade=int(120+44*np.sin(np.pi*t)+16*np.cos(x*1.7)+14*np.cos(y*.55))
                 image.putpixel((x,y),(shade,shade,shade-8))
-    tex = model.textura_rgba('calandra y faros',np.asarray(image.convert('RGBA')),0,1)
+    import vq
+    data,_ = vq.codifica(np.asarray(image.convert('RGBA')),1,tiempo=float('inf'))
+    tex = model.textura('calandra y faros',width,height,(255<<16)|0x101,0,data)
     surfaces=[]
     for v,f in ((source,source_faces),(low,low_faces)):
         tri=v[f]
@@ -118,16 +126,15 @@ def front_panel(model, source, source_faces, low, low_faces):
     rows=[]
     for y in (.525,.55,.60,.648):
         row=[]
-        for x in np.linspace(-.773,.773,17):
+        for x in np.linspace(-.773,.773,13):
             depth=min(hit for v,f in surfaces if (hit:=native.profundidad(v,f,'frente',x,y)) is not None)
             row.append((x,y,depth-.003))
         rows.append(row)
     for r in range(len(rows)-1):
-        for c in range(len(rows[r])-1):
-            corners=((r,c),(r,c+1),(r+1,c+1),(r+1,c))
-            points=[rows[i][j] for i,j in corners]
-            uv=[((x/.773+1)*.5*255/256+.5/256,(.648-y)/.123*31/32+.5/32) for x,y,z in points]
-            native._cuad(model,0,tex,points,0xffffffff,uv)
+        # Una tira por fila de la rejilla proyectada.
+        points=[p for pair in zip(rows[r],rows[r+1]) for p in pair]
+        uv=[((x/.773+1)*.5*255/256+.5/256,(.648-y)/.123*31/32+.5/32) for x,y,z in points]
+        model.malla(0,tex,points,0xffffffff,uv=uv)
 
 
 def rear_ducts(model):
@@ -174,12 +181,13 @@ def windshield(model):
 def satin_map(model):
     # Reflejo ancho sobre metal cepillado. El mapa se consulta con las normales
     # CEX2 del panel. Una base luminosa mantiene legibles las puertas a la sombra.
-    y, x = np.mgrid[-1:1:64j,-1:1:64j]
+    # 32x32 (2 KB): en carrera el motor usa el mapa de entorno de la etapa.
+    y, x = np.mgrid[-1:1:32j,-1:1:32j]
     horizon = y+.16*x
     value = (155+26*np.tanh(-horizon/.4)
              +57*np.exp(-((horizon+.18)/.27)**2)
              -18*np.exp(-((horizon-.37)/.26)**2))
-    rgba = np.full((64,64,4), 255, np.uint8)
+    rgba = np.full((32,32,4), 255, np.uint8)
     rgba[:,:,:3] = np.clip(value[:,:,None] + np.array([-1,0,1]),0,255)
     return model.textura_rgba('acero satinado',rgba,0,1)
 
@@ -235,13 +243,16 @@ def road_wheel(model, vertices, faces, center, piece, ratio):
     gray=np.where(rad<.196,alloy,tire)
     rgba=np.full((128,128,4),255,np.uint8)
     rgba[:,:,:3]=gray[:,:,None]
-    data,_=vq.codifica(rgba,1,tiempo=float('inf'))
-    tex=model.textura(('rueda',piece),128,128,(255<<16)|0x101,0,data)
+    # Una sola textura para las cuatro ruedas: las coordenadas van normalizadas a la caja de cada una.
+    tex=model._tk.get('rueda')
+    if tex is None:
+        data,_=vq.codifica(rgba,1,tiempo=float('inf'))
+        tex=model.textura('rueda',128,128,(255<<16)|0x101,0,data)
     relative=vertices-center
     radii=np.hypot(relative[:,1],relative[:,2])
     axial=side*relative[:,0]
     radius=radii.max()
-    angles=np.linspace(0,2*np.pi,25 if ratio==1 else 21)
+    angles=np.linspace(0,2*np.pi,17 if ratio==1 else 11)
     profiles=[]
     for frac in (0,.17,.57,.64,.85,.96,1):
         r=frac*radius
@@ -263,8 +274,8 @@ def road_wheel(model, vertices, faces, center, piece, ratio):
     model.malla(0,-1,halo,0xff747879,pieza=piece,
                 kit=([127]*len(halo),[255]*len(halo),0xffb7f5ff,0xff747879))
     inner=np.percentile(axial,1)
-    for (ra,xa),(rb,xb),tone in [(profiles[-1],(.985*radius,inner*.78),42),
-                                   ((.985*radius,inner*.78),(.88*radius,inner),48),
+    # Cara interior: el flanco y un disco; se ve poco desde las cámaras del juego.
+    for (ra,xa),(rb,xb),tone in [(profiles[-1],(.88*radius,inner),46),
                                    ((.88*radius,inner),(0,inner),45)]:
         points=np.stack((ring(ra,xa),ring(rb,xb)),axis=1).reshape(-1,3)
         model.malla(0,-1,points,0xff000000|tone*0x010101,pieza=piece)
@@ -353,18 +364,19 @@ def engine_deck(model, vertices, faces, ratio):
     # Travesaño de sección redondeada, ajustado a las secciones del R2 en z=.70–.78.
     cross=[(x,np.interp(abs(x),[0,.48,.61,.72,.79],[1.098,1.098,1.062,.966,.87]),.714)
            for x in [-.79,-.72,-.61,-.48,0,.48,.61,.72,.79]]
-    swept(cross,.056,[154,155,151],10)
+    swept(cross,.056,[154,155,151],6 if ratio==1 else 5)
     for side in (-1,1):
         path=[(.143,1.115,.735),(.144,1.123,.797),(.146,1.116,.881),
               (.147,1.105,.99),(.144,1.077,1.075),(.130,1.012,1.117),(.121,.939,1.126)]
-        swept([(side*x,y,z) for x,y,z in path],.040,[157,158,150],10)
+        swept([(side*x,y,z) for x,y,z in path],.040,[157,158,150],6 if ratio==1 else 5)
         rail=[(.516,1.070,.775),(.53,1.050,.84),(.55,.997,1.02),(.58,.959,1.22),
               (.61,.953,1.40),(.645,.926,1.56),(.655,.888,1.71)]
-        swept([(side*x,y,z) for x,y,z in rail],.024,[121,126,126],8)
+        swept([(side*x,y,z) for x,y,z in rail],.024,[121,126,126],5 if ratio==1 else 4)
     # Pedestal oscuro medido justo debajo de las secciones del reactor.
-    angles=np.linspace(0,2*np.pi,17)
+    sides=13 if ratio==1 else 11
+    angles=np.linspace(0,2*np.pi,sides)
     for (r0,h0),(r1,h1) in zip([(.143,.903),(.143,.96),(.126,1.045)],
                                   [(.143,.96),(.126,1.045),(.125,1.093)]):
-        a=np.column_stack((r0*np.cos(angles),np.full(17,h0),1.539+r0*np.sin(angles)))
-        b=np.column_stack((r1*np.cos(angles),np.full(17,h1),1.539+r1*np.sin(angles)))
+        a=np.column_stack((r0*np.cos(angles),np.full(sides,h0),1.539+r0*np.sin(angles)))
+        b=np.column_stack((r1*np.cos(angles),np.full(sides,h1),1.539+r1*np.sin(angles)))
         model.malla(0,-1,np.stack((a,b),axis=1).reshape(-1,3),0xff454646)

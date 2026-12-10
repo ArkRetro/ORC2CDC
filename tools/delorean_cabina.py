@@ -1,7 +1,8 @@
 """Habitáculo de la máquina del tiempo. Coordenadas ORD7, morro en -Z."""
 import math
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+import fuentes
 import conv_stl_coche as native
 import vq
 
@@ -17,8 +18,8 @@ def instruments(model):
     im = Image.new("RGB", (512,512), "#343537")
     d = ImageDraw.Draw(im)
     def label(x,y,s,size=10,color='#ddded4',bold=False):
-        name='DejaVuSansMono-Bold.ttf' if bold else 'DejaVuSansCondensed.ttf'
-        d.text((x,y),s,font=ImageFont.truetype(name,size),fill=color,anchor='mm')
+        # Solo la DejaVu Sans Bold del paquete (tools/fuentes.py): ninguna fuente del sistema.
+        d.text((x,y),s,font=fuentes.cargar('DejaVuSans-Bold.ttf',size),fill=color,anchor='mm')
     def bezel(box):
         x,y,X,Y=box
         d.rounded_rectangle(box,4,fill='#60605c',outline='#92918a',width=2)
@@ -81,9 +82,11 @@ def instruments(model):
     for k in range(5):
         d.rounded_rectangle((329+k*4,252+k*3,426-k*4,307-k*3),6,
                             fill='#343633',outline='#51524c')
-    rgba=np.asarray(im.convert('RGBA'))
+    # Se dibuja a 512 y se guarda a 256x256 VQ (18 KB de VRAM en vez de 66): las
+    # coordenadas de textura van normalizadas, así que los rectángulos no cambian.
+    rgba=np.asarray(im.convert('RGBA').resize((256,256),Image.Resampling.LANCZOS))
     data,_=vq.codifica(rgba,1,tiempo=float('inf'))
-    return model.textura('instrumentos BTTF II',512,512,(255<<16)|0x101,0,data)
+    return model.textura('instrumentos',256,256,(255<<16)|0x101,0,data)
 
 
 def build(model,pivots,ratio):
@@ -103,6 +106,8 @@ def build(model,pivots,ratio):
             rgb=[min(255,int(((color>>shift)&255)*tone)) for shift in (16,8,0)]
             quad([[a,b,c,d][i],back[i],back[j],[a,b,c,d][j]],0xff000000|(rgb[0]<<16)|(rgb[1]<<8)|rgb[2],piece)
     def tube(path,r,color,piece=CABIN,count=6,closed=False):
+        # Menos lados en el ligero (el de carrera): un tubo fino se lee igual con tres o cuatro.
+        count=max(3,count-(1 if ratio==1 else 2))
         path=np.array(path,float)
         tangent=(np.roll(path,-1,0)-np.roll(path,1,0)) if closed else np.gradient(path,axis=0)
         tangent/=np.linalg.norm(tangent,axis=1,keepdims=True)
@@ -198,7 +203,7 @@ def build(model,pivots,ratio):
     # Columna fija y volante local a ANI1. El aro anterior estaba unos 30 cm más adelantado.
     pivots[WHEEL,:3]=HUB
     tube([(-.345,.646,-.554),(-.345,.596,-.410),HUB],.032,0xff444640,count=8)
-    t=np.linspace(0,2*np.pi,36 if ratio==1 else 28,endpoint=False)
+    t=np.linspace(0,2*np.pi,20 if ratio==1 else 16,endpoint=False)
     ring=np.column_stack((.165*np.cos(t),.163*np.sin(t),-.036*np.sin(t)))
     tube(ring,.0155,0xff444744,WHEEL,6,True)
     for sign in (-1,1):

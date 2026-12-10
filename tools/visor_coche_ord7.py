@@ -1,4 +1,7 @@
 """Visor ortográfico de diagnóstico de coches ORD7 en reposo."""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse
 from pathlib import Path
 

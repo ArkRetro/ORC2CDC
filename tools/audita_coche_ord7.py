@@ -1,4 +1,7 @@
 """Mide las tiras y los recursos almacenados de un coche ORD7 del port."""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse
 import json
 from pathlib import Path

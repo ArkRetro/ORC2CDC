@@ -1,8 +1,9 @@
 # OutRun RetroCars (el Mod)
 
 Producto de la rama `rev-1.0` (integracion en `mod-integra`). Es el port de OutRun 2006 Coast 2 Coast a Dreamcast con
-coches anadidos: el taxi de Crazy Taxi en la ficha 7 y el Pontiac Firebird (el coche fantastico) en la ficha 12, la del
-550 Barchetta. La version Clasica (ramas `integra` / `rev-1.1`, "OUTRUN DC") no lleva nada de esto.
+coches anadidos: el taxi de Crazy Taxi en la ficha 7, el Pontiac Firebird (el coche fantastico) en la ficha 12, la del
+550 Barchetta, y el DeLorean DMC-12 con el equipo de Regreso al futuro II en la ficha 10, la del 328 GTS
+(`docs/DELOREAN.md`). La version Clasica (ramas `integra` / `rev-1.1`, "OUTRUN DC") no lleva nada de esto.
 
 Los datos del juego no estan en el repositorio: el GDI se genera con `tools/mkgdi.py` a partir de los datos extraidos y
 de los ficheros que regeneran las herramientas de abajo. Todo lo verificado lo esta en Flycast salvo que se diga otra
@@ -59,6 +60,14 @@ python3 -I salto_zonas.py <datos> <salida> --jobs 4 [--informe] [--png DIR]
 `conv_stl_coche.py` pone por defecto las banderas del salto (16) y del aceleron (32) en el bloque KIT1 del coche;
 `--sin-salto` y `--sin-aceleron` dan los ficheros anteriores byte a byte. La ficha 7 (el taxi) no se regenera nunca.
 
+## DeLorean DMC-12 (ficha 10)
+
+Del STL montado del usuario (3,3 millones de triangulos) a 7972 vertices / 900 mallas en carrera y 10329 / 1000 en el
+menu, 88 KB de texturas. Ruedas animadas que se pliegan en el salto, luces, sombras, fantasma, matricula BLOSTETIME,
+color fijo acero, ocupantes con animaciones de coche cerrado y sentados en meta, Salon y seleccion ("DELOREAN DMC-12").
+Turbo boost del Firebird con 1 s de crucero en la cima cuando la zona da para el (si no, el salto del Firebird); sin
+aceleron. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELOREAN_STATUS.md`.
+
 ## Revisiones
 
 | Revision | Cambios |
@@ -67,6 +76,7 @@ python3 -I salto_zonas.py <datos> <salida> --jobs 4 [--informe] [--png DIR]
 | 2.15.21 | Firebird: ocupantes adelantados (el respaldo los tapa) con animaciones de coche cerrado e interior mas realista (479K) |
 | 2.15.22 | Firebird: turbo boost (barra, salto, SALTO.DAT), apoyo en el techo del trafico y aceleron del taxi (469K) |
 | 2.15.23 | Firebird: impacto del aterrizaje del salto (chispas, camara, suspension, sonido) |
+| (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
 registro de arranque.

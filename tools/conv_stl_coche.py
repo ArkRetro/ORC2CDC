@@ -70,7 +70,10 @@ Bloque KIT1 (detras de GHO1 en la extension CEX2; sin el, la demo se queda como 
   un modelo cerrado: tablas MODC, MIRA, CERR y METR de comun/robot.c), f32 brillo de la pintura de tipo 1 (el habitaculo
   tras el cristal ahumado; 0,75 en los demas coches; hasta 2, con saturacion) de dia, f32 el de noche o en tunel, u32
   textura + 1 del rotulo "TURBO BOOST" del HUD (rotulo_boost: una textura mas del fichero, 128x16 ARGB4444, 4 KB de
-  VRAM; 0 sin el). Con la bandera 16 la cola va siempre, de 12 palabras. Bandera 8 ('meta_sentados'): en la meta los ocupantes
+  VRAM; 0 sin el). Con la bandera 16 la cola va siempre, de 12 palabras. Con 'alto' en la cola (tools/conv_delorean.py)
+  va una palabra mas, la 13: f32 alto del coche en m (demo/main.c kit.alto: el turbo boost comprueba con el que el coche
+  cabe en la cima; sin ella, BOOST_ALTO_COCHE 1,27). 64 (KIT_DELOREAN): crucero de 1 s en la cima del salto cuando la
+  zona da para el, ruedas que se pliegan en vuelo y testigos del salpicadero en los canales 120..127. Bandera 8 ('meta_sentados'): en la meta los ocupantes
   siguen como en carrera. Grupo 8 de CEX2 (G_NOCHE_SIEMPRE): mallas que solo se dibujan de noche o en tunel, se frene o no.
 """
 import ctypes, json, os, struct, sys
@@ -224,12 +227,14 @@ class Sal:
             t += b'\0' * (-len(t) % 4)
             if cola:                                            # la cola 'KT2' (opcional; sin ella, todo como antes)
                 larga = cola.get('animacion') is not None or cola.get('brillo') is not None or cola.get('rotulo') is not None   # (12 palabras: demo/main.c kit.rmod, kit.b1, kit.rot)
-                t += struct.pack('<4sI6f', b'KT2\0', 12 if larga else 8, float(cola.get('alfa', 0.5)), *[float(x) for x in cola.get('asiento', (0, 0, 0, 1))], 0.0)
+                t += struct.pack('<4sI6f', b'KT2\0', (13 if cola.get('alto') is not None else 12) if larga else 8, float(cola.get('alfa', 0.5)), *[float(x) for x in cola.get('asiento', (0, 0, 0, 1))], 0.0)
                 if larga:
                     an = cola.get('animacion')
                     br = float(cola.get('brillo') or 0.75)
                     ro = cola.get('rotulo')
                     t += struct.pack('<I2fI', 0 if an is None else int(an) + 1, br, float(cola.get('brillo_noche') or br), 0 if ro is None else int(ro) + 1)
+                    if cola.get('alto') is not None:           # (13 palabras: demo/main.c kit.alto, el alto del coche para el salto)
+                        t += struct.pack('<f', float(cola['alto']))
             e.append(b'KIT1' + struct.pack('<4IfI2f', 9 + len(t) // 4, kit_ban, len(km), len(kv), kit_periodo, kit_col, brillo, f0) + t)
         e = b''.join(e); assert len(e) % 4 == 0
         out = [b'ORD7', struct.pack('<13I', len(M), nv, len(e) // 4, 1, len(s.tex), *inicio, 0, 0, 0)]

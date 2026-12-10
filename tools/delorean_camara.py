@@ -1,4 +1,10 @@
-"""Genera una copia privada de PARAM.DAT con el ojo del conductor del DeLorean."""
+"""Copia de PARAM.DAT con el ojo de la vista interior del modelo 11 (ficha 10, el DeLorean) en su asiento.
+
+Uso: python3 -I tools/delorean_camara.py <PARAM.DAT de antes> <PARAM.DAT nuevo> (no sobrescribe).
+"""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse
 import struct
 from pathlib import Path

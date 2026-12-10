@@ -3,7 +3,8 @@
 en la ficha de un Ferrari: "PONTIAC FIREBIRD"). DESVIACION pedida: docs/PARIDAD.md, "Pontiac Firebird".
 
 Uso: python3 -I tools/salon_coche.py <SALON.DAT de entrada> <dir de salida> --nombre "PONTIAC FIREBIRD"
-                                     [--viejo "550 BARCHETTA"] [--maqueta fichero.png] [--sin-colores]
+                                     [--viejo "550 BARCHETTA"] [--maqueta fichero.png] [--sin-colores] [--lista NOMBRE]
+  --lista: otro nombre (mas corto) para las dos listas; el logotipo lleva --nombre.
   --sin-colores: el coche no tiene colores que comprar: sus filas de la pagina COLORES DEL COCHE se quitan (sin_colores).
   Escribe <dir de salida>/SALON.DAT. Repetible: el mismo SALON.DAT de entrada da el mismo de salida.
 
@@ -21,8 +22,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # coche que se quita -> [(textura, (x0, y0, x1, y1), 'logo' | 'lista')] (SALON.DAT de tools/conv_salon.py, PAL espanol)
-SIN_COLOR = {'550 BARCHETTA': (13, 28)}                  # modelos del coche (normal y "_t") en la pagina COLORES
-TABLA = {'550 BARCHETTA': [(6, (0, 0, 282, 29), 'logo'), (6, (0, 171, 114, 186), 'lista'), (47, (0, 162, 214, 187), 'lista')]}
+SIN_COLOR = {'550 BARCHETTA': (13, 28), '328 GTS': (11, 26)}   # modelos del coche (normal y "_t") en la pagina COLORES
+TABLA = {'550 BARCHETTA': [(6, (0, 0, 282, 29), 'logo'), (6, (0, 171, 114, 186), 'lista'), (47, (0, 162, 214, 187), 'lista')],
+         # la ficha 10 (el DeLorean, docs/DELOREAN.md): logotipo "328GTS", "328 GTS" de la lista y de la de colores
+         '328 GTS': [(6, (375, 71, 508, 98), 'logo'), (6, (68, 230, 127, 245), 'lista'), (47, (0, 61, 104, 86), 'lista')]}
 
 def vq_redibuja(tex, rect, nuevo):
     """tex = (W, H, fmt, lista, bytes) en VQ; nuevo: RGBA del rectangulo. Devuelve los bytes con los indices de los
@@ -60,14 +63,15 @@ def sin_colores(D, modelos):
     if i < 0: raise SystemExit('SALON.DAT sin el bloque SAL1')
     o = i + 8 + 259 * 12 + 0xd1 * 4 + 26 * 4 + 392          # k_modelo[30], k_ficha[30], k_fila[110] {u8 registro, i8 color}
     km = list(struct.unpack_from('<30i', r, o)); n = 0
-    if sorted(km) != list(range(30)) and not all(km[m] == 0 for m in modelos): raise SystemExit('SAL1: la tabla de colores no es la esperada')
+    nz = [v for v in km if v]                                   # (con las filas de otro coche ya quitadas: ceros de mas)
+    if not all(0 <= v < 30 for v in km) or len(set(nz)) != len(nz): raise SystemExit('SAL1: la tabla de colores no es la esperada')
     for m in modelos:
         struct.pack_into('<i', r, o + 4 * m, 0)
         n += sum(1 for j in range(110) if r[o + 240 + 2 * j] == m)
     D.raw = bytes(r)
     return n
 
-def parchea(D, Dm, viejo, nombre):
+def parchea(D, Dm, viejo, nombre, lista=None):
     import menu_musica as mm, menu_coche as mc
     if viejo not in TABLA: raise SystemExit('no se donde estan los sprites de "%s" (TABLA)' % viejo)
     F = Dm.fuente(); gl = mm.glifos(Dm, F); hechos = []
@@ -81,7 +85,7 @@ def parchea(D, Dm, viejo, nombre):
         if clase == 'logo': im = mc._logo(nombre, w, h)
         else:
             viejo_px = D.rgba(ti)[r[1]:r[3], r[0]:r[2]]
-            im = mc._lista(nombre, w, h, mc._color(viejo_px), gl, F, mm)
+            im = mc._lista(lista or nombre, w, h, mc._color(viejo_px), gl, F, mm)
         D.tex[ti] = D.tex[ti][:4] + (vq_redibuja(D.tex[ti], r, im.astype(float)),)
         hechos.append((si, ti, r, clase))
     return hechos
@@ -92,12 +96,12 @@ def main(a):
         return d
     sincol = '--sin-colores' in a
     if sincol: a.remove('--sin-colores')
-    nombre = op('--nombre'); viejo = op('--viejo', '550 BARCHETTA'); menu = op('--menu'); maq = op('--maqueta')
+    nombre = op('--nombre'); viejo = op('--viejo', '550 BARCHETTA'); menu = op('--menu'); maq = op('--maqueta'); lista = op('--lista')
     if len(a) != 2 or not nombre: sys.exit(__doc__)
     import menu_musica as mm
     ent, sal = a
     D = mm.Dat(ent); Dm = mm.Dat(menu or os.path.join(os.path.dirname(os.path.abspath(ent)), 'MENU.DAT'))
-    hechos = parchea(D, Dm, viejo.upper(), nombre.upper())
+    hechos = parchea(D, Dm, viejo.upper(), nombre.upper(), lista.upper() if lista else None)
     nf = sin_colores(D, SIN_COLOR[viejo.upper()]) if sincol else 0
     os.makedirs(sal, exist_ok=True); ruta = os.path.join(sal, 'SALON.DAT')
     if os.path.islink(ruta): os.unlink(ruta)

@@ -3,7 +3,9 @@
 tools/conv_stl_coche.py en la ficha de un Ferrari: "PONTIAC FIREBIRD"). DESVIACION pedida: docs/PARIDAD.md.
 
 Uso: python3 -I tools/menu_coche.py <MENU.DAT de entrada> <dir de salida> --ficha N --nombre "PONTIAC FIREBIRD"
-                                    [--coches COCHES.DAT] [--maqueta fichero.png] [--color-fijo]
+                                    [--coches COCHES.DAT] [--maqueta fichero.png] [--color-fijo] [--lista NOMBRE]
+  --lista: otro nombre (mas corto) para la lista de abajo; el logotipo lleva --nombre ("DELOREAN DMC-12" no cabe
+  legible en los 72 x 18 texeles del nombre de la lista: alli va "DELOREAN").
   --color-fijo: la ficha no cambia de color (ver color_fijo: sin el boton Y ni su aviso en la seleccion).
   Escribe <dir de salida>/MENU.DAT. --coches: el COCHES.DAT de los datos (por defecto, el de la carpeta de MENU.DAT):
   de el sale el modelo de la ficha, y de la tabla de la seleccion de MENU.DAT (MNU2: modelo de cada sitio del
@@ -117,7 +119,7 @@ def _logo(nombre, w, h):
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0)); out.alpha_composite(im, (0, (h - im.height) // 2))
     return np.asarray(out, np.uint8)
 
-def parchea(D, ficha, modelo, nombre):
+def parchea(D, ficha, modelo, nombre, lista=None):
     import menu_musica as mm, modelo as mo
     k = sitio(D, modelo); s_logo, s_nom = sprites(D, k)
     F = D.fuente(); gl = mm.glifos(D, F); hechas = {}
@@ -127,7 +129,7 @@ def parchea(D, ficha, modelo, nombre):
         a = hechas[ti]; viejo = a[r[1]:r[3], r[0]:r[2]]
         col = (16, 12, 12, 255) if cursiva else _color(viejo)
         a[r[1]:r[3], r[0]:r[2]] = _logo(nombre, r[2] - r[0], r[3] - r[1]) if cursiva else \
-            _lista(nombre, r[2] - r[0], r[3] - r[1], col, gl, F, mm)
+            _lista(lista or nombre, r[2] - r[0], r[3] - r[1], col, gl, F, mm)
     for ti, a in hechas.items():
         W, H, fmt, li, b = D.tex[ti]; nb = mo.codifica16(a, fmt & 0xff)
         assert len(nb) == len(b); D.tex[ti] = (W, H, fmt, li, bytes(nb))
@@ -148,14 +150,14 @@ def main(a):
         return d
     fijo = '--color-fijo' in a
     if fijo: a.remove('--color-fijo')
-    ficha = op('--ficha'); nombre = op('--nombre'); coches = op('--coches'); maq = op('--maqueta')
+    ficha = op('--ficha'); nombre = op('--nombre'); coches = op('--coches'); maq = op('--maqueta'); lista = op('--lista')
     if len(a) != 2 or ficha is None or not nombre: sys.exit(__doc__)
     import menu_musica as mm
     menu, sal = a; ficha = int(ficha)
     c = open(coches or os.path.join(os.path.dirname(os.path.abspath(menu)), 'COCHES.DAT'), 'rb').read()
     if c[:4] != b'CCH1' or not 0 <= ficha < len(c) - 4 or c[4 + ficha] == 0xFF: sys.exit('COCHES.DAT: sin la ficha %d' % ficha)
     D = mm.Dat(menu)
-    k, s_logo, s_nom = parchea(D, ficha, c[4 + ficha], nombre.upper())
+    k, s_logo, s_nom = parchea(D, ficha, c[4 + ficha], nombre.upper(), lista.upper() if lista else None)
     if fijo: color_fijo(D, k)
     os.makedirs(sal, exist_ok=True); ruta = os.path.join(sal, 'MENU.DAT')
     if os.path.islink(ruta): os.unlink(ruta)

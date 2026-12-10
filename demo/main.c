@@ -3878,7 +3878,9 @@ static unsigned bms_us[4], bms_n[4];                            /* medida: us y 
 #define BOOST_NMOD 20                                           /* >= NMODT (trafico, coches de carreras y camiones) */
 static struct {
     boost_zonas_t z; int ok;                                    /* SALTO.DAT (boost_busca; sin el, no hay salto) */
-    float crucero;                                              /* segundos a altura constante en el DeLorean */
+    float crucero, crucero_max, t_base;                         /* (KIT_DELOREAN) s a altura constante en este salto (0 o
+                                                                   crucero_max: solo si la zona da para el vuelo con el) y el
+                                                                   vuelo sin el */
     int on;                                                     /* en esta carrera: coche con KIT_SALTO, modo OutRun y zonas */
     float carga;                                                /* la barra: 0..1 */
     boost_vuelo_t v;                                            /* el vuelo (fase, altura, cabeceo) */
@@ -14296,6 +14298,7 @@ static struct {
     float t, luz[32]; uint8_t can[KIT_CAN]; uint64_t ms;
     float as[3];                                                /* (cola KT2) desplazamiento del asiento de los ocupantes */
     uint32_t rot;                                               /* (cola KT2 de 12 palabras, [11]) textura + 1 del rotulo "TURBO BOOST" del HUD (0: sin el) */
+    float alto;                                                 /* (cola KT2 de 13 palabras, [12]) alto del coche en m para el salto (0: BOOST_ALTO_COCHE) */
     uint32_t rmod; float b1, b1n;                               /* (cola KT2 de 12 palabras) modelo + 1 cuyas animaciones llevan los
                                                                    ocupantes (0: el del coche) y brillo de la pintura de tipo 1 (el
                                                                    habitaculo tras el cristal ahumado) de dia y de noche o en tunel
@@ -14350,6 +14353,8 @@ FRIO static float boost_techos(void)
    datos: el techo mas alto del trafico cargado (el autobus en el juego de la consola; los remolques en OUTRUN2SP) +
    BOOST_SOBRE. La tabla de zonas garantiza bst.z.libre m libres sobre la calzada: si el coche en la cima no cabe, sin
    salto (no puede pasar con los datos del juego: salto_zonas.py la calcula para la cima mas alta) */
+/* la ley del salto que se pide: con el crucero del coche (KIT_DELOREAN) o sin el (el vuelo del Firebird) */
+static void boost_ley(int con) { bst.crucero = con ? bst.crucero_max : 0.0f; bst.t_vuelo = bst.t_base + bst.crucero; }
 FRIO static void boost_carrera(int piloto_)
 {
     float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; int k;
@@ -14367,10 +14372,10 @@ FRIO static void boost_carrera(int piloto_)
         if (kit.ok && (kit.ban & KIT_SALTO)) dbglog(DBG_INFO, "BOOST: no (variante %d, tabla %d, piloto %d)\n", variante, bst.ok, piloto_);
         return;
     }
-    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo); bst.crucero = (kit.ban & KIT_DELOREAN) ? 1.0f : 0.0f;
-    bst.t_vuelo = boost_tiempo(bst.cima) + bst.crucero;
+    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo); bst.crucero_max = (kit.ban & KIT_DELOREAN) ? 1.0f : 0.0f;
+    bst.t_base = boost_tiempo(bst.cima); boost_ley(1);
     bst.medio = fpar.modelo >= 0 && fpar.modelo < 30 ? fmaxf(fabsf(cjm[fpar.modelo].caja[2]), fabsf(cjm[fpar.modelo].caja[5])) : 2.4f;
-    if (bst.cima + ((kit.ban & KIT_DELOREAN) ? 1.38f : BOOST_ALTO_COCHE) + BOOST_HOLGURA > bst.z.libre) {
+    if (bst.cima + (kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE) + BOOST_HOLGURA > bst.z.libre) {   /* (el alto: cola KT2 del coche) */
         dbglog(DBG_ERROR, "BOOST: la cima %.2f no cabe en SALTO.DAT (%.2f)\n", (double)bst.cima, (double)bst.z.libre);
         bst.on = 0; return;
     }
@@ -14455,15 +14460,23 @@ static float boost_reserva(void)
 /* por que no se puede saltar aqui y ahora (0: se puede). 1 fuera de zona (curva, tunel, algo por encima, extremo de la
    etapa: SALTO.DAT), 2 despacio, 3 fuera del asfalto, 4 choque o recuperacion, 5 cruzado, 6 en la union, 7 el pasillo,
    8 caeria sobre un vehiculo y la zona o el pasillo no dan para librarlo (boost_reserva) */
+static int boost_motivo_zona(void);
 static int boost_motivo(void)
 {
-    float largo, res;
+    int m;
     if (!fis_ok || cur_nodo < 0 || cur_nodo >= ncurso) return 6;
     if (cur_en_union || (s_union >= 0 && yo.s >= s_union)) return 6;
     if (fis.velocidad_hud < BOOST_KMH_MIN) return 2;
     if (fis.t_choque > 0.0f || fis.t_recup > 0.0f || fis.grua > 0 || fis.c283 > 0 || fis.c282 > 0 || yo.choque || yo.t_muro > 0) return 4;
     if (!sup_jug || (sup_jug & ~BOOST_CARRETERA)) return 3;
     if (fabsf(yo.deriva) > BOOST_ANG_MAX || fabsf(yo.a) > BOOST_RUMBO_MAX) return 5;
+    boost_ley(1); m = boost_motivo_zona();                      /* (DeLorean) el crucero solo si la zona da para todo el vuelo */
+    if (m && bst.crucero_max > 0.0f) { boost_ley(0); m = boost_motivo_zona(); }   /* si no, el salto del Firebird */
+    return m;
+}
+static int boost_motivo_zona(void)
+{
+    float largo, res;
     largo = boost_distancia(yo.v, bst.t_vuelo);
     if (!boost_zona(&bst.z, curso[cur_nodo].seg, yo.s - s_etapa + bst.ofs, largo)) return 1;
     if (!boost_pasillo(largo)) return 7;
@@ -14483,6 +14496,7 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
         turbo_taxi_suelta(&turbo_taxi);
     }
     if (sfx_ok) sfx_menu(SFX_ACEPTA);
+    if (bst.crucero_max > 0.0f) dbglog(DBG_INFO, "BOOST: crucero %s\n", bst.crucero > 0.0f ? "si" : "no");
     dbglog(DBG_INFO, "BOOST: despega %.4s s %.1f (etapa %.1f) x %.2f (%.1f..%.1f) a %.1f km/h (%.2f m/s), %.1f m\n", curso[cur_nodo].zona, (double)yo.s,
            (double)(yo.s - s_etapa + bst.ofs), (double)yo.x, (double)bst.x_lo, (double)bst.x_hi, (double)bst.v0, (double)yo.v, (double)(yo.v * bst.t_vuelo));
 }
@@ -16531,6 +16545,7 @@ FRIO static void coche_ani_lee(void)
                     if (t_[1] >= 12 && t_ + 12 <= g + g[1]) {   /* [8] modelo + 1 de las animaciones, [9] / [10] brillo del tipo 1 (dia / noche) */
                         kit.rmod = t_[8] <= 30 ? t_[8] : 0; memcpy(&kit.b1, t_ + 9, 8);
                         kit.rot = t_[11] <= coche.ntex ? t_[11] : 0;   /* (turbo boost) su rotulo: una textura del propio coche */
+                        if (t_[1] >= 13 && t_ + 13 <= g + g[1]) { memcpy(&kit.alto, t_ + 12, 4); if (!(kit.alto > 0.8f && kit.alto < 2.5f)) kit.alto = 0.0f; }
                         if (!(kit.b1 > 0.0f && kit.b1 <= 2.0f)) kit.b1 = CARRO_BRILLO;
                         if (!(kit.b1n > 0.0f && kit.b1n <= 2.0f)) kit.b1n = kit.b1;
                         if (cex_n && cex_color) coche_color(cex_color);   /* (coche_cex ya pinto con el brillo de antes) */

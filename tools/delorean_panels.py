@@ -27,10 +27,12 @@ def replaces(points):
     return flank|sill|roof
 
 
-def emit(model, steel):
+def emit(model, steel, ratio=1.0):
+    # Puntos por arco y lados del mazo: menos en el ligero (el de carrera).
+    arc=13 if ratio==1 else 9
     stations=list(STATIONS[:,0])+[-.655,-.646,.619,.628]
     for axle,radius in AXLES:
-        stations.extend(axle+radius*np.cos(np.linspace(0,np.pi,19)))
+        stations.extend(axle+radius*np.cos(np.linspace(0,np.pi,arc)))
         stations.extend([axle-radius-.024,axle+radius+.024])
     z=np.unique(stations)
     width,top=profile(z)
@@ -55,9 +57,15 @@ def emit(model, steel):
               line(side,top+.001,.137)]
         # El hombro y la chapa vertical reciben diferente luz en la foto diurna.
         tones=[(54,73),(111,145),(45,51),(146,151),(151,178),(178,193),(193,182)]
+        if ratio<1:
+            # En el ligero la franja .523-.557 se une a la de encima (una tira menos por lado).
+            del rows[4]
+            tones=[(54,73),(111,145),(45,51),(146,178),(178,193),(193,182)]
         # Inclinaciones de cada borde del pliegue. La normal depende de la
         # sección de chapa, incluso donde un arco recorta la tira a altura cero.
         slopes=(0,.025,.025,.05,.12,.33,.78,3.8)
+        if ratio<1:
+            slopes=(0,.025,.025,.05,.33,.78,3.8)
         dz=np.gradient(width,z)
         normals=[]
         for slope in slopes:
@@ -74,14 +82,14 @@ def emit(model, steel):
             for a,b in zip(cuts,cuts[1:]):
                 points=np.stack((rows[band][a:b+1],rows[band+1][a:b+1]),axis=1).reshape(-1,3)
                 shades=np.tile([low,high],b-a+1)*factors[a]
-                if band in (1,3,4,5,6) and factors[a]==1:
+                if band in ((1,3,4,5,6) if ratio==1 else (1,3,4,5)) and factors[a]==1:
                     n=np.stack((normals[band][a:b+1],normals[band+1][a:b+1]),axis=1).reshape(-1,3)
                     model.malla(0,steel,points,0xffcecece,esp=(2,0,0),N=n)
                 else:
                     model.malla(0,-1,points,0xff000000|shades.astype('uint32')*0x010101)
         # Labio del arco con retorno hacia el interior del guardabarros.
         for axle,radius in AXLES:
-            theta=np.linspace(0,np.pi,19)
+            theta=np.linspace(0,np.pi,arc)
             track=axle+radius*np.cos(theta)
             w,_=profile(track)
             a=np.column_stack((side*(w-.017),.33+radius*np.sin(theta),track))
@@ -91,7 +99,7 @@ def emit(model, steel):
         # Mazo lateral: sobre el arco delantero, por el estribo y hacia la
         # instalación trasera. Un tubo continuo evita quiebros entre triángulos.
         front,r=AXLES[0]
-        angle=np.linspace(np.pi,0,21)
+        angle=np.linspace(np.pi,0,arc)
         route=[(-2.17,.423),(-2.03,.449),(-1.86,.447)]
         route.extend(zip(front+(r+.027)*np.cos(angle),.33+(r+.027)*np.sin(angle)))
         route.extend([(-1.01,.26),(-.90,.206),(-.66,.196),(.43,.198),
@@ -104,11 +112,13 @@ def emit(model, steel):
         cross=np.cross(tangent,[side,0,0])
         cross/=np.linalg.norm(cross,axis=1,keepdims=True)
         outward=np.cross(cross,tangent)
+        # Sección triangular (dos caras a la vista): el mazo mide 2 cm.
+        sides=4 if ratio==1 else 3
         rings=[]
-        for t in np.linspace(0,2*np.pi,7):
+        for t in np.linspace(0,2*np.pi,sides+1)+.5:
             rings.append(path+.011*(outward*np.cos(t)+cross*np.sin(t)))
-        for j in range(6):
-            shade=(65,52,43,41,57,79)[j]
+        for j in range(sides):
+            shade=(65,48,41,70)[j]
             model.malla(0,-1,np.stack(rings[j:j+2],axis=1).reshape(-1,3),
                         0xff000000|shade*0x010101)
 

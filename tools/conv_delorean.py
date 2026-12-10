@@ -1,15 +1,22 @@
-"""Exportación geométrica de diagnóstico del STL montado R2 a ORD7.
+"""DeLorean (DMC-12 con el equipo de Regreso al futuro II) del STL montado R2 a ORD7, en la ficha 10.
 
-Uso: python tools/conv_delorean.py DeLorean_montado_R2.stl COCHE10.DAT salida/
-Requiere numpy, scipy y fast-simplification. El donante aporta parámetros de
-animación. La carrocería, el interior, las cuatro ruedas y los volúmenes salen del STL.
+Uso: python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <COCHE10.DAT de antes> salida/
+Escribe salida/COCHE10.DAT (menú y Salón) y salida/COCHE10L.DAT (carrera). Requiere numpy,
+scipy, Pillow y fast-simplification (pip install fast-simplification; solo para convertir).
+El donante (el COCHE10.DAT de antes: el 328 GTS) aporta los parámetros de ANI1; la
+carrocería, el interior, las ruedas y los volúmenes salen del STL. Presupuesto (docs/DELOREAN.md):
+ligero <= 8000 vértices y 900 mallas, normal <= 10500 y 1000, texturas <= 100 KB.
+Repetible byte a byte con el mismo STL (comprobado por su SHA-256).
 """
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import struct
+import sys
 
-import fast_simplification
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -28,8 +35,11 @@ import stl_malla as mesh
 # vértice en orden lexicográfico. Cada rueda tiene su propio eje en ANI1.
 WHEELS = {4: 8, 22: 9, 3: 10, 21: 11}
 BUJES = {5: 3, 6: 4, 19: 21, 20: 22}
-BUDGET = [1750, 900, 280, 280, 280, 80, 80, 90, 150, 500, 60, 170,
-          140, 50, 80, 80, 32, 170, 280, 80, 80, 280, 280]
+BUDGET = [1750, 900, 280, 280, 280, 80, 80, 40, 150, 500, 60, 100,
+          140, 50, 80, 80, 32, 100, 280, 80, 80, 280, 280]
+MAX_TIRA = 256          # la demo no dibuja más de 256 vértices por tira
+MALLAS = (900, 1000)    # mallas como mucho: ligero (carrera) y normal (menú)
+LIGERO = 0.5            # fracción del presupuesto de triángulos en el ligero
 SOURCE_HASH = '305382c6c37998a7c70624bb3a3e4ed30c52fdfafab8e27672213dfdf407da7d'
 
 
@@ -49,12 +59,13 @@ def parts(path):
 
 def plate(model):
     """Placa personalizada. Crear el atlas sin copiar píxeles de la referencia."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
+    import fuentes
     scale = 4
     image = Image.new("RGBA", (256 * scale, 128 * scale), "#e8e7df")
     draw = ImageDraw.Draw(image)
     def label(text, y, height, color, width):
-        font = ImageFont.truetype("DejaVuSansCondensed-Bold.ttf", height * scale)
+        font = fuentes.cargar("DejaVuSans-Bold.ttf", height * scale)
         left, top, right, bottom = font.getbbox(text)
         mask = Image.new("L", (right - left, bottom - top))
         ImageDraw.Draw(mask).text((-left, -top), text, font=font, fill=255)
@@ -63,7 +74,8 @@ def plate(model):
     draw.ellipse((111*scale, 5*scale, 145*scale, 39*scale), fill="#e39328")
     label("CALIFORNIA", 11, 16, "#932c24", 134)
     label("BLOSTETIME", 44, 58, "#162a50", 228)
-    rgba = np.asarray(image.resize((128, 64), Image.Resampling.LANCZOS))
+    # 128x32 (8 KB de VRAM): la placa es de 2:1 y cada texel queda el doble de alto.
+    rgba = np.asarray(image.resize((128, 32), Image.Resampling.LANCZOS))
     texture = model.textura_rgba("BLOSTETIME", rgba, 0, 1)
     # Hueco central medido en el STL, por encima del paragolpes trasero.
     native._cuad(model, 0, texture,
@@ -74,6 +86,7 @@ def plate(model):
 
 def reduce_rear(vertices, faces, ratio):
     """Reservar geometría de ambos conductos, reactor y pilotos antes de reducir."""
+    import fast_simplification
     centers = vertices[faces].mean(axis=1)
     x, y, z = centers.T
     region = np.zeros(len(faces), dtype=np.int8)
@@ -107,7 +120,43 @@ def reduce_rear(vertices, faces, ratio):
     return native.junta(output)
 
 
+def junta_tiras(model, objetivo):
+    """Une tiras opacas consecutivas con la misma textura, pieza, grupo y material
+    CEX2 repitiendo dos vértices (triángulos degenerados; la demo no descarta
+    caras). Menos cabeceras de malla y menos envíos por cuadro."""
+    salida, abiertas = [], {}
+    # Cada unión cuesta dos vértices: solo las necesarias para bajar a `objetivo` mallas.
+    sobran = len(model.mallas) - objetivo
+    for malla in model.mallas:
+        if malla['kit'] is not None or malla['lista'] != 0:
+            salida.append(malla)
+            continue
+        clave = (malla['tex'], malla['nodo'], malla['grupo'], malla['esp'])
+        actual = abiertas.get(clave)
+        if sobran > 0 and actual is not None and len(actual['v']) + 2 + len(malla['v']) <= MAX_TIRA:
+            sobran -= 1
+            a, b = actual['v'], malla['v']
+            actual['v'] = np.concatenate((a, a[-1:], b[:1], b))
+            if actual['vd'] is not None:
+                a, b = np.asarray(actual['vd']), np.asarray(malla['vd'])
+                actual['vd'] = np.concatenate((a, a[-1:], b[:1], b))
+            continue
+        malla = dict(malla)
+        abiertas[clave] = malla
+        salida.append(malla)
+    model.mallas = salida
+
+
+def alto(model):
+    """Altura del coche (el techo de la pieza 0 sobre el suelo), en la cola KT2:
+    el turbo boost comprueba con ella que el coche cabe en la cima del salto."""
+    ys = [m['v']['y'] for m in model.mallas if (m['nodo'] >> 8) == 0]
+    return float(np.ceil(np.concatenate(ys).max() * 100) / 100)
+
+
 def export(source, donor, ratio):
+    # (pip install fast-simplification: solo para convertir; las pruebas no lo necesitan)
+    import fast_simplification
     model = native.Sal()
     environment = exterior.satin_map(model)
     pivots = np.zeros_like(donor['pz'])
@@ -124,8 +173,9 @@ def export(source, donor, ratio):
             v[:,1] -= .125*np.clip((v[:,1]-.15)/.17,0,1)
         low, high = v.min(axis=0), v.max(axis=0)
         center = (low + high) / 2
-        if i in (8, 9, 12, 14, 15):
-            # Suelo y volante de impresión sustituidos, y ejes internos.
+        if i in (8, 9, 12, 14, 15, 16):
+            # Suelo y volante de impresión sustituidos, ejes internos y una
+            # pieza de 9 cm detrás de los asientos que no se ve desde ninguna cámara.
             continue
         if i in WHEELS:
             piece = WHEELS[i]
@@ -144,7 +194,8 @@ def export(source, donor, ratio):
             for strip in mesh.tiras(f):
                 model.malla(0,-1,v[strip]-pivote,0xff3d4142,pieza=WHEELS[rueda]-4)
             continue
-        tile = 128 if i in (0, 1) else 32
+        # Atlas de 256x128 VQ (10 KB) para los dos módulos de carrocería.
+        tile = 64 if i in (0, 1) else 32
         textured = i in (0, 1, 2, 18)
         texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
         if i == 1:
@@ -209,20 +260,29 @@ def export(source, donor, ratio):
                     model.malla(0, texture, points, 0xffffffff, uv=uv, pieza=piece)
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
-    delorean_panels.emit(model, environment)
+    delorean_panels.emit(model, environment, ratio)
     delorean_panels.finish(model, environment)
     exterior.rear_ducts(model)
     exterior.windshield(model)
     delorean_cabina.build(model,pivots,ratio)
     plate(model)
+    if ratio == 1:
+        # El normal solo se ve en el menú y el Salón: sin habitáculo de la vista 1
+        # (pieza 13) ni volante móvil (pieza 1); por fuera se ve la copia de la pieza 0.
+        model.mallas = [m for m in model.mallas if (m['nodo'] >> 8) not in (1, 13)]
+    junta_tiras(model, MALLAS[ratio == 1])
     bv, bf = native.junta(body)
     shadows = native.volumenes(bv, wheels, F=bf)
     ghosts = native.volumenes(bv, wheels, F=bf, solape=0)
     head = struct.pack('<I6f', *donor['ani'])
     ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
+    rotulo = model.textura_rgba('boost', native.rotulo_boost(), 2, 2)
+    banderas = (native.KIT_VOLANTE | native.KIT_COLOR_FIJO | native.KIT_META_SENTADOS
+                | native.KIT_SALTO | native.KIT_DELOREAN)
     data, stats = model.bytes([[0xffaaaaaa] * 8], conv_coche.bloque_svl(shadows), ani,
-                              conv_coche.fantasma(ghosts)[0],kit_ban=native.KIT_VOLANTE | native.KIT_META_SENTADOS | native.KIT_SALTO | native.KIT_DELOREAN,brillo=.75,f0=.6,
-                              cola={"asiento": delorean_cabina.ASIENTO, "animacion": 15})
+                              conv_coche.fantasma(ghosts)[0], kit_ban=banderas, brillo=.75, f0=.6,
+                              cola={"asiento": delorean_cabina.ASIENTO, "animacion": 15,
+                                    "rotulo": rotulo, "alto": alto(model)})
     return data, stats
 
 
@@ -236,7 +296,7 @@ def main():
         parser.error("Se requiere una salida distinta del directorio donante")
     source = parts(args.stl)
     donor = native.lee_ord7(args.donante)
-    for name, ratio in [('COCHE10.DAT', 1.0), ('COCHE10L.DAT', 0.60)]:
+    for name, ratio in [('COCHE10.DAT', 1.0), ('COCHE10L.DAT', LIGERO)]:
         data, stats = export(source, donor, ratio)
         (args.salida / name).write_bytes(data)
         print(name, len(data), stats)

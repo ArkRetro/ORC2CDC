@@ -1,49 +1,129 @@
-# Integración del DeLorean de Regreso al Futuro en Retrocars
+# DeLorean DMC-12 (equipo de Regreso al futuro II) en la ficha 10 del Mod
 
-El resultado buscado es un coche seleccionable y conducible, reconocible desde la cámara de persecución y desde el asiento del conductor. La referencia de compatibilidad es el GDI aportado por el usuario. Ya arranca en Flycast y contiene el taxi y el Firebird. El registro identifica la compilación KITT como 2026-12-08h. Antes de sustituir su ejecutable, hay que comprobar que el código fuente reproduce las funciones de esa compilación.
+DESVIACION pedida por el usuario (OutRun RetroCars): "[STL del DeLorean adjunto] Tiene muchos polígonos, debes buscar
+referencias del delorean de la película regreso al futuro 2 para aplicar los cambios compatibles con el polycount de
+dreamcast pero que tenga estética realista, sustituyendo un Ferrari por el delorean (tal y como hemos hecho con el
+firebird)". Solo el Mod; la Clásica no cambia. Todo va guiado por datos: COCHE10.DAT / COCHE10L.DAT (bloque KIT1 con la
+bandera KIT_DELOREAN, 64), MENU.DAT y SALON.DAT. Con otros datos el código nuevo no hace nada.
 
-## 1. Identificar y medir el coche
+El STL (DeLorean_montado_R2.stl, 3.337.142 triángulos en 23 componentes, 1,922 x 1,382 x 4,479 unidades, eje largo en Z)
+y las fotos son material del usuario: no van al repositorio ni a los datos, ni como textura. Las referencias de la web
+se han usado solo para mirar y medir (docs/DELOREAN_REFERENCIAS.md).
 
-Reunir el STL montado y las referencias de exterior e interior. Registrar qué versión cinematográfica muestran y asociar cada detalle visible a una vista. El equipo trasero, las ruedas y los dispositivos del habitáculo cambian entre versiones. Si una pieza importante queda oculta en todas las fotos y falta en el STL, marcarla como pendiente y pedir esa vista antes de modelarla.
+## Qué ficha se quita
 
-Conservar la malla original. En una copia, inventariar componentes, medir batalla, vías, diámetros de rueda y posición de los ejes. Contrastar las medidas con una dimensión documentada del vehículo y aplicar una escala uniforme. Un STL carece de unidades y puede traer piezas de impresión fusionadas. Aceptar la orientación y la escala al superponer frontal, perfil y trasera sobre referencias con perspectiva comparable. Guardar esas vistas para comparar las sucesivas reducciones.
+La ficha 10 de COCHES.DAT es el modelo 11, el **328 GTS** (sitio 8 del carrusel), no el 512 BB (ficha 11, modelo 3) como
+decían los documentos anteriores de la rama. Se mantiene la ficha 10: el conversor, el donante (el COCHE10.DAT de antes)
+y las pruebas de la rama eran de ella. El DeLorean lleva la física, el motor, el tacómetro, la caja de choque y la cámara
+del 328 GTS. Como el 328 GTS, con una licencia nueva hay que comprarlo en el Salón. Taxi (ficha 7) y Firebird (ficha 12)
+no cambian.
 
-## 2. Elegir la ficha y preparar un donante
+## Regenerar (repetible byte a byte)
 
-Leer la correspondencia de fichas de MENU.DAT y COCHES.DAT. El conversor actual sustituye una ficha y hereda su física, motor y tacómetro. Acordar qué vehículo puede sustituirse, conservando el taxi de la ficha 7 y el Firebird de la 12. Añadir una ficha adicional requiere ampliar el menú, el salón y las tablas que usan el número de vehículos.
+    pip install fast-simplification        # (solo para convertir; numpy, scipy y Pillow ya estaban)
+    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida>
+    python3 -I tools/menu_coche.py <datos de antes>/MENU.DAT <salida> --ficha 10 --nombre "DELOREAN DMC-12" --lista DELOREAN --color-fijo
+    python3 -I tools/salon_coche.py <datos de antes>/SALON.DAT <salida> --viejo "328 GTS" --nombre "DELOREAN DMC-12" --lista DELOREAN --menu <salida>/MENU.DAT --sin-colores
+    python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT
+    python3 -I tools/validate_delorean.py <salida>/COCHE10.DAT <salida>/COCHE10L.DAT
 
-Guardar los DAT de esa ficha, su variante ligera, PARAM.DAT y las entradas de menú en una carpeta donante. Tomar capturas del coche de referencia en selección, persecución y cámara interior. Registrar memoria y rendimiento en un tramo reproducible. Trabajar en una copia de los datos extraídos.
+Los cinco ficheros de `<salida>` sustituyen a los del Mod. PARAM.DAT solo cambia el ojo de la vista interior del modelo
+11 (tabla CAM1: -0,34 / 0,88 / 0,17 m; el del 328 GTS, -0,353 / 0,95 / -0,35, deja el salpicadero del DeLorean fuera
+del encuadre). El donante NO puede ser la carpeta ya sustituida. El conversor
+comprueba el SHA-256 del STL (los 23 componentes y sus presupuestos son de ese ensamblaje). Diagnóstico sin emulador:
+tools/visor_coche_ord7.py (vistas ortográficas), tools/audita_coche_ord7.py (tiras y recursos), tools/delorean_glb.py
+(GLB para Blender).
 
-## 3. Construir el exterior y el habitáculo
+## Escala
 
-- Separar carrocería, ruedas, cristales, luces y equipo de la máquina del tiempo. Preservar el contorno del morro, los pasos de rueda, el perfil de las puertas y la silueta trasera al reducir geometría. Mantener en malla los elementos que sobresalen en la vista de persecución. Pasar fijaciones y cables finos a textura cuando su relieve deje de distinguirse a 640 × 480.
-- Alinear cada rueda con su centro medido y el punto de contacto. Reutilizar la animación de dirección, giro y suspensión del port. Contrastar el dibujo de las llantas y las dimensiones delanteras y traseras con las fotos. Revisar a máximo giro y con la suspensión comprimida.
-- Construir la vista de conducción desde el punto de ojo de CAM1. Ajustar volante, cuadro, circuitos temporales, consola y posición de los ocupantes usando las referencias. Comprobar qué detalles quedan legibles a resolución nativa. Guardar una captura desde el asiento además del render de la malla.
-- Dar al acero un cepillado orientado por panel y ajustar el reflejo con el mapa de entorno que usa el motor. Separar goma, acero y rejillas por su respuesta a la luz. Usar opacos para la carrocería, recorte para huecos cuando convenga y translucidez para los cristales. Revisar su orden desde dentro y desde fuera, con luz diurna, en túnel y al frenar.
+Cotas del DMC-12 de serie (verificadas en varias fichas técnicas, ver referencias): batalla 2.408-2.413 mm, largo
+4.267 mm, ancho 1.850 mm sin espejos (1.988-1.990 con ellos), alto 1.140 mm. El STL mide batalla 2,505, largo 4,479 (con
+el equipo trasero, que sobresale del paragolpes), ancho 1,922 y techo a 1,118. Los factores que pide cada cota rodean a 1
+(0,963 la batalla, 0,96-1,03 el ancho según se cuenten los espejos, 1,02 el techo): se deja **escala 1** (unidades del STL =
+metros). Es la que menos se aleja en conjunto (la batalla queda un 3,8 % larga, el techo un 2 % bajo) y conserva el encaje
+medido de los ocupantes (las cabezas de la pareja CHR1109 quedan a 8-21 mm del techo: con 0,963 lo atravesarían).
+Ruedas del STL: 0,624 m de diámetro delante y 0,658 detrás (el DMC-12 de serie: 195/60 R14 y 235/60 R15, 0,59 y 0,66 m).
 
-## 4. Convertir y ajustar al hardware
+## Presupuesto y lo que se ha recortado
 
-Adaptar las rutinas comunes de tools/conv_stl_coche.py para obtener un perfil propio. El conversor está especializado en el Firebird y genera detalles de KITT. Revisar el interior, el escáner, las luces, los materiales y las banderas de salto y acelerón antes de usar su salida. Exportar las variantes normal y ligera en ORD7 con extensión DAT, bloque CEX2, pivotes ANI1 y sombras coherentes con el contorno del DeLorean.
+Techo fijado: ligero (carrera) <= 8000 vértices, <= 900 mallas y <= 420 KB; normal (menú y Salón) <= 10500 vértices,
+<= 1000 mallas y <= 457 KB (el 90 % del bloque fijo de 507904 B); texturas <= 100 KB.
 
-Como referencia medida, el Firebird ocupa 468.672 bytes en el modelo normal y 404.256 en el ligero. Estas cifras miden archivos. Para evaluar el coste real en PowerVR, registrar bytes de texturas residentes, vértices enviados, tiras, memoria libre de vídeo y uso de los búferes del acelerador de teselas. Medir en la misma escena con ambos coches, también durante el solapamiento de etapa y bifurcación. Probar VQ en superficies grandes y mantener legibles los instrumentos y rótulos pequeños. Reducir primero el detalle invisible en la cámara que causa la sobrecarga.
+| | bytes | mallas | vértices | bloque fijo | texturas |
+|---|---:|---:|---:|---:|---:|
+| DeLorean normal (antes de esta revisión) | 662304 | 1516 | 14693 | 491712 (97 %) | 229376 |
+| DeLorean ligero (antes) | 587840 | 1264 | 11978 | 406400 | 229376 |
+| **DeLorean normal** | 399904 | 1000 | 10329 | 351136 (69 %) | 90112 |
+| **DeLorean ligero** | 337536 | 900 | 7972 | 279328 (55 %) | 90112 |
+| 328 GTS (la ficha 10 de antes) normal / ligero | 578976 / 477728 | 1726 / 1761 | 13005 / 9318 | | 156928 / 148224 |
+| F40 normal / ligero | 617632 / 538528 | 1727 / 1830 | 13331 / 10304 | | |
+| Firebird normal / ligero | 468672 / 404256 | 1083 / 932 | 10019 / 7964 | | 135552 |
 
-Ejecutar tools/validate_delorean.py sobre los dos DAT exportados. Revisa rangos de malla, texturas, valores finitos y cuatro pivotes de rueda distintos. Después, inspeccionar normales, escala, contactos, sombras y cambio de detalle en el motor.
+Bloque fijo = bytes - texturas + 4 x vértices (demo/main.c: los colores por vértice van detrás).
 
-## 5. Integrar selección, conducción y disco
+- **Ruedas**: perfil de revolución de 16 lados (normal) y 10 (ligero) con la llanta radial horneada del STL en UNA
+  textura de 128x128 VQ para las cuatro (antes cuatro); la cara de dentro en dos tiras. 306 / 198 vértices por rueda.
+- **Habitáculo**: el de la vista 1 (pieza 13: circuitos temporales, teclado, mazos, consola, condensador) y el volante
+  móvil (pieza 1) solo en el ligero, que es el que se carga en carrera; el normal (menú y Salón, sin vista interior) se
+  queda con la copia exterior del volante y lo que se ve por los cristales. Tubos con 3-5 lados. Instrumentos dibujados
+  a 512 y guardados a 256x256 VQ (18 KB, antes 66).
+- **Carrocería**: los paneles por secciones de la rama, con 13 / 9 puntos por arco de rueda (antes 19), el mazo lateral
+  de 4 / 3 lados (antes 6, era la pieza más cara: ~800 vértices) y, en el ligero, una franja de chapa menos por lado.
+  Atlas de los dos módulos de carrocería a 256x128 VQ (antes 512x256). El ligero usa la mitad del presupuesto de
+  triángulos del STL (antes 0,6). Fuera una pieza de 9 cm tras los asientos que no se ve desde ninguna cámara.
+- **Zaga**: Mr. Fusion por secciones del STL con 12 / 10 sectores y 9 / 7 anillos, tapa en una tira; tubos de la
+  cubierta con 5-6 lados; pilotos y calandra en una tira por lado o fila (antes un cuadrilátero por celda); calandra
+  en VQ. Los conductos con sus lamas y tabiques siguen en geometría (304 vértices).
+- **Mallas**: `junta_tiras` une tiras opacas consecutivas con la misma textura, pieza, grupo y material CEX2 con dos
+  vértices repetidos (la demo no descarta caras; hasta 256 vértices por tira), solo las necesarias para llegar al tope.
+- **Texturas** (88 KB): atlas de carrocería 2 x 10 KB, relieve de la cubierta 10 KB, instrumentos 18 KB, rueda 6 KB,
+  puertas 2 x 4 KB, calandra 4 KB, pilotos 8 KB, matrícula 128x32 8 KB, acero satinado de reserva 32x32 2 KB (en carrera
+  manda el mapa de entorno de la etapa) y el rótulo TURBO BOOST 4 KB.
 
-Actualizar nombre, imagen de selección, salón y opciones de color de la ficha acordada. Probar la compra y la selección tras recargar la VMU. Comprobar tacómetro, marchas, sonido, colisiones y cámara. Para calibrar el manejo, registrar aceleración, frenada y respuesta en curva del donante bajo entradas repetibles. Ajustar el DeLorean a partir de datos documentados de su versión y volver a medir con el mismo ensayo. Identificar explícitamente los ajustes de jugabilidad que se decida conservar.
+## Integración (paridad con el Firebird)
 
-Hacer primero un GDI de control reempaquetado con el ejecutable del disco y probar su arranque. Para una integración solo de datos, usar ese mismo ejecutable con una copia de los recursos y los DAT sustituidos. tools/gdi.py acepta la carpeta de salida, --bin, --ip y --datos. Extraer IP.BIN de los primeros 16 sectores de 2048 bytes de track03.iso y pasar 1ST_READ.BIN por separado de la carpeta de datos. Si hacen falta cambios de motor, compilar el ELF con KallistiOS y generar el disco con tools/mkgdi.py. Guardar el GDI candidato en un directorio distinto junto con la ficha, versiones de entrada y lista de archivos cambiados.
+- KIT1: banderas 2 (volante en la vista 1), 4 (color fijo), 8 (sentados en meta), 16 (turbo boost), 64 (DeLorean). La
+  cola KT2 es de 13 palabras: la 12 de siempre (asiento, animaciones del modelo 15, rótulo TURBO BOOST) y una nueva, el
+  alto del coche (1,38 m, lo más alto de la pieza 0: Mr. Fusion), que usa `boost_carrera` para comprobar que el coche
+  cabe en la cima (`kit.alto`; sin ella, BOOST_ALTO_COCHE 1,27 como hasta ahora: el Firebird no cambia).
+- Menú: logotipo "DELOREAN DMC-12" y, en la lista de abajo (72 x 18 texeles), "DELOREAN": el nombre entero no se lee en
+  ese hueco (`--lista`). Color fijo (sin botón Y). Salón: logotipo, fila de FERRARIS y fila de colores (quitadas con
+  `--sin-colores`) del 328 GTS (`salon_coche.TABLA`).
+- Ruedas con pivotes ANI1 propios (giro, dirección, suspensión), pilotos de freno y de noche, faros, sombra (SVL1 y
+  plana), fantasma (GHO1) y matrícula BLOSTETIME (128x32, legible en la cámara de persecución).
 
-## 6. Aceptación
+## Turbo boost: el crucero solo si la zona da para él
 
-| Prueba | Evidencia para aceptar |
-|---|---|
-| Fidelidad | Capturas de selección, frontal, perfil, trasera y puesto de conducción emparejadas con las referencias. Revisar proporciones, equipo trasero, llantas e instrumentos con el usuario. |
-| Animación y luces | Vídeo de giro, frenada y paso por túnel. Las ruedas apoyan sin atravesar aletas, los pilotos responden al freno y la sombra sigue al coche. |
-| Carrera y memoria | Repetir salida, derrape, choque, bifurcación, meta y reintento. Comparar registros de RAM, VRAM, vértices y tiempos con el donante en las mismas condiciones. Comprobar que la carga mantiene los recursos de sonido del GDI base. |
-| Compatibilidad | Arrancar el GDI final en Flycast y conducir el DeLorean. Verificar selección y carrera del taxi y el Firebird. Repetir el tramo de mayor carga en Dreamcast real con GDEMU cuando esté disponible y registrar por separado el resultado. |
+El DeLorean hereda el salto del Firebird (bandera 16, modo OutRun) con 1 s de vuelo nivelado en la cima y las ruedas
+que se pliegan (rama feature/retrocars-delorean). SALTO.DAT exige que todo el vuelo quepa en una recta: a 220 km/h el
+Firebird pide 176,7 m de zona y con el crucero 274,0 m. Por etapa, metros desde los que se puede despegar a 220 km/h
+(cima 4,00 m):
 
-## Punto de partida en el entorno
+| etapa | zona | Firebird | con crucero | | etapa | zona | Firebird | con crucero |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| PALM | 600 | 247 | 150 | | RUIN | 692 | 375 | 278 |
+| LAKE | 2948 | 2105 | 1738 | | CAPE | 264 | 0 | 0 |
+| INDU | 2672 | 1087 | 524 | | IMPE | 620 | 90 | 0 |
+| ALPI | 1376 | 316 | 10 | | BEAC | 1168 | 502 | 266 |
+| SNOW | 1420 | 518 | 270 | | SEQU | 460 | 171 | 74 |
+| CLOU | 1476 | 635 | 440 | | NIAG | 1956 | 973 | 558 |
+| CAST | 2112 | 1057 | 754 | | LASV | 2044 | 1053 | 568 |
+| GHOS | 544 | 0 | 0 | | ALAS | 1000 | 407 | 212 |
+| FORE | 212 | 35 | 0 | | GRAN | 1128 | 421 | 162 |
+| DESE | 1424 | 370 | 190 | | SANF | 1932 | 1283 | 1130 |
+| TULI | 1380 | 642 | 444 | | AMAZ | 308 | 7 | 0 |
+| METR | 616 | 151 | 26 | | MACH | 1008 | 359 | 164 |
+| YOSE | 1940 | 941 | 534 | | MAYA | 360 | 0 | 0 |
+| NEWY | 976 | 170 | 54 | | PRIN | 804 | 183 | 50 |
+| FLOR | 944 | 226 | 18 | | EAST | 964 | 251 | 90 |
 
-El disco base está en /workspace/retrocars/disc y sus recursos extraídos en /workspace/retrocars/contenido. Las herramientas de compilación y Flycast están en /workspace/orc2cdc-sdk. El STL montado está extraído en /workspace/retrocars/delorean/DeLorean_montado_R2.stl. El ZIP pasó la comprobación de integridad. La malla binaria tiene 3.337.142 triángulos y dimensiones X × Y × Z de 1,922 × 1,382 × 4,479 unidades. El eje largo es Z. Confirmar escala y sentido del morro antes de usar el conversor del Firebird, que espera longitud en Y y altura en Z. El paquete contiene únicamente el STL. Las referencias fotográficas recibidas se identifican en DELOREAN_REFERENCIAS.md. La comparación final con las cámaras del juego sigue pendiente.
+Total: 14574 m con la ley del Firebird y 8702 m (60 %) con el crucero; en ALPI, FORE, IMPE, AMAZ, METR y FLOR casi
+nada. Solución (la más simple y segura): `boost_motivo` prueba primero la ley con crucero (zona, pasillo y reserva con
+el vuelo de T + 1 s) y, si no da, la del Firebird (`boost_ley`); el salto que sale lleva la ley con que se dio el
+permiso (`bst.crucero` 1 o 0) y el registro dice "BOOST: crucero si/no". Así el DeLorean nunca salta en menos sitios que
+el Firebird y en las rectas largas hace el crucero. El aterrizaje (chispas, golpe de cámara y de suspensión de la Rev
+2.15.23) es el mismo `boost_aterriza`. Sin acelerón (bandera 32): no se ha pedido para este coche.
+
+## Pendiente / no verificado
+
+Ver docs/DELOREAN_STATUS.md.

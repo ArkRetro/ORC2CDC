@@ -11487,3 +11487,13 @@ tocar la calzada al final de la parabola, al caer de un techo y al caer tras un 
 - Verificado solo en Flycast, con un binario de prueba (`-DPRUEBA_AUTO -DPRUEBA_FICHA=12 -DPRUEBA_NODO=1 -DPRUEBA_BOOST=3
   -DDIAG_CHISPA`): dos saltos en LAKE, en los dos aterrizajes el registro pide las chispas de las cuatro ruedas
   ("CHISPA suelo f"). La intensidad del golpe de camara y de la suspension, elegida a ojo; sin medir en consola real.
+
+## DeLorean DMC-12 en la ficha 10 del Mod (rama feature/retrocars-delorean, 2026-12-10; DESVIACION pedida)
+
+Pedido del usuario: "[STL del DeLorean adjunto] Tiene muchos polígonos, debes buscar referencias del delorean de la
+película regreso al futuro 2 para aplicar los cambios compatibles con el polycount de dreamcast pero que tenga estética
+realista, sustituyendo un Ferrari por el delorean (tal y como hemos hecho con el firebird)". Todo el detalle (ficha 10 =
+328 GTS, escala, presupuesto, crucero del salto por zonas, regenerar, referencias y lo no verificado) en
+`docs/DELOREAN.md`, `docs/DELOREAN_STATUS.md` y `docs/DELOREAN_REFERENCIAS.md`. Código: demo/main.c `boost_ley`,
+`boost_motivo_zona`, `kit.alto` (cola KT2 de 13 palabras); comun/boost.c `boost_vuelo_crucero`. TODO VISTO SOLO EN
+FLYCAST (no emula el coste de relleno de la PVR).
