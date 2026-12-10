@@ -172,6 +172,29 @@ def build(model,pivots,ratio):
         housing(x-.009,x+.009,.345,.356,.193,.018,col,tilt=0)
     tube([(.035,.321,-.257),(.038,.409,-.281),(.040,.452,-.30)],.012,0xff333534)
     housing(.016,.064,.441,.477,-.280,.036,0xff353735)
+    # Testigos opacos autoiluminados de la consola. KIT1 modula su color en carrera.
+    housing(.010,.160,.460,.482,-.480,.018,0xff383838,tilt=.003)
+    for j in range(8):
+        x=.018+.017*j
+        color=0xff52de83 if j<6 else (0xffffac37 if j==6 else 0xff8fdcff)
+        lamp=[(x,.477,-.477),(x+.012,.477,-.477),(x+.012,.467,-.472),(x,.467,-.472)]
+        native._cuad(model,0,-1,lamp,0xff342f29,pieza=CABIN,
+                     kit=([120+j]*4,[255]*4,color,0xff342f29))
+    # Pilotos de servicio en el lateral del teclado, visibles también en carretera.
+    for j,color in enumerate((0xfffcab3d,0xff8aea6d,0xfff55b3d)):
+        y=.446-j*.019
+        lamp=[(-.104,y,-.449),(-.093,y,-.449),(-.093,y-.011,-.449),(-.104,y-.011,-.449)]
+        native._cuad(model,0,-1,lamp,0xff452e25,pieza=CABIN,
+                     kit=([112+j]*4,[255]*4,color,0xff452e25))
+    # Tres ramas del condensador en el mamparo, visibles a través del cristal.
+    for x,y in [(-.060,.805),(.060,.805),(0,.642)]:
+        dx,dy=x,y-.733
+        length=math.hypot(dx,dy)
+        a,b=.006*dy/length,-.006*dx/length
+        lamp=[(-a,.733-b,.50),(a,.733+b,.50),(x+a,y+b,.50),(x-a,y-b,.50)]
+        for piece in (0,CABIN):
+            native._cuad(model,0,-1,lamp,0xff657568,pieza=piece,
+                         kit=([127]*4,[255]*4,0xffe8fffc,0xff657568))
     # Columna fija y volante local a ANI1. El aro anterior estaba unos 30 cm más adelantado.
     pivots[WHEEL,:3]=HUB
     tube([(-.345,.646,-.554),(-.345,.596,-.410),HUB],.032,0xff444640,count=8)

@@ -86,7 +86,7 @@ G_NOCHE_SIEMPRE = 8             # demo G_INT_NOCHE: de noche o en tunel, se fren
 P_VOLANTE, P_PINZA, P_RUEDA, P_SOMBRA, P_INTERIOR = 1, 4, 8, 12, 13
 NODO_TRASERO = 0x20000
 MAT_PINTURA, MAT_CRISTAL, MAT_NEGRO, MAT_PILOTO = 0, 1, 2, 3
-KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO, KIT_META_SENTADOS, KIT_SALTO, KIT_TURBO = 1, 2, 4, 8, 16, 32
+KIT_OCULTA, KIT_VOLANTE, KIT_COLOR_FIJO, KIT_META_SENTADOS, KIT_SALTO, KIT_TURBO, KIT_DELOREAN = 1, 2, 4, 8, 16, 32, 64
 TAXI = 7
 
 # Zonas por defecto: las del STL del encargo, en unidades del STL ya en los ejes del juego y centrado (x a los lados

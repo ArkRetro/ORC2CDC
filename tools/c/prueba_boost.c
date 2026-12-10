@@ -53,14 +53,16 @@ int main(int n, char **a)
             float u = (float)k / (float)m, h = boost_altura(cima, u), c = boost_cabeceo(u);
             printf("%.6f %.6f %.6f %.6f\n", (double)u, (double)h, (double)c, (double)boost_bajo(h, c, 2.23f));
         }
-    } else if (n >= 5 && !strcmp(a[1], "vuelo")) {
+    } else if (n >= 5 && (!strcmp(a[1], "vuelo") || !strcmp(a[1], "crucero"))) {
+        float crucero = !strcmp(a[1], "crucero") ? 1.0f : 0.0f;
         boost_vuelo_t b; float dt = (float)atof(a[4]), ug = n >= 6 ? (float)atof(a[5]) : -1.0f; int k, toca = 0;
         memset(&b, 0, sizeof b);
         boost_despega(&b, (float)atof(a[2]), (float)atof(a[3]));
+        b.T += crucero;
         printf("%.6f %d %.6f %.6f %.6f %.6f\n", (double)b.t, b.fase, (double)b.h, (double)b.vh, (double)b.cab, (double)b.v);
         for (k = 1; k <= 100000 && !toca; k++) {
             if (ug >= 0.0f && b.fase == 1 && b.t / b.T >= ug) boost_golpe(&b);
-            toca = boost_vuelo_paso(&b, dt, 0.0f);
+            toca = boost_vuelo_crucero(&b, dt, 0.0f, crucero);
             printf("%.6f %d %.6f %.6f %.6f %.6f\n", (double)(k * dt), b.fase, (double)b.h, (double)b.vh, (double)b.cab, (double)b.v);
         }
     } else if (n >= 8 && !strcmp(a[1], "apoyo")) {

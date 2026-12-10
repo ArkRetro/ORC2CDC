@@ -19,3 +19,5 @@ En la revisión privada parabrisas-limpio se retiró la regleta de pilotos que s
 La revisión ocupantes ajusta asientos y volante a la pareja nativa de carrera. Los personajes se cargan desde los CHR del port y conservan su animación. Los modelos normal y ligero requieren 494400 y 407904 bytes del bloque fijo. La inspección visual y las mediciones se documentan en DELOREAN_RENDER_AUDIT.md.
 
 La revisión privada margenes sustituye el perfil de animaciones de descapotable por el del cupé 15 y mantiene sentada a la pareja en meta. El informe de render recoge la prueba dinámica de la pareja CHR1109 contra los márgenes de las dos variantes del coche.
+
+La revisión privada vuelo incorpora el plegado matricial de las cuatro ruedas, el crucero de un segundo y los testigos activos del salpicadero. Su GDI jugable contiene un 1ST_READ.BIN compilado desde esta rama para interpretar la bandera KIT_DELOREAN. El GDI anterior con el ejecutable aportado está en margenes. Ambos usan los datos privados del port. El ensayo del vuelo se describe en DELOREAN_TESTS.md.

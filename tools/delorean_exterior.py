@@ -257,6 +257,11 @@ def road_wheel(model, vertices, faces, center, piece, ratio):
         points=np.stack((ring(ra,xa),ring(rb,xb)),axis=1).reshape(-1,3)
         uv=atlas.coordinates(points+center,low,high,int(side>0),128)/128
         model.malla(0,tex,points,0xffffffff,uv=uv,pieza=piece)
+    # Garganta del propulsor en la cara del buje: sigue su giro y su bisagra.
+    r,x=profiles[1]
+    halo=np.stack((ring(r*.84,x+.003),ring(r*1.04,x+.003)),axis=1).reshape(-1,3)
+    model.malla(0,-1,halo,0xff747879,pieza=piece,
+                kit=([127]*len(halo),[255]*len(halo),0xffb7f5ff,0xff747879))
     inner=np.percentile(axial,1)
     for (ra,xa),(rb,xb),tone in [(profiles[-1],(.985*radius,inner*.78),42),
                                    ((.985*radius,inner*.78),(.88*radius,inner),48),

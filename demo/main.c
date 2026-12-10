@@ -3878,6 +3878,7 @@ static unsigned bms_us[4], bms_n[4];                            /* medida: us y 
 #define BOOST_NMOD 20                                           /* >= NMODT (trafico, coches de carreras y camiones) */
 static struct {
     boost_zonas_t z; int ok;                                    /* SALTO.DAT (boost_busca; sin el, no hay salto) */
+    float crucero;                                              /* segundos a altura constante en el DeLorean */
     int on;                                                     /* en esta carrera: coche con KIT_SALTO, modo OutRun y zonas */
     float carga;                                                /* la barra: 0..1 */
     boost_vuelo_t v;                                            /* el vuelo (fase, altura, cabeceo) */
@@ -6484,7 +6485,7 @@ static void boost_vuela(coche_t *c, float giro, float dt)
     {   /* el apoyo: el techo que tenia debajo en el paso anterior (traf_choques), mientras valga (boost_apoyo_vale) */
         float ap = bst.sin_apoyo ? 0.0f : bst.apoyo; int antes = bst.v.t_apoyo > 0.0f;
         if (ap > 0.0f && !boost_apoyo_vale(c->s, ap)) { bst.sin_apoyo = 1; ap = 0.0f; }
-        if (boost_vuelo_paso(&bst.v, dt, ap)) boost_aterriza(c);
+        if (boost_vuelo_crucero(&bst.v, dt, ap, bst.crucero)) boost_aterriza(c);
         else if (bst.v.apoyado && !antes) {                     /* toca el techo: el golpe sordo, flojo */
             if (sfx_ok) sfx_golpe(0.3f);
             dbglog(DBG_INFO, "BOOST: se apoya en un techo a %.2f m (s %.1f)\n", (double)bst.techo_bajo, (double)c->s);
@@ -14287,6 +14288,7 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
                                                                    las celebraciones sacan los brazos por la ventanilla y el techo) */
 #define KIT_SALTO 16                                            /* el turbo boost (bst): barra de carga y salto en el modo OutRun */
 #define KIT_TURBO 32                                            /* el aceleron del taxi (comun/turbo_taxi.c) tambien en este coche */
+#define KIT_DELOREAN 64
 #define KIT_CAN 128
 typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
 static struct {
@@ -14365,9 +14367,10 @@ FRIO static void boost_carrera(int piloto_)
         if (kit.ok && (kit.ban & KIT_SALTO)) dbglog(DBG_INFO, "BOOST: no (variante %d, tabla %d, piloto %d)\n", variante, bst.ok, piloto_);
         return;
     }
-    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo); bst.t_vuelo = boost_tiempo(bst.cima);
+    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo); bst.crucero = (kit.ban & KIT_DELOREAN) ? 1.0f : 0.0f;
+    bst.t_vuelo = boost_tiempo(bst.cima) + bst.crucero;
     bst.medio = fpar.modelo >= 0 && fpar.modelo < 30 ? fmaxf(fabsf(cjm[fpar.modelo].caja[2]), fabsf(cjm[fpar.modelo].caja[5])) : 2.4f;
-    if (bst.cima + BOOST_ALTO_COCHE + BOOST_HOLGURA > bst.z.libre) {
+    if (bst.cima + ((kit.ban & KIT_DELOREAN) ? 1.38f : BOOST_ALTO_COCHE) + BOOST_HOLGURA > bst.z.libre) {
         dbglog(DBG_ERROR, "BOOST: la cima %.2f no cabe en SALTO.DAT (%.2f)\n", (double)bst.cima, (double)bst.z.libre);
         bst.on = 0; return;
     }
@@ -14439,7 +14442,7 @@ static float boost_reserva(void)
         if (trem[m].ok) lk = fmaxf(lk, fabsf(trem[m].piv[2]) + fmaxf(fabsf(trem[m].caja1[2]), fabsf(trem[m].caja1[5])));
         lk += bst.medio + 2.0f;
         ap = fminf(tc + BOOST_ROCE + 0.25f, bst.cima);          /* (el apoyo con el coche aun cabeceado) */
-        t0 = T * (0.5f + 0.5f * sqrtf(1.0f - ap / bst.cima));
+        t0 = bst.crucero + (T - bst.crucero) * (0.5f + 0.5f * sqrtf(1.0f - ap / bst.cima));
         rel = t->c.v - yo.v; d0 = t->c.s - yo.s + rel * t0; d1 = t->c.s - yo.s + rel * T;
         if (fminf(d0, d1) > lk || fmaxf(d0, d1) < -lk) continue;   /* ni entonces ni al tocar lo tiene debajo */
         tap = fabsf(rel) > 1.0f ? 2.0f * lk / fabsf(rel) : BOOST_APOYO_T;
@@ -14472,6 +14475,7 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
 {
     bst.carga = 0.0f; bst.t_lleno = 0; bst.puede = 0; bst.n_saltos++;
     boost_despega(&bst.v, bst.cima, yo.v);
+    bst.v.T = bst.t_vuelo;
     bst.v0 = fis.velocidad_hud; bst.bajo = 0.0f; bst.apoyo = bst.techo_bajo = 0.0f; bst.sin_apoyo = 0;
     yo.derrape = 0; yo.t_derrape = 0;
     if (turbo_taxi_ok) {                                        /* el aceleron deja de empujar al despegar: el vuelo lleva la velocidad de este instante y, al tocar, el tope baja con la caida del turbo */
@@ -16685,6 +16689,16 @@ static void coche_anima_matrices(int titulo)
         matrix_t *P = &ani_m[PZ_PINZA + k], *R = &ani_m[PZ_RUEDA + k];
         memcpy(*P, cuerpo, sizeof(matrix_t)); m_tras(*P, p[0], y, p[2]);
         if (p[3] != 0) m_rz(*P, p[3]);
+        if ((kit.ban & KIT_DELOREAN) && bst.on && bst.v.fase && !titulo) {
+            /* Bisagra interior del buje: la cara exterior gira hacia el suelo. */
+            float f = fminf(1.0f, fmaxf(0.0f, (bst.v.h - .10f) / 1.30f));
+            float lado = p[0] < 0.0f ? -1.0f : 1.0f;
+            f = f*f*(3.0f-2.0f*f);
+            m_tras(*P, -lado*.10f, -.06f, 0);
+            m_rz(*P, -lado*1.57079633f*f);
+            m_tras(*P, lado*.10f, .06f, 0);
+            dir *= 1.0f-f;
+        }
         if (dir != 0) m_ry(*P, dir);
         memcpy(*R, *P, sizeof(matrix_t));
         if (ani.giro[k] != 0) m_rx(*R, ani.giro[k]);
@@ -16730,6 +16744,11 @@ static void kit_paso(int vel, float rev, int interior)
     for (i = 0; i < 16; i++) kit.can[64 + i] = (float)i < rev * 16.0f ? 255 : 0;
     {   uint32_t h = (uint32_t)(ahora / 280u) * 2654435761u;    /* parpadeo: cambia cada 0,28 s */
         for (i = 0; i < 16; i++) kit.can[96 + i] = ((h >> i) & 1) ? 255 : 40;
+    }
+    if (kit.ban & KIT_DELOREAN) {
+        for (i = 0; i < 6; i++) kit.can[120+i] = bst.on && bst.carga*6.0f >= i+1 ? 255 : 0;
+        kit.can[126] = bst.on && bst.puede ? 255 : 0;
+        kit.can[127] = bst.on && bst.v.fase ? (uint8_t)(255.0f*fminf(1.0f,bst.v.h/1.4f)) : 0;
     }
     if (interior) {   /* 80..87: barras con la velocidad (300 = todas); 88..95: el modulador de voz (un nivel que late: dos
            ondas triangulares, en enteros); 112..119: intermitentes lentos, cada uno con su periodo. Solo con el

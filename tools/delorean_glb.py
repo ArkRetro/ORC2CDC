@@ -94,7 +94,7 @@ def export(source, output):
         by_piece[piece].append(dict(attributes=attrs, material=materials[key],
                                     indices=accessor(indices,'SCALAR',5125)))
     for piece, primitives in by_piece.items():
-        name = {0:'Carrocería',1:'Volante',13:'Habitáculo',8:'Rueda DI',9:'Rueda DD',10:'Rueda TI',11:'Rueda TD'}[piece]
+        name = {0:'Carrocería',1:'Volante',13:'Habitáculo',4:'Buje DI',5:'Buje DD',6:'Buje TI',7:'Buje TD',8:'Rueda DI',9:'Rueda DD',10:'Rueda TI',11:'Rueda TD'}[piece]
         doc["scenes"][0]["nodes"].append(len(doc["nodes"]))
         node = dict(mesh=len(doc["meshes"]), name=name)
         if 0 < piece < 12:

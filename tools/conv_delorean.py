@@ -27,6 +27,7 @@ import stl_malla as mesh
 # Identificadores de componentes conexos del STL R2, ordenados por su primer
 # vértice en orden lexicográfico. Cada rueda tiene su propio eje en ANI1.
 WHEELS = {4: 8, 22: 9, 3: 10, 21: 11}
+BUJES = {5: 3, 6: 4, 19: 21, 20: 22}
 BUDGET = [1750, 900, 280, 280, 280, 80, 80, 90, 150, 500, 60, 170,
           140, 50, 80, 80, 32, 170, 280, 80, 80, 280, 280]
 SOURCE_HASH = '305382c6c37998a7c70624bb3a3e4ed30c52fdfafab8e27672213dfdf407da7d'
@@ -132,6 +133,17 @@ def export(source, donor, ratio):
             wheels.append((*center, (high[1]-low[1])/2, (high[0]-low[0])/2))
             exterior.road_wheel(model,v,f,center,piece,ratio)
             continue
+        if i in BUJES:
+            # La parte exterior del buje acompaña al portamangueta al plegarse.
+            rueda = BUJES[i]
+            rv = source[rueda][0]
+            pivote = (rv.min(0) + rv.max(0)) * [.5,.5,-.5]
+            f = f[np.abs(v[f].mean(axis=1)[:,0]) > abs(pivote[0])-.10]
+            v,f = mesh.compacta(v,f)
+            v,f = fast_simplification.simplify(v,f,target_count=int(BUDGET[i]*ratio))
+            for strip in mesh.tiras(f):
+                model.malla(0,-1,v[strip]-pivote,0xff3d4142,pieza=WHEELS[rueda]-4)
+            continue
         tile = 128 if i in (0, 1) else 32
         textured = i in (0, 1, 2, 18)
         texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
@@ -209,7 +221,7 @@ def export(source, donor, ratio):
     head = struct.pack('<I6f', *donor['ani'])
     ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
     data, stats = model.bytes([[0xffaaaaaa] * 8], conv_coche.bloque_svl(shadows), ani,
-                              conv_coche.fantasma(ghosts)[0],kit_ban=native.KIT_VOLANTE | native.KIT_META_SENTADOS,brillo=.75,f0=.6,
+                              conv_coche.fantasma(ghosts)[0],kit_ban=native.KIT_VOLANTE | native.KIT_META_SENTADOS | native.KIT_SALTO | native.KIT_DELOREAN,brillo=.75,f0=.6,
                               cola={"asiento": delorean_cabina.ASIENTO, "animacion": 15})
     return data, stats
 

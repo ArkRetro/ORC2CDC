@@ -43,6 +43,17 @@ class Boost(unittest.TestCase):
         for derrapa, deriva, kmh in ((0, 30, 200), (1, 8.0, 200), (1, 30, 59), (1, 0, 300)):
             self.assertEqual(corre('carga', derrapa, deriva, kmh, dt)[0], [0, 0.0])
 
+    def test_crucero_delorean(self):
+        muestras = corre('crucero', 4, 70, 1/60)
+        nivelado = [m for m in muestras if abs(m[2]-4)<1e-5 and abs(m[3])<1e-4]
+        self.assertAlmostEqual(len(nivelado)/60, 1, delta=1/60)
+        self.assertAlmostEqual(muestras[-1][0], math.sqrt(32/G)+1, delta=1/60)
+        self.assertEqual(muestras[-1][1:3], [0, 0])
+        self.assertTrue(all(m[5] == 70 for m in muestras))
+        caida = corre('crucero', 4, 70, 1/60, .5)
+        self.assertTrue(any(m[1] == 2 for m in caida))
+        self.assertEqual(caida[-1][1:3], [0, 0])
+
     def test_ley(self):
         """la cima queda 0,80 m sobre el techo; el tiempo y las distancias de vuelo de la parabola con g = 15,6"""
         for techo in (3.20, 4.41, 1.32):

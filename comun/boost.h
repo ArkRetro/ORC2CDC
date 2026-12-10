@@ -94,6 +94,8 @@ int  boost_vuelo_paso(boost_vuelo_t *b, float dt, float apoyo);
 /* un golpe en el aire: de la parabola (o del apoyo) a la caida libre con fisica (fase 2), con la velocidad vertical
    que llevaba si bajaba */
 void boost_golpe(boost_vuelo_t *b);
+/* T incluye el tramo horizontal en la cima; crucero se mide en segundos. */
+int boost_vuelo_crucero(boost_vuelo_t *b, float dt, float apoyo, float crucero);
 /* s que tarda en llegar a la calzada en caida libre desde la altura h con la velocidad vertical vh */
 float boost_t_caida(float h, float vh);
 /* la caja de A solapa en planta con la de B alargada m metros por delante y por detras. Centros (ax, ay) y (bx, by) en

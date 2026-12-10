@@ -34,14 +34,22 @@ static int toca(boost_vuelo_t *b) { b->fase = 0; b->h = b->vh = b->cab = 0.0f; b
 
 int boost_vuelo_paso(boost_vuelo_t *b, float dt, float apoyo)
 {
+    return boost_vuelo_crucero(b, dt, apoyo, 0.0f);
+}
+
+int boost_vuelo_crucero(boost_vuelo_t *b, float dt, float apoyo, float crucero)
+{
     b->apoyado = 0;
     if (b->fase == 1) {
         float u;
-        b->t += dt; u = b->t / b->T;
+        float arco = b->T - crucero;
+        b->t += dt;
+        float pausa = limita(b->t - arco * 0.5f, 0.0f, crucero);
+        u = (b->t - pausa) / arco;
         if (u < 1.0f) {
             float h = boost_altura(b->cima, u);
             if (h >= apoyo) {                                   /* la parabola, libre */
-                b->h = h; b->cab = boost_cabeceo(u); b->vh = 4.0f * b->cima / b->T * (1.0f - 2.0f * u);
+                b->h = h; b->cab = boost_cabeceo(u); b->vh = 4.0f * b->cima / arco * (1.0f - 2.0f * u);
                 return 0;
             }
         } else if (!(apoyo > 0.0f)) return toca(b);
