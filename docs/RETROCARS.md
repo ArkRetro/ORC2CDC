@@ -43,6 +43,21 @@ BLOSTE en lugar del estado. Se compra en el Salon como el coche al que sustituye
 Detalle tecnico, medidas y lo no verificado: `docs/PARIDAD.md`, secciones "Pontiac Firebird", "Tarjeta KNIGHT RIDER",
 "Turbo boost: el salto del Firebird" y "Turbo boost: el impacto del aterrizaje".
 
+## DeLorean DMC-12 (ficha 10)
+
+Nombre en los menus: DELOREAN DMC-12 (DELOREAN en las listas, donde el nombre entero no se lee). Sustituye al 328 GTS
+y hereda su fisica, motor, tacometro, caja de choque y camara (con el ojo de la vista interior propio, PARAM.DAT).
+Acero fijo (sin cambio de color), matricula BLOSTETIME. Configuracion de Regreso al futuro II: Mr. Fusion, los dos
+conductos traseros, ruedas que se pliegan en vuelo y habitaculo con los circuitos temporales en la vista interior.
+Modelo de carrera 7972 vertices / 900 mallas, menu 10329 / 1000; 88 KB de texturas.
+
+- **Turbo boost** (solo en el modo OutRun): el del Firebird, con un segundo de crucero a altura constante en la cima
+  cuando la zona da para el vuelo entero; si no, el salto normal (nunca salta en menos sitios que el Firebird). Las
+  ruedas se pliegan al subir y se despliegan al bajar; los testigos del salpicadero siguen la barra y el vuelo.
+- Sin aceleron.
+
+Detalle: `docs/DELOREAN.md` y los demas `docs/DELOREAN_*.md`.
+
 ## Regenerar los datos del Firebird
 
 Desde `tools/`, con Python en modo aislado (`-I`) porque leen datos extraidos. `<stl>` es el modelo 3D de partida (no
@@ -76,6 +91,7 @@ aceleron. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELO
 | 2.15.21 | Firebird: ocupantes adelantados (el respaldo los tapa) con animaciones de coche cerrado e interior mas realista (479K) |
 | 2.15.22 | Firebird: turbo boost (barra, salto, SALTO.DAT), apoyo en el techo del trafico y aceleron del taxi (469K) |
 | 2.15.23 | Firebird: impacto del aterrizaje del salto (chispas, camara, suspension, sonido) |
+| 2.15.24 | DeLorean DMC-12 de Regreso al futuro II en la ficha 10 (328 GTS), con turbo boost y crucero |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
