@@ -1,0 +1,192 @@
+"""Habitáculo de la máquina del tiempo. Coordenadas ORD7, morro en -Z."""
+import math
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+import conv_stl_coche as native
+import vq
+
+CABIN = 13
+WHEEL = 1
+HUB = np.array([-.345, .695, -.285])
+
+
+def instruments(model):
+    im = Image.new("RGB", (512,512), "#343537")
+    d = ImageDraw.Draw(im)
+    def label(x,y,s,size=10,color='#ddded4',bold=False):
+        name='DejaVuSansMono-Bold.ttf' if bold else 'DejaVuSansCondensed.ttf'
+        d.text((x,y),s,font=ImageFont.truetype(name,size),fill=color,anchor='mm')
+    def bezel(box):
+        x,y,X,Y=box
+        d.rounded_rectangle(box,4,fill='#60605c',outline='#92918a',width=2)
+        d.rounded_rectangle((x+4,y+4,X-4,Y-4),3,fill='#181b1a',outline='#30312f')
+        for u in (x+5,X-5):
+            for v in (y+5,Y-5):
+                d.ellipse((u-2,v-2,u+2,v+2),fill='#999992',outline='#3c3b39')
+    def dial(x,y,r,legend,limit):
+        d.ellipse((x-r,y-r,x+r,y+r),fill='#121717',outline='#575b57',width=2)
+        for k in range(31):
+            a=math.radians(136+268*k/30)
+            def pt(rad): return x+rad*math.cos(a),y+rad*math.sin(a)
+            d.line((pt(r-3),pt(r-(8 if k%5==0 else 5))),fill='#d8d6bc')
+            if k%5==0:
+                u,v=pt(r-14);label(u,v,str(round(limit*k/30)),8)
+        d.line(((x,y),(x-r*.61,y+r*.25)),fill='#df8462',width=2)
+        d.ellipse((x-3,y-3,x+3,y+3),fill='#8f8c7c')
+        label(x,y+r*.53,legend,8)
+    bezel((0,0,295,99))
+    dial(103,48,42,'MPH',85);dial(199,48,40,'RPM x1000',8)
+    for x,y in [(33,28),(33,68),(263,28),(263,68)]: dial(x,y,16,'',6)
+    bezel((0,104,295,147))
+    for x in (24,272):
+        d.ellipse((x-12,112,x+12,136),fill='#525655',outline='#9b9f95',width=2)
+        d.ellipse((x-8,116,x+8,132),fill='#202422')
+    d.rectangle((47,112,245,126),fill='#141d1b',outline='#717873')
+    label(147,118,'FM   88   92   96   100   104   108',9,'#b9beaa')
+    for x in range(55,240,26): d.rectangle((x,131,x+18,138),fill='#474b47',outline='#77796f')
+    bezel((0,152,295,315))
+    rows=[('OCT 21 2015 04 29','DESTINATION TIME','#ff5840'),
+          ('OCT 26 1985 01 22','PRESENT TIME','#74ed72'),
+          ('OCT 26 1985 01 21','LAST TIME DEPARTED','#ffb54b')]
+    for j,(date,caption,col) in enumerate(rows):
+        y=157+51*j
+        for x,w,header,val in zip((10,65,112,182,237),(47,40,62,47,45),('MONTH','DAY','YEAR','HOUR','MIN'),date.split()):
+            d.rectangle((x,y+10,x+w,y+33),fill='#141712',outline='#4c4941')
+            label(x+w/2,y+5,header,8)
+            label(x+w/2,y+22,val,20,col,True)
+        label(148,y+41,caption,10,'#e1dccc',True)
+    bezel((304,0,508,98))
+    dial(345,49,32,'TEMP',80);dial(418,49,32,'VOLTS',16)
+    d.rectangle((457,22,497,76),fill='#e3d6af',outline='#85847b',width=3)
+    d.line((475,70,485,36),fill='#6f3022',width=2)
+    bezel((307,108,402,228))
+    for j in range(4):
+        for i in range(3):
+            x,y=318+i*24,119+j*23
+            d.rectangle((x,y,x+18,y+16),fill='#75776c',outline='#aaa99e')
+            label(x+9,y+8,'123456789*0#'[3*j+i],13,'#161b18',True)
+    bezel((0,325,500,378))
+    for i in range(14):
+        x=10+i*34
+        color=('#e39742','#f18431','#ef4e36','#bb3329')[min(i//3,3)]
+        if i<9:d.rounded_rectangle((x,333,x+26,358),3,fill=color,outline='#c6a37a',width=2)
+        else:d.ellipse((x,332,x+26,358),fill=color,outline='#827469',width=2)
+        label(x+13,368,str(i+1).zfill(2),8)
+    # Vinilo de grano fino y costura prensada; el atlas se comparte entre ambas puertas.
+    rng=np.random.default_rng(1985)
+    grain=rng.normal(0,2.1,(112,256))
+    ramp=67+9*np.cos(np.linspace(-.8,2.2,112))[:,None]+grain
+    leather=np.stack([ramp+2,ramp+1,ramp],axis=2).astype('uint8')
+    im.paste(Image.fromarray(leather),(0,392))
+    d.line((2,477,253,477),fill='#373737',width=2)
+    d.line((2,479,253,479),fill='#535353')
+    # Placa de la palanca y fuelle concéntrico.
+    d.rounded_rectangle((310,245,446,315),8,fill='#696962',outline='#92938b',width=2)
+    for k in range(5):
+        d.rounded_rectangle((329+k*4,252+k*3,426-k*4,307-k*3),6,
+                            fill='#343633',outline='#51524c')
+    rgba=np.asarray(im.convert('RGBA'))
+    data,_=vq.codifica(rgba,1,tiempo=float('inf'))
+    return model.textura('instrumentos BTTF II',512,512,(255<<16)|0x101,0,data)
+
+
+def build(model,pivots,ratio):
+    atlas=instruments(model)
+    def quad(points,color,piece=CABIN,rect=None):
+        uv=None
+        if rect:
+            x,y,X,Y=rect
+            uv=[((u+.5)/512,(v+.5)/512) for u,v in ((x,y),(X,y),(X,Y),(x,Y))]
+        native._cuad(model,0,atlas if rect else -1,points,color,uv,pieza=piece)
+    def housing(x0,x1,y0,y1,z,deep,color,rect=None,tilt=.02,piece=CABIN):
+        a,b,c,d=[(x0,y1,z-tilt),(x1,y1,z-tilt),(x1,y0,z),(x0,y0,z)]
+        back=np.array([a,b,c,d])-[0,0,deep]
+        quad([a,b,c,d],0xffffffff if rect else color,piece,rect)
+        for i,tone in enumerate((1.17,.77,.57,.84)):
+            j=(i+1)%4
+            rgb=[min(255,int(((color>>shift)&255)*tone)) for shift in (16,8,0)]
+            quad([[a,b,c,d][i],back[i],back[j],[a,b,c,d][j]],0xff000000|(rgb[0]<<16)|(rgb[1]<<8)|rgb[2],piece)
+    def tube(path,r,color,piece=CABIN,count=6,closed=False):
+        path=np.array(path,float)
+        tangent=(np.roll(path,-1,0)-np.roll(path,1,0)) if closed else np.gradient(path,axis=0)
+        tangent/=np.linalg.norm(tangent,axis=1,keepdims=True)
+        ref=np.eye(3)[np.argmin(np.max(abs(tangent),axis=0))]
+        u=np.cross(tangent,ref);u/=np.linalg.norm(u,axis=1,keepdims=True)
+        v=np.cross(tangent,u)
+        rgb=np.array([(color>>shift)&255 for shift in (16,8,0)])
+        def edge(t):
+            n=u*np.cos(t)+v*np.sin(t)
+            p=path+r*n
+            shade=np.clip(.76+.26*(n @ [-.42,.82,.39]),.48,1.05)
+            c=(shade[:,None]*rgb).astype(np.uint32)
+            tint=0xff000000|(c[:,0]<<16)|(c[:,1]<<8)|c[:,2]
+            return (np.vstack([p,p[0]]),np.r_[tint,tint[0]]) if closed else (p,tint)
+        for j in range(count):
+            a,ca=edge(2*np.pi*j/count);b,cb=edge(2*np.pi*(j+1)/count)
+            model.malla(0,-1,np.stack((a,b),1).reshape(-1,3),np.stack((ca,cb),1).ravel(),pieza=piece)
+    # Salpicadero debajo del borde inferior del parabrisas y visera sobre el cuadro.
+    def padded(x0,x1,profile):
+        for (y,z),(Y,Z) in zip(profile,profile[1:]):
+            quad([(x0,Y,Z),(x1,Y,Z),(x1,y,z),(x0,y,z)],0xffffffff,
+                 rect=(2,393,253,500))
+    padded(-.71,.71,[(.445,-.626),(.474,-.581),(.652,-.564),
+                       (.691,-.573),(.711,-.595),(.721,-.644),(.708,-.805)])
+    # La guantera queda embutida en el lado derecho del salpicadero.
+    housing(.209,.649,.493,.627,-.565,.014,0xff50514e,tilt=-.012)
+    housing(.387,.460,.597,.608,-.548,.012,0xff30312f,tilt=0)
+    for sign in (-1,1):
+        outline=[(.48,.642),(.56,.626),(.625,.636),(.681,.677),(.703,.701)]
+        for (y,x),(Y,X) in zip(outline,outline[1:]):
+            quad([(sign*X,Y,-.50),(sign*X,Y,.49),(sign*x,y,.49),(sign*x,y,-.50)],
+                 0xffffffff,rect=(2,393,253,500))
+        quad([(sign*.642,.48,-.5),(sign*.642,.48,.49),(sign*.665,.23,.49),
+              (sign*.665,.23,-.5)],0xff464746)
+        tube([(sign*.632,.463,-.22),(sign*.596,.477,-.16),
+              (sign*.591,.478,.19),(sign*.631,.454,.26)],.026,0xff53544f,count=6)
+        quad([(sign*.09,.207,-.66),(sign*.67,.219,-.66),(sign*.66,.219,.46),
+              (sign*.09,.207,.46)],0xff393a37)
+    padded(-.603,-.100,[(.746,-.548),(.755,-.505),(.772,-.508),(.784,-.54),(.773,-.685)])
+    housing(-.586,-.115,.557,.751,-.541,.145,0xff454644,(0,0,295,99))
+    housing(-.125,.177,.663,.733,-.530,.11,0xff434542,(0,104,295,147))
+    housing(-.139,.183,.487,.660,-.480,.123,0xff696962,(0,152,295,315),.043)
+    housing(-.090,-.004,.378,.486,-.454,.07,0xff54564f,(307,108,402,228))
+    housing(.235,.625,.684,.780,-.579,.1,0xff73736d,(304,0,508,98))
+    housing(-.61,.57,.987,1.022,-.363,.045,0xff45423c,(0,325,500,378),.007)
+    # Cubrir la cara de la consola y bajar los mazos hasta el túnel central.
+    housing(-.094,.108,.216,.327,.055,.49,0xff494a46,tilt=.045)
+    for j,col in enumerate((0xffad3932,0xffc7a746,0xff425f86,0xff4b5851)):
+        k=.008*j
+        tube([(.16+k,.743,-.632),(.215+k,.694,-.561),(.206+k,.575,-.497),
+              (.185+k,.447,-.443),(.140+k,.339,-.359),(.108+k,.322,-.225),
+              (.113+k,.321,-.074)],.0037,col,count=4)
+        tube([(.339+k,.768,-.659),(.533+k,.785,-.673),(.644+k,.700,-.594),
+              (.672+k,.579,-.546),(.682+k,.455,-.488)],.0041,col,count=4)
+    for x in (.19,.215):
+        housing(x,x+.012,.713,.728,-.575,.035,0xff40413f)
+    # Fuelle de cambio y caja del mando entre los asientos.
+    quad([(-.066,.328,-.359),(.085,.328,-.359),(.085,.328,-.167),(-.066,.328,-.167)],
+         0xffffffff,rect=(310,245,446,315))
+    housing(-.076,.103,.288,.344,.22,.20,0xff555750,tilt=0)
+    arch=[(-.050,.345),(-.050,.375),(-.04,.399),(-.02,.413),(.01,.418),
+          (.041,.413),(.061,.396),(.070,.372),(.070,.345)]
+    for (x,y),(X,Y) in zip(arch,arch[1:]):
+        quad([(x,y,.046),(X,Y,.046),(X,Y,.14),(x,y,.14)],0xff777b76)
+    for z in (.047,.138):
+        tube([(x,y,z) for x,y in arch],.004,0xffb3b5ab,count=4)
+    for x,col in ((-.05,0xffa03829),(.061,0xff366751)):
+        housing(x-.009,x+.009,.345,.356,.193,.018,col,tilt=0)
+    tube([(.035,.321,-.257),(.038,.409,-.281),(.040,.452,-.30)],.012,0xff333534)
+    housing(.016,.064,.441,.477,-.280,.036,0xff353735)
+    # Columna fija y volante local a ANI1. El aro anterior estaba unos 30 cm más adelantado.
+    pivots[WHEEL,:3]=HUB
+    tube([(-.345,.646,-.554),(-.345,.670,-.410),HUB],.032,0xff444640,count=8)
+    t=np.linspace(0,2*np.pi,36 if ratio==1 else 28,endpoint=False)
+    ring=np.column_stack((.165*np.cos(t),.163*np.sin(t),-.036*np.sin(t)))
+    tube(ring,.0155,0xff444744,WHEEL,6,True)
+    for sign in (-1,1):
+        quad([(sign*.054,.008,.001),(sign*.159,.034,-.007),
+              (sign*.158,.009,-.002),(sign*.049,-.031,.006)],0xff464845,WHEEL)
+    quad([(-.028,-.028,.007),(.028,-.028,.007),(.015,-.156,.035),(-.015,-.156,.035)],0xff414440,WHEEL)
+    housing(-.065,.065,-.038,.037,.020,.032,0xff474946,tilt=.008,piece=WHEEL)
+    for x,col in ((-.037,0xff37986c),(.010,0xffb8372c),(.036,0xffbd3c31)):
+        housing(x-.006,x+.006,-.002,.016,.026,.008,col,tilt=.002,piece=WHEEL)

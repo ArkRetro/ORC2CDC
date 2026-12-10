@@ -14,6 +14,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
+import delorean_cabina
 import delorean_panels
 import delorean_shell
 import delorean_atlas
@@ -117,8 +118,8 @@ def export(source, donor, ratio):
         f = np.ascontiguousarray(faces[:, ::-1], dtype=np.int32)
         low, high = v.min(axis=0), v.max(axis=0)
         center = (low + high) / 2
-        if i in (14, 15):
-            # Ejes longitudinales internos de impresión sin superficie de carrocería.
+        if i in (8, 9, 12, 14, 15):
+            # Suelo y volante de impresión sustituidos, y ejes internos.
             continue
         if i in WHEELS:
             piece = WHEELS[i]
@@ -127,7 +128,7 @@ def export(source, donor, ratio):
             exterior.road_wheel(model,v,f,center,piece,ratio)
             continue
         tile = 128 if i in (0, 1) else 32
-        textured = i in (0, 1, 2, 18, 9, 12)
+        textured = i in (0, 1, 2, 18)
         texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
         if i == 1:
             nose, nose_faces = v, f
@@ -168,8 +169,6 @@ def export(source, donor, ratio):
             materials[(centers[:, 2] < -1.0) & (normals[:, 1] > .82)] = 1
         if i in (11, 17):
             materials[:] = 4
-        if i == 12:
-            materials[:] = 2
         axis = np.argmax(abs(normals), axis=1)
         sides = 2*axis + (normals[np.arange(len(f)),axis] > 0).astype(int)
         if i in (0,1,2,18):
@@ -197,6 +196,7 @@ def export(source, donor, ratio):
     delorean_panels.finish(model, environment)
     exterior.rear_ducts(model)
     exterior.windshield(model)
+    delorean_cabina.build(model,pivots,ratio)
     plate(model)
     bv, bf = native.junta(body)
     shadows = native.volumenes(bv, wheels, F=bf)
@@ -204,7 +204,7 @@ def export(source, donor, ratio):
     head = struct.pack('<I6f', *donor['ani'])
     ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
     data, stats = model.bytes([[0xffaaaaaa] * 8], conv_coche.bloque_svl(shadows), ani,
-                              conv_coche.fantasma(ghosts)[0])
+                              conv_coche.fantasma(ghosts)[0],kit_ban=native.KIT_VOLANTE,brillo=.75,f0=.6)
     return data, stats
 
 

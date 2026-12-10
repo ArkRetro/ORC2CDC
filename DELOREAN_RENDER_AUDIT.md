@@ -27,3 +27,7 @@ La cubierta trasera usa tiras independientes para el travesaño y los conductos.
 Las tiras de acero de puertas, aletas y techo usan el material especular CEX2 tipo 2 disponible en el motor. Las normales siguen la curvatura longitudinal y la inclinación de cada sección. La moldura de goma, las juntas, el mazo exterior y los paragolpes conservan sus propios acabados. El capó comparte el mapa de reflejos. El mapa de reserva RGB565 tiene una franja clara de transición suave. En carrera, el motor puede usar el mapa de entorno de la etapa.
 
 Se compararon las tiras de vértices y sus nodos con la revisión de paneles. Las coordenadas coinciden en ambos niveles de detalle. Hay 36 tiras reflectantes adicionales por modelo. El GLB lleva normales explícitas y un material de acero PBR para poder evaluar el cambio al girarlo. La iluminación del render de estudio difiere de la de Flycast.
+
+### Habitáculo de Regreso al futuro II
+
+Las fotografías de cabina aportadas orientan la posición relativa del aro respecto al cuadro, la visera acolchada, los tres módulos de tiempo, los instrumentos del acompañante y el recorrido del cableado. Las vistas conductor.png y acompanante.png proceden de la versión normal ORD7 exportada a GLB. El acompañante es un punto de inspección de Blender. El disco gdi-carrera ejecuta el diagnóstico con la vista interior fija. El disco gdi-retrocars usa el ejecutable original. El auditor mide 488256 bytes para el coche normal y 403296 para el ligero en el bloque de 507904 bytes.
