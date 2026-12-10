@@ -17,3 +17,5 @@ El habitáculo de la ficha 10 está en /workspace/retrocars/delorean/revision-ca
 En la revisión privada parabrisas-limpio se retiró la regleta de pilotos que se proyectaba sobre el cristal. La ficha 10 normal y ligera se generan sin esa pieza.
 
 La revisión ocupantes ajusta asientos y volante a la pareja nativa de carrera. Los personajes se cargan desde los CHR del port y conservan su animación. Los modelos normal y ligero requieren 494400 y 407904 bytes del bloque fijo. La inspección visual y las mediciones se documentan en DELOREAN_RENDER_AUDIT.md.
+
+La revisión privada margenes sustituye el perfil de animaciones de descapotable por el del cupé 15 y mantiene sentada a la pareja en meta. El informe de render recoge la prueba dinámica de la pareja CHR1109 contra los márgenes de las dos variantes del coche.

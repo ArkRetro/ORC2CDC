@@ -14,7 +14,7 @@ def ajustar(origen, destino):
         raise ValueError('Disposición CAM1 desconocida')
     modelo = 11  # Ficha 10 del port.
     ojo = inicio + 4 * (31 * 13 + 20 * 30 * 9 + modelo * 9)
-    struct.pack_into('<3f', data, ojo, -.34, .955, .24)
+    struct.pack_into('<3f', data, ojo, -.34, .880, .17)
     with destino.open('xb') as salida:
         salida.write(data)
 

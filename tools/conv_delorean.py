@@ -119,8 +119,8 @@ def export(source, donor, ratio):
         if i in (11, 17):
             # Alinear el cojín con la cadera y adelantar la parte alta del respaldo.
             v[:,0] += -.040 if i == 11 else .040
-            v[:,2] -= .030 + .095*np.clip((v[:,1]-.32)/.40,0,1)
-            v[:,1] -= .050
+            v[:,2] -= .100 + .095*np.clip((v[:,1]-.32)/.40,0,1)
+            v[:,1] -= .125*np.clip((v[:,1]-.15)/.17,0,1)
         low, high = v.min(axis=0), v.max(axis=0)
         center = (low + high) / 2
         if i in (8, 9, 12, 14, 15):
@@ -209,8 +209,8 @@ def export(source, donor, ratio):
     head = struct.pack('<I6f', *donor['ani'])
     ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
     data, stats = model.bytes([[0xffaaaaaa] * 8], conv_coche.bloque_svl(shadows), ani,
-                              conv_coche.fantasma(ghosts)[0],kit_ban=native.KIT_VOLANTE,brillo=.75,f0=.6,
-                              cola={"asiento": delorean_cabina.ASIENTO})
+                              conv_coche.fantasma(ghosts)[0],kit_ban=native.KIT_VOLANTE | native.KIT_META_SENTADOS,brillo=.75,f0=.6,
+                              cola={"asiento": delorean_cabina.ASIENTO, "animacion": 15})
     return data, stats
 
 

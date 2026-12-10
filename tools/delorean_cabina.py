@@ -7,10 +7,10 @@ import vq
 
 CABIN = 13
 WHEEL = 1
-HUB = np.array([-.345, .605, -.211])
+HUB = np.array([-.345, .530, -.281])
 
 
-ASIENTO = (-.040, -.105, .125, 1.0)  # KT2 aplica X en espejo al acompañante.
+ASIENTO = (-.040, -.180, .055, 1.0)  # KT2 aplica X en espejo al acompañante.
 
 
 def instruments(model):
@@ -174,7 +174,7 @@ def build(model,pivots,ratio):
     housing(.016,.064,.441,.477,-.280,.036,0xff353735)
     # Columna fija y volante local a ANI1. El aro anterior estaba unos 30 cm más adelantado.
     pivots[WHEEL,:3]=HUB
-    tube([(-.345,.646,-.554),(-.345,.625,-.410),HUB],.032,0xff444640,count=8)
+    tube([(-.345,.646,-.554),(-.345,.596,-.410),HUB],.032,0xff444640,count=8)
     t=np.linspace(0,2*np.pi,36 if ratio==1 else 28,endpoint=False)
     ring=np.column_stack((.165*np.cos(t),.163*np.sin(t),-.036*np.sin(t)))
     tube(ring,.0155,0xff444744,WHEEL,6,True)
@@ -189,7 +189,7 @@ def build(model,pivots,ratio):
     # En vista exterior el motor dibuja la pareja y oculta los nodos 1 y 13.
     # El aro exterior ocupa el mismo plano que el volante móvil de cabina.
     tube(HUB+ring[::2],.014,0xff444744,0,4,True)
-    housing(-.403,-.287,.572,.634,-.195,.033,0xff474946,piece=0)
+    housing(-.403,-.287,.497,.559,-.265,.033,0xff474946,piece=0)
     for sign in (-1,1):
         quad(HUB+np.array([(sign*.051,.010,0),(sign*.158,.030,-.006),
                            (sign*.158,.009,0),(sign*.049,-.021,.005)]),
