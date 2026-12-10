@@ -15,3 +15,9 @@ Se reconstruyeron los costados y las lamas como superficies independientes a par
 La carrocería y la cubierta de maquinaria conservan irregularidades de simplificación. Las pruebas de comparación se hacen con ambas versiones a 640 × 480 y con la misma cámara en PALM. La posición exacta dentro de la salida puede variar entre capturas.
 
 El reactor de esta revisión se obtuvo intersectando la malla original con planos horizontales y muestreando su contorno en torno al eje. El modelo normal tiene 16 sectores por anillo y el ligero tiene 12. Se protegió así la silueta blanca central que se perdía al reducir toda la cubierta junta. En el frontal, una calandra y cuatro ópticas siguen cuatro alturas muestreadas sobre las mallas de alta y baja resolución. La reproducción tipográfica del emblema y la iluminación activa siguen pendientes de validación.
+
+## Paneles estilizados
+
+Se sustituyó la chapa lateral simplificada del STL por secciones transversales con una línea de cintura continua y pasos de rueda concéntricos a los pivotes. La separación de las puertas corta la moldura y los estribos tienen un retorno inferior propio. Las dos mitades del techo siguen el ancho del marco del parabrisas. Esta interpretación regulariza el acero visible en las fotos y conserva la batalla y los centros de rueda del modelo R2.
+
+La cubierta trasera usa tiras independientes para el travesaño y los conductos. La tapa debajo de ellos tiene sus propios planos. Así se elimina la interpolación diagonal que unía cada tubo con el fondo. El relieve pequeño procede de la proyección superior del STL. El mazo lateral y la corredera del cristal tienen contornos independientes. La simplificación de herrajes, juntas y cableado sigue siendo visible a corta distancia.
