@@ -55,8 +55,10 @@ def pilotos(model, tex, tiras):
             return arriba + (abajo - arriba) * t + (0, 0, .003)
         for col in range(1, 7):
             for fila in range(2):
-                u0, u1 = col + 2 / 16, col + 15 / 16           # el interior de la celda: 16 px por celda, junta 0-1 y 15
-                t0, t1 = (fila * 16 + 2) / 32, (fila * 16 + 15) / 32
+                # el interior de la celda: 16 px por celda, junta en 0-1 y 15. (ronda 12) El quad encendido, medio píxel
+                # más adentro por cada lado (de 2.5 a 14.5): a distancia de carrera el filtrado no empasta la junta.
+                u0, u1 = col + 2.5 / 16, col + 14.5 / 16
+                t0, t1 = (fila * 16 + 2.5) / 32, (fila * 16 + 14.5) / 32
                 q = [en(u0, t0), en(u1, t0), en(u1, t1), en(u0, t1)]
                 native._cuad(model, 2, tex, q, 0xffd80c06, np.zeros((4, 2)), grupo=native.G_FRENO)
                 native._cuad(model, 2, tex, q, 0xff580904, np.zeros((4, 2)), grupo=native.G_NOCHE)
@@ -147,32 +149,32 @@ def textura_llama(model):
     return model.textura_rgba('llama turbinas', a, 2, 1, 0x400)
 
 
-def llamas(model, tex, largo=.85, luz=None):
-    """(ronda 11, pedido del usuario: "el fuego que sueltan las turbinas al volar") en cada salida de la zaga, tres
-    quads cruzados (dos) con la textura de la llama a lo largo de +z y un halo naranja en la boca; canal TURBINA (en vuelo,
-    con las revoluciones y un ruido por cuadro de 50 ms en main.c). La ganancia baja hacia la punta: con poco gas el
-    canal sube poco y la punta no se ve (llama corta); a fondo, entera."""
-    luz_blanca = [luz if luz is not None else textura(model)]
+def llamas(model, tex, largo=.95, luz=None):
+    """(ronda 11, pedido del usuario: "el fuego que sueltan las turbinas al volar"; ronda 12: que se lea desde la
+    cámara de persecución) en cada salida de la zaga, la llama con su textura (núcleo blanco amarillento, cuerpo naranja,
+    punta rojiza) en dos planos que se cruzan a lo largo de un eje que sale hacia atrás y algo hacia abajo (32 grados):
+    el plano ancho, casi horizontal, es el que se ve desde arriba y detrás; el otro, de lado. Cinco filas; la ganancia
+    baja hacia la punta: con poco gas el canal TURBINA (revoluciones y ruido cada 50 ms, main.c) sube poco y solo se ve
+    el principio (corta); a fondo, 0,6-0,9 m. En la boca, el núcleo y un halo ancho y tenue."""
+    luz_blanca = luz if luz is not None else textura(model)
+    eje = np.array([0, -np.sin(np.radians(32)), np.cos(np.radians(32))])
     for lado in (-1, 1):
         cx, cy, z0 = lado * .36, .90, 2.13
-        for ang in np.radians([0, 90]):                 # (dos cruzados: con tres, el ligero se pasaba de 8000 vértices)
-            d = np.array([np.cos(ang), np.sin(ang), 0])
+        for d, ancho in ((np.array([1.0, 0, 0]), .20), (np.cross(eje, [1.0, 0, 0]), .14)):
             P, uv, g = [], [], []
-            for k, t in enumerate(np.linspace(0, 1, 4)):
-                w = .13 * (1 - .7 * t); z = z0 + largo * t
+            for t in np.linspace(0, 1, 5):
+                c = np.array([cx, cy, z0]) + eje * largo * t
+                w = ancho * (1 - .65 * t)
                 for s_ in (-1, 1):
-                    P.append((cx + s_ * w * d[0], cy + s_ * w * d[1], z)); uv.append(((s_ + 1) / 2 * 31 / 32 + .5 / 32, t * 63 / 64 + .5 / 64))
-                    g.append(int(255 * (1 - .55 * t) ** 1.5))
-            kit = ([TURBINA] * len(P), g, 0xffffffff, 0xff000000)
-            model.malla(2, tex, P, 0xff000000, np.array(uv), kit=kit)
-        # De frente a la cámara de detrás los quads cruzados se ven de canto: tres discos escalonados que miran atrás,
-        # con la ganancia del centro al borde (blando): núcleo blanco amarillento, cuerpo naranja, punta rojiza.
-        for dz, r, on, g0 in ((.01, .17, 0xfffff0b0, 255), (.20, .13, 0xffff8a28, 220), (.42, .09, 0xffc8381c, 150)):
+                    P.append(tuple(c + s_ * w * d)); uv.append(((s_ + 1) / 2 * 31 / 32 + .5 / 32, t * 63 / 64 + .5 / 64))
+                    g.append(int(255 * (1 - .5 * t) ** 1.2))
+            model.malla(2, tex, P, 0xff000000, np.array(uv), kit=([TURBINA] * len(P), g, 0xffffffff, 0xff000000))
+        for dz, r, on, g0 in ((.01, .15, 0xfffff0b0, 255), (.03, .34, 0xff7a3410, 140)):   # núcleo y halo ancho tenue
             ang = np.linspace(0, 2 * np.pi, 7)
             P = []
             for a_ in ang:
                 P += [(cx, cy, z0 + dz), (cx + r * np.cos(a_), cy + r * .9 * np.sin(a_), z0 + dz)]
-            aditiva(model, luz_blanca[0], P, on, canal=TURBINA, ganancia=[g0, 0] * len(ang))
+            aditiva(model, luz_blanca, P, on, canal=TURBINA, ganancia=[g0, 0] * len(ang))
 
 
 def impulsor(model, tex, pieza, lado, x_fuera, radio, lados=10):

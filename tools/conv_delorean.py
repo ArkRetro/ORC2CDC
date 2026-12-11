@@ -376,7 +376,8 @@ def export(source, donor, ratio, ferrari, mapas=None, horno=None):
             group = f[groups == key]
             triangles, mapping, normals = mesh.normales(v, group, np.zeros(len(group), int), angulo=45.0)
             luminance = np.clip(.62 + .38 * (normals @ native.LUZ), .25, 1)
-            base = [(124,) * 3, (190,) * 3, (43,) * 3, (150,) * 3, (105,) * 3, (92, 94, 96), (170, 34, 26), (34, 35, 36)][mat]
+            base = [(124,) * 3, (190,) * 3, (43,) * 3, (150,) * 3, (138, 139, 136),   # (ronda 12: asientos de 105 a 138)
+                     (92, 94, 96), (170, 34, 26), (34, 35, 36)][mat]
             rgb = np.rint(luminance[:, None] * np.array(base, float)).astype('uint32')
             colors = 0xff000000 | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
             for strip in mesh.tiras(triangles):

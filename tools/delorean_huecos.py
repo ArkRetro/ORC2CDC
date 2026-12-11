@@ -143,10 +143,73 @@ def visible(T, S, d, pixel=.004, margen=.003):
     return float(ve.sum()) / max(int(mio.sum()), 1), rgb[::-1]
 
 
+def cabina_triangulos(modelo, piezas=(13, 1)):
+    """(ronda 12) los triángulos de la vista 1 (el habitáculo, pieza 13, y el volante, pieza 1, con su pivote): lo
+    translúcido (cristales) también tapa: por un cristal se puede ver fuera"""
+    T = []
+    v = modelo['v']
+    for m in modelo['mall']:
+        a, n, tex, nodo = m[4], m[5], m[6], m[7]
+        p = (nodo >> 8) & 255
+        if p not in piezas or n < 3:
+            continue
+        if tex >= 0 and modelo['tex'][tex][2] & 0x400:
+            continue
+        P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
+        if 0 < p < 12:
+            P = P + modelo['pz'][p, :3]
+        T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
+    return np.concatenate(T)
+
+
+def rayos_cabina(T, ojo, fov_h=np.radians(70), giros=(-10, 0, 10), n=(48, 36)):
+    """(ronda 12) desde el ojo de la vista 1, mirando al frente (-z) con giros de cabeza de +-10 grados (guiñada y
+    cabeceo), rayos por todo el encuadre (4:3, fov horizontal fov_h): devuelve las direcciones de los que no tocan
+    ningún triángulo de T (salen al exterior sin cristal)"""
+    ojo = np.asarray(ojo, float)
+    th = np.tan(fov_h / 2); tv = th * .75
+    u, w = np.meshgrid(np.linspace(-th, th, n[0]), np.linspace(-tv, tv, n[1]))
+    base = np.column_stack((u.ravel(), w.ravel(), -np.ones(u.size)))
+    D = []
+    for gy in giros:
+        for gp in giros:
+            a, b = np.radians(gy), np.radians(gp)
+            Ry = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+            Rx = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])
+            D.append(base @ (Ry @ Rx).T)
+    D = np.concatenate(D); D /= np.linalg.norm(D, axis=1, keepdims=True)
+    toca = np.zeros(len(D), bool)
+    A, E1, E2 = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    S = ojo - A
+    for i in range(0, len(D), 512):
+        d = D[i:i + 512]
+        p = np.cross(d[:, None, :], E2[None])                      # (r, t, 3)
+        det = np.einsum('rtk,tk->rt', p, E1)
+        ok = np.abs(det) > 1e-12
+        inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+        uu = np.einsum('rtk,tk->rt', p, S) * inv
+        q = np.cross(S, E1)                                         # (t, 3)
+        vv = np.einsum('rk,tk->rt', d, q) * inv
+        tt = np.einsum('tk,tk->t', E2, q)[None] * inv
+        hit = ok & (uu >= -1e-6) & (vv >= -1e-6) & (uu + vv <= 1 + 1e-6) & (tt > 1e-4)
+        toca[i:i + 512] = hit.any(1)
+    return D[~toca]
+
+
+from delorean_camara import OJO as OJO_VISTA1   # (ronda 12) el ojo de la vista 1 (PARAM.DAT, modelo 11)
+
+
 VISTAS_MORRO = {'frente': (0, .12, -1), '3/4 izq': (-.7, .25, -.7), '3/4 der': (.7, .25, -.7)}
 
 
 def main():
+    if sys.argv[1] == '--cabina':             # (ronda 12) ¿se ve fuera desde la vista 1 sin un cristal?
+        from conv_stl_coche import lee_ord7
+        fuera = rayos_cabina(cabina_triangulos(lee_ord7(sys.argv[2])), OJO_VISTA1)
+        print('vista 1: %d rayos salen sin cristal' % len(fuera))
+        for d in fuera[:: max(1, len(fuera) // 20)]:
+            print('  ', np.round(d, 2))
+        sys.exit(1 if len(fuera) else 0)
     if sys.argv[1] == '--calandra':           # (ronda 9) ¿se ven la calandra y los faros de frente y en 3/4?
         from conv_stl_coche import lee_ord7
         T, S = triangulos_marcados(lee_ord7(sys.argv[2]), es_calandra)

@@ -109,3 +109,9 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
   frenando y de frente (PRUEBA_FRENTE=5), vista 1, vuelo por detras (PRUEBA_BOOST=3) y de lado; DIAG_MS en PALM y con
   el salto, datos_mod12 frente a datos_mod13.
 
+## Ronda 12
+
+- Anfitrion: 74 pruebas, OK (5 saltadas). Nueva `test_cabina_cerrada` (caja cerrada: 0 rayos fuera; abierta por un
+  lado: alguno; con DELOREAN_DAT, la cabina del COCHE10L.DAT: 0 de 15552). `python3 -I tools/delorean_huecos.py
+  --cabina COCHE10L.DAT` da los rayos que salen.
+

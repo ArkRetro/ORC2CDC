@@ -86,6 +86,20 @@ class Delorean(unittest.TestCase):
                 print('calandra', nom, '%.1f %%' % (100 * f))
                 self.assertGreaterEqual(f, .9, nom)
 
+    def test_cabina_cerrada(self):
+        # (ronda 12, pedido: "parece que las puertas estén abiertas") desde el ojo de la vista 1, con giros de cabeza de
+        # +-10 grados, ningún rayo sale fuera sin tocar la cabina (sus cristales cuentan). Una caja cerrada alrededor
+        # del ojo, sí; con una cara de menos, no. Con DELOREAN_DAT: la cabina del COCHE10L.DAT (la de carrera).
+        caja_ = caja() + np.array(dh.OJO_VISTA1)
+        self.assertEqual(len(dh.rayos_cabina(caja_, dh.OJO_VISTA1, n=(12, 9))), 0)
+        abierta = caja_[~(caja_[:, :, 0] < dh.OJO_VISTA1[0] - .4).all(1)]
+        self.assertGreater(len(dh.rayos_cabina(abierta, dh.OJO_VISTA1, n=(12, 9))), 0)
+        ruta = os.environ.get('DELOREAN_DAT')
+        if ruta and os.path.exists(ruta[:-4] + 'L.DAT'):
+            fuera = dh.rayos_cabina(dh.cabina_triangulos(native.lee_ord7(ruta[:-4] + 'L.DAT')), dh.OJO_VISTA1)
+            print('vista 1: rayos fuera sin cristal', len(fuera))
+            self.assertEqual(len(fuera), 0)
+
     def test_lofting_envolvente(self):
         # (ronda 8) el ajuste robusto se queda con la envolvente de dentro: los puntos del equipo (hacia fuera) no tiran
         y = np.linspace(.2, .5, 200)

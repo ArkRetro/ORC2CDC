@@ -414,6 +414,27 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   50 ms) la llama se alarga con el gas; el halo de la boca, el de la ronda 5. Impulsores bajo las ruedas mas
   brillantes, con un nucleo blanco azulado (solo en el normal) y un cono corto de luz hacia fuera de la rueda.
 
+## Ronda 12 (2026-12-11): celdas nitidas, interior a la vista, llama legible y cabina cerrada
+
+- **Freno**: sin escalonado (el usuario quiere los cuadros a la vez, separados por la junta). Cada quad encendido se
+  calcula sobre la misma tira y las mismas coordenadas de textura que los pilotos, en el interior de su celda; ahora
+  medio pixel de textura mas adentro por lado (de 2,5 a 14,5 de los 16 de la celda) para que a distancia de carrera el
+  filtrado no empaste la junta. Blancas y ambar, apagadas con el freno.
+- **Interior desde fuera**: cristales con alfa 86 (antes 112) y tinte neutro 0x262626 (0x343434); la oclusion horneada
+  no oscurece el habitaculo mas de un 20 % (delorean_luz.hornea); asientos de 105 a 138 de gris y salpicadero, visera,
+  tunel, puertas y caja del condensador mas claros; de noche, la Y y los circuitos temporales con mas brillo propio.
+- **Llama**: eje hacia atras y 32 grados hacia abajo (desde la camara de persecucion el plano ancho se ve de arriba),
+  dos planos (ancho 0,20 y estrecho 0,14) de cinco filas, 0,95 m (a fondo se ven 0,6-0,9 m: la ganancia cae hacia la
+  punta), nucleo y halo ancho (0,34 m) tenue; sin los discos naranja y rojo de la ronda 11 (los vertices pasan a la
+  longitud).
+- **Vista 1** (pedido: "acerca la camara mas al parabrisas y que se note que no hay huecos; parece que las puertas
+  esten abiertas"): ojo -0,34 / 0,87 / 0,21 (antes 0,33; tools/delorean_camara.py, PARAM.DAT del modelo 11). Cabina
+  cerrada (pieza 13, solo la vista 1): panel de cada puerta del suelo al alfeizar y de la mampara a detras del
+  asiento, marco entre el montante A y la ventanilla, montante por fuera en el plano de la luna, ventanilla de marco a
+  marco, luna hasta el montante, forro y marco superior hasta el riel. Prueba `delorean_huecos.py --cabina` y
+  `test_cabina_cerrada`: desde el ojo, fov horizontal de 70 grados con giros de +-10 en guinada y cabeceo, 15552 rayos;
+  ninguno sale sin tocar la cabina o sus cristales (antes 1600).
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

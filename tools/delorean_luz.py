@@ -114,6 +114,10 @@ def hornea(model, pz, aditivas):
             f = MINIMO + (1 - MINIMO) * np.clip(ao / .30, 0, 1)
         else:
             f = MINIMO_COLOR + (1 - MINIMO_COLOR) * ao
+            # (ronda 12) El habitáculo es un hueco cerrado: la oclusión lo dejaba casi negro y desde fuera no se veía.
+            # Dentro (asientos, salpicadero, consola, túnel), como mucho un 20 % más oscuro.
+            dentro = (np.abs(P[:, 0]) < .70) & (P[:, 1] > .20) & (P[:, 1] < .95) & (P[:, 2] > -.90) & (P[:, 2] < .72)
+            f = np.where(dentro, np.maximum(f, .80), f)
         c = m['v']['c'].astype(np.uint32)
         rgb = np.column_stack([(c >> s) & 255 for s in (16, 8, 0)]) * f[:, None]
         rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint32)
