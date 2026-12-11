@@ -31,7 +31,7 @@ def textures(model):
     return result
 
 
-def view(model, images, yaw, elevation, width=480, height=260, scale=94):
+def view(model, images, yaw, elevation, width=480, height=260, scale=94, center=(0, .64, 0)):
     color = np.full((height, width, 3), [52, 59, 65], dtype=np.uint8)
     depth = np.full((height, width), -np.inf)
     yaw, elevation = np.radians([yaw, elevation])
@@ -51,7 +51,7 @@ def view(model, images, yaw, elevation, width=480, height=260, scale=94):
         points = np.column_stack([chunk[c] for c in ('x','y','z')])
         if 0 < piece < 12:
             points += model['pz'][piece, :3]
-        points -= [0, .64, 0]
+        points -= center
         xy = np.column_stack([width/2 + points @ right * scale, height/2 - points @ up * scale])
         z = points @ eye
         uv = np.column_stack([chunk['u'], chunk['v']])
@@ -95,7 +95,7 @@ def view(model, images, yaw, elevation, width=480, height=260, scale=94):
             if texture >= 0:
                 tex = images[texture]
                 st = (weights[mask] @ uv[tri]) % 1
-                pixel *= tex[(st[:,1]*tex.shape[0]).astype(int),(st[:,0]*tex.shape[1]).astype(int)]/255.
+                pixel *= tex[np.minimum((st[:,1]*tex.shape[0]).astype(int),tex.shape[0]-1),np.minimum((st[:,0]*tex.shape[1]).astype(int),tex.shape[1]-1)]/255.
             if paint is not None:
                 pixel[:, :3] = np.minimum(pixel[:, :3] + weights[mask] @ paint[tri], 255)
             alpha = pixel[:,3:4]/255.

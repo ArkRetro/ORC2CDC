@@ -1,8 +1,16 @@
-# Estado del DeLorean (2026-12-11, ronda 6)
+# Estado del DeLorean (2026-12-11, ronda 7)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 7 (la tecnica de los Ferrari)
+
+- Normales suavizadas con bisel en el hombro y abombado leve, oclusion horneada, calandra, faros, ruedas, cristales con
+  reflejo, equipo por colores (docs/DELOREAN.md). Normal 869 mallas, 7676 vertices, 73 KB de texturas; ligero 907
+  mallas, 6982 vertices, 93 KB.
+- El reflejo es ya el del F430 de verdad (COCHE05.DAT); en la ronda 6 se leyo el COCHE13.DAT, el Dino 246.
+- Pendiente: en vuelo, de lado y desde abajo, la chapa sigue algo oscura con el mapa de la etapa.
 
 ## Ronda 6 (carroceria de planos, gris de los Ferrari)
 

@@ -84,11 +84,12 @@ def conducto(model, tex, ruta, radio, lados=6):
             a, b = ang[j], ang[j + 1]
             na = u * np.cos(a) + w * np.sin(a); nb = u * np.cos(b) + w * np.sin(b)
             pa, pb = path + radio * na, path + radio * nb
-            luz = np.clip(.62 + .38 * ((na + nb) / 2 @ native.LUZ), .3, 1.)
-            # acero cepillado gris medio con bandas (las espiras del tubo flexible)
-            tono = (luz * 150).astype(np.uint32)
-            c = 0xff000000 | (tono * 0x010101)
-            model.malla(0, -1, np.stack((pa, pb), 1).reshape(-1, 3), np.repeat(c, 2))
+            # (ronda 7) metal oscuro con degradado: claro arriba, oscuro abajo (por vértice, según su normal)
+            tonos = []
+            for nn in (na, nb):
+                tonos.append(np.clip(52 + 70 * (.5 + .5 * nn[:, 1]) + 18 * (nn @ native.LUZ), 30, 150).astype(np.uint32))
+            c = 0xff000000 | (np.stack(tonos, 1).reshape(-1) * 0x010101)
+            model.malla(0, -1, np.stack((pa, pb), 1).reshape(-1, 3), c)
             n += 2 * len(path)
         if tex is None: continue
         halo = [p for q in zip(path + (radio * 1.5) * u, path - (radio * 1.5) * u) for p in q]

@@ -27,9 +27,9 @@ def cola_kt2(b):
 
 class Delorean(unittest.TestCase):
     def test_carroceria_planos(self):
-        # (ronda 6) la chapa de planos: cada tira de acero es un plano (2 mm) con una sola normal, simetrica, sin tiras de
-        # mas de 256 vertices y barata (menos de 1700 vertices en el normal y 1500 en el ligero)
-        for ratio, tope in ((1.0, 1700), (.39, 1500)):
+        # (ronda 6) la chapa de planos: cada tira de acero es un plano (2 cm), simetrica, sin tiras de mas de 256 vertices
+        # y barata; (ronda 7) con las normales suavizadas y abombadas: a menos de 60 grados de su cara (el F430: el 99 % a menos de 49)
+        for ratio, tope in ((1.0, 2600), (.39, 2000)):
             m = native.Sal()
             anclas, (V, F) = dcar.construye(m, 0, ratio)
             nv = sum(len(t['v']) for t in m.mallas)
@@ -40,7 +40,14 @@ class Delorean(unittest.TestCase):
                 self.assertLessEqual(len(t['v']), 256)
             for t in acero:
                 P = np.stack([t['v']['x'], t['v']['y'], t['v']['z']], 1)
-                self.assertEqual(len(set(t['vd'].tolist())), 1)
+                vd = np.asarray(t['vd'], np.uint32)
+                N = -np.column_stack([((vd >> k) & 255).astype(np.uint8).view(np.int8) for k in (0, 8, 16)]) / 127.
+                N /= np.linalg.norm(N, axis=1, keepdims=True)
+                for i in range(len(P) - 2):
+                    f = np.cross(P[i + 1] - P[i], P[i + 2] - P[i])
+                    if np.linalg.norm(f) < 1e-9: continue
+                    f /= np.linalg.norm(f)
+                    self.assertGreater(np.abs(N[i:i + 3] @ f).min(), np.cos(np.radians(60)))
                 q = P - P.mean(0)
                 if len(P) > 3:
                     self.assertLess(np.linalg.svd(q, compute_uv=False)[-1] / np.sqrt(len(P)), .015)

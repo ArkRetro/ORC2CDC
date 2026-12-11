@@ -81,7 +81,10 @@ def reactor(model, vertices, faces, ratio):
             loop = np.arange(len(ring)+1) % len(ring)
             strip = np.stack((previous[loop], ring[loop]), axis=1).reshape(-1,3)
             tint = np.repeat(colors[loop].astype(np.uint32),2)
-            model.malla(0,-1,strip,0xff000000 | tint*0x010101)
+            if value == 207:                    # (ronda 7) el cuerpo de arriba en blanco roto
+                model.malla(0,-1,strip,0xff000000 | np.minimum(tint*112//100,255) << 16 | np.minimum(tint*110//100,255) << 8 | tint)
+            else:
+                model.malla(0,-1,strip,0xff000000 | tint*0x010101)
         previous = ring
     # Tapa superior en una sola tira en zigzag (antes un triángulo por malla).
     order=[0]
@@ -95,20 +98,33 @@ def front_panel(model, cara, ancho=.790, y0=.525, y1=.665):
     cara = [abajo izq, abajo der, arriba der, arriba izq]"""
     from PIL import Image, ImageDraw
     import fuentes
-    width, height = 256, 32
-    image = Image.new("RGB",(width,height),(36,37,37))
+    # (ronda 7) 256 x 64: rejilla con relieve (lamas con luz arriba y sombra abajo) y faros de lente y reflector (como
+    # los del F430: un reflector claro en el fondo, la lente estriada encima y un brillo), dibujados aquí.
+    width, height = 256, 64
+    yy, xx = np.mgrid[:height, :width]
+    img = np.full((height, width, 3), 30.0)
+    rej = (xx >= 70) & (xx <= 186) & (yy >= 6) & (yy <= 57)
+    fase = (yy - 6) % 7
+    lama = np.select([fase == 0, fase == 1, fase < 4, fase < 6], [150, 112, 74, 40], 16)
+    img[rej] = lama[rej][:, None] * np.array([1, 1.02, 1.03])
+    for left, right in ((4, 34), (37, 65), (190, 218), (221, 251)):
+        L, R, T, B = left * 1, right * 1, 8, 55
+        dentro = (xx >= L) & (xx <= R) & (yy >= T) & (yy <= B)
+        cx, cy = (L + R) / 2, (T + B) / 2 - 3
+        r = np.hypot((xx - cx) / ((R - L) / 2), (yy - cy) / ((B - T) / 2))
+        refl = 235 - 120 * np.clip(r, 0, 1.2) + 14 * np.cos(r * 9)          # el reflector: claro al centro, anillos
+        estria = 10 * np.cos((xx - L) * 2.1)                                 # la lente estriada
+        brillo = 40 * np.exp(-((xx - L) - (yy - T) * .45 - 6) ** 2 / 6.0)    # un brillo en diagonal
+        sombra = -45 * np.clip((yy - (B - 9)) / 9, 0, 1)                     # sombra abajo, dentro del aro
+        v = np.clip(refl + estria + brillo + sombra, 40, 255)
+        img[dentro] = (v[dentro][:, None] * np.array([1, 1, .96]))
+        marco = dentro & ((xx <= L + 1) | (xx >= R - 1) | (yy <= T + 1) | (yy >= B - 1))
+        img[marco] = [172, 174, 170]
+    image = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     draw = ImageDraw.Draw(image)
-    for y in range(3,30,4):
-        draw.line((70,y,185,y),fill=(83,86,86))
-    font = fuentes.cargar("DejaVuSans-Bold.ttf", 11)
-    draw.text((128,16),"DMC",font=font,anchor="mm",fill=(197,197,187),stroke_width=1,stroke_fill=(38,39,39))
-    for left,right in ((4,34),(37,65),(190,218),(221,251)):
-        draw.rectangle((left,4,right,27),fill=(95,96,88),outline=(150,151,143))
-        for x in range(left+2,right-1):
-            t=(x-left)/(right-left)
-            for y in range(6,26):
-                shade=int(120+44*np.sin(np.pi*t)+16*np.cos(x*1.7)+14*np.cos(y*.55))
-                image.putpixel((x,y),(shade,shade,shade-8))
+    font = fuentes.cargar("DejaVuSans-Bold.ttf", 20)
+    draw.rectangle((104, 22, 152, 42), fill=(26, 27, 27))
+    draw.text((128, 32), "DMC", font=font, anchor="mm", fill=(205, 205, 196), stroke_width=1, stroke_fill=(40, 41, 41))
     import vq
     data,_ = vq.codifica(np.asarray(image.convert('RGBA')),1,tiempo=float('inf'))
     tex = model.textura('calandra y faros',width,height,(255<<16)|0x101,0,data)
@@ -120,12 +136,12 @@ def front_panel(model, cara, ancho=.790, y0=.525, y1=.665):
         rows.append([(x,y,depth(y)-.003) for x in np.linspace(-ancho,ancho,13)])
     lamps=[]
     for left,right in ((4,34),(37,65),(190,218),(221,251)):       # los cuatro faros de la textura, sobre la cara
-        x=((left+right)/2/256*2-1)*ancho; y=y1-15.5/32*(y1-y0)
+        x=((left+right)/2/256*2-1)*ancho; y=y1-31.5/64*(y1-y0)
         lamps.append((x,y,depth(y)-.006,(right-left)/256*ancho*.92,.046))
     for r in range(len(rows)-1):
         # Una tira por fila de la rejilla proyectada.
         points=[p for pair in zip(rows[r],rows[r+1]) for p in pair]
-        uv=[((x/ancho+1)*.5*255/256+.5/256,(y1-y)/(y1-y0)*31/32+.5/32) for x,y,z in points]
+        uv=[((x/ancho+1)*.5*255/256+.5/256,(y1-y)/(y1-y0)*63/64+.5/64) for x,y,z in points]
         model.malla(0,tex,points,0xffffffff,uv=uv)
     return lamps
 
@@ -161,11 +177,13 @@ def rear_ducts(model):
         panel([(.207,.782,1.765),(.515,.782,1.765),(.515,1.025,1.765),(.207,1.025,1.765)], 0xff17191b)
 
 
-def windshield(model):
+def windshield(model, tex=None):
     """(ronda 6) la luna: un solo plano (delorean_carroceria.LUNA), con un pequeño solape bajo los montantes"""
     import delorean_carroceria as dc
     (x0, y0, z0), (x1, y1, z1) = dc.LUNA
-    native._cuad(model, 2, -1, [(-x0, y0 + .002, z0), (x0, y0 + .002, z0), (x1, y1, z1), (-x1, y1, z1)], 0x70465662)
+    n = np.cross(np.array([1.0, 0, 0]), np.array([0, y1 - y0, z1 - z0])); n = n / np.linalg.norm(n)
+    n = n if n[1] > 0 else -n
+    cristal(model, tex, [(-x0, y0 + .002, z0), (x0, y0 + .002, z0), (x1, y1, z1), (-x1, y1, z1)], n)
 
 
 def satin_map(model):
@@ -185,7 +203,20 @@ def satin_map(model):
     return model.textura_rgba('acero satinado',rgba,0,1)
 
 
-def side_glass(model, side):
+CRISTAL_ESP = 0x8cffffff     # (ronda 7) el cristal como el del F430: alfa 140 y el reflejo entero
+CRISTAL_FIJO = 0xff4c4c4c    # y su tinte (el color fijo que se suma)
+
+
+def cristal(model, tex, puntos, normal):
+    """(ronda 7) un cristal oscuro con el reflejo del entorno (CEX2 tipo 2 sin ranura, lista translúcida)"""
+    if tex is None:
+        native._cuad(model, 2, -1, puntos, 0xa44c6069)
+        return
+    P = np.asarray(puntos, float)[[0, 1, 3, 2]]
+    model.malla(2, tex, P, CRISTAL_ESP, esp=(2, -1, CRISTAL_FIJO), N=np.tile(normal, (4, 1)))
+
+
+def side_glass(model, side, tex=None):
     # Secciones entre el larguero y el borde inferior de la abertura del R2.
     # (ronda 6) El borde delantero sigue al montante A (la luna de delorean_carroceria), 3 cm por detrás.
     sections = [(-.88,.794,.806),(-.70,.792,.866),(-.49,.790,.936),(-.30,.790,1.000),
@@ -201,15 +232,20 @@ def side_glass(model, side):
                 (b0,b0+.01,b1,b1+.01,0,0xff333637),
                 (b0+.01,t0-.008,b1+.01,t1-.008,2,0xa44c6069),
                 (t0-.008,t0,t1-.008,t1,0,0xff313437)):
-            native._cuad(model,listed,-1,
-                         [point(z0,lower0),point(z1,lower1),
-                          point(z1,upper1),point(z0,upper0)],color)
+            quad=[point(z0,lower0),point(z1,lower1),point(z1,upper1),point(z0,upper0)]
+            if listed == 2:
+                n=np.array([side, .81, 0.0]); cristal(model, tex, quad, n/np.linalg.norm(n))
+            else:
+                native._cuad(model,listed,-1,quad,color)
     # Corredera del pequeño cristal móvil, visible en la vista lateral diurna.
     edge=[(-.36,.802),(-.12,.889),(.13,.913),(.335,.912),(.40,.893),(.47,.802)]
     for (z0,y0),(z1,y1) in zip(edge,edge[1:]):
-        points=np.array([point(z0,y0),point(z1,y1),point(z1,y1+.007),point(z0,y0+.007)])
-        points[:,0]+=side*.003
-        native._cuad(model,0,-1,points,0xff404549)
+        points=np.array([point(z0,y0),point(z1,y1),point(z1,y1+.012),point(z0,y0+.012)])
+        points[:,0]+=side*.004
+        native._cuad(model,0,-1,points,0xff2e3134)
+    # (ronda 7) El marco vertical tras el que queda la ventanilla trasera (montante B, z .47), fino y oscuro.
+    q=np.array([point(.462,.80),point(.478,.80),point(.478,1.062),point(.462,1.062)]); q[:,0]+=side*.004
+    native._cuad(model,0,-1,q,0xff2e3134)
 
 
 def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
@@ -235,20 +271,24 @@ def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     alloy=np.clip(177-4500*recess+2400*(dz-dy),45,203)
     tire=47-200*np.maximum(rad-.24,0)
     gray=np.where(rad<.196,alloy,tire)
-    # Llanta de turbina del DMC-12 (fotos 05 y 10): muchos radios finos algo curvados, aro pulido, buje con cuatro
-    # tuercas y tapacubos claro. Dibujada aquí (el relieve del STL queda debajo, atenuado) sobre el neumático negro.
+    # (ronda 7, como las ruedas del F430) Llanta de turbina del DMC-12 (fotos 05 y 10) dibujada aquí: aletas gris medio
+    # sobre fondo gris oscuro, más hundido hacia el buje; buje con cuatro tuercas y tapacubos; anillo en bisel en el
+    # borde; neumático de perfil alto (la llanta, el 61 % del diámetro) con el flanco negro en leve degradado.
     R=.196; rn=rad/R; ang=np.arctan2(ry,rz)
-    radios=.5+.5*np.cos(26*(ang+.35*rn))
-    turbina=np.where(rn<1,118+62*radios**3,0)
-    turbina=np.where((rn>.88)&(rn<1),196,turbina)                 # el aro
-    turbina=np.where(rn<.36,150,turbina)                          # el buje
+    radios=(.5+.5*np.cos(26*(ang+.35*rn)))**4
+    fondo=40+18*np.clip((rn-.30)/.6,0,1)
+    turbina=fondo+(122-fondo)*radios*np.clip((rn-.30)/.06,0,1)*np.clip((.90-rn)/.04,0,1)
+    turbina=np.where((rn>=.86)&(rn<.90),58,turbina)                         # la sombra del bisel sobre el fondo
+    turbina=np.where((rn>=.90)&(rn<1),150-70*(rn-.90)/.10,turbina)           # el anillo en bisel
+    turbina=np.where(rn<.30,96-20*rn,turbina)                                # el buje
     tuercas=np.zeros_like(rn,bool)
     for k in range(4):
         a=k*np.pi/2+np.pi/4
         tuercas|=np.hypot(ry-.21*R*np.sin(a),rz-.21*R*np.cos(a))<.045*R
-    turbina=np.where(tuercas,58,turbina)
-    turbina=np.where(rn<.12,205,turbina)                          # el tapacubos
-    gray=np.where(rn<1,.8*turbina+.2*np.clip(gray,0,255),np.minimum(tire,44))
+    turbina=np.where(tuercas,40,turbina)
+    turbina=np.where(rn<.12,165,turbina)                                    # el tapacubos
+    flanco=22+16*np.sin(np.clip((rn-1)/.62,0,1)*np.pi)
+    gray=np.where(rn<1,turbina,flanco)
     rgba=np.full((128,128,4),255,np.uint8)
     rgba[:,:,:3]=np.clip(gray,0,255)[:,:,None]
     # Una sola textura para las cuatro ruedas: las coordenadas van normalizadas a la caja de cada una.
@@ -265,8 +305,9 @@ def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     # el perfil salía de percentiles del STL y la rueda quedaba con picos).
     xf=np.percentile(axial,99)
     inner=np.percentile(axial,1)
-    profiles=[(0,xf-.012),(.17*radius,xf-.012),(.60*radius,xf-.012),(.64*radius,xf-.004),
-              (.80*radius,xf-.010),(.93*radius,xf-.024),(radius,xf-.042)]
+    # (ronda 7) La llanta hundida 2,5 cm respecto al flanco, con el anillo en bisel hasta él.
+    profiles=[(0,xf-.035),(.17*radius,xf-.035),(.56*radius,xf-.035),(.61*radius,xf-.028),
+              (.66*radius,xf-.004),(.80*radius,xf),(.93*radius,xf-.012),(radius,xf-.040)]
     # Girar el dibujo con el mismo pivote que la banda de rodadura.
     def ring(r,x):
         return np.column_stack((np.full(len(angles),side*x),r*np.sin(angles),r*np.cos(angles)))
@@ -285,7 +326,7 @@ def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     if luz is not None:                                           # el impulsor de la Hover Conversion (delorean_luces)
         import delorean_luces
         delorean_luces.impulsor(model, luz, piece, side, max(x for _, x in profiles), radius, 10 if ratio == 1 else 8)
-    for (ra,xa),(rb,xb),tone in [(profiles[-1],(radius,inner+.03),40),((radius,inner+.03),(.88*radius,inner),46),
+    for (ra,xa),(rb,xb),tone in [(profiles[-1],(radius,inner+.03),30),((radius,inner+.03),(.88*radius,inner),46),
                                    ((.88*radius,inner),(0,inner),45)]:
         points=np.stack((ring(ra,xa),ring(rb,xb)),axis=1).reshape(-1,3)
         model.malla(0,-1,points,0xff000000|tone*0x010101,pieza=piece)
@@ -364,7 +405,7 @@ def engine_deck(model, vertices, faces, ratio):
         angle=np.linspace(0,2*np.pi,segments+1)
         n=tangent[:,None,:]*np.cos(angle)[None,:,None]+bitangent[:,None,:]*np.sin(angle)[None,:,None]
         rings=path[:,None,:]+radius*n
-        value=np.clip(.68+.32*(n @ [-.52,.79,.33]),.40,1.05)
+        value=np.clip(.55+.50*(n @ [-.30,.90,.30]),.30,1.10)       # (ronda 7: claro arriba, oscuro abajo)
         rgb=(value[:,:,None]*np.array(base)).astype(np.uint32)
         color=0xff000000|(rgb[:,:,0]<<16)|(rgb[:,:,1]<<8)|rgb[:,:,2]
         for j in range(len(path)-1):
@@ -374,14 +415,14 @@ def engine_deck(model, vertices, faces, ratio):
     # Travesaño de sección redondeada, ajustado a las secciones del R2 en z=.70–.78.
     cross=[(x,np.interp(abs(x),[0,.48,.61,.72,.79],[1.098,1.098,1.062,.966,.87]),.714)
            for x in [-.79,-.72,-.61,-.48,0,.48,.61,.72,.79]]
-    swept(cross,.056,[154,155,151],6 if ratio==1 else 5)
+    swept(cross,.039,[112,114,112],6 if ratio==1 else 5)      # (ronda 7: 30 % más finos y más oscuros)
     for side in (-1,1):
         path=[(.143,1.115,.735),(.144,1.123,.797),(.146,1.116,.881),
               (.147,1.105,.99),(.144,1.077,1.075),(.130,1.012,1.117),(.121,.939,1.126)]
-        swept([(side*x,y,z) for x,y,z in path],.040,[157,158,150],6 if ratio==1 else 5)
+        swept([(side*x,y,z) for x,y,z in path],.028,[112,114,110],6 if ratio==1 else 5)
         rail=[(.516,1.070,.775),(.53,1.050,.84),(.55,.997,1.02),(.58,.959,1.22),
               (.61,.953,1.40),(.645,.926,1.56),(.655,.888,1.71)]
-        swept([(side*x,y,z) for x,y,z in rail],.024,[121,126,126],5 if ratio==1 else 4)
+        swept([(side*x,y,z) for x,y,z in rail],.017,[96,100,100],5 if ratio==1 else 4)
     # Pedestal oscuro medido justo debajo de las secciones del reactor.
     sides=13 if ratio==1 else 11
     angles=np.linspace(0,2*np.pi,sides)

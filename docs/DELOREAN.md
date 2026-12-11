@@ -21,7 +21,7 @@ no cambian.
 ## Regenerar (repetible byte a byte)
 
     pip install fast-simplification        # (solo para convertir; numpy, scipy y Pillow ya estaban)
-    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida> --ferrari <datos>/COCHE13.DAT
+    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida> --ferrari <datos>/COCHE05.DAT
     python3 -I tools/menu_coche.py <datos de antes>/MENU.DAT <salida> --ficha 10 --nombre "DELOREAN DMC-12" --lista DELOREAN --color-fijo
     python3 -I tools/salon_coche.py <datos de antes>/SALON.DAT <salida> --viejo "328 GTS" --nombre "DELOREAN DMC-12" --lista DELOREAN --menu <salida>/MENU.DAT --sin-colores
     python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT      # (ojo de la ronda 3)
@@ -266,7 +266,7 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   bujes plegables, los suelos y el interior. Las ruedas son cilindros limpios con la textura de turbina.
 - **Material**: el de los Ferrari grises del juego: el gris metalizado de la paleta comun de los Ferrari (juego 0,
   ranura 4 = 0xA8B4BC, la plata del juego) como pintura fija de la ranura 0 en los dos juegos, el mapa de reflejo
-  propio del F430 (ficha 13, COCHE13.DAT: la textura de sus mallas de pintura, 256 x 256 VQ, 18 KB) y el reflejo de
+  propio del F430 (ronda 7: COCHE05.DAT, modelo 5; en la ronda 6 se leyó por error COCHE13.DAT, que es el Dino 246: la textura de sus mallas de pintura, 256 x 256 VQ, 18 KB) y el reflejo de
   los Ferrari (CARRO_BRILLO 0,75, REFL_F0 0,6). Se lee de los datos del usuario al convertir (`--ferrari`) y solo va
   al COCHE10*.DAT. Sin grano cepillado: cada malla de pintura lleva una sola textura (el reflejo) y el grano pediria
   una segunda pasada de toda la chapa.
@@ -281,7 +281,44 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   intermitentes ambar en las esquinas (dos quads por lado, sin textura); calandra con DMC y los cuatro faros casi de
   lado a lado (medio ancho 0,79, de 0,525 a 0,665) y faros mas grandes; capo de 0,80 de medio ancho delante.
 - Paragolpes trasero gris oscuro nervado de bajo los pilotos (0,60) a 0,25, con el hueco y los bajos debajo.
-- Pintura un punto mas clara que la del juego (0xA8B4BC + 12/8/6 = 0xB4BCC2): en vuelo de lado salia gris oscuro.
+- Pintura un punto mas clara que la del juego (0xA8B4BC + 12/8/6 = 0xB4BCC2): en vuelo de lado salia gris oscuro
+  (ronda 7: +20/16/12).
+
+## Ronda 7 (2026-12-11): la tecnica de los Ferrari (normales, luz horneada, texturas de detalle, cristales)
+
+- **El F430 del juego** (COCHE05.DAT, modelo 5; en la ronda 6 se tomo por error COCHE13.DAT, que es el Dino 246: la
+  paleta es la misma, el mapa de reflejo no): 1389 mallas y 12519 vertices (carroceria 853 / 8781, cada rueda unas 93 /
+  600, habitaculo 120 / 1031), 27 texturas. Normales suavizadas: entre la normal de vertice y la de sus caras, mediana
+  4,8 grados, 90 % por debajo de 17, 99 % por debajo de 49 (angulo de arista de unos 45). Luz horneada en los colores
+  de vertice de lo que no es pintura: de 185 a 249 (mediana 217); en la pintura, el especular blanco salvo en los huecos
+  (el 5 % por debajo de 52) y la luz de CEX2 de 186 a 248. Texturas: reflejo de la pintura 256 x 256 y una copia en la
+  lista translucida para los cristales (tipo 2 sin ranura, alfa 140, tinte 0x4C4C4C), atlas de 256 x 128 de detalles
+  y bajos, faros e intermitentes con lente, pilotos con su textura (grupos de freno y noche), rejillas, logotipos,
+  neumatico de frente (llanta, flanco) 64 x 64 y banda de rodadura 64 x 16, discos y pinzas.
+- **Aplicado al DeLorean** (las lineas rectas de la ronda 6 se quedan):
+  - normales suavizadas por vertice (media por area de las caras de la chapa a menos de 45 grados) y bisel de 1,5 cm a
+    cada lado de la arista del hombro: la luz rueda en el canto; los paneles anchos partidos en filas con un abombado
+    leve de las normales (7 grados de lado a lado, 5 de punta a punta): la chapa sigue plana, el reflejo corre;
+  - oclusion ambiental horneada (tools/delorean_luz.py: el coche entero en voxeles de 2,5 cm mas el suelo, 40 rayos
+    por vertice): en la pintura, el especular y la luz de CEX2 hasta 0,22; en lo demas, el color hasta 0,70 (el rango
+    del F430);
+  - calandra de 256 x 64 con lamas en relieve y faros de reflector y lente estriada; llanta de turbina con fondo hundido
+    y sombra del aro; flanco del neumatico con su panza; manetas y catadioptricos (quads de color); las juntas siguen
+    siendo tiras finas oscuras (la pintura solo admite su reflejo como textura);
+  - cristales oscuros con reflejo como los del F430 (copia del mapa a 128 x 128 en la lista translucida, 6 KB);
+  - el equipo de la cubierta sin el atlas a manchas: gris metal oscuro, bobinas rojas, rejillas negras, Mr. Fusion
+    blanco roto, con normales suavizadas y la oclusion;
+  - texturas sin usar fuera (en el normal, los instrumentos de la vista 1: 18 KB).
+  - (auditoria intermedia) ruedas: llanta de turbina mas oscura (aletas gris medio sobre fondo oscuro, buje, anillo
+    en bisel), hundida 2,5 cm respecto al flanco negro en degradado, llanta al 61 % del diametro; conductos 30 % mas
+    finos en metal oscuro con degradado; el cableado del costado como cinta fina oscura pegada a la chapa; paragolpes
+    trasero gris oscuro en dos escalones con el canto de abajo recto, el fondo del hueco en sombra y el rotulo DELOREAN
+    en relieve (letras de la fuente del paquete, 128 x 16); paragolpes delantero a ras de la cara; en el especular de la
+    chapa, degradado vertical (claro junto al hombro, oscuro hacia la moldura y el estribo) y el bisel entero (la banda
+    clara de las aristas); marcos de la ventanilla pequena y del montante B en la ventanilla. Sin tapa del deposito:
+    en el DMC-12 la boca de llenado va bajo el capo delantero.
+  - pintura: el gris de los Ferrari aclarado +20 / +16 / +12 (0xBCC4C8) para compensar la luz horneada; el suelo
+    cuenta a medias en la oclusion (en vuelo no esta debajo).
 
 ## Pendiente / no verificado
 

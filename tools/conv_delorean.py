@@ -1,6 +1,6 @@
 """DeLorean (DMC-12 con el equipo de Regreso al futuro II) del STL montado R2 a ORD7, en la ficha 10.
 
-Uso: python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <COCHE10.DAT de antes> salida/ --ferrari <COCHE13.DAT>
+Uso: python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <COCHE10.DAT de antes> salida/ --ferrari <COCHE05.DAT>
 Escribe salida/COCHE10.DAT (menú y Salón) y salida/COCHE10L.DAT (carrera). Requiere numpy,
 scipy, Pillow y fast-simplification (pip install fast-simplification; solo para convertir).
 El donante (el COCHE10.DAT de antes: el 328 GTS) aporta los parámetros de ANI1; la
@@ -24,6 +24,7 @@ from scipy.sparse.csgraph import connected_components
 
 import delorean_cabina
 import delorean_carroceria as carroceria
+import delorean_luz
 import delorean_atlas
 import delorean_exterior as exterior
 import delorean_luces as luces
@@ -107,6 +108,17 @@ def kit_trasero(vertices, faces, ratio):
     return points, triangles
 
 
+def quita_texturas(model):
+    """(ronda 7) fuera las texturas que no usa ninguna malla (en el normal, la de los instrumentos de la vista 1)"""
+    usadas = sorted({m['tex'] for m in model.mallas if m['tex'] >= 0})
+    nuevo = {t: k for k, t in enumerate(usadas)}
+    model.tex = [model.tex[t] for t in usadas]
+    model._tk = {c: nuevo[t] for c, t in model._tk.items() if t in nuevo}
+    for m in model.mallas:
+        if m['tex'] >= 0:
+            m['tex'] = nuevo[m['tex']]
+
+
 def junta_tiras(model, objetivo):
     """Une tiras opacas consecutivas con la misma textura, pieza, grupo y material
     CEX2 repitiendo dos vértices (triángulos degenerados; la demo no descarta
@@ -148,6 +160,7 @@ def export(source, donor, ratio, ferrari):
     # (ronda 6) El material de los Ferrari grises del juego: el reflejo propio del F430 y su gris metalizado.
     environment, pintura = carroceria.mapa_ferrari(model, ferrari)
     anclas, chapa = carroceria.construye(model, environment, ratio)
+    reflejo_cristal = carroceria.mapa_cristal(model, environment)
     luz = luces.textura(model)
     pivots = np.zeros_like(donor['pz'])
     body, wheels = [], []
@@ -186,10 +199,11 @@ def export(source, donor, ratio, ferrari):
             for strip in mesh.tiras(f):
                 model.malla(0,-1,v[strip]-pivote,0xff3d4142,pieza=WHEELS[rueda]-4)
             continue
-        # Atlas de 256x128 VQ (10 KB) para el equipo de la cubierta.
-        tile = 64 if i == 0 else 32
-        textured = i in (0,)
-        texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
+        # (ronda 7) El equipo de la cubierta sin el atlas (se veía a manchas): colores por zona, normales suavizadas
+        # y la oclusión horneada al final (delorean_luz).
+        tile = 32
+        textured = False
+        texture = -1
         target = int(BUDGET[i] * ratio)
         if i == 0:
             original_v, original_f = v, f
@@ -210,16 +224,22 @@ def export(source, donor, ratio, ferrari):
         materials = np.zeros(len(f), int)
         if i in (11, 17):
             materials[:] = 4
+        if i == 0:
+            materials[:] = 5                                        # metal gris oscuro
+            x_, y_, z_ = centers.T
+            materials[(np.abs(x_) > .25) & (np.abs(x_) < .48) & (z_ > .76) & (z_ < .97) & (y_ > .88)] = 6   # las bobinas
+            materials[(z_ > 1.70) & (y_ > .95)] = 7                 # rejillas y lamas (negro)
         axis = np.argmax(abs(normals), axis=1)
         sides = 2*axis + (normals[np.arange(len(f)),axis] > 0).astype(int)
         groups = materials*6 + (sides if textured else 0)
         for key in np.unique(groups):
             mat, side = divmod(key,6)
             group = f[groups == key]
-            triangles, mapping, normals = mesh.normales(v, group, np.zeros(len(group), int))
+            triangles, mapping, normals = mesh.normales(v, group, np.zeros(len(group), int), angulo=45.0)
             luminance = np.clip(.62 + .38 * (normals @ native.LUZ), .25, 1)
-            shade = np.rint(luminance * [124, 190, 43, 150, 105][mat]).astype('uint32')
-            colors = 0xff000000 | shade * 0x010101
+            base = [(124,) * 3, (190,) * 3, (43,) * 3, (150,) * 3, (105,) * 3, (92, 94, 96), (170, 34, 26), (34, 35, 36)][mat]
+            rgb = np.rint(luminance[:, None] * np.array(base, float)).astype('uint32')
+            colors = 0xff000000 | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
             for strip in mesh.tiras(triangles):
                 points = v[mapping[strip]]
                 if mat == 1:
@@ -231,8 +251,8 @@ def export(source, donor, ratio, ferrari):
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
     body.append(chapa)
-    exterior.side_glass(model, -1)
-    exterior.side_glass(model, 1)
+    exterior.side_glass(model, -1, reflejo_cristal)
+    exterior.side_glass(model, 1, reflejo_cristal)
     luces.faros(model, luz, exterior.front_panel(model, anclas['morro']))
     exterior.rear_ducts(model)
     if ratio < 1:                           # (los brillos del vuelo: solo en carrera)
@@ -240,14 +260,18 @@ def export(source, donor, ratio, ferrari):
         luces.turbinas(model, luz)
     # El conducto plateado de la cubierta al paso de rueda trasero (fotos 04, 05, 10), por fuera del costado.
     luces.conducto(model, luz if ratio < 1 else None, [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46),
-                                (.94, .42, 1.58), (.90, .28, 1.60)], .045, 6 if ratio == 1 else 5)
-    exterior.windshield(model)
+                                (.94, .42, 1.58), (.90, .28, 1.60)], .031, 6 if ratio == 1 else 5)   # (ronda 7: 30 % más fino)
+    exterior.windshield(model, reflejo_cristal)
     delorean_cabina.build(model,pivots,ratio)
     plate(model, anclas['zaga'])
     if ratio == 1:
         # El normal solo se ve en el menú y el Salón: sin habitáculo de la vista 1
         # (pieza 13) ni volante móvil (pieza 1); por fuera se ve la copia de la pieza 0.
         model.mallas = [m for m in model.mallas if (m['nodo'] >> 8) not in (1, 13)]
+    # (ronda 7) Oclusión ambiental horneada en los colores de vértice, como la luz horneada de los Ferrari.
+    aditivas = {k for k, t in enumerate(model.tex) if t[2] & 0x400}
+    delorean_luz.hornea(model, pivots, aditivas)
+    quita_texturas(model)
     junta_tiras(model, MALLAS[ratio == 1])
     bv, bf = native.junta(body)
     shadows = native.volumenes(bv, wheels, F=bf)
@@ -272,7 +296,7 @@ def main():
     for name in ('stl', 'donante', 'salida'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--ferrari', type=Path, required=True,
-                        help='el COCHE13.DAT (F430) de los datos del usuario: su gris metalizado y su mapa de reflejo')
+                        help='el COCHE05.DAT (F430, modelo 5) de los datos del usuario: su gris metalizado y su mapa de reflejo')
     args = parser.parse_args()
     args.salida.mkdir(parents=True, exist_ok=True)
     if args.donante.resolve().parent == args.salida.resolve():
