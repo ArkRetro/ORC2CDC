@@ -34,7 +34,8 @@ def pilotos(model, tex, tiras):
     la 0, la de marcha atrás, y la 7, el intermitente ámbar"""
     for puntos in tiras:
         p = np.asarray(puntos, float)[2:14] + (0, 0, .002)
-        aditiva(model, tex, p, 0xffff2a14, grupo=native.G_FRENO)
+        aditiva(model, tex, p, 0xffc00806, grupo=native.G_FRENO)          # (sobre el rojo de la textura: rojo vivo,
+                                                                          # no naranja: el verde se satura antes)
         aditiva(model, tex, p, 0xff6a0c06, grupo=native.G_NOCHE)
         aditiva(model, tex, p, 0xff6a0c06, grupo=native.G_FRENO)          # (de noche y frenando, aún más)
 
