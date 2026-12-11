@@ -193,7 +193,9 @@ def zaga_horneada(model, lof, prof):
     x0, x1, y0, y1 = -.80, .80, .455, .585
     W, H = 256, 32
     yy, xx = np.mgrid[y1:y0:complex(0, H * 2), x1:x0:complex(0, W * 2)]
-    ij = np.stack(((xx - mapa.lo[0]) / .004, (yy - mapa.lo[1]) / .004))
+    # (ronda 10) El modelo es el STL con la z invertida (un espejo): el relieve del rótulo, muestreado en la misma x,
+    # salía al revés. Se muestrea en -x (la zaga es simétrica; el rótulo, no).
+    ij = np.stack(((-xx - mapa.lo[0]) / .004, (yy - mapa.lo[1]) / .004))
     h = mapa.crudo.copy()
     h[~np.isfinite(h)] = np.nanmin(np.where(np.isfinite(h), h, np.inf))
     from scipy.ndimage import grey_closing
@@ -272,13 +274,31 @@ def alto(model):
     return float(np.ceil(np.concatenate(ys).max() * 100) / 100)
 
 
-def export(source, donor, ratio, ferrari, mapas=None):
+def alma_conducto(model, ruta):
+    """(ronda 10) el alma oscura entre el conducto plateado y la chapa: el tubo va separado del costado y, desde arriba,
+    se veía el fondo entre los dos (huecos de delorean_huecos)"""
+    for lado in (-1, 1):
+        P = []
+        R = np.array(ruta, float)
+        t = np.linspace(0, len(R) - 1, 11)
+        R = np.column_stack([np.interp(t, np.arange(len(R)), R[:, k]) for k in range(3)])
+        for x, y, z in R:
+            yc = float(carroceria.cintura(z))
+            if y < yc:                      # (bajo la cintura: hasta dentro del costado, a la misma altura)
+                P += [(lado * x, y, z), (lado * min(float(carroceria.costado_x(y, z)) - .015, x - .02), y - .004, z)]
+            else:                           # (por encima: en diagonal hasta debajo de la arista, ya dentro de la chapa)
+                P += [(lado * x, y, z), (lado * (float(carroceria.arista(z)[0]) - .04), yc - .03, z)]
+        model.malla(0, -1, P, 0xff1c1c1f)
+
+
+def export(source, donor, ratio, ferrari, mapas=None, horno=None):
+    """horno: (ronda 10) los mapas del STL solo para hornear texturas (rótulo de la zaga) con la chapa de planos"""
     # (pip install fast-simplification: solo para convertir; las pruebas no lo necesitan)
     import fast_simplification
     model = native.Sal()
     # (ronda 6) El material de los Ferrari grises del juego: el reflejo propio del F430 y su gris metalizado.
     environment, pintura, nitido = carroceria.mapa_ferrari(model, ferrari)
-    anclas, chapa = carroceria.construye(model, environment, ratio, mapas)
+    anclas, chapa = carroceria.construye(model, environment, ratio, mapas, horneado=horno is not None)
     reflejo_cristal = carroceria.mapa_cristal(model, nitido)   # (los cristales sí son espejo: el mapa del F430 sin difuminar)
     luz = luces.textura(model)
     pivots = np.zeros_like(donor['pz'])
@@ -383,15 +403,19 @@ def export(source, donor, ratio, ferrari, mapas=None):
         luces.tiras_bajos(model, luz)
         luces.turbinas(model, luz)
     # El conducto plateado de la cubierta al paso de rueda trasero (fotos 04, 05, 10), por fuera del costado.
-    luces.conducto(model, luz if ratio < 1 else None, [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46),
-                                (.94, .42, 1.58), (.90, .28, 1.60)], .031, 6 if ratio == 1 else 5,
+    ruta = [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46), (.94, .42, 1.58), (.90, .28, 1.60)]
+    luces.conducto(model, luz if ratio < 1 else None, ruta, .031, 6 if ratio == 1 else 5,
                    tubo=mapas is None)   # (ronda 8: el tubo sale del STL con el equipo lateral; aquí solo su brillo)
+    if mapas is None:
+        alma_conducto(model, ruta)
     antes = len(model.mallas)
     exterior.windshield(model, reflejo_cristal)
     delorean_cabina.build(model,pivots,ratio)
     plate(model, anclas['zaga'])
     if mapas is not None:
         zaga_horneada(model, mapas, anclas['zaga'])
+    elif horno is not None:                 # (ronda 10) con la chapa de planos: sobre el escalón alto del paragolpes
+        zaga_horneada(model, horno, lambda x, y: carroceria.Z_COLA + .040 - .003)
     if ratio == 1:
         # El normal solo se ve en el menú y el Salón: sin habitáculo de la vista 1
         # (pieza 13) ni volante móvil (pieza 1); por fuera se ve la copia de la pieza 0.
@@ -443,11 +467,12 @@ def main():
     mapas = delorean_lofting.Lofting(mapas, carroceria)
     carroceria.mide_planta_lofting(mapas)
     mapas = delorean_lofting.Lofting(mapas.mapas, carroceria)
+    horno = mapas                           # (ronda 10: los mapas, solo para hornear texturas)
     if not args.ajustada:
         mapas = None
     donor = native.lee_ord7(args.donante)
     for name, ratio in [('COCHE10.DAT', 1.0), ('COCHE10L.DAT', LIGERO)]:
-        data, stats = export(source, donor, ratio, args.ferrari, mapas)
+        data, stats = export(source, donor, ratio, args.ferrari, mapas, horno)
         (args.salida / name).write_bytes(data)
         print(name, len(data), stats)
 

@@ -56,9 +56,14 @@ class Delorean(unittest.TestCase):
         self.assertTrue(all(n == 0 for _, n, _ in dh.revisa(caja(), 16)))
         self.assertTrue(any(n > 0 for _, n, _ in dh.revisa(caja(True), 32)))
         ruta = os.environ.get('DELOREAN_DAT')
-        if ruta:
-            res = dh.revisa(dh.triangulos(native.lee_ord7(ruta)))
-            print('huecos', ruta, sum(1 for _, n, _ in res if n), 'vistas de', len(res), 'mayor %.1f cm2' % max(m for *_, m in res))
+        if ruta:                    # (ronda 10: cero huecos en el normal y en el ligero, COCHE10L.DAT al lado)
+            for r in (ruta, ruta[:-4] + 'L.DAT'):
+                if not os.path.exists(r):
+                    continue
+                res = dh.revisa(dh.triangulos(native.lee_ord7(r)))
+                malas = sum(1 for _, n, _ in res if n)
+                print('huecos', r, malas, 'vistas de', len(res), 'mayor %.1f cm2' % max(m for *_, m in res))
+                self.assertEqual(malas, 0, r)
 
     def test_calandra_visible(self):
         # (ronda 9, aviso del usuario: la chapa tapaba los faros) una placa marcada delante de una pared se ve entera;

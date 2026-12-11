@@ -1,8 +1,19 @@
-# Estado del DeLorean (2026-12-11, ronda 9)
+# Estado del DeLorean (2026-12-11, ronda 10)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 10 (chapa de planos, gris metalizado, cero huecos)
+
+- Normal 299296 B, 802 mallas, 7870 vertices, texturas 63616 B; ligero 311680 B, 857 mallas, 7405 vertices,
+  texturas 84096 B.
+- Huecos: 0 de 32 vistas en el normal y en el ligero (antes 19 y 17). Calandra y faros 98,1 % / 97,6 %.
+- Color: 0x676D73 (gris metalizado oscuro de los Ferrari), REFLEJO_SUELO 12, REFLEJO_GANA 0,75. RGB medio del
+  costado en la seleccion de Flycast: antes (datos_mod11, plata) 145 152 156; ahora 97 101 104; F430 en ese gris,
+  96 96 96. Capo, por el reflejo del cielo: 151 157 158 -> 143 144 145.
+- La ajustada al STL (rondas 8 y 9) queda tras --ajustada, sin entregar; la curvatura analitica sobre los planos,
+  cancelada por el usuario.
 
 ## Ronda 9 (tono, faros, siluetas)
 

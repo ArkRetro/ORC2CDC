@@ -94,3 +94,11 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
   (DeLorean y Firebird), LASV de noche frenando, LASV de noche con la camara delante (PRUEBA_FRENTE=6, faros
   encendidos), vuelo de lado y vista 1.
 
+## Ronda 10
+
+- Anfitrion: 73 pruebas, OK (5 saltadas). `test_huecos` exige 0 vistas con huecos en el COCHE10.DAT de DELOREAN_DAT y
+  en el COCHE10L.DAT de al lado; `test_calandra_visible` sigue por encima del 90 %.
+- Flycast, binario de entrega por el menu real (menu10.sh: como el de siempre, y en la seleccion el F430 con Y hasta
+  el gris): 463K al arrancar, 788K en carrera, VOZ 35, sin "Out of memory". Pruebas: PALM de dia, LASV de noche
+  frenando y de frente (PRUEBA_FRENTE=6), vuelo de lado y vista 1.
+

@@ -368,6 +368,29 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   negras de las ventanillas traseras, retrovisores con la forma del STL, hombro redondeado del neumatico; huecos a
   cero (quedan agujeros pequenos en la junta de la luna con el techo y en el contrafuerte).
 
+## Ronda 10 (2026-12-11): chapa de planos, gris metalizado de los Ferrari y cero huecos
+
+- **Chapa**: la de planos de la ronda 7 (commit 136ce32: la ajustada al STL queda tras --ajustada y no se entrega).
+  El usuario da el diseno por bueno: sin curvatura nueva (la curvatura analitica que se probo se retiro: diseno
+  congelado).
+- **Color** (pedido del usuario: "gris metalizado, un gris que haya de los Ferrari"): el gris metalizado oscuro de los
+  Ferrari, juego 1, color 4 de su paleta CEX2 (0x676D73; la plata, 0xA8B4BC, es la del juego 0), como pintura fija en
+  la ranura 0 de los dos juegos, sin aclarar (ACLARA 0); brillo 0,75 y f0 0,6 como los Ferrari; reflejo difuminado del
+  F430 con REFLEJO_SUELO 12 y REFLEJO_GANA 0,75 (media del mapa 34, como la del mapa nitido del F430, 35; con 34 y 1,0
+  era 65 y lavaba el gris).
+- **Cero huecos** (delorean_huecos, 32 vistas, normal y ligero; test_huecos lo exige): casco interior por dentro del
+  costado inclinado (sobresalia: los parches negros del costado y la cuna de la puerta); alma oscura entre el conducto
+  plateado y la chapa; cableado a 4 mm del costado y siguiendo la planta; juntas de las puertas sobre la planta (no a
+  W) y hasta el cableado; arcos de 13 puntos tambien en el ligero; paredes de los conductos traseros hasta la punta de
+  las lamas y tapas entre lama y lama; panel bajo entre los conductos detras de Mr. Fusion; forro del techo hasta el
+  borde de las ventanillas; esquina del montante A bajo el techo; respaldos oscuros bajo la base de la luna y el borde
+  trasero del techo; canto del capo 2 cm antes de la luna. Los brillos aditivos del vuelo ya no cuentan como tapa (de
+  dia no se ven).
+- **Horneados con la chapa de planos**: los mapas del STL solo para hornear texturas (conv_delorean, `horno`): el
+  escalon alto del paragolpes trasero con el rotulo en relieve (muestreado en -x: el modelo es el STL con la z
+  invertida y el rotulo salia en espejo); la llanta sale del STL de la rueda como antes.
+- Calandra y faros: 98,1 % visibles de frente, 97,6 % en 3/4.
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

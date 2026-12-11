@@ -32,6 +32,8 @@ def triangulos(modelo):
         p = (nodo >> 8) & 255
         if p == 13 or n < 3:                            # (el habitáculo de la vista 1: no se ve por fuera)
             continue
+        if tex >= 0 and modelo['tex'][tex][2] & 0x400:  # (ronda 10: los brillos aditivos del vuelo no tapan: de día no se ven)
+            continue
         P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
         if 0 < p < 12:
             P = P + modelo['pz'][p, :3]

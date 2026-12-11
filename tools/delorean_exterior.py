@@ -177,6 +177,14 @@ def rear_ducts(model):
                 for xx in (x, inner):
                     panel([(xx,y0,a0),(xx,y0,b0),(xx,y1,b1),(xx,y1,a1)], 0xff34373a)
                 panel([(x,y0,b0),(inner,y0,b0),(inner,y1,b1),(x,y1,b1)], 0xff555659)
+            # (ronda 10) Las puntas de las lamas sobresalen de las paredes: entre ellas se veía el fondo de lado. La pared
+            # sigue, oscura, hasta la línea de las puntas.
+            puntas = [(.782, 2.085), (.818, 2.085), (.890, 2.160), (.986, 2.129), (1.095, 2.096), (1.19, 1.994)]
+            for (y0, l0), (y1, l1) in zip(puntas, puntas[1:]):
+                b0 = float(np.interp(y0, [p_[0] for p_ in profile], [p_[2] for p_ in profile]))
+                b1 = float(np.interp(y1, [p_[0] for p_ in profile], [p_[2] for p_ in profile]))
+                if max(l0 - b0, l1 - b1) > .002:
+                    panel([(x,y0,b0),(x,y0,max(l0,b0)),(x,y1,max(l1,b1)),(x,y1,b1)], 0xff34373a)
         # Las tres lamas sobresalen a distinta profundidad en la malla fuente.
         for y, back, lip in ((.818,1.77,2.085),(.890,1.79,2.160),
                              (.986,1.82,2.129),(1.095,1.87,2.096)):
@@ -185,8 +193,16 @@ def rear_ducts(model):
             panel([(.205,y,lip),(.518,y,lip),(.518,y-.013,lip),(.205,y-.013,lip)], 0xff57595a)
         panel([(.36,.79,1.79),(.36,.79,2.07),(.36,1.17,1.99),(.36,1.03,1.80)], 0xff2e3133)
         panel([(.207,.782,1.765),(.515,.782,1.765),(.515,1.20,1.765),(.207,1.20,1.765)], 0xff17191b)   # (ronda 8: el fondo, hasta arriba)
+        # (ronda 10) Entre lama y lama, a la altura de la punta de la de abajo, una tapa oscura: por la rendija se veía el
+        # fondo (delorean_huecos).
+        for (ya, la), (yb, lb) in zip([(.782, 2.085), (.818, 2.085), (.890, 2.129), (.986, 2.096)],
+                                      [(.818 - .013, 0), (.890 - .013, 0), (.986 - .013, 0), (1.095 - .013, 0)]):
+            panel([(.205,ya,la-.004),(.518,ya,la-.004),(.518,yb,la-.004),(.205,yb,la-.004)], 0xff151719)
     # (ronda 9) El fondo entre los dos conductos, sobre la zaga: sin ver el suelo desde arriba.
     native._cuad(model,0,-1,[(-.21,.78,1.96),(.21,.78,1.96),(.21,.78,2.12),(-.21,.78,2.12)],0xff1c1e20)
+    # (ronda 10) Y un panel bajo oscuro entre los dos, al fondo de la cubierta (detrás de Mr. Fusion): entre Mr. Fusion y
+    # los conductos se veía el cielo cerrado por el equipo (delorean_huecos).
+    native._cuad(model,0,-1,[(-.21,.86,1.765),(.21,.86,1.765),(.21,1.20,1.765),(-.21,1.20,1.765)],0xff17191b)
 
 
 def windshield(model, tex=None):
