@@ -233,7 +233,44 @@ def build(model,pivots,ratio):
               (sign*.158,.009,-.002),(sign*.049,-.031,.006)],0xff464845,WHEEL)
     quad([(-.028,-.028,.007),(.028,-.028,.007),(.015,-.156,.035),(-.015,-.156,.035)],0xff414440,WHEEL)
     housing(-.065,.065,-.038,.037,.020,.032,0xff474946,tilt=.008,piece=WHEEL)
-    # (Los brazos de la vista 1 son los del piloto del juego: demo/main.c robot_matrices con KIT_DELOREAN.)
+    # Marcos del parabrisas, techo y ventanillas vistos desde dentro (vista 1; ronda 4). Las cotas son las de la luna
+    # del exterior (delorean_exterior.windshield: muy tumbada, unos 66 grados desde la vertical) un centimetro hacia
+    # dentro. Negro mate; el cristal, una sola capa translucida casi sin tinte (lista 2) con algo mas de luz arriba.
+    luna=[(.24,.518,1.062),(.40,.575,.986),(.59,.652,.892),(.84,.725,.797)]
+    negro=0xff1b1c1c
+    cristal=[]
+    for z,x,y in luna:
+        cristal+= [(-x+.03,y-.012,-z+.004),(x-.03,y-.012,-z+.004)]
+    alfa=[0x30,0x30,0x26,0x26,0x1e,0x1e,0x18,0x18]
+    model.malla(2,-1,np.array(cristal),[(a<<24)|0x8a9690 for a in alfa],pieza=CABIN)
+    for sign in (-1,1):
+        # Montante A: cara interior y canto, de la base del parabrisas al techo.
+        fuera=[(sign*x,y-.012,-z) for z,x,y in luna][::-1]
+        dentro=[(sign*(x-.045),y-.03,-z+.025) for z,x,y in luna][::-1]
+        tira=[v for par in zip(fuera,dentro) for v in par]
+        model.malla(0,-1,np.array(tira),negro,pieza=CABIN)
+        # Marco de la puerta de ala de gaviota: borde superior (riel del techo), alfeizar y la ventanilla practicable.
+        sec=[(-.627,.789,.806),(-.30,.790,.963),(-.08,.790,1.048),(.47,.790,1.065),(.623,.795,1.005)]
+        px=lambda z,y,d=0.0: (sign*(.801-.81*(y-.79)-.02-d),y,z)
+        riel=[v for z,b0,t0 in sec for v in (px(z,t0),px(z,t0-.045,.03))]
+        model.malla(0,-1,np.array(riel),negro,pieza=CABIN)
+        sill=[v for z,b0,t0 in sec for v in (px(z,b0+.025),px(z,b0-.02,.05))]
+        model.malla(0,-1,np.array(sill),0xff2a2b2a,pieza=CABIN)
+        native._cuad(model,0,-1,[px(.47,.80),px(.47,1.04),px(.43,1.045),px(.43,.80)],negro,pieza=CABIN)   # el montante B
+        corredera=[px(-.36,.80),px(-.12,.889),px(.13,.913),px(.335,.912),px(.40,.893),px(.47,.80)]
+        tira=[v for q in corredera for v in (q,(q[0],q[1]+.012,q[2]))]
+        model.malla(0,-1,np.array(tira),0xff3a3c3c,pieza=CABIN)    # el marco de la ventanilla pequena
+        lateral=[v for z,b0,t0 in sec for v in (px(z,b0+.02,-.01),px(z,t0-.04,-.01))]
+        model.malla(2,-1,np.array(lateral),0x1e8a9690,pieza=CABIN)  # el cristal lateral, apenas tintado
+    # Marco superior y techo (forro gris), parasoles y retrovisor; el borde inferior de la luna sobre el salpicadero.
+    quad([(-.52,1.05,-.235),(.52,1.05,-.235),(.51,1.03,-.25),(-.51,1.03,-.25)],negro)
+    quad([(-.55,1.075,.70),(.55,1.075,.70),(.55,1.072,-.24),(-.55,1.072,-.24)],0xff3c3d3b)
+    for x0,x1 in ((-.52,-.12),(.12,.52)):
+        quad([(x0,1.064,-.08),(x1,1.064,-.08),(x1,1.058,-.23),(x0,1.058,-.23)],0xff4a4a46)   # (plegados)
+    housing(-.08,.08,.99,1.022,-.300,.02,0xff1e1f1f,tilt=.008)
+    quad([(-.074,1.018,-.2995),(.074,1.018,-.2995),(.074,.994,-.2995),(-.074,.994,-.2995)],0xff5d6670)
+    housing(-.01,.01,1.02,1.05,-.29,.01,negro,tilt=0)
+    quad([(-.725,.80,-.835),(.725,.80,-.835),(.71,.722,-.79),(-.71,.722,-.79)],negro)
     for x,col in ((-.037,0xff37986c),(.010,0xffb8372c),(.036,0xffbd3c31)):
         housing(x-.006,x+.006,-.002,.016,.026,.008,col,tilt=.002,piece=WHEEL)
 

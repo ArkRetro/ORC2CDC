@@ -47,7 +47,6 @@ void  robot_pide(int mov, uint32_t id, int cara, int fila, int para);   /* 487D6
 const float (*robot_huesos(int p))[4][4];                  /* matrices de hueso en el marco del personaje */
 const float (*robot_inversa(int p, int i))[4];             /* matriz inversa de enlace i del personaje p */
 int   robot_mano_gu(int p);                                /* 1: el puno (513A30), 0: la mano abierta (513BA0) */
-int   robot_brazos(int p, uint8_t *marca, int n);          /* los huesos de los brazos (de las manos al hombro) */
 const float *robot_asiento(int modelo, int p);             /* +108 / +118 de la disposicion del coche */
 int   robot_npiezas(void);
 const rpieza_t *robot_pieza(int i);

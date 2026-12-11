@@ -16890,7 +16890,6 @@ static float chr_w8[256];                                       /* peso u8 -> fl
 typedef struct {
     modelo_t *m; matrix_t *S; int32_t (*L)[3]; uint16_t *m0; uint32_t (*lut)[33];
     int fuente, ok, npz, nm, listo, per[3];                    /* per: matrices del cuadro (0, 1 CHR.DAT; 2 BAND.DAT) */
-    int brazos;                                                 /* (DeLorean, vista interior) solo los brazos del piloto */
 } robot_ctx_t;
 #define PER(pz) (rx->fuente ? 2 : (pz)->per)
 #define PZA(i) (rx->fuente ? robot_b_pieza(i) : robot_pieza(i))
@@ -16905,10 +16904,6 @@ static int32_t band_L[BAND_MT][3]; static uint16_t band_m0[BAND_PZ]; static uint
 static robot_ctx_t rc_chr = { &chr, chr_S, chr_L, chr_m0, chr_lut, 0 }, rc_band = { &band, band_S, band_L, band_m0, band_mlut, 1 };
 static float band_pos[35][3], band_nor[35][3]; static uint32_t band_lut[33], band_col[35]; static int band_tela;   /* la bandera */
 static uint32_t chr_vtx, chr_us, chr_vtx_ult, chr_us_ult;      /* vertices del cuadro y tiempo de CPU (us; y del anterior) */
-/* (DeLorean, vista interior; DESVIACION pedida: "Las manos son un placeholder cuando deberian ser las del piloto del
-   original") las piezas del piloto que son solo brazo: todos sus huesos en robot_brazos (de las manos al hombro). El
-   original no dibuja la pareja en la vista interior (vm = 2) en ningun coche: esto solo con KIT_DELOREAN */
-static uint8_t chr_brazo[CHR_PZ]; static int chr_brazo_par = -2, chr_brazo_n;
 static void m_por(matrix_t o, const float (*a)[4], const float (*b)[4])   /* o = a b (filas) */
 {
 #if defined(CON_LBLOSTE) && !defined(SIN_LB_ROBOT)
@@ -17074,31 +17069,9 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
         memcpy(base[p], FV->rob[p].M, sizeof(matrix_t));
         for (a = 0; a < 3; a++) for (b = 0; b < 3; b++) R[p][a][b] = base[p][a][b];
     }
-    rx->brazos = coche_vis == 2 && !rx->fuente && !fin24;
-    if (rx->brazos && chr_brazo_par != chr_par) {               /* (cada pareja: sus piezas de brazo) */
-        uint8_t mh[ROBOT_HUESOS]; int i_, j_;
-        chr_brazo_par = chr_par; chr_brazo_n = 0; memset(chr_brazo, 0, sizeof chr_brazo);
-        if (robot_brazos(0, mh, ROBOT_HUESOS) > 0)
-            for (i_ = 0; i_ < rx->npz && i_ < CHR_PZ; i_++) {
-                const rpieza_t *q = PZA(i_); int ok_ = q->per == 0 && q->tipo < RP_CARA && q->n > 0;
-                for (j_ = 0; ok_ && j_ < q->n && j_ < 4; j_++) ok_ = q->hueso[j_] < ROBOT_HUESOS && mh[q->hueso[j_]];
-                chr_brazo[i_] = (uint8_t)ok_; chr_brazo_n += ok_;
-            }
-        dbglog(DBG_INFO, "CHR: brazos del piloto en la vista interior: %d piezas de %d\n", chr_brazo_n, rx->npz);
-    }
-#ifdef PRUEBA_VISTA_FIJA
-    if (rx->brazos) {                                           /* (prueba) donde quedan las manos en el marco del coche */
-        static int n_; int i_;
-        if (n_++ % 240 == 0)
-            for (i_ = 0; i_ < rx->npz; i_++) {
-                const rpieza_t *q = PZA(i_); const float *s_ = robot_asiento(modelo_jug, 0); const float (*Mh)[4][4] = robot_huesos(0);
-                if (q->per || (q->tipo != RP_MANO_GU && q->tipo != RP_MANO_PA)) continue;
-                dbglog(DBG_INFO, "MANOS: pieza %d tipo %d hueso %d en el coche %.3f %.3f %.3f\n", i_, q->tipo, q->hueso[0],
-                       (double)(s_[0] + kit.as[0] + Mh[q->hueso[0]][3][0]), (double)(s_[1] + kit.as[1] + Mh[q->hueso[0]][3][1]), (double)(s_[2] + kit.as[2] + Mh[q->hueso[0]][3][2]));
-            }
-    }
-#endif
-    for (p = 0; p < (coche_vis == 2 ? 1 : 2) && coche_vis && !rx->fuente && !fin24; p++) {      /* T(asiento) car+F0 car+B0 */
+    for (p = 0; p < 2 && coche_vis && !rx->fuente && !fin24; p++) {      /* T(asiento) car+F0 car+B0 */
+        if (!p && cam.vista == 1 && (kit.ban & KIT_DELOREAN)) continue;   /* (DeLorean: en la salida y la meta con la vista 1 el ojo
+                                                                   cae dentro de la cabeza del piloto: sin el) */
         rx->per[p] = 1;
         const float *s = robot_asiento(modelo_jug, p); matrix_t W;
         if (ani.ok) memcpy(W, ani_m[0], sizeof W); else m_id(W);
@@ -17139,7 +17112,6 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
         const rpieza_t *pz = PZA(k); const float (*M)[4][4] = (rx->fuente ? robot_b_huesos() : robot_huesos(pz->per));
         if (!rx->per[PER(pz)]) continue;
         if (pz->tipo >= RP_CARA && !fin_pieza_activa(rx, pz)) continue;
-        if (rx->brazos && (k >= CHR_PZ || !chr_brazo[k])) continue;   /* (vista interior: solo las matrices de los brazos) */
         for (j = 0; j < pz->n; j++) {
             int s = rx->m0[k] + j; float t[3][3];
             if (pz->tipo == RP_PESOS && pz->inv[j] != 0xffff) m_por(P, (rx->fuente ? robot_b_inversa(pz->inv[j]) : robot_inversa(pz->per, pz->inv[j])), M[pz->hueso[j]]);
@@ -17173,7 +17145,6 @@ static void robot_dibuja(robot_ctx_t *rx, int l)
         if (!rx->per[PER(pz)]) continue;
         if (pz->tipo >= RP_CARA && !fin_pieza_activa(rx, pz)) continue;
         if ((pz->tipo == RP_MANO_GU && !robot_mano_gu(pz->per)) || (pz->tipo == RP_MANO_PA && robot_mano_gu(pz->per))) continue;
-        if (rx->brazos && (rm->pieza >= CHR_PZ || !chr_brazo[rm->pieza])) continue;   /* (vista interior: solo los brazos) */
         lut = rx->lut[rm->mat < rx->nm ? rm->mat : 0]; s = rx->m0[rm->pieza];
         if (n > 256) n = 256;
         if (pz->n == 1) {                                       /* pieza rigida (peso 1): sin acumular, igual resultado */
@@ -20155,12 +20126,7 @@ int main(int argc, char **argv)
         rc_chr.listo = rc_band.listo = 0; chr_vtx_ult = chr_vtx; chr_us_ult = chr_us; chr_vtx = chr_us = 0;
         if (fin24 && chr_ok == 1) robot_matrices(&rc_chr, &mod_coche, 0);   /* la pareja del final */
         if (chr_ok == 1 && estado != TITULO && !mundo_fuera) {
-            int cm_ = coche_modo(estado == CARRERA);
-            uint64_t t0r = timer_us_gettime64();
-#ifdef PRUEBA_SIN_BRAZOS
-            cm_ = cm_ == 1 ? 3 : cm_;                           /* (prueba: la vista interior sin los brazos, para medir su coste) */
-#endif
-            robot_matrices(&rc_chr, &mod_coche, cm_ == 2 ? !(kit.ban & KIT_OCULTA) : cm_ == 1 && (kit.ban & KIT_DELOREAN) ? 2 : 0);   /* (2: los brazos del piloto) */
+            uint64_t t0r = timer_us_gettime64(); robot_matrices(&rc_chr, &mod_coche, coche_modo(estado == CARRERA) == 2 && !(kit.ban & KIT_OCULTA));
             if (rc_band.ok) robot_matrices(&rc_band, &mod_coche, 0);
             chr_us += (uint32_t)(timer_us_gettime64() - t0r);
         }

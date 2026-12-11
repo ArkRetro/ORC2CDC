@@ -163,7 +163,7 @@ Todo aditivo (textura blanca de 8x8 con mezcla aditiva), en el ligero (el de car
 - Interior: los seis testigos de energía (120-125) a media luz con la barra vacía y enteros con ella llena; una fila de
   seis pilotos que parpadean (96-101) sobre los circuitos temporales, siempre en carrera.
 
-## Brazos del piloto en la vista interior (ronda 3, 2026-12-11; DESVIACION pedida)
+## Brazos del piloto en la vista interior (ronda 3, 2026-12-11; retirado en la ronda 4)
 
 Pedido: "Las manos son un placeholder cuando deberian ser las del piloto del original de PS2". **El original no dibuja
 la pareja en la vista interior (vm = 2) en ningun coche** (4A2BA0 / PC pc_camera.cpp kind[]: la carroceria entera solo
@@ -185,6 +185,29 @@ Coste (Flycast, DIAG_MS + DIAG_VTX, PALM, vista 1 fija, s 200-2900): dibujo 16,2
 ellos (PRUEBA_SIN_BRAZOS); CPU de la pareja 2245 frente a 1831 us por cuadro (el movimiento del piloto, robot_paso,
 ya corria antes). RAM: el codigo nuevo (1,3 KB) pasa el .text de un limite de 8 KB del enlazado: 456K libres al
 arrancar (464K en la Rev 2.15.25).
+
+## Vista interior: encuadre, parabrisas y cristal (ronda 4, 2026-12-11; DESVIACION pedida)
+
+Pedido: "acerca la camara al salpicadero un poco, quita las manos, recrea tambien los marcos del parabrisas y el cristal".
+Sustituye a la ronda 3: fuera los brazos del piloto (robot_brazos, robot_matrices(..., 2) y su llamada, sin dejar nada
+detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) y sin las manos de bloque.
+- Ojo de la vista interior (PARAM.DAT, modelo 11): -0,34 / 0,87 / 0,33 (la cabeza de un conductor sentado: entre el de la
+  ronda 1, z 0,17, y el de la 3, z 0,58). La parte de arriba del aro y del cuadro (con los circuitos temporales) quedan
+  en el tercio de abajo, el marco superior del parabrisas arriba y el montante izquierdo a un lado; el derecho queda
+  fuera del encuadre (la vista mira al frente) y la parte de abajo del aro tambien.
+- Cabina (pieza 13, solo la vista 1): montantes A negro mate con la inclinacion de la luna del exterior (unos 66 grados
+  desde la vertical), marco superior, forro del techo, dos parasoles, retrovisor interior colgado del marco, la tapa
+  negra del borde inferior de la luna sobre el salpicadero y, por lado, el riel del techo, el alfeizar, el montante B y
+  el marco de la ventanilla pequena de la puerta de ala de gaviota. Cristal del parabrisas y de las ventanillas: una
+  sola capa en la lista translucida, gris verdoso muy leve con alfa 0x18-0x30 (algo mas de luz arriba: el reflejo), 8 y
+  2 x 10 vertices.
+- Presupuesto: ligero 7955 vertices y 1000 mallas (8183 en la ronda 3): el marco y el cristal cuestan ~230 y se
+  compensan con 0,39 del presupuesto de triangulos del STL en el ligero (antes 0,45) y 1000 mallas en vez de 960.
+- En la salida y la meta el coche va entero con la pareja (como el original) y con la vista 1 el ojo nuevo caia dentro
+  de la cabeza del piloto: con KIT_DELOREAN y la vista 1, robot_matrices no pone al piloto (la acompanante si).
+- Medido (Flycast, DIAG_MS, PALM, vista 1 fija, s 200-2000): dibujo 16,08 ms con el cristal y 15,80 sin el (+0,3 ms;
+  Flycast no cuenta el relleno de la PVR). RAM libre al arrancar 464K (.text 876512 B, a 32 B del limite de 8 KB), "VOZ:
+  VOCES.DAT, 35 muestras", sin "Out of memory"; en carrera 773-858K.
 
 ## Pendiente / no verificado
 

@@ -40,8 +40,8 @@ BUDGET = [1750, 900, 280, 280, 280, 80, 80, 40, 150, 500, 60, 100,
           140, 50, 80, 80, 32, 100, 280, 80, 80, 280, 280]
 MAX_TIRA = 256          # la demo no dibuja más de 256 vértices por tira
 ACERO = 0xff6c6f72      # la pintura del acero (CEX2 ranura 0): gris medio
-MALLAS = (960, 1080)    # mallas como mucho: ligero (carrera) y normal (menú); cada unión cuesta 2 vértices
-LIGERO = 0.45           # fracción del presupuesto de triángulos en el ligero
+MALLAS = (1000, 1080)    # mallas como mucho: ligero (carrera) y normal (menú); cada unión cuesta 2 vértices
+LIGERO = 0.39           # fracción del presupuesto de triángulos en el ligero
 SOURCE_HASH = '305382c6c37998a7c70624bb3a3e4ed30c52fdfafab8e27672213dfdf407da7d'
 
 

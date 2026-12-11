@@ -55,3 +55,13 @@ rejilla negra, paragolpes plateado), un cartel con los pilotos encendidos, un re
 impulsores cian y tiras cian), una vista cenital, una maqueta flotante y una infografía. Se usaron para el tono del acero,
 el conducto lateral, la llanta de turbina, los colores de las luces y la postura de las ruedas en vuelo. Nada de ellas
 se ha copiado: todo lo dibuja la herramienta.
+
+## Interior del DMC-12 (ronda 4)
+
+| Fuente | Para qué |
+|---|---|
+| [DMC DeLorean (Wikipedia)](https://Www.wikipedia.org/wiki/DMC_DeLorean) | Parabrisas muy tumbado, cabina baja |
+| [Silodrome, guía del DMC-12](https://silodrome.com/delorean-dmc-12-buying-guide/) | Disposición de la cabina |
+| [classiccars.com, DMC-12 de 1981](https://classiccars.com/listings/view/1388776/1981-delorean-dmc-12-for-sale-in-morgantown-pennsylvania-19543) | Cuadro elevado sobre el volante, parasoles |
+
+Ninguna da la cota de los montantes ni del retrovisor: sus medidas salen de la luna del STL (la misma del exterior).

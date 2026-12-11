@@ -959,37 +959,6 @@ void robot_paso(const robot_coche_t *c)
 const float (*robot_huesos(int p))[4][4] { return (const float (*)[4][4])MOT(p)->M; }
 const float (*robot_inversa(int p, int i))[4] { return MOT(p)->inv[i]; }
 int robot_mano_gu(int p) { return MOT(p)->gu; }
-/* (DeLorean, vista interior; DESVIACION pedida) los huesos de los brazos del personaje p del bloque cargado: el camino
-   de cada mano (rper_t mano_i / mano_d: rob_disp_init 514BF0) hacia arriba hasta el antepasado comun de las dos manos
-   (el pecho), sin el, y todo lo que cuelga de cada hueso del camino (dedos, huesos de giro del antebrazo): mano,
-   antebrazo, brazo y hombro. marca[i] = 1 por hueso (n huesos como mucho). Devuelve cuantos marca (0: sin manos) */
-static void marca_bajo(const motor_t *m, int i, uint8_t *marca, int n)
-{
-    int k;
-    if (i < 0 || i >= m->n || i >= n || marca[i]) return;
-    marca[i] = 1;
-    for (k = 0; k < m->h[i].nh; k++) marca_bajo(m, hijo(m, m->h + i, k), marca, n);
-}
-int robot_brazos(int p, uint8_t *marca, int n)
-{
-    const motor_t *m; int padre[ROBOT_HUESOS], i, k, c = 0, lado, h[2], comun_ = -1;
-    uint8_t sube[ROBOT_HUESOS];
-    if (!listo || p < 0 || p >= ROBOT_N || p >= (int)nper || !marca) return 0;
-    m = MOT(p);
-    if (!m->h || m->n <= 0 || m->n > ROBOT_HUESOS) return 0;
-    memset(marca, 0, (size_t)n); memset(sube, 0, sizeof sube);
-    for (i = 0; i < m->n; i++) padre[i] = -1;
-    for (i = 0; i < m->n; i++) for (k = 0; k < m->h[i].nh; k++) { int j = hijo(m, m->h + i, k); if (j >= 0 && j < m->n) padre[j] = i; }
-    h[0] = (int)per[p].mano_i; h[1] = (int)per[p].mano_d;
-    if (h[0] < 0 || h[0] >= m->n || h[1] < 0 || h[1] >= m->n) return 0;
-    for (i = h[0], k = 0; i >= 0 && k < m->n; i = padre[i], k++) sube[i] = 1;   /* los antepasados de la mano izquierda */
-    for (i = h[1], k = 0; i >= 0 && k < m->n; i = padre[i], k++) if (sube[i]) { comun_ = i; break; }   /* el pecho */
-    if (comun_ < 0) return 0;
-    for (lado = 0; lado < 2; lado++)
-        for (i = h[lado], k = 0; i >= 0 && i != comun_ && k < m->n; i = padre[i], k++) marca_bajo(m, i, marca, n);
-    for (i = 0; i < n && i < m->n; i++) c += marca[i];
-    return c;
-}
 const float *robot_asiento(int modelo, int p)
 {
     if (modelo < 0 || modelo >= 30) modelo = 6;

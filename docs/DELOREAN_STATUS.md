@@ -1,8 +1,17 @@
-# Estado del DeLorean (2026-12-11, ronda 3)
+# Estado del DeLorean (2026-12-11, ronda 4)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 4 (vista 1: encuadre, parabrisas y cristal; sin brazos)
+
+- Fuera los brazos del piloto de la ronda 3 (codigo retirado). Ojo -0,34 / 0,87 / 0,33. Montantes, marco superior,
+  techo, parasoles, retrovisor, marcos de las puertas y cristal translucido en la cabina de la vista 1. Visto en
+  Flycast de dia (recta y curva), de noche (LASV) y en el tunel de SNOW.
+- Ligero 344448 B, 1000 mallas, 7955 vertices. RAM 464K al arrancar; carrera 773K como poco. Cristal +0,3 ms.
+- Sin verificar: el montante derecho y la parte de abajo del aro quedan fuera del encuadre (la vista mira al frente,
+  sin cabeceo); la salida y la meta con la vista 1 sin el piloto solo vistas en la salida; consola real.
 
 ## Ronda 3 (brazos del piloto del juego en la vista interior)
 
