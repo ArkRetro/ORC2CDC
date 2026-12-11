@@ -81,7 +81,8 @@ Del STL montado del usuario (3,3 millones de triangulos) a 7972 vertices / 900 m
 menu, 88 KB de texturas. Ruedas animadas que se pliegan en el salto, luces, sombras, fantasma, matricula BLOSTETIME,
 color fijo acero, ocupantes con animaciones de coche cerrado y sentados en meta, Salon y seleccion ("DELOREAN DMC-12").
 Desde la 2.15.25: acero gris cepillado, luces de freno rojas (y testigo en el salpicadero), conducto y tiras cian,
-interior con antebrazos y manos que giran con el volante, suelo cerrado y pilotos siempre encendidos. Sin aceleron.
+interior con los brazos y manos del piloto del juego (desde la 2.15.26; solo el DeLorean, recortados por huesos del
+CHR cargado de los datos del usuario) girando con el volante, suelo cerrado y pilotos siempre encendidos. Sin aceleron.
 
 Hover Conversion (solo el DeLorean, bandera KIT_DELOREAN): la barra se carga con derrape y con rebufo; el rotulo es
 "HOVER CONVERSION". Vuela hasta 20 s siguiendo la carretera (tambien en curvas) a la velocidad del despegue, dentro de la
@@ -101,6 +102,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.23 | Firebird: impacto del aterrizaje del salto (chispas, camara, suspension, sonido) |
 | 2.15.24 | DeLorean DMC-12 de Regreso al futuro II en la ficha 10 (328 GTS), con turbo boost y crucero |
 | 2.15.25 | DeLorean: carroceria y luces segun fotos, interior (brazos, suelo, pilotos), Hover Conversion de 20 s con VUELO.DAT (464K) |
+| 2.15.26 | DeLorean: brazos y manos del piloto del juego en la vista interior (ojo 41 cm atras), testigo de freno visible (456K) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
