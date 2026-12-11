@@ -1,8 +1,19 @@
-# Estado del DeLorean (2026-12-11, ronda 5)
+# Estado del DeLorean (2026-12-11, ronda 6)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 6 (carroceria de planos, gris de los Ferrari)
+
+- Carroceria rehecha de planos rectos (docs/DELOREAN.md); del STL solo el equipo de la pelicula. Normal 339488 B,
+  988 mallas, 7985 vertices; ligero 316704 B, 925 mallas, 6993 vertices; texturas 90 / 92 KB.
+- Flycast (binario de entrega, por el menu real): 463K libres al arrancar, 790K al empezar la carrera, VOZ 35, sin
+  "Out of memory"; Salon, seleccion, PALM de dia, LASV de noche frenando y vuelo de lado vistos.
+- No casa con las fotos: el equipo de la cubierta sigue siendo el del STL simplificado; sin grano cepillado; las
+  rejillas de lamas del cristal trasero no estan (las tapa el equipo); los intermitentes de los paragolpes, el
+  rotulo DELOREAN del paragolpes trasero y las manetas no estan; en vuelo, visto de lado y desde abajo, el gris sale
+  oscuro (refleja el suelo del mapa, como un Ferrari gris).
 
 ## Ronda 5 (exterior, brillo, sonido, musica, vuelo pilotable)
 

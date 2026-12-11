@@ -31,8 +31,7 @@ def textures(model):
     return result
 
 
-def view(model, images, yaw, elevation):
-    width, height = 480, 260
+def view(model, images, yaw, elevation, width=480, height=260, scale=94):
     color = np.full((height, width, 3), [52, 59, 65], dtype=np.uint8)
     depth = np.full((height, width), -np.inf)
     yaw, elevation = np.radians([yaw, elevation])
@@ -46,21 +45,30 @@ def view(model, images, yaw, elevation):
         piece = (node >> 8) & 255
         if model['grp'].get(k, 0) in (2, 3, 4, 6, 8):
             continue
+        if texture >= 0 and model['tex'][texture][2] & 0x400:   # (las aditivas: luces que se encienden en el juego)
+            continue
         chunk = vs[first:first + count]
         points = np.column_stack([chunk[c] for c in ('x','y','z')])
         if 0 < piece < 12:
             points += model['pz'][piece, :3]
         points -= [0, .64, 0]
-        xy = np.column_stack([width/2 + points @ right * 94, height/2 - points @ up * 94])
+        xy = np.column_stack([width/2 + points @ right * scale, height/2 - points @ up * scale])
         z = points @ eye
         uv = np.column_stack([chunk['u'], chunk['v']])
         argb = chunk['c']
         rgba = np.column_stack([(argb >> shift) & 255 for shift in (16,8,0,24)])
         spec = model['esp'].get(k)
+        paint = None
         if spec and spec[0] == 2:
             packed = model['vd'][spec[3]:spec[3]+count]
             normals = np.column_stack([(packed >> shift).astype('uint8').view('int8') for shift in (0,8,16)]) / -127.
             uv = np.column_stack([.5 + .5*(normals @ right), .5 - .5*(normals @ up)])
+            if spec[1] >= 0 and len(model['col']) > spec[1]:
+                # Pintura de la ranura (color 1) por la luz del vértice más el reflejo (aproximación de luz_aplica).
+                light = ((packed >> 24) & 255) / 255.
+                c = int(model['col'][spec[1]][0])
+                paint = np.array([(c >> 16) & 255, (c >> 8) & 255, c & 255], float)[None, :] * light[:, None] * .85
+                rgba = rgba.astype(float); rgba[:, :3] *= .55 * light[:, None]
         for j in range(count - 2):
             tri = slice(j, j+3)
             a,b,c = xy[tri]
@@ -88,6 +96,8 @@ def view(model, images, yaw, elevation):
                 tex = images[texture]
                 st = (weights[mask] @ uv[tri]) % 1
                 pixel *= tex[(st[:,1]*tex.shape[0]).astype(int),(st[:,0]*tex.shape[1]).astype(int)]/255.
+            if paint is not None:
+                pixel[:, :3] = np.minimum(pixel[:, :3] + weights[mask] @ paint[tri], 255)
             alpha = pixel[:,3:4]/255.
             color[sy,sx][mask] = alpha*pixel[:,:3]+(1-alpha)*color[sy,sx][mask]
             depth[sy,sx][mask] = np.where(alpha[:,0]>=.99,dst[mask],depth[sy,sx][mask])

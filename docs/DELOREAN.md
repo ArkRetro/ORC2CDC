@@ -21,7 +21,7 @@ no cambian.
 ## Regenerar (repetible byte a byte)
 
     pip install fast-simplification        # (solo para convertir; numpy, scipy y Pillow ya estaban)
-    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida>
+    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida> --ferrari <datos>/COCHE13.DAT
     python3 -I tools/menu_coche.py <datos de antes>/MENU.DAT <salida> --ficha 10 --nombre "DELOREAN DMC-12" --lista DELOREAN --color-fijo
     python3 -I tools/salon_coche.py <datos de antes>/SALON.DAT <salida> --viejo "328 GTS" --nombre "DELOREAN DMC-12" --lista DELOREAN --menu <salida>/MENU.DAT --sin-colores
     python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT      # (ojo de la ronda 3)
@@ -244,6 +244,34 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   hud_carga, gh_modelo, modelo_coloca, somb_lee, robot_band_carga, osage_inicia, tela_inicia, or2_inicia) y dejando
   tres registros de medida del salto solo en los binarios de prueba: .text 876480 B (base 876512): 463K libres al
   arrancar, 754K en carrera como poco.
+
+## Ronda 6 (2026-12-11; DESVIACION pedida): carroceria de planos y material de los Ferrari grises
+
+- **Por que**: el STL R2 es una malla de impresion (facetas torcidas, paredes dobles); la chapa por secciones
+  interpoladas y el voxel suavizado daban lineas onduladas, capo con manchas, paneles de tono distinto, morro romo,
+  dientes en los bajos y puntas en los montantes.
+- **Carroceria nueva** (`tools/delorean_carroceria.py`, sustituye a delorean_panels y delorean_shell, retirados):
+  simetrica, de planos rectos definidos por puntos clave medidos en el STL (sin escalar: el techo a 1,13 casa con el
+  1,140 real). Costado bajo vertical a 0,91 hasta la moldura negra (0,50-0,545), costado alto inclinado hasta la arista
+  de cintura (0,82-0,86, una recta de 0,655 en el morro a 0,79 en la zaga), estribo negro 0,17-0,29, aletas planas con
+  canto contra el capo, capo de un plano (0,670 en el morro a 0,825 en la base de la luna, unos 6,7 grados), luna de un
+  plano, techo plano con las juntas de las alas de gaviota en x = 0,16, montantes A negros y estrechos, contrafuertes
+  planos del techo a la zaga, zaga vertical, paragolpes negros (delante vertical, detras nervado), pasos de rueda
+  circulares concentricos a los ejes con su labio y pase de rueda oscuro, juntas de las puertas en z = -0,739 y 0,739
+  como tiras oscuras sobre la chapa. Una normal por tira (un plano, un tono); las piezas que no son planas, un
+  triangulo por tira. Ventanillas, retrovisores, calandra con los cuatro faros y pilotos por celdas encima, anclados a
+  esos planos.
+- **Del STL queda** el equipo de la pelicula: el de la cubierta entre los contrafuertes (bobinas, cajas, tubos;
+  simplificado), los conductos y lamas traseros, el reactor y Mr. Fusion (rehechos por secciones), el cableado, los
+  bujes plegables, los suelos y el interior. Las ruedas son cilindros limpios con la textura de turbina.
+- **Material**: el de los Ferrari grises del juego: el gris metalizado de la paleta comun de los Ferrari (juego 0,
+  ranura 4 = 0xA8B4BC, la plata del juego) como pintura fija de la ranura 0 en los dos juegos, el mapa de reflejo
+  propio del F430 (ficha 13, COCHE13.DAT: la textura de sus mallas de pintura, 256 x 256 VQ, 18 KB) y el reflejo de
+  los Ferrari (CARRO_BRILLO 0,75, REFL_F0 0,6). Se lee de los datos del usuario al convertir (`--ferrari`) y solo va
+  al COCHE10*.DAT. Sin grano cepillado: cada malla de pintura lleva una sola textura (el reflejo) y el grano pediria
+  una segunda pasada de toda la chapa.
+- Normal 988 mallas, 7985 vertices, texturas 90 KB; ligero 925 mallas, 6993 vertices, 92 KB. Sin codigo nuevo en
+  demo/main.c.
 
 ## Pendiente / no verificado
 

@@ -1,10 +1,11 @@
 """DeLorean (DMC-12 con el equipo de Regreso al futuro II) del STL montado R2 a ORD7, en la ficha 10.
 
-Uso: python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <COCHE10.DAT de antes> salida/
+Uso: python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <COCHE10.DAT de antes> salida/ --ferrari <COCHE13.DAT>
 Escribe salida/COCHE10.DAT (menú y Salón) y salida/COCHE10L.DAT (carrera). Requiere numpy,
 scipy, Pillow y fast-simplification (pip install fast-simplification; solo para convertir).
 El donante (el COCHE10.DAT de antes: el 328 GTS) aporta los parámetros de ANI1; la
-carrocería, el interior, las ruedas y los volúmenes salen del STL. Presupuesto (docs/DELOREAN.md):
+carrocería es de planos (delorean_carroceria, ronda 6); el equipo de la película, el interior y las ruedas
+salen del STL; la pintura y el reflejo, del F430 de los datos del usuario (--ferrari). Presupuesto (docs/DELOREAN.md):
 ligero <= 8000 vértices y 900 mallas, normal <= 10500 y 1000, texturas <= 100 KB.
 Repetible byte a byte con el mismo STL (comprobado por su SHA-256).
 """
@@ -22,8 +23,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 import delorean_cabina
-import delorean_panels
-import delorean_shell
+import delorean_carroceria as carroceria
 import delorean_atlas
 import delorean_exterior as exterior
 import delorean_luces as luces
@@ -39,7 +39,6 @@ BUJES = {5: 3, 6: 4, 19: 21, 20: 22}
 BUDGET = [1750, 900, 280, 280, 280, 80, 80, 40, 150, 500, 60, 100,
           140, 50, 80, 80, 32, 100, 280, 80, 80, 280, 280]
 MAX_TIRA = 256          # la demo no dibuja más de 256 vértices por tira
-ACERO = 0xff7d848c      # la pintura del acero (CEX2 ranura 0): gris medio frio (ronda 5: con mas reflejo)
 MALLAS = (1000, 1080)    # mallas como mucho: ligero (carrera) y normal (menú); cada unión cuesta 2 vértices
 LIGERO = 0.39           # fracción del presupuesto de triángulos en el ligero
 SOURCE_HASH = '305382c6c37998a7c70624bb3a3e4ed30c52fdfafab8e27672213dfdf407da7d'
@@ -59,7 +58,7 @@ def parts(path):
     return [mesh.compacta(vertices, faces[face_labels == i]) for i in range(count)]
 
 
-def plate(model):
+def plate(model, prof):
     """Placa personalizada. Crear el atlas sin copiar píxeles de la referencia."""
     from PIL import Image, ImageDraw
     import fuentes
@@ -81,55 +80,31 @@ def plate(model):
     texture = model.textura_rgba("BLOSTETIME", rgba, 0, 1)
     # Hueco central medido en el STL, por encima del paragolpes trasero.
     native._cuad(model, 0, texture,
-                 [(-.1525, .779, 1.968), (.1525, .779, 1.968),
-                  (.1525, .6265, 1.988), (-.1525, .6265, 1.988)],
+                 [(-.1525, .779, prof(.779) + .004), (.1525, .779, prof(.779) + .004),
+                  (.1525, .6265, prof(.6265) + .004), (-.1525, .6265, prof(.6265) + .004)],
                  0xffffffff, [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 
-def reduce_rear(vertices, faces, ratio):
-    """Reservar geometría de ambos conductos, reactor y pilotos antes de reducir."""
+def kit_trasero(vertices, faces, ratio):
+    """(ronda 6) Del módulo trasero del STL solo queda el equipo de la cubierta (bobinas, cajas, tubos), entre los
+    contrafuertes de la carrocería nueva; los conductos, el reactor y Mr. Fusion se rehacen aparte (delorean_exterior) y
+    la chapa es la de delorean_carroceria."""
     import fast_simplification
-    centers = vertices[faces].mean(axis=1)
-    x, y, z = centers.T
-    region = np.zeros(len(faces), dtype=np.int8)
+    x, y, z = vertices[faces].mean(axis=1).T
     duct = (np.abs(x) > .18) & (np.abs(x) < .55) & (y > .79) & (z > 1.51)
-    region[duct] = np.where(x[duct] < 0, 1, 2)
     fusion = (np.abs(x) < .151) & (y > 1.085) & (z > 1.38) & (z < 1.70)
-    region[fusion] = 3
-    fascia = (z > 1.84) & (y < .8)
-    region[fascia] = 4
-    region[(region == 0) & (y > .79) & (z > .6)] = 5
-    deck=(np.abs(x)<.79)&(z>.64)&(z<1.77)&(y>.77)
-    region[deck] = 6
-    output = []
-    for key, budget in enumerate((800, 360, 360, 180, 300, 610)):
-        if key in (1, 2, 3):
-            continue
-        points, triangles = mesh.compacta(vertices, faces[region == key])
-        target = int(budget * ratio)
-        if len(triangles) > target:
-            points, triangles = fast_simplification.simplify(points, triangles, target_count=target)
-        # Los cortes dejan bordes abiertos en piezas de impresión. Fusionar
-        # aristas cortas dentro de cada zona evita que bloqueen el presupuesto.
-        cell = max(np.ptp(points, axis=0)) / 250
-        while len(triangles) > 3 * target:
-            points, triangles = mesh.agrupa(points, triangles, cell, plano_x=False)
-            cell *= 1.35
-        if len(triangles) > target:
-            points, triangles, _ = mesh.simplifica(
-                points, triangles, np.zeros(len(triangles), int), target, plano_x=False)
-        output.append((points, triangles))
-    return native.junta(output)
-
-
-def capo_liso(puntos, normales):
-    """normales de y = a + b x^2 + c z + d z^2 + e x z ajustada a los puntos (el capo es simetrico en x)"""
-    x, y, z = puntos.T
-    A = np.column_stack((np.ones_like(x), x * x, z, z * z, x * z))
-    k, *_ = np.linalg.lstsq(A, y, rcond=None)
-    n = np.column_stack((-(2 * k[1] * x + k[4] * z), np.ones_like(x), -(k[2] + 2 * k[3] * z + k[4] * x)))
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    return np.where((n @ [0, 1, 0] > .5)[:, None], n, normales)
+    deck = (np.abs(x) < .60) & (z > .66) & (z < 1.77) & (y > .80) & ~duct & ~fusion
+    points, triangles = mesh.compacta(vertices, faces[deck])
+    target = int(1100 * ratio)
+    if len(triangles) > target:
+        points, triangles = fast_simplification.simplify(points, triangles, target_count=target)
+    cell = max(np.ptp(points, axis=0)) / 250
+    while len(triangles) > 3 * target:
+        points, triangles = mesh.agrupa(points, triangles, cell, plano_x=False)
+        cell *= 1.35
+    if len(triangles) > target:
+        points, triangles, _ = mesh.simplifica(points, triangles, np.zeros(len(triangles), int), target, plano_x=False)
+    return points, triangles
 
 
 def junta_tiras(model, objetivo):
@@ -166,11 +141,13 @@ def alto(model):
     return float(np.ceil(np.concatenate(ys).max() * 100) / 100)
 
 
-def export(source, donor, ratio):
+def export(source, donor, ratio, ferrari):
     # (pip install fast-simplification: solo para convertir; las pruebas no lo necesitan)
     import fast_simplification
     model = native.Sal()
-    environment = exterior.satin_map(model)
+    # (ronda 6) El material de los Ferrari grises del juego: el reflejo propio del F430 y su gris metalizado.
+    environment, pintura = carroceria.mapa_ferrari(model, ferrari)
+    anclas, chapa = carroceria.construye(model, environment, ratio)
     luz = luces.textura(model)
     pivots = np.zeros_like(donor['pz'])
     body, wheels = [], []
@@ -186,7 +163,8 @@ def export(source, donor, ratio):
             v[:,1] -= .125*np.clip((v[:,1]-.15)/.17,0,1)
         low, high = v.min(axis=0), v.max(axis=0)
         center = (low + high) / 2
-        if i in (8, 9, 12, 14, 15, 16):
+        if i in (1, 2, 8, 9, 12, 14, 15, 16, 18):
+            # (ronda 6) El morro (1) y las puertas (2, 18) del STL los sustituye la carrocería de planos.
             # Suelo y volante de impresión sustituidos, ejes internos y una
             # pieza de 9 cm detrás de los asientos que no se ve desde ninguna cámara.
             continue
@@ -207,68 +185,37 @@ def export(source, donor, ratio):
             for strip in mesh.tiras(f):
                 model.malla(0,-1,v[strip]-pivote,0xff3d4142,pieza=WHEELS[rueda]-4)
             continue
-        # Atlas de 256x128 VQ (10 KB) para los dos módulos de carrocería.
-        tile = 64 if i in (0, 1) else 32
-        textured = i in (0, 1, 2, 18)
+        # Atlas de 256x128 VQ (10 KB) para el equipo de la cubierta.
+        tile = 64 if i == 0 else 32
+        textured = i in (0,)
         texture = delorean_atlas.bake(model, i, v, f, tile) if textured else -1
-        if i == 1:
-            nose, nose_faces = v, f
         target = int(BUDGET[i] * ratio)
         if i == 0:
             original_v, original_f = v, f
-            v, f = delorean_shell.shell(v, f)
-            v, f = reduce_rear(v, f, ratio)
+            v, f = kit_trasero(v, f, ratio)
             exterior.engine_deck(model, original_v, original_f, ratio)
             exterior.reactor(model, original_v, original_f, ratio)
-            tiras = exterior.rear_lights(model, original_v, original_f, v, f)
+            tiras = exterior.rear_lights(model, anclas['zaga'])
             if ratio < 1:                       # (freno y noche: solo en carrera; el normal es el del menú)
                 luces.pilotos(model, luz, tiras)
-        elif i in (1, 2, 18):
-            v, f = delorean_shell.shell(v, f)
-            v, f = fast_simplification.simplify(v, f, target_count=target)
         elif len(f) > target:
             v, f = fast_simplification.simplify(v, f, target_count=target)
         if i != 0 and len(f) > 2 * target:
             v, f, _ = mesh.simplifica(v, f, np.zeros(len(f), int), target)
-        if i == 1:
-            luces.faros(model, luz, exterior.front_panel(model,nose,nose_faces,v,f))
         piece = 0
         body.append((v, f))
-        if i in (2,18):
-            side = np.sign(center[0])
-            exterior.side_glass(model,side)
-
-        if i in (0,1,2,18):
-            f = f[~delorean_panels.replaces(v[f].mean(axis=1))]
-            # (ronda 5) Fuera las astillas de la simplificacion que asoman por fuera de los paneles por secciones
-            # (junto a los montantes, sobre los pasos de rueda) y los dientes del faldon bajo el estribo.
-            f = f[~delorean_panels.astillas(v[f].mean(axis=1))]
         normals, _ = mesh.normales_cara(v, f)
         centers = v[f].mean(axis=1)
         materials = np.zeros(len(f), int)
-        if i in (2, 18):
-            materials[(centers[:, 1] < .81) & (np.abs(normals[:, 0]) > .75)] = 1
-        if i in (0, 1, 2, 18):
-            roof = (centers[:,1] > 1.07) & (np.abs(centers[:,2]) < .58) & (normals[:,1] > .83)
-            materials[roof] = 1
-        if i == 1:
-            materials[(centers[:, 2] < -1.0) & (normals[:, 1] > .82)] = 1
         if i in (11, 17):
             materials[:] = 4
         axis = np.argmax(abs(normals), axis=1)
         sides = 2*axis + (normals[np.arange(len(f)),axis] > 0).astype(int)
-        if i in (0,1,2,18):
-            flank=(abs(centers[:,0])>.71)&(centers[:,1]<.86)&(abs(normals[:,0])>.36)
-            sides[flank]=(centers[flank,0]>0).astype(int)
         groups = materials*6 + (sides if textured else 0)
         for key in np.unique(groups):
             mat, side = divmod(key,6)
             group = f[groups == key]
             triangles, mapping, normals = mesh.normales(v, group, np.zeros(len(group), int))
-            if mat == 1 and i == 1:
-                # (ronda 5) El capo: normales de una superficie lisa (y ajustada por minimos cuadrados a un
-                # polinomio de grado 2 en x y z), sin las facetas de la malla reducida en el reflejo.
-                normals = capo_liso(v[mapping], normals)
             luminance = np.clip(.62 + .38 * (normals @ native.LUZ), .25, 1)
             shade = np.rint(luminance * [124, 190, 43, 150, 105][mat]).astype('uint32')
             colors = 0xff000000 | shade * 0x010101
@@ -282,8 +229,10 @@ def export(source, donor, ratio):
                     model.malla(0, texture, points, 0xffffffff, uv=uv, pieza=piece)
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
-    delorean_panels.emit(model, environment, ratio)
-    delorean_panels.finish(model, environment)
+    body.append(chapa)
+    exterior.side_glass(model, -1)
+    exterior.side_glass(model, 1)
+    luces.faros(model, luz, exterior.front_panel(model, anclas['morro']))
     exterior.rear_ducts(model)
     if ratio < 1:                           # (los brillos del vuelo: solo en carrera)
         luces.tiras_bajos(model, luz)
@@ -293,7 +242,7 @@ def export(source, donor, ratio):
                                 (.94, .42, 1.58), (.90, .28, 1.60)], .045, 6 if ratio == 1 else 5)
     exterior.windshield(model)
     delorean_cabina.build(model,pivots,ratio)
-    plate(model)
+    plate(model, anclas['zaga'])
     if ratio == 1:
         # El normal solo se ve en el menú y el Salón: sin habitáculo de la vista 1
         # (pieza 13) ni volante móvil (pieza 1); por fuera se ve la copia de la pieza 0.
@@ -310,8 +259,8 @@ def export(source, donor, ratio):
                 | native.KIT_SALTO | native.KIT_DELOREAN)
     # Acero inoxidable cepillado gris medio (fotos 05, 06 y 10): pintura de la ranura 0 de CEX2 y reflejo más suave
     # que el de los Ferrari (antes 0xaaaaaa, 0,75 y 0,6: casi blanco en la selección).
-    data, stats = model.bytes([[ACERO] * 8], conv_coche.bloque_svl(shadows), ani,
-                              conv_coche.fantasma(ghosts)[0], kit_ban=banderas, brillo=.82, f0=.28,
+    data, stats = model.bytes([[pintura] * 8, [pintura] * 8], conv_coche.bloque_svl(shadows), ani,
+                              conv_coche.fantasma(ghosts)[0], kit_ban=banderas, brillo=.75, f0=.60,
                               cola={"asiento": delorean_cabina.ASIENTO, "animacion": 15,
                                     "rotulo": rotulo, "alto": alto(model)})
     return data, stats
@@ -321,6 +270,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('stl', 'donante', 'salida'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--ferrari', type=Path, required=True,
+                        help='el COCHE13.DAT (F430) de los datos del usuario: su gris metalizado y su mapa de reflejo')
     args = parser.parse_args()
     args.salida.mkdir(parents=True, exist_ok=True)
     if args.donante.resolve().parent == args.salida.resolve():
@@ -328,7 +279,7 @@ def main():
     source = parts(args.stl)
     donor = native.lee_ord7(args.donante)
     for name, ratio in [('COCHE10.DAT', 1.0), ('COCHE10L.DAT', LIGERO)]:
-        data, stats = export(source, donor, ratio)
+        data, stats = export(source, donor, ratio, args.ferrari)
         (args.salida / name).write_bytes(data)
         print(name, len(data), stats)
 

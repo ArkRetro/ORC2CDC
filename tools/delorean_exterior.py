@@ -3,16 +3,8 @@ import numpy as np
 import conv_stl_coche as native
 
 
-def rear_lights(model, vertices, faces, reduced, reduced_faces):
-    """Adaptar las ópticas a la curvatura de la tapa en los dos LOD."""
-    def rear_surface(points, triangles):
-        corners = points[triangles]
-        keep = ((corners[:,:,2].max(1) > 1.78) & (corners[:,:,1].min(1) < .78)
-                & (corners[:,:,1].max(1) > .62))
-        return points, triangles[keep]
-
-    high = rear_surface(vertices, faces)
-    low = rear_surface(reduced, reduced_faces)
+def rear_lights(model, prof):
+    """(ronda 6) los pilotos sobre la zaga plana de delorean_carroceria: prof(y) es su z"""
     yy, xx = np.mgrid[:32,:128]
     cell = xx * 8 // 128
     interior = ((xx % 16 > 1) & (xx % 16 < 15) &
@@ -33,9 +25,7 @@ def rear_lights(model, vertices, faces, reduced, reduced_faces):
             for t in (0, 1):
                 x = side * (.165 + u*((.741 if t == 0 else .798)-.165))
                 y = .763 if t == 0 else .633
-                hits = [native.profundidad(v,f,'atras',x,y) for v,f in (high,low)]
-                depth = max(value for value in hits if value is not None)
-                points.append((x,y,depth+.003))
+                points.append((x,y,float(prof(y))+.003))
                 texcoords.append((u*(127/128)+.5/128, t*(31/32)+.5/32))
         model.malla(0,index,points,0xffffffff,uv=texcoords)
         tiras.append((points,texcoords))
@@ -100,8 +90,9 @@ def reactor(model, vertices, faces, ratio):
     model.malla(0,-1,ring[order],0xffd8d7ce)
 
 
-def front_panel(model, source, source_faces, low, low_faces):
-    """Proyectar la calandra y los cuatro faros sobre la superficie de ambos LOD."""
+def front_panel(model, cara, ancho=.740):
+    """(ronda 6) la calandra y los cuatro faros sobre la cara plana del morro (delorean_carroceria.frontal):
+    cara = [abajo izq, abajo der, arriba der, arriba izq]"""
     from PIL import Image, ImageDraw
     import fuentes
     width, height = 256, 32
@@ -121,27 +112,20 @@ def front_panel(model, source, source_faces, low, low_faces):
     import vq
     data,_ = vq.codifica(np.asarray(image.convert('RGBA')),1,tiempo=float('inf'))
     tex = model.textura('calandra y faros',width,height,(255<<16)|0x101,0,data)
-    surfaces=[]
-    for v,f in ((source,source_faces),(low,low_faces)):
-        tri=v[f]
-        select=(tri[:,:,2].min(1)<-2.0)&(tri[:,:,1].min(1)<.665)&(tri[:,:,1].max(1)>.519)
-        surfaces.append((v,f[select]))
+    (_, y0, z0), (_, y1, z1) = cara[1], cara[2]
+    def depth(y):
+        return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
     rows=[]
     for y in (.525,.55,.60,.648):
-        row=[]
-        for x in np.linspace(-.773,.773,13):
-            depth=min(hit for v,f in surfaces if (hit:=native.profundidad(v,f,'frente',x,y)) is not None)
-            row.append((x,y,depth-.003))
-        rows.append(row)
+        rows.append([(x,y,depth(y)-.003) for x in np.linspace(-ancho,ancho,13)])
     lamps=[]
-    for left,right in ((4,34),(37,65),(190,218),(221,251)):       # los cuatro faros de la textura, sobre la superficie
-        x=((left+right)/2/256*2-1)*.773; y=.648-15.5/32*.123
-        depth=min(hit for v,f in surfaces if (hit:=native.profundidad(v,f,'frente',x,y)) is not None)
-        lamps.append((x,y,depth-.006,(right-left)/256*.773*.92,.040))
+    for left,right in ((4,34),(37,65),(190,218),(221,251)):       # los cuatro faros de la textura, sobre la cara
+        x=((left+right)/2/256*2-1)*ancho; y=.648-15.5/32*.123
+        lamps.append((x,y,depth(y)-.006,(right-left)/256*ancho*.92,.040))
     for r in range(len(rows)-1):
         # Una tira por fila de la rejilla proyectada.
         points=[p for pair in zip(rows[r],rows[r+1]) for p in pair]
-        uv=[((x/.773+1)*.5*255/256+.5/256,(.648-y)/.123*31/32+.5/32) for x,y,z in points]
+        uv=[((x/ancho+1)*.5*255/256+.5/256,(.648-y)/.123*31/32+.5/32) for x,y,z in points]
         model.malla(0,tex,points,0xffffffff,uv=uv)
     return lamps
 
@@ -178,13 +162,10 @@ def rear_ducts(model):
 
 
 def windshield(model):
-    # Dos largueros delimitan la luna. Seguir las anchuras y alturas del marco
-    # de R2, con un pequeño solape bajo la goma en los extremos.
-    rows = [(.24,.518,1.062),(.40,.575,.986),(.59,.652,.892),(.84,.725,.797)]
-    for (z0,x0,y0),(z1,x1,y1) in zip(rows, rows[1:]):
-        native._cuad(model, 2, -1,
-                     [(-x0,y0,-z0),(x0,y0,-z0),(x1,y1,-z1),(-x1,y1,-z1)],
-                     0x70465662)
+    """(ronda 6) la luna: un solo plano (delorean_carroceria.LUNA), con un pequeño solape bajo los montantes"""
+    import delorean_carroceria as dc
+    (x0, y0, z0), (x1, y1, z1) = dc.LUNA
+    native._cuad(model, 2, -1, [(-x0, y0 + .002, z0), (x0, y0 + .002, z0), (x1, y1, z1), (-x1, y1, z1)], 0x70465662)
 
 
 def satin_map(model):
@@ -206,8 +187,9 @@ def satin_map(model):
 
 def side_glass(model, side):
     # Secciones entre el larguero y el borde inferior de la abertura del R2.
-    sections = [(-.627,.789,.806),(-.49,.790,.870),(-.30,.790,.963),
-                (-.08,.790,1.048),(.47,.790,1.065),(.585,.792,1.044),
+    # (ronda 6) El borde delantero sigue al montante A (la luna de delorean_carroceria), 3 cm por detrás.
+    sections = [(-.88,.794,.806),(-.70,.792,.866),(-.49,.790,.936),(-.30,.790,1.000),
+                (-.12,.790,1.048),(.47,.790,1.065),(.585,.792,1.044),
                 (.623,.795,1.005)]
     def point(z,y):
         return [side*(.801-.81*(y-.79)), y, z]
@@ -278,14 +260,13 @@ def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     radii=np.hypot(relative[:,1],relative[:,2])
     axial=side*relative[:,0]
     radius=radii.max()
-    angles=np.linspace(0,2*np.pi,17 if ratio==1 else 11)
-    profiles=[]
-    for frac in (0,.17,.57,.64,.85,.96,1):
-        r=frac*radius
-        band=abs(radii-r)<.012
-        if not band.any():
-            band=abs(radii-r)<=np.min(abs(radii-r))+.002
-        profiles.append((r,np.percentile(axial[band],95)))
+    angles=np.linspace(0,2*np.pi,17 if ratio==1 else 13)
+    # (ronda 6) Un cilindro limpio: la cara de la llanta plana, el aro, el flanco y la banda de rodadura recta (antes
+    # el perfil salía de percentiles del STL y la rueda quedaba con picos).
+    xf=np.percentile(axial,99)
+    inner=np.percentile(axial,1)
+    profiles=[(0,xf-.012),(.17*radius,xf-.012),(.60*radius,xf-.012),(.64*radius,xf-.004),
+              (.80*radius,xf-.010),(.93*radius,xf-.024),(radius,xf-.042)]
     # Girar el dibujo con el mismo pivote que la banda de rodadura.
     def ring(r,x):
         return np.column_stack((np.full(len(angles),side*x),r*np.sin(angles),r*np.cos(angles)))
@@ -304,7 +285,7 @@ def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     if luz is not None:                                           # el impulsor de la Hover Conversion (delorean_luces)
         import delorean_luces
         delorean_luces.impulsor(model, luz, piece, side, max(x for _, x in profiles), radius, 10 if ratio == 1 else 8)
-    for (ra,xa),(rb,xb),tone in [(profiles[-1],(.88*radius,inner),46),
+    for (ra,xa),(rb,xb),tone in [(profiles[-1],(radius,inner+.03),40),((radius,inner+.03),(.88*radius,inner),46),
                                    ((.88*radius,inner),(0,inner),45)]:
         points=np.stack((ring(ra,xa),ring(rb,xb)),axis=1).reshape(-1,3)
         model.malla(0,-1,points,0xff000000|tone*0x010101,pieza=piece)
@@ -330,7 +311,7 @@ def engine_deck(model, vertices, faces, ratio):
         row=1.5+(z-low[2])/(high[2]-low[2])*381-.5
         return map_coordinates(depth,[row,col],order=1,mode='nearest')
 
-    x0,x1,z0,z1=-.79,.79,.64,1.77
+    x0,x1,z0,z1=-.62,.62,.64,1.77      # (ronda 6: entre los contrafuertes de la carroceria nueva)
     tx,tz=256,128
     z,x=np.mgrid[z0:z1:128j,x0:x1:256j]
     surface=heights(x,z)
@@ -357,7 +338,7 @@ def engine_deck(model, vertices, faces, ratio):
     tex=model.textura('relieve cubierta',tx,tz,(255<<16)|0x101,0,data)
     # Las discontinuidades de altura entre un tubo y el fondo forman paredes
     # diagonales si se interpolan en una única rejilla. Dar a cada uno su malla.
-    xs=np.array([x0,-.65,-.48,-.20,0,.20,.48,.65,x1])
+    xs=np.array([x0,-.48,-.20,0,.20,.48,x1])
     zs=np.array([z0,.79,1.10,1.29,1.44,1.61,z1])
     xx,zz=np.meshgrid(xs,zs)
     yy=np.interp(abs(xx),[0,.35,.60,.79],[.903,.889,.861,.816])

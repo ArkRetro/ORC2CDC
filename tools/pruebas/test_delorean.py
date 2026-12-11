@@ -9,6 +9,7 @@ import conv_stl_coche as native
 import salon_coche as sc
 import delorean_sonido as ds
 import menu_tema as mt
+import delorean_carroceria as dcar
 
 
 def modelo(tiras, **kw):
@@ -25,6 +26,28 @@ def cola_kt2(b):
 
 
 class Delorean(unittest.TestCase):
+    def test_carroceria_planos(self):
+        # (ronda 6) la chapa de planos: cada tira de acero es un plano (2 mm) con una sola normal, simetrica, sin tiras de
+        # mas de 256 vertices y barata (menos de 1700 vertices en el normal y 1500 en el ligero)
+        for ratio, tope in ((1.0, 1700), (.39, 1500)):
+            m = native.Sal()
+            anclas, (V, F) = dcar.construye(m, 0, ratio)
+            nv = sum(len(t['v']) for t in m.mallas)
+            self.assertLess(nv, tope)
+            acero = [t for t in m.mallas if t['esp'] is not None]
+            self.assertGreater(len(acero), 40)
+            for t in m.mallas:
+                self.assertLessEqual(len(t['v']), 256)
+            for t in acero:
+                P = np.stack([t['v']['x'], t['v']['y'], t['v']['z']], 1)
+                self.assertEqual(len(set(t['vd'].tolist())), 1)
+                q = P - P.mean(0)
+                if len(P) > 3:
+                    self.assertLess(np.linalg.svd(q, compute_uv=False)[-1] / np.sqrt(len(P)), .015)
+            xs = np.concatenate([t['v']['x'] for t in m.mallas])
+            self.assertAlmostEqual(xs.min(), -xs.max(), places=6)
+            self.assertAlmostEqual(float(anclas['zaga'](.70)), float(anclas['zaga'](.70)))
+
     def test_junta_tiras(self):
         m = modelo([4, 6, 5, 4])
         m.malla(0, -1, np.zeros((4, 3)), 0xff000000, kit=([1] * 4, [255] * 4, 0xffffffff, 0xff000000))   # con KIT1: aparte

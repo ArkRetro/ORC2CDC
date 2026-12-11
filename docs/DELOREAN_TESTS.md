@@ -74,3 +74,12 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
   hasta 8,8, derrape 35), 162-263 km/h; hov9l (PALM, de lado): `DLSFX: toca 3, 0, 1`, sin "Rebufo" en el HUD al pasar
   sobre el trafico; noc8 (LASV de noche): pilotos por celdas, de noche tenues y al frenar encendidos.
 
+## Ronda 6
+
+- Anfitrion: `test_carroceria_planos` (cada tira de acero es un plano con una sola normal, simetria, tiras de 256
+  vertices como mucho, menos de 1700 / 1500 vertices de chapa). Conversion repetible byte a byte.
+- Flycast: binario de entrega por el menu real (menu_del.sh con START hasta la musica del menu): 463K al arrancar,
+  790K en carrera, VOZ 35, sin "Out of memory"; Salon (pagina FERRARIS, el DeLorean junto al 360 Spider plata),
+  seleccion y PALM. Pruebas: noche en LASV (PRUEBA_CURSO=1 PRUEBA_NODO=7) y vuelo de lado (PRUEBA_BOOST=3
+  PRUEBA_BOOST_LADO=7).
+
