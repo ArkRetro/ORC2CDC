@@ -657,6 +657,10 @@ def construye(model, mapa, ratio, mapas=None):
     return {'zaga': zaga2, 'morro': cara, 'frente': frente2}, ch.malla()
 
 
+REFLEJO_SUELO = 34.     # lo más oscuro del reflejo del acero (de 255)
+REFLEJO_GANA = 1.25     # y su ganancia sobre el del F430 difuminado
+
+
 def mapa_ferrari(model, ruta):
     """(ronda 6) el material de los Ferrari grises del juego, del F430 (COCHE05.DAT, modelo 5; ronda 7: en la ronda 6 se tomó por error el COCHE13.DAT, el Dino 246, con la misma paleta): su mapa de reflejo propio (la textura
     de sus mallas de pintura, CEX2 tipo 2 ranura 0) y su gris metalizado (juego 0, color 5: la plata del juego). Se lee
@@ -670,7 +674,20 @@ def mapa_ferrari(model, ruta):
     # (6b) Más clara que la del juego (ronda 7: +20 +16 +12, por la luz horneada): en vuelo, de lado y desde abajo, salía
     # gris oscuro.
     c = 0xff000000 | min(255, ((c >> 16) & 255) + 20) << 16 | min(255, ((c >> 8) & 255) + 16) << 8 | min(255, (c & 255) + 12)
-    return model.textura('reflejo F430', w, h, fmt, lista, bytes(R['blob'][ofs:ofs + tam])), c
+    # (ronda 9) El acero inoxidable cepillado no es un espejo: refleja el entorno difuminado. Con el mapa del F430 tal
+    # cual (un trozo de cielo con nubes en el centro y un anillo negro alrededor), los paneles planos del DeLorean, que
+    # miran casi todos al mismo sitio, lo amplían y salen a manchas, y de canto, negros. Aquí va el mismo mapa del
+    # F430 difuminado (gaussiana de 14 de 256 píxeles) y con el negro levantado, a 128 x 128 (6 KB en vez de 18).
+    import vq
+    from PIL import Image, ImageFilter
+    a = np.asarray(vq.decodifica(bytes(R['blob'][ofs:ofs + tam]), w, h, fmt & 255, ((fmt >> 16) & 255) + 1), np.uint8)
+    nitido = model.textura('reflejo F430', w, h, fmt, lista, bytes(R['blob'][ofs:ofs + tam]))
+    b = Image.fromarray(a[..., :3]).filter(ImageFilter.GaussianBlur(14 * w / 256))
+    b = np.asarray(b.resize((128, 128), Image.Resampling.BOX), float)
+    b = REFLEJO_SUELO + (255 - REFLEJO_SUELO) * (b / 255.) * REFLEJO_GANA
+    b = np.dstack((np.clip(np.rint(b), 0, 255).astype(np.uint8), np.full((128, 128), 255, np.uint8)))
+    d, _ = vq.codifica(b, 1, tiempo=float('inf'))
+    return model.textura('reflejo acero', 128, 128, (255 << 16) | 0x101, lista, d), c, nitido
 
 
 def mapa_cristal(model, tex):

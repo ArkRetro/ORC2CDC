@@ -39,18 +39,34 @@ def robusta(X, y, fuera_positivo=True, iter=8, simetrica=False):
     return c
 
 
+GRADO = (6, 3)          # (ronda 9) grado del polinomio a lo largo de z: del término constante y de la pendiente en y
+
+
 def _suaviza(zs, C, cortes):
-    """suaviza cada columna de C (coeficientes por estación) a lo largo de z con una gaussiana, por tramos, con los
-    huecos (NaN) rellenos por la convolución normalizada"""
+    """(ronda 9) cada columna de C (coeficientes por estación) pasa a ser un polinomio de Chebyshev a lo largo de z,
+    por tramos, ajustado con robustez (Huber): la chapa no ondula. Antes era una gaussiana de 18 cm sobre los
+    coeficientes de cada estación, que dejaba ondas de unos 30 cm (visibles en el reflejo, junto a los pasos de rueda,
+    donde faltan estaciones). Los tramos cortos (menos de 12 estaciones), con la gaussiana de antes."""
     C = C.copy()
     s = SIGMA_Z / PASO_Z
     tramo = np.searchsorted(cortes, zs)
     for t in np.unique(tramo):
         sel = tramo == t
+        z = zs[sel]
         for k in range(C.shape[1]):
             v = C[sel, k]
             ok = np.isfinite(v)
             if not ok.any():
+                continue
+            if ok.sum() >= 12:
+                g = min(GRADO[min(k, 1)], ok.sum() // 4)
+                w = np.ones(ok.sum())
+                for _ in range(8):
+                    pol = np.polynomial.Chebyshev.fit(z[ok], v[ok], g, w=w, domain=[z[0], z[-1]])
+                    r = np.abs(v[ok] - pol(z[ok]))
+                    e = max(1.4826 * np.median(r), 1e-5)
+                    w = np.where(r > 1.5 * e, 1.5 * e / np.maximum(r, 1e-12), 1.0)
+                C[sel, k] = pol(z)
                 continue
             num = ndimage.gaussian_filter1d(np.where(ok, v, 0), s, mode='nearest')
             den = ndimage.gaussian_filter1d(ok.astype(float), s, mode='nearest')

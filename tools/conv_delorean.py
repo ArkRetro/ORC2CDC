@@ -233,9 +233,9 @@ def export(source, donor, ratio, ferrari, mapas=None):
     import fast_simplification
     model = native.Sal()
     # (ronda 6) El material de los Ferrari grises del juego: el reflejo propio del F430 y su gris metalizado.
-    environment, pintura = carroceria.mapa_ferrari(model, ferrari)
+    environment, pintura, nitido = carroceria.mapa_ferrari(model, ferrari)
     anclas, chapa = carroceria.construye(model, environment, ratio, mapas)
-    reflejo_cristal = carroceria.mapa_cristal(model, environment)
+    reflejo_cristal = carroceria.mapa_cristal(model, nitido)   # (los cristales sí son espejo: el mapa del F430 sin difuminar)
     luz = luces.textura(model)
     pivots = np.zeros_like(donor['pz'])
     body, wheels = [], []

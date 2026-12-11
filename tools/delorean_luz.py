@@ -10,7 +10,7 @@ equipo de la cubierta; arriba, a cielo abierto, casi 1.
 import numpy as np
 
 CELDA = .025
-RAYOS = 40
+RAYOS = 160            # (ronda 9: con 40 el horneado salía a manchas en los paneles lisos)
 ALCANCE = .70
 MINIMO = .22            # el factor más oscuro en la pintura (el especular del F430: el 5 % por debajo de 52 / 255)
 MINIMO_COLOR = .70      # y en lo demás (sus colores de vértice no bajan de 185 / 255 = 0,73)
@@ -63,10 +63,10 @@ def oclusion(P, N, occ, lo):
     """el factor de oclusión (0 a 1, 1 a cielo abierto) de cada punto P con normal N"""
     D = _direcciones(RAYOS)
     cos = N @ D.T                                   # (n, rayos)
-    peso = np.where(cos > .05, cos, 0)
+    peso = np.where(cos > .25, cos, 0)              # (ronda 9: sin rayos rasantes, que chocan con los vóxeles de su propio panel)
     libre = np.ones(cos.shape)
-    for s in np.arange(.045, ALCANCE, CELDA):
-        Q = P[:, None, :] + N[:, None, :] * .012 + D[None] * s
+    for s in np.arange(.065, ALCANCE, CELDA):
+        Q = P[:, None, :] + N[:, None, :] * .03 + D[None] * s
         idx = np.floor((Q - lo) / CELDA).astype(int)
         dentro = np.all((idx >= 0) & (idx < occ.shape), axis=2)
         idx = np.clip(idx, 0, np.array(occ.shape) - 1)
@@ -103,12 +103,21 @@ def hornea(model, pz, aditivas):
             N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
         else:
             vd, N = None, _normales_tira(P, (0, .55, 0))
-        mn = MINIMO if vd is not None else MINIMO_COLOR
-        f = mn + (1 - mn) * oclusion(P, N, occ, lo)
+        ao = oclusion(P, N, occ, lo)
+        if vd is not None:
+            # (ronda 9) La pintura, como la del F430 medido (COCHE05.DAT: luz de 180 a 253 con desviación 6-7 en los paneles
+            # lisos y especular blanco salvo en los huecos): a cielo abierto no se toca; la luz baja como mucho a 0,82 y
+            # el especular solo se oscurece en los huecos de verdad. Antes (f = 0,22 + 0,78 ao en las dos cosas) los
+            # paneles lisos salían a manchas: luz de 127 a 241 y especular de 136 a 245 en el capó.
+            g = np.clip((ao - .30) / .50, 0, 1); g = g * g * (3 - 2 * g)
+            f_luz = .82 + .18 * g
+            f = MINIMO + (1 - MINIMO) * np.clip(ao / .30, 0, 1)
+        else:
+            f = MINIMO_COLOR + (1 - MINIMO_COLOR) * ao
         c = m['v']['c'].astype(np.uint32)
         rgb = np.column_stack([(c >> s) & 255 for s in (16, 8, 0)]) * f[:, None]
         rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint32)
         m['v']['c'] = (c & 0xff000000) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
         if vd is not None:
-            luz = np.clip(np.rint(((vd >> 24) & 255) * f), 0, 255).astype(np.uint32)
+            luz = np.clip(np.rint(((vd >> 24) & 255) * f_luz), 0, 255).astype(np.uint32)
             m['vd'] = (vd & 0xffffff) | (luz << 24)
