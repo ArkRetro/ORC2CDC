@@ -85,6 +85,8 @@ typedef struct {
     float v;                /* la velocidad del despegue (m/s): la del vuelo entero y la del aterrizaje               */
     float t_apoyo;          /* s que lleva apoyado en techos en este vuelo                                             */
     int   apoyado;          /* 1 en el paso en que el techo lo sostiene                                                */
+    float pliegue;          /* (fase 4) 0 ruedas verticales .. 1 horizontales                                         */
+    int   baja;             /* (fase 4) aterrizando: ya no sube                                                       */
 } boost_vuelo_t;
 void boost_despega(boost_vuelo_t *b, float cima, float v);
 /* un paso de dt s. apoyo: la altura minima del punto de apoyo en este paso (0: la calzada; si no, el techo que tiene
@@ -104,6 +106,34 @@ float boost_t_caida(float h, float vh);
    en los ejes de B y su envolvente contra la caja de B: exacto con A alineado con B; girado, algo de mas (se apoya
    un instante antes). m cubre lo que avanza la huella en un paso: el apoyo se decide un paso antes de usarlo */
 int boost_solapa(float ax, float ay, float ra, const float *ca, float bx, float by, float rb, const float *cb, float m);
+
+/* ---- Hover Conversion: el vuelo largo del DeLorean (KIT_DELOREAN; docs/DELOREAN.md). Fase 4: sube a la altura
+   objetivo (la cima, o menos si algo por encima lo limita: VUELO.DAT), vuela BOOST_HOVER_T s siguiendo la carretera con
+   la velocidad del despegue y aterriza. Las ruedas se pliegan en BOOST_HOVER_PLIEGA s al despegar y se despliegan antes
+   de tocar: hasta tenerlas verticales no baja de pliegue x BOOST_HOVER_VZ x BOOST_HOVER_PLIEGA m. El Firebird no pasa
+   por aqui ---- */
+#define BOOST_HOVER_T      20.0f   /* s de vuelo (de despegar a tocar)                                                     */
+#define BOOST_HOVER_VZ     4.0f    /* m/s: lo mas deprisa que sube o baja                                                  */
+#define BOOST_HOVER_PLIEGA 0.7f    /* s: plegar o desplegar las ruedas                                                     */
+#define BOOST_HOVER_MIN    0.35f   /* m: la altura mas baja en vuelo (con algo muy bajo encima: rozando la calzada)        */
+#define BOOST_HOVER_BORDE  2.0f    /* m: el centro del coche va a esto del borde de la calzada (VUELO.DAT cuenta lo que hay
+                                      encima de la calzada menos 1,0 m por lado: tools/salto_zonas.py VUELO_BORDE)        */
+#define BOOST_HOVER_ANTE   1.5f    /* s de vuelo por delante en los que se mira la altura libre (para bajar antes)         */
+#define BOOST_T_REBUFO     10.0f   /* s de rebufo (el del HUD) que llenan la barra del DeLorean; se suma al derrape        */
+void boost_hover_despega(boost_vuelo_t *b, float cima, float v);
+/* un paso de dt s. objetivo: la altura a la que tiene que ir (ya con lo de delante); apoyo: como boost_vuelo_paso;
+   baja: 1 para empezar a aterrizar ya (meta, union, tiempo agotado). Devuelve 1 al tocar la calzada */
+int  boost_hover_paso(boost_vuelo_t *b, float dt, float objetivo, float apoyo, int baja);
+/* 1 si a la altura h tiene que empezar a bajar (a BOOST_HOVER_VZ, desplegando) para tocar en t_resto s */
+int  boost_hover_hay_que_bajar(float h, float t_resto);
+/* la barra con el rebufo: rebufo = 1 con el rotulo "Rebufo" del HUD (fis.rebufo > 0,18 y deriva pequena) */
+float boost_carga_rebufo(float carga, int rebufo, float kmh, float dt);
+
+/* VUELO.DAT ('VLO1': tools/salto_zonas.py --vuelo): por etapa, tramos (u16 primer punto, u8 puntos - 1, u8 decimetros) */
+typedef struct { const uint8_t *d; uint32_t tam, n; float tope, paso; } boost_libre_t;
+int   boost_libre_abre(boost_libre_t *l, const void *d, uint32_t tam);
+/* la altura libre mas baja sobre la calzada en [s, s + largo] (m desde el principio de la etapa); tope si nada */
+float boost_libre(const boost_libre_t *l, int seg, float s, float largo);
 
 /* ---- las zonas (SALTO.DAT 'SLT1': tools/salto_zonas.py) ---- */
 typedef struct { const uint8_t *d; uint32_t tam, n; float libre; } boost_zonas_t;

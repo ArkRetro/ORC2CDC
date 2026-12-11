@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""salto_zonas.py <datos/> <salida/> [--segs 0,17] [--informe] [--png DIR] [--libre 7.1]
+"""salto_zonas.py <datos/> <salida/> [--segs 0,17] [--informe] [--png DIR] [--libre 7.1] [--vuelo]
 
 Las ZONAS DE SALTO del Firebird (rama kitt-sal, 2026-12-07; DESVIACION pedida, docs/PARIDAD.md "Turbo boost: el salto del
 Firebird"). El coche solo puede saltar si TODO el vuelo cabe en un intervalo de la pista de esta tabla (demo/main.c
@@ -40,6 +40,8 @@ el principio del fichero, u16 intervalos; 0: sin zonas); despues, por etapa, sus
 metro desde el principio de la etapa, de menor a mayor). Menos de 2 KB: entero en la RAM de arranque. Sin el fichero no
 hay salto.
 
+--vuelo: en vez de SALTO.DAT escribe VUELO.DAT, el perfil de altura libre del vuelo largo del DeLorean (Hover
+Conversion: ver VUELO_TOPE mas abajo y docs/DELOREAN.md); SALTO.DAT no cambia.
 --informe: no escribe; lista por etapa los metros de zona / totales, lo que quita cada regla y los obstaculos altos.
 --png DIR: ademas NN_ZONA_salto.png por etapa: la ruta enderezada (s a lo largo, 1 px = 1 m en tramos de 1 km; el lado a
 lo ancho, 4 px = 1 m) con la calzada, la curvatura, los techos, cada obstaculo (su alto en color) y las zonas en verde.
@@ -183,6 +185,80 @@ def cabe(z, s, d):
     return any(s0 <= s and s + d <= s1 for s0, s1 in z)
 
 
+# ---------------------------------------------------------------- el perfil de altura libre del vuelo del DeLorean
+# VUELO.DAT ('VLO1'; DeLorean, docs/DELOREAN.md "Hover Conversion"): por etapa, la altura libre sobre la calzada en cada
+# tramo donde hay algo por encima mas bajo que VUELO_TOPE m (puentes, porticos, senales, copas, tuneles). Donde no hay
+# tramo, libre >= VUELO_TOPE. u32 n (entradas del indice: SEG00..SEGn-1), f32 VUELO_TOPE, f32 PASO; n entradas de 4
+# bytes (u16 desplazamiento / 2 desde el principio del fichero, u16 tramos; 0: sin tramos) y, por etapa, sus tramos de
+# 4 bytes: u16 primer punto (de PASO m), u8 puntos - 1, u8 altura libre en decimetros (la menor del tramo). Entero en la
+# RAM de arranque (unos KB): demo/main.c boost_libre.
+VUELO_TOPE = 12.0                    # m: lo que este mas alto no limita el vuelo (la cima mas alta + coche + holgura: 6,9)
+VUELO_MARGEN = 8.0                   # m antes y despues de cada obstaculo (el coche mide 4,5 m y avanza 2 m por paso)
+VUELO_SALTO = 0.5                    # m: las alturas se redondean hacia abajo a multiplos de esto (menos tramos)
+VUELO_BORDE = 2.0                    # m: en el vuelo largo el centro del coche va a esto del borde de la calzada o mas
+                                     # (demo/main.c BOOST_HOVER_BORDE); su costado, a 1,0 m: lo que haya encima de esa
+                                     # franja de 1,0 m junto al borde (farolas, ramas) no limita la altura
+
+
+def perfil(m):
+    """altura libre (m) en cada punto de la ruta de la etapa m: lo mas bajo de lo que hay sobre la calzada (menos
+    VUELO_BORDE - 1 m de cada lado) entre ALTO_MIN y VUELO_TOPE m, y de cualquier techo sobre el centro y a +-2,2 m; ensanchado
+    VUELO_MARGEN m a lo largo; inf donde no hay nada"""
+    R = m.ruta; C = calzada(R)
+    alto, _, _, techo = obstaculos(m, C, VUELO_TOPE, -(VUELO_BORDE - 1.0))
+    li = np.minimum(alto, techo.min(1))
+    w = int(np.ceil(VUELO_MARGEN / PASO)); n = len(li); out = li.copy()
+    for d in range(1, w + 1):
+        out[:n - d] = np.minimum(out[:n - d], li[d:]); out[d:] = np.minimum(out[d:], li[:n - d])
+    return out
+
+
+def tramos_libre(li):
+    """[(i0, i1, dm)]: tramos seguidos de puntos con la misma altura libre (redondeada hacia abajo a VUELO_SALTO) por
+    debajo de VUELO_TOPE; de 256 puntos como mucho"""
+    q = np.where(np.isfinite(li) & (li < VUELO_TOPE), np.floor(np.minimum(li, VUELO_TOPE) / VUELO_SALTO) * VUELO_SALTO, -1.0)
+    res = []; i = 0; n = len(q)
+    while i < n:
+        if q[i] < 0: i += 1; continue
+        j = i
+        while j + 1 < n and q[j + 1] == q[i] and j + 1 - i < 256: j += 1
+        res.append((i, j, int(round(q[i] * 10)))); i = j + 1
+    return res
+
+
+def empaqueta_vuelo(perfiles):
+    """VUELO.DAT con {seg: [(i0, i1, dm)]}"""
+    n = max(perfiles) + 1 if perfiles else 0
+    ind = bytearray(4 * n); cuerpo = b''; base = 16 + 4 * n
+    for seg in range(n):
+        t = perfiles.get(seg) or []
+        if not t: continue
+        assert len(t) < 65536 and (base + len(cuerpo)) % 2 == 0
+        struct.pack_into('<2H', ind, 4 * seg, (base + len(cuerpo)) // 2, len(t))
+        for i0, i1, dm in t:
+            assert 0 <= i0 <= i1 < 65536 and i1 - i0 < 256 and 0 <= dm < 256
+            cuerpo += struct.pack('<H2B', i0, i1 - i0, dm)
+    return b'VLO1' + struct.pack('<I2f', n, VUELO_TOPE, PASO) + bytes(ind) + cuerpo
+
+
+def desempaqueta_vuelo(b):
+    """lo contrario de empaqueta_vuelo: (tope, paso, {seg: [(i0, i1, dm)]})"""
+    assert b[:4] == b'VLO1'
+    n, tope, paso = struct.unpack_from('<I2f', b, 4); t = {}
+    for seg in range(n):
+        o, c = struct.unpack_from('<2H', b, 16 + 4 * seg)
+        if o: t[seg] = [(i0, i0 + k, dm) for i0, k, dm in (struct.unpack_from('<H2B', b, 2 * o + 4 * i) for i in range(c))]
+    return tope, paso, t
+
+
+def libre_en(t, s, tope=VUELO_TOPE, paso=PASO):
+    """como demo/main.c boost_libre: la altura libre en s (m desde el principio de la etapa)"""
+    i = int(s / paso)
+    for i0, i1, dm in t:
+        if i0 <= i <= i1: return dm / 10.0
+    return tope
+
+
 # ---------------------------------------------------------------- la geometria de la etapa
 def altura_perfil(A, x):
     """la calzada en el desvio x (vector) de los puntos de ruta A (n, PR): el perfil de NPERF alturas de -iz-2 a dr+2"""
@@ -242,7 +318,7 @@ def muestras_tri(m, paso=PASO_TRI, cerca=None):
     return np.concatenate(S), np.concatenate(L)
 
 
-def obstaculos(m, C, libre=LIBRE):
+def obstaculos(m, C, libre=LIBRE, margen=MARGEN_X):
     """lo que pasa sobre la calzada C entre ALTO_MIN y libre m: por punto de la ruta, el alto mas bajo (inf: nada), el
     lado de ese punto y su lista; y el alto mas bajo de CUALQUIER techo hasta TECHO_MAX m en el centro y a +-2,2 m (n, 3)"""
     from scipy.spatial import cKDTree
@@ -271,7 +347,7 @@ def obstaculos(m, C, libre=LIBRE):
         if not v.any(): continue
         ii = ii[v]; x = x[v]
         h = S[ii, 1] - altura_perfil(np.repeat(R[i:i + 1], len(ii), 0), x)
-        o = (x >= C[i, 0] - MARGEN_X) & (x <= C[i, 1] + MARGEN_X) & (h >= ALTO_MIN) & (h <= libre)
+        o = (x >= C[i, 0] - margen) & (x <= C[i, 1] + margen) & (h >= ALTO_MIN) & (h <= libre)
         if o.any():
             j = int(np.argmin(np.where(o, h, np.inf))); alto[i] = h[j]; lado[i] = x[j]; lista[i] = int(L[ii[j]])
         for q, xc in enumerate((-2.2, 0.0, 2.2)):
@@ -372,14 +448,43 @@ def _una(arg):
     return seg, z, '\n'.join(t), mz, largo
 
 
+def _una_vuelo(arg):
+    """el perfil de una etapa (para --jobs): (seg, tramos, texto)"""
+    datos, seg, nombre = arg
+    import sombra_ruta as sr
+    fich = 'SEG%02d.DAT' % seg
+    if not os.path.exists(os.path.join(datos, fich)): return seg, None, '%s: no esta' % fich
+    m = sr.lee_ord7(datos, fich); li = perfil(m); t = tramos_libre(li)
+    bajo = float(np.min(li)) if np.isfinite(li).any() else float('inf')
+    return seg, t, 'SEG%02d %s: %d tramos, %.0f m con algo encima por debajo de %.0f m, lo mas bajo a %.1f m' % (
+        seg, nombre, len(t), PASO * sum(b - a + 1 for a, b, _ in t), VUELO_TOPE, bajo)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('datos'); ap.add_argument('salida')
     ap.add_argument('--segs', default=None); ap.add_argument('--informe', action='store_true'); ap.add_argument('--png', default=None)
     ap.add_argument('--libre', type=float, default=LIBRE); ap.add_argument('--jobs', type=int, default=1)
+    ap.add_argument('--vuelo', action='store_true')
     a = ap.parse_args()
     nombres = segs_zonas(a.datos)
     segs = [int(x) for x in a.segs.split(',')] if a.segs else list(SEGS_OUTRUN)
+    if a.vuelo:
+        args = [(a.datos, seg, nombres.get(seg, 'SEG')) for seg in segs]
+        if a.jobs > 1:
+            import multiprocessing as mp
+            with mp.Pool(a.jobs) as pool: res = pool.map(_una_vuelo, args, 1)
+        else: res = [_una_vuelo(x) for x in args]
+        perfiles = {}
+        for seg, t, texto in res:
+            print(texto)
+            if t is not None: perfiles[seg] = t
+        os.makedirs(a.salida, exist_ok=True)
+        b = empaqueta_vuelo(perfiles); ruta = os.path.join(a.salida, 'VUELO.DAT')
+        if os.path.islink(ruta): os.unlink(ruta)
+        with open(ruta, 'wb') as f: f.write(b)
+        print('VUELO.DAT: %d bytes, %d etapas, %d tramos' % (len(b), len(perfiles), sum(len(t) for t in perfiles.values())))
+        return
     zonas = {}; tot = [0.0, 0.0]
     if a.png: os.makedirs(a.png, exist_ok=True)
     args = [(a.datos, seg, a.libre, a.informe, a.png, nombres.get(seg, 'SEG')) for seg in segs]

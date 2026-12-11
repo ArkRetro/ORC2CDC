@@ -102,6 +102,7 @@ def build(model,pivots,ratio):
         back=np.array([a,b,c,d])-[0,0,deep]
         quad([a,b,c,d],0xffffffff if rect else color,piece,rect)
         for i,tone in enumerate((1.17,.77,.57,.84)):
+            if i==2 and piece==CABIN: continue      # (la cara de abajo: desde el ojo, a la altura de la cabeza, no se ve)
             j=(i+1)%4
             rgb=[min(255,int(((color>>shift)&255)*tone)) for shift in (16,8,0)]
             quad([[a,b,c,d][i],back[i],back[j],[a,b,c,d][j]],0xff000000|(rgb[0]<<16)|(rgb[1]<<8)|rgb[2],piece)
@@ -183,8 +184,28 @@ def build(model,pivots,ratio):
         x=.018+.017*j
         color=0xff52de83 if j<6 else (0xffffac37 if j==6 else 0xff8fdcff)
         lamp=[(x,.477,-.477),(x+.012,.477,-.477),(x+.012,.467,-.472),(x,.467,-.472)]
-        native._cuad(model,0,-1,lamp,0xff342f29,pieza=CABIN,
-                     kit=([120+j]*4,[255]*4,color,0xff342f29))
+        # Apagados (barra vacía) quedan a media luz: en carrera los testigos siempre están vivos.
+        apagado=0xff000000|((color>>2)&0x3f3f3f)+0x1a1a1a
+        native._cuad(model,0,-1,lamp,apagado,pieza=CABIN,
+                     kit=([120+j]*4,[255]*4,color,apagado))
+    # Fila de pilotos que parpadean sobre los circuitos temporales (canales 96..101, siempre en carrera).
+    for j,color in enumerate((0xffff4a30,0xff5cf070,0xffffb040,0xffff4a30,0xff5cf070,0xffffb040)):
+        x=-.110+.045*j
+        lamp=[(x,.676,-.493),(x+.026,.676,-.493),(x+.026,.664,-.488),(x,.664,-.488)]
+        native._cuad(model,0,-1,lamp,0xff2a2522,pieza=CABIN,kit=([96+j]*4,[255]*4,color,0xff2a2522))
+    # Testigo de freno delante del conductor (desde la vista 1 no se ve la zaga): rojo con el freno (grupo G_FRENO).
+    housing(-.40,-.29,.752,.776,-.545,.012,0xff2b2422,tilt=.004)
+    native._cuad(model,0,-1,[(-.392,.773,-.5495),(-.298,.773,-.5495),(-.298,.756,-.5455),(-.392,.756,-.5455)],
+                 0xffff2a18,pieza=CABIN,grupo=native.G_FRENO)
+    # Suelo, túnel, reposapiés y pedales: desde el ojo de la vista 1 ya no se ve la carretera bajo el salpicadero.
+    suelo=0xff262725
+    for x0,x1 in ((-.70,-.09),(.09,.70)):
+        quad([(x0,.205,-.66),(x1,.205,-.66),(x1,.33,-.88),(x0,.33,-.88)],suelo)       # reposapiés inclinado
+        quad([(x0,.33,-.88),(x1,.33,-.88),(x1,.47,-.86),(x0,.47,-.86)],0xff1e1f1d)   # mamparo bajo el salpicadero
+        quad([(x0,.445,-.86),(x1,.445,-.86),(x1,.445,-.62),(x0,.445,-.62)],0xff2c2d2a)   # (bajos del salpicadero)
+    housing(-.09,.09,.205,.36,-.10,.78,0xff30312e,tilt=0)            # el túnel central
+    for x in (-.47,-.38,-.29):                                       # pedales
+        housing(x,x+.055,.25,.32,-.70,.02,0xff3a3b38,tilt=.03)
     # Pilotos de servicio en el lateral del teclado, visibles también en carretera.
     for j,color in enumerate((0xfffcab3d,0xff8aea6d,0xfff55b3d)):
         y=.446-j*.019
@@ -211,6 +232,12 @@ def build(model,pivots,ratio):
               (sign*.158,.009,-.002),(sign*.049,-.031,.006)],0xff464845,WHEEL)
     quad([(-.028,-.028,.007),(.028,-.028,.007),(.015,-.156,.035),(-.015,-.156,.035)],0xff414440,WHEEL)
     housing(-.065,.065,-.038,.037,.020,.032,0xff474946,tilt=.008,piece=WHEEL)
+    # Antebrazos (manga oscura) y manos del piloto a las diez y diez (pieza 1: giran con el volante; solo en la
+    # vista 1). Desde el ojo se ven las manos en el aro y la manga bajando hacia las esquinas de abajo.
+    for sign in (-1,1):
+        hx,hy=sign*.135,.093
+        tube([(hx,hy-.01,.015),(sign*.19,-.02,.17),(sign*.24,-.14,.34)],.036,0xff3e4552,WHEEL,6)
+        housing(hx-.03,hx+.03,hy-.035,hy+.03,.032,.05,0xffc4977a,tilt=0,piece=WHEEL)
     for x,col in ((-.037,0xff37986c),(.010,0xffb8372c),(.036,0xffbd3c31)):
         housing(x-.006,x+.006,-.002,.016,.026,.008,col,tilt=.002,piece=WHEEL)
 

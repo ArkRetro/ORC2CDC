@@ -116,6 +116,21 @@ class SaltoZonas(unittest.TestCase):
         self.assertAlmostEqual(sz.LIBRE, 4.41 + 0.80 + 1.27 + 0.6, places=2)
         z, info = sz.etapa(self.m, 5.0); self.assertTrue(sz.cabe(z, 302, 0)); self.assertFalse(sz.cabe(z, 500, 0))
 
+    def test_perfil_vuelo(self):
+        """VUELO.DAT (el vuelo largo del DeLorean): la altura libre sobre la calzada, ensanchada VUELO_MARGEN m, redondeada
+        hacia abajo a VUELO_SALTO; el resplandor no cuenta y lo de mas de VUELO_TOPE m tampoco; el fichero se lee igual"""
+        li = sz.perfil(self.m); t = sz.tramos_libre(li)
+        self.assertAlmostEqual(sz.libre_en(t, 302), 5.5, delta=0.01)            # la viga
+        self.assertAlmostEqual(sz.libre_en(t, 302 - sz.VUELO_MARGEN), 5.5, delta=0.01)
+        self.assertEqual(sz.libre_en(t, 302 - sz.VUELO_MARGEN - 12), sz.VUELO_TOPE)
+        self.assertAlmostEqual(sz.libre_en(t, 1004), 9.0, delta=0.01)           # el puente, mas bajo que el tope
+        self.assertEqual(sz.libre_en(t, 450), sz.VUELO_TOPE)                    # el resplandor
+        self.assertAlmostEqual(sz.libre_en(t, 500), 5.0, delta=0.01)            # la senal
+        self.assertEqual(sz.libre_en(t, 1200), sz.VUELO_TOPE)                   # el techo del tunel, a 12 m: no limita
+        dat = sz.empaqueta_vuelo({3: t}); tope, paso, d = sz.desempaqueta_vuelo(dat)
+        self.assertEqual(d, {3: t}); self.assertEqual((tope, paso), (sz.VUELO_TOPE, sz.PASO)); self.assertEqual(dat, sz.empaqueta_vuelo({3: t}))
+        for i0, i1, dm in t: self.assertTrue(0 <= i1 - i0 < 256 and dm % 5 == 0)
+
     def test_datos(self):
         D = os.environ.get('OR2_SALTO')
         if not D: self.skipTest('sin OR2_SALTO (datos del juego)')

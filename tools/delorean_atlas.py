@@ -70,7 +70,7 @@ def bake(model, index, vertices, faces, tile):
     centers = tri.mean(axis=1)
     # Muestrear normales y profundidad del original antes de reducir. Los seis
     # gráficos se limitan a una pieza para evitar transferir el color entre piezas.
-    paint = np.full((len(faces), 3), [158,159,158], dtype=float)
+    paint = np.full((len(faces), 3), [128,130,130], dtype=float)   # acero gris medio (fotos 05 y 10)
     if index == 0:
         x, y, z = centers.T
         ax = abs(x)
@@ -109,7 +109,7 @@ def bake(model, index, vertices, faces, tile):
             shell=flank & (yp>.32)
             # Reflejo amplio del panel. Conservar el contraste de la canaleta
             # y de la moldura lateral debajo de la línea de cintura.
-            finish=164+22*np.clip((yp-.5)/.28,-1,1)
+            finish=134+18*np.clip((yp-.5)/.28,-1,1)
             relief=np.clip(z-gaussian_filter(z,3),-.028,.028)*700
             rgb[shell]=(finish+relief)[shell,None]*[.994,1.,1.]
             tubing=flank & (arch>.35)&(arch<.392)&(yp>.34)

@@ -26,6 +26,7 @@ import delorean_panels
 import delorean_shell
 import delorean_atlas
 import delorean_exterior as exterior
+import delorean_luces as luces
 import conv_coche
 import conv_stl_coche as native
 import stl_malla as mesh
@@ -38,8 +39,9 @@ BUJES = {5: 3, 6: 4, 19: 21, 20: 22}
 BUDGET = [1750, 900, 280, 280, 280, 80, 80, 40, 150, 500, 60, 100,
           140, 50, 80, 80, 32, 100, 280, 80, 80, 280, 280]
 MAX_TIRA = 256          # la demo no dibuja más de 256 vértices por tira
-MALLAS = (900, 1000)    # mallas como mucho: ligero (carrera) y normal (menú)
-LIGERO = 0.5            # fracción del presupuesto de triángulos en el ligero
+ACERO = 0xff6c6f72      # la pintura del acero (CEX2 ranura 0): gris medio
+MALLAS = (960, 1080)    # mallas como mucho: ligero (carrera) y normal (menú); cada unión cuesta 2 vértices
+LIGERO = 0.45           # fracción del presupuesto de triángulos en el ligero
 SOURCE_HASH = '305382c6c37998a7c70624bb3a3e4ed30c52fdfafab8e27672213dfdf407da7d'
 
 
@@ -159,6 +161,7 @@ def export(source, donor, ratio):
     import fast_simplification
     model = native.Sal()
     environment = exterior.satin_map(model)
+    luz = luces.textura(model)
     pivots = np.zeros_like(donor['pz'])
     body, wheels = [], []
     for i, (vertices, faces) in enumerate(source):
@@ -181,7 +184,7 @@ def export(source, donor, ratio):
             piece = WHEELS[i]
             pivots[piece, :3] = pivots[piece - 4, :3] = center
             wheels.append((*center, (high[1]-low[1])/2, (high[0]-low[0])/2))
-            exterior.road_wheel(model,v,f,center,piece,ratio)
+            exterior.road_wheel(model,v,f,center,piece,ratio,luz if ratio < 1 else None)
             continue
         if i in BUJES:
             # La parte exterior del buje acompaña al portamangueta al plegarse.
@@ -207,7 +210,9 @@ def export(source, donor, ratio):
             v, f = reduce_rear(v, f, ratio)
             exterior.engine_deck(model, original_v, original_f, ratio)
             exterior.reactor(model, original_v, original_f, ratio)
-            exterior.rear_lights(model, original_v, original_f, v, f)
+            tiras = exterior.rear_lights(model, original_v, original_f, v, f)
+            if ratio < 1:                       # (freno y noche: solo en carrera; el normal es el del menú)
+                luces.pilotos(model, luz, tiras)
         elif i in (1, 2, 18):
             v, f = delorean_shell.shell(v, f)
             v, f = fast_simplification.simplify(v, f, target_count=target)
@@ -216,7 +221,7 @@ def export(source, donor, ratio):
         if i != 0 and len(f) > 2 * target:
             v, f, _ = mesh.simplifica(v, f, np.zeros(len(f), int), target)
         if i == 1:
-            exterior.front_panel(model,nose,nose_faces,v,f)
+            luces.faros(model, luz, exterior.front_panel(model,nose,nose_faces,v,f))
         piece = 0
         body.append((v, f))
         if i in (2,18):
@@ -248,7 +253,7 @@ def export(source, donor, ratio):
             group = f[groups == key]
             triangles, mapping, normals = mesh.normales(v, group, np.zeros(len(group), int))
             luminance = np.clip(.62 + .38 * (normals @ native.LUZ), .25, 1)
-            shade = np.rint(luminance * [145, 190, 43, 170, 105][mat]).astype('uint32')
+            shade = np.rint(luminance * [124, 190, 43, 150, 105][mat]).astype('uint32')
             colors = 0xff000000 | shade * 0x010101
             for strip in mesh.tiras(triangles):
                 points = v[mapping[strip]]
@@ -263,6 +268,11 @@ def export(source, donor, ratio):
     delorean_panels.emit(model, environment, ratio)
     delorean_panels.finish(model, environment)
     exterior.rear_ducts(model)
+    if ratio < 1:                           # (los brillos del vuelo: solo en carrera)
+        luces.tiras_bajos(model, luz)
+    # El conducto plateado de la cubierta al paso de rueda trasero (fotos 04, 05, 10), por fuera del costado.
+    luces.conducto(model, luz if ratio < 1 else None, [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46),
+                                (.94, .42, 1.58), (.90, .28, 1.60)], .045, 6 if ratio == 1 else 5)
     exterior.windshield(model)
     delorean_cabina.build(model,pivots,ratio)
     plate(model)
@@ -276,11 +286,14 @@ def export(source, donor, ratio):
     ghosts = native.volumenes(bv, wheels, F=bf, solape=0)
     head = struct.pack('<I6f', *donor['ani'])
     ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
-    rotulo = model.textura_rgba('boost', native.rotulo_boost(), 2, 2)
+    # El rótulo del HUD del vuelo largo (pedido: "no debe poner turbo boost debe poner Hover Conversión"), 256x16.
+    rotulo = model.textura_rgba('boost', native.rotulo_boost(256, 16, 'HOVER CONVERSION'), 2, 2)
     banderas = (native.KIT_VOLANTE | native.KIT_COLOR_FIJO | native.KIT_META_SENTADOS
                 | native.KIT_SALTO | native.KIT_DELOREAN)
-    data, stats = model.bytes([[0xffaaaaaa] * 8], conv_coche.bloque_svl(shadows), ani,
-                              conv_coche.fantasma(ghosts)[0], kit_ban=banderas, brillo=.75, f0=.6,
+    # Acero inoxidable cepillado gris medio (fotos 05, 06 y 10): pintura de la ranura 0 de CEX2 y reflejo más suave
+    # que el de los Ferrari (antes 0xaaaaaa, 0,75 y 0,6: casi blanco en la selección).
+    data, stats = model.bytes([[ACERO] * 8], conv_coche.bloque_svl(shadows), ani,
+                              conv_coche.fantasma(ghosts)[0], kit_ban=banderas, brillo=.58, f0=.40,
                               cola={"asiento": delorean_cabina.ASIENTO, "animacion": 15,
                                     "rotulo": rotulo, "alto": alto(model)})
     return data, stats

@@ -25,9 +25,10 @@ no cambian.
     python3 -I tools/menu_coche.py <datos de antes>/MENU.DAT <salida> --ficha 10 --nombre "DELOREAN DMC-12" --lista DELOREAN --color-fijo
     python3 -I tools/salon_coche.py <datos de antes>/SALON.DAT <salida> --viejo "328 GTS" --nombre "DELOREAN DMC-12" --lista DELOREAN --menu <salida>/MENU.DAT --sin-colores
     python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT
+    python3 -I tools/salto_zonas.py <datos> <salida> --vuelo --jobs 4      # VUELO.DAT (ronda 2)
     python3 -I tools/validate_delorean.py <salida>/COCHE10.DAT <salida>/COCHE10L.DAT
 
-Los cinco ficheros de `<salida>` sustituyen a los del Mod. PARAM.DAT solo cambia el ojo de la vista interior del modelo
+Los seis ficheros de `<salida>` sustituyen a los del Mod (VUELO.DAT es nuevo). PARAM.DAT solo cambia el ojo de la vista interior del modelo
 11 (tabla CAM1: -0,34 / 0,88 / 0,17 m; el del 328 GTS, -0,353 / 0,95 / -0,35, deja el salpicadero del DeLorean fuera
 del encuadre). El donante NO puede ser la carpeta ya sustituida. El conversor
 comprueba el SHA-256 del STL (los 23 componentes y sus presupuestos son de ese ensamblaje). Diagnóstico sin emulador:
@@ -53,8 +54,10 @@ Techo fijado: ligero (carrera) <= 8000 vértices, <= 900 mallas y <= 420 KB; nor
 |---|---:|---:|---:|---:|---:|
 | DeLorean normal (antes de esta revisión) | 662304 | 1516 | 14693 | 491712 (97 %) | 229376 |
 | DeLorean ligero (antes) | 587840 | 1264 | 11978 | 406400 | 229376 |
-| **DeLorean normal** | 399904 | 1000 | 10329 | 351136 (69 %) | 90112 |
-| **DeLorean ligero** | 337536 | 900 | 7972 | 279328 (55 %) | 90112 |
+| DeLorean normal (ronda 1) | 399904 | 1000 | 10329 | 351136 (69 %) | 90112 |
+| DeLorean ligero (ronda 1) | 337536 | 900 | 7972 | 279328 (55 %) | 90112 |
+| **DeLorean normal (ronda 2)** | 407520 | 1080 | 10361 | 354628 (70 %) | 94336 |
+| **DeLorean ligero (ronda 2)** | 352416 | 960 | 8325 | 291380 (57 %) | 94336 |
 | 328 GTS (la ficha 10 de antes) normal / ligero | 578976 / 477728 | 1726 / 1761 | 13005 / 9318 | | 156928 / 148224 |
 | F40 normal / ligero | 617632 / 538528 | 1727 / 1830 | 13331 / 10304 | | |
 | Firebird normal / ligero | 468672 / 404256 | 1083 / 932 | 10019 / 7964 | | 135552 |
@@ -80,6 +83,23 @@ Bloque fijo = bytes - texturas + 4 x vértices (demo/main.c: los colores por vé
   puertas 2 x 4 KB, calandra 4 KB, pilotos 8 KB, matrícula 128x32 8 KB, acero satinado de reserva 32x32 2 KB (en carrera
   manda el mapa de entorno de la etapa) y el rótulo TURBO BOOST 4 KB.
 
+Ronda 2: el ligero pasa de 8000 en unos 330 vértices, los de la vista 1 que se pidieron (antebrazos y manos 2 x ~45,
+suelo, reposapiés, mamparo, túnel y pedales ~150, testigo de freno y fila de pilotos ~40) y los brillos del vuelo
+(tiras, impulsores, halos del conducto: ~300, a cambio de 0,45 del presupuesto de triángulos del STL en vez de 0,5 y
+1080 / 960 mallas en vez de 1000 / 900: cada unión de tiras cuesta dos vértices). Texturas 92 KB: + el rótulo HOVER
+CONVERSION de 256x16 (8 KB, antes 4) y la luz aditiva de 8x8.
+
+## Color y forma (ronda 2)
+
+Fotos del usuario (01-12, solo mirando): acero inoxidable cepillado gris medio, no blanco. Pintura CEX2 0x6C6F72 (antes
+0xAAAAAA), reflejo x 0,58 con Fresnel desde 0,40 (antes 0,75 y 0,60), especular de los paneles 0xB4B6B8 (antes
+0xCECECE), atlas de carrocería y mapa de reserva un 20 % más oscuros. La banda negra (paragolpes trasero, faldones,
+moldura a media puerta y estribo) ya estaba en geometría y textura. Nuevo: el conducto plateado que baja de la cubierta
+al paso de rueda trasero (fotos 04, 05, 10: tubo de 5-6 lados por lado) y las llantas de turbina (26 radios finos algo
+curvados, aro pulido, buje con cuatro tuercas y tapacubos claro) dibujadas en la textura de la rueda sobre el
+neumático negro. La silueta (cuña, capó, parabrisas, techo, pasos de rueda concéntricos) es la del STL a escala 1 y los
+paneles por secciones de la ronda 1: superpuesta a 05 y 10 casa; no se ha tocado.
+
 ## Integración (paridad con el Firebird)
 
 - KIT1: banderas 2 (volante en la vista 1), 4 (color fijo), 8 (sentados en meta), 16 (turbo boost), 64 (DeLorean). La
@@ -92,37 +112,56 @@ Bloque fijo = bytes - texturas + 4 x vértices (demo/main.c: los colores por vé
 - Ruedas con pivotes ANI1 propios (giro, dirección, suspensión), pilotos de freno y de noche, faros, sombra (SVL1 y
   plana), fantasma (GHO1) y matrícula BLOSTETIME (128x32, legible en la cámara de persecución).
 
-## Turbo boost: el crucero solo si la zona da para él
+## Hover Conversion: el vuelo largo (ronda 2, 2026-12-10; DESVIACION pedida)
 
-El DeLorean hereda el salto del Firebird (bandera 16, modo OutRun) con 1 s de vuelo nivelado en la cima y las ruedas
-que se pliegan (rama feature/retrocars-delorean). SALTO.DAT exige que todo el vuelo quepa en una recta: a 220 km/h el
-Firebird pide 176,7 m de zona y con el crucero 274,0 m. Por etapa, metros desde los que se puede despegar a 220 km/h
-(cima 4,00 m):
+Pedido del usuario (ronda 2): "las normas de vuelo del delorean son diferentes al de firebird, 1 se carga la barra con
+derrape y rebufo, 2 no debe poner turbo boost debe poner Hover Conversión, 3 el vehículo volará con las ruedas en
+horizontal durante 20 segundos y luego aterriza volviendo las ruedas a su posición correcta". Sustituye al crucero de
+1 s de la ronda 1. Solo con KIT_DELOREAN; el Firebird sigue con su salto (bst.hover = 0: las mismas cuentas que antes;
+las pruebas de anfitrión de su ley no cambian).
 
-| etapa | zona | Firebird | con crucero | | etapa | zona | Firebird | con crucero |
-|---|---:|---:|---:|---|---|---:|---:|---:|
-| PALM | 600 | 247 | 150 | | RUIN | 692 | 375 | 278 |
-| LAKE | 2948 | 2105 | 1738 | | CAPE | 264 | 0 | 0 |
-| INDU | 2672 | 1087 | 524 | | IMPE | 620 | 90 | 0 |
-| ALPI | 1376 | 316 | 10 | | BEAC | 1168 | 502 | 266 |
-| SNOW | 1420 | 518 | 270 | | SEQU | 460 | 171 | 74 |
-| CLOU | 1476 | 635 | 440 | | NIAG | 1956 | 973 | 558 |
-| CAST | 2112 | 1057 | 754 | | LASV | 2044 | 1053 | 568 |
-| GHOS | 544 | 0 | 0 | | ALAS | 1000 | 407 | 212 |
-| FORE | 212 | 35 | 0 | | GRAN | 1128 | 421 | 162 |
-| DESE | 1424 | 370 | 190 | | SANF | 1932 | 1283 | 1130 |
-| TULI | 1380 | 642 | 444 | | AMAZ | 308 | 7 | 0 |
-| METR | 616 | 151 | 26 | | MACH | 1008 | 359 | 164 |
-| YOSE | 1940 | 941 | 534 | | MAYA | 360 | 0 | 0 |
-| NEWY | 976 | 170 | 54 | | PRIN | 804 | 183 | 50 |
-| FLOR | 944 | 226 | 18 | | EAST | 964 | 251 | 90 |
+- **Barra**: la del Firebird (derrape) más el rebufo del HUD (el de 7D30A4: fis.rebufo > 0,18 y deriva pequeña) a
+  1 / 10 s (`boost_carga_rebufo`, BOOST_T_REBUFO): llena con 10 s de rebufo; se suman.
+- **Rótulo**: "HOVER CONVERSION" (textura del coche, kit.rot, 256 x 16 ARGB4444, 8 KB), con la estética del de TURBO BOOST.
+- **Permiso** (`boost_motivo_hover`): modo OutRun, barra llena, 100 km/h o más, sin choque ni recuperación, sobre la
+  calzada y derecho (como el Firebird), no en un túnel, nada por encima más bajo que la altura de vuelo en los próximos
+  v x 2 s (VUELO.DAT) y sitio hasta la unión para subir, volar algo y bajar (v x 4 s).
+- **Vuelo** (fase 4, `boost_hover_paso` en comun/boost.c): velocidad constante = la del despegue (como el Firebird); el
+  coche sigue la carretera (rumbo de la ruta, también en curva: `boost_vuela`) y el volante lo mueve de lado dentro del
+  pasillo = la calzada de cada punto menos BOOST_HOVER_BORDE (2 m) por lado, recalculado en cada paso; sin muros ni
+  derrape. Altura objetivo = min(cima, libre - alto del coche - 0,30), con libre = lo más bajo de VUELO.DAT en los
+  próximos v x 1,5 s (para bajar ANTES del obstáculo), subida y bajada a 4 m/s como mucho, 0,35 m como poco. 20 s de
+  despegar a tocar.
+- **Ruedas**: se pliegan a horizontal en 0,7 s al despegar (la cara de fuera hacia abajo, con el resplandor del
+  impulsor) y se despliegan durante la bajada: el despliegue empieza a 2,8 m y la altura no baja de pliegue x 2,8 m,
+  así que tocan verticales. Tras un golpe en el aire se despliegan en 0,35 s mientras cae.
+- **Uniones, meta y tiempo**: VUELO.DAT solo tiene las etapas; en las uniones (bifurcación, checkpoint, meta) hay
+  objetos a 1-2 m sobre la calzada de cada rama (BK00: 1,0-2,0 m; tools/salto_zonas.py `perfil` sobre BK00.DAT) y
+  la rama aún no está decidida. Por eso el vuelo **aterriza antes de la unión** (empieza a bajar a v x (h / 4 + 0,5) m
+  de ella, 20 m antes) y no cruza checkpoints ni bifurcaciones en el aire: es lo más robusto (lo pedido era cruzarlas
+  volando; no se hace por lo de arriba). La meta es el principio de la unión final: aterriza antes de la meta. Con el
+  tiempo a cero en el aire empieza a bajar y el fin se declara al tocar (como el Firebird).
+- **Tráfico**: el de la ronda anterior. Por encima del techo pasa limpio; con la altura limitada (puente bajo) y un
+  autobús debajo, golpe normal y caída (fase 2); al aterrizar sobre un vehículo, el apoyo en su techo.
+- **Aterrizaje**: `boost_aterriza` de la 2.15.23 (chispas, cámara, suspensión, golpe). La cámara sigue la altura como
+  en el salto.
+- **VUELO.DAT** (`python3 -I tools/salto_zonas.py <datos> <salida> --vuelo --jobs 4`, 1,5 min): 'VLO1', por etapa los
+  tramos (u16 primer punto de 4 m, u8 puntos - 1, u8 decímetros) con algo encima por debajo de 12 m sobre la calzada
+  menos 1 m por lado (lo de la franja de 1 m junto al borde no limita: farolas y ramas; el coche va a 2 m del borde),
+  ensanchados 8 m y redondeados hacia abajo a 0,5 m. 5292 bytes, 30 etapas, 1285 tramos, entero en la RAM de arranque.
+  SALTO.DAT (el Firebird) no cambia.
 
-Total: 14574 m con la ley del Firebird y 8702 m (60 %) con el crucero; en ALPI, FORE, IMPE, AMAZ, METR y FLOR casi
-nada. Solución (la más simple y segura): `boost_motivo` prueba primero la ley con crucero (zona, pasillo y reserva con
-el vuelo de T + 1 s) y, si no da, la del Firebird (`boost_ley`); el salto que sale lleva la ley con que se dio el
-permiso (`bst.crucero` 1 o 0) y el registro dice "BOOST: crucero si/no". Así el DeLorean nunca salta en menos sitios que
-el Firebird y en las rectas largas hace el crucero. El aterrizaje (chispas, golpe de cámara y de suspensión de la Rev
-2.15.23) es el mismo `boost_aterriza`. Sin acelerón (bandera 32): no se ha pedido para este coche.
+## Luces (ronda 2)
+
+Todo aditivo (textura blanca de 8x8 con mezcla aditiva), en el ligero (el de carrera):
+- Pilotos traseros: freno (G_FRENO, rojo vivo) y noche (G_NOCHE, rojo tenue) sobre las celdas rojas; faros (G_FARO)
+  sobre los cuatro cuadrados de la calandra.
+- Testigo de freno en el salpicadero delante del conductor (G_FRENO, pieza 13): desde la vista 1 no se ve la zaga.
+- Vuelo (canal KIT1 127 = el pliegue de las ruedas): tiras cian bajo los estribos y los paragolpes, el halo cian del
+  conducto lateral y el impulsor de cada rueda (disco y aro que se apaga hacia fuera; gira con la rueda plegada).
+- De noche o en túnel (grupo 8): el halo azul tenue del conducto lateral (foto 04).
+- Interior: los seis testigos de energía (120-125) a media luz con la barra vacía y enteros con ella llena; una fila de
+  seis pilotos que parpadean (96-101) sobre los circuitos temporales, siempre en carrera.
 
 ## Pendiente / no verificado
 

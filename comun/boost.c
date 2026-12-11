@@ -8,6 +8,7 @@
 #include "boost.h"
 
 static float limita(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
+static uint32_t lee16(const uint8_t *p);
 
 float boost_carga_paso(float carga, int derrapa, float desliz, float kmh, float dt)
 {
@@ -70,9 +71,80 @@ int boost_vuelo_crucero(boost_vuelo_t *b, float dt, float apoyo, float crucero)
 
 void boost_golpe(boost_vuelo_t *b)
 {
-    if (b->fase != 1 && b->fase != 3) return;
+    if (b->fase != 1 && b->fase != 3 && b->fase != 4) return;
     b->fase = 2; b->apoyado = 0;
     if (b->vh > 0.0f) b->vh = 0.0f;                             /* subiendo: el golpe lo para; bajando: sigue cayendo */
+}
+
+/* ---- Hover Conversion (boost.h) ---- */
+float boost_carga_rebufo(float carga, int rebufo, float kmh, float dt)
+{
+    if (!rebufo || kmh < BOOST_KMH_CARGA || !(dt > 0.0f)) return carga;
+    carga += dt / BOOST_T_REBUFO;
+    return carga > 1.0f ? 1.0f : carga;
+}
+
+void boost_hover_despega(boost_vuelo_t *b, float cima, float v)
+{
+    memset(b, 0, sizeof *b);
+    b->fase = 4; b->cima = cima; b->T = BOOST_HOVER_T; b->v = v;
+}
+
+int boost_hover_hay_que_bajar(float h, float t_resto)
+{
+    /* bajando a BOOST_HOVER_VZ: el despliegue empieza a BOOST_HOVER_VZ x BOOST_HOVER_PLIEGA m y su suelo baja al mismo
+       ritmo, asi que tarda h / BOOST_HOVER_VZ (mas lo de un paso) */
+    return t_resto <= (h > 0.0f ? h : 0.0f) / BOOST_HOVER_VZ + 0.02f;
+}
+
+int boost_hover_paso(boost_vuelo_t *b, float dt, float objetivo, float apoyo, int baja)
+{
+    float obj, d, suelo;
+    if (b->fase != 4) return 0;
+    b->apoyado = 0; b->t += dt;
+    if (baja || boost_hover_hay_que_bajar(b->h, b->T - b->t)) b->baja = 1;
+    obj = b->baja ? 0.0f : (objetivo > BOOST_HOVER_MIN ? objetivo : BOOST_HOVER_MIN);
+    d = limita(obj - b->h, -BOOST_HOVER_VZ * dt, BOOST_HOVER_VZ * dt);
+    b->h += d; b->vh = d / dt;
+    if (!b->baja) b->pliegue = limita(b->pliegue + dt / BOOST_HOVER_PLIEGA, 0.0f, 1.0f);
+    else if (b->h <= BOOST_HOVER_VZ * BOOST_HOVER_PLIEGA) b->pliegue = limita(b->pliegue - dt / BOOST_HOVER_PLIEGA, 0.0f, 1.0f);
+    suelo = b->baja ? b->pliegue * BOOST_HOVER_VZ * BOOST_HOVER_PLIEGA : 0.0f;   /* no toca con las ruedas plegadas */
+    if (b->h < suelo) { b->h = suelo; b->vh = 0.0f; }
+    if (apoyo > 0.0f && b->h < apoyo) { b->h = apoyo; b->vh = 0.0f; b->apoyado = 1; b->t_apoyo += dt; }
+    b->cab = limita(b->vh * 0.02f, -0.08f, 0.08f);              /* morro arriba al subir, abajo al bajar */
+    if (b->baja && b->h <= 0.0005f && b->pliegue <= 0.0f && !(apoyo > 0.0f)) { b->pliegue = 0.0f; return toca(b); }
+    return 0;
+}
+
+int boost_libre_abre(boost_libre_t *l, const void *d, uint32_t tam)
+{
+    const uint8_t *b = d; uint32_t n, k;
+    memset(l, 0, sizeof *l);
+    if (!b || tam < 16 || memcmp(b, "VLO1", 4)) return -1;
+    memcpy(&n, b + 4, 4);
+    if (n > 256 || 16 + 4 * n > tam) return -1;
+    for (k = 0; k < n; k++) {
+        uint32_t o = lee16(b + 16 + 4 * k) * 2, c = lee16(b + 18 + 4 * k);
+        if (o && (o < 16 + 4 * n || o + 4 * c > tam)) return -1;
+    }
+    l->d = b; l->tam = tam; l->n = n; memcpy(&l->tope, b + 8, 4); memcpy(&l->paso, b + 12, 4);
+    if (!(l->paso > 0.5f) || !(l->tope > 0.0f)) { memset(l, 0, sizeof *l); return -1; }
+    return 0;
+}
+
+float boost_libre(const boost_libre_t *l, int seg, float s, float largo)
+{
+    const uint8_t *p; uint32_t o, c, k; int i0, i1; float m;
+    if (!l->d || seg < 0 || (uint32_t)seg >= l->n) return l->d ? l->tope : 1e9f;
+    m = l->tope;
+    o = lee16(l->d + 16 + 4 * (uint32_t)seg) * 2; c = lee16(l->d + 18 + 4 * (uint32_t)seg);
+    if (!o) return m;
+    i0 = (int)floorf(s / l->paso); i1 = (int)floorf((s + (largo > 0.0f ? largo : 0.0f)) / l->paso);
+    for (k = 0, p = l->d + o; k < c; k++, p += 4) {
+        int a = (int)lee16(p), b = a + p[2];
+        if (b >= i0 && a <= i1 && p[3] * 0.1f < m) m = p[3] * 0.1f;
+    }
+    return m;
 }
 
 float boost_t_caida(float h, float vh)

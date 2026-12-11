@@ -19,6 +19,11 @@
  *                                                                    (0 no lo toca, 2 golpe, 3 se apoya), holgura minima sobre el techo
  *                                                                    mientras lo tiene debajo (mirada 10 veces por paso), lo metido a
  *                                                                    lo largo al detectar el golpe, s apoyado y mayor cambio de altura
+ *   prueba_boost hover <cima> <v> <dt> [baja s] [s0,s1,libre ...]   el vuelo largo del DeLorean (Hover Conversion) paso a
+ *                                                                    paso con esos obstaculos (un VUELO.DAT de una etapa hecho
+ *                                                                    aqui, puntos de 4 m) y el alto 1,38: t, fase, h, pliegue,
+ *                                                                    s, libre en s; "baja s": aterrizaje pedido desde esa s
+ *   prueba_boost rebufo <s> <dt>                                     la barra tras <s> s de rebufo a 200 km/h
  *   prueba_boost zona <SALTO.DAT>                                    de la entrada "seg s largo" por linea: 1 / 0
  *   prueba_boost calzada                                             de la entrada "x lim f0 m0 .. f9 m9": 1 xa xb / 0
  * La usa tools/pruebas/test_boost.py. Sin datos del juego.
@@ -53,6 +58,33 @@ int main(int n, char **a)
             float u = (float)k / (float)m, h = boost_altura(cima, u), c = boost_cabeceo(u);
             printf("%.6f %.6f %.6f %.6f\n", (double)u, (double)h, (double)c, (double)boost_bajo(h, c, 2.23f));
         }
+    } else if (n >= 5 && !strcmp(a[1], "hover")) {
+        float cima = (float)atof(a[2]), v = (float)atof(a[3]), dt = (float)atof(a[4]), s = 0.0f, baja_s = n >= 6 ? (float)atof(a[5]) : -1.0f;
+        static uint8_t buf[4096]; boost_libre_t l; boost_vuelo_t b; int k, nt = 0, toca = 0;
+        memset(buf, 0, sizeof buf); memcpy(buf, "VLO1", 4);
+        { uint32_t n1 = 1; float tope = 12.0f, paso = 4.0f; memcpy(buf + 4, &n1, 4); memcpy(buf + 8, &tope, 4); memcpy(buf + 12, &paso, 4); }
+        for (k = 6; k < n; k++) {                               /* cada obstaculo: tramos de 256 puntos como mucho */
+            float s0, s1, li; int i0, i1;
+            if (sscanf(a[k], "%f,%f,%f", &s0, &s1, &li) != 3) continue;
+            for (i0 = (int)(s0 / 4.0f), i1 = (int)(s1 / 4.0f); i0 <= i1; i0 += 256) {
+                int j = i1 - i0 < 255 ? i1 - i0 : 255; uint8_t *q = buf + 20 + 4 * nt++;
+                q[0] = (uint8_t)i0; q[1] = (uint8_t)(i0 >> 8); q[2] = (uint8_t)j; q[3] = (uint8_t)(li * 10.0f);
+            }
+        }
+        buf[16] = 10; buf[17] = 0; buf[18] = (uint8_t)nt; buf[19] = 0;   /* la etapa 0: desde el byte 20 */
+        if (boost_libre_abre(&l, buf, 20 + 4 * nt)) { printf("ERROR VLO1\n"); return 1; }
+        boost_hover_despega(&b, cima, v);
+        for (k = 1; k <= 100000 && !toca; k++) {
+            float obj = boost_libre(&l, 0, s, v * BOOST_HOVER_ANTE) - 1.38f - BOOST_HOLGURA;
+            if (obj > cima) obj = cima;
+            s += v * dt;
+            toca = boost_hover_paso(&b, dt, obj, 0.0f, baja_s >= 0.0f && s >= baja_s);
+            printf("%.6f %d %.6f %.6f %.3f %.3f\n", (double)(k * dt), b.fase, (double)b.h, (double)b.pliegue, (double)s, (double)boost_libre(&l, 0, s, 0.0f));
+        }
+    } else if (n >= 4 && !strcmp(a[1], "rebufo")) {
+        float c = 0.0f, t = (float)atof(a[2]), dt = (float)atof(a[3]); int k;
+        for (k = 0; k * dt < t - 1e-6f; k++) c = boost_carga_rebufo(c, 1, 200.0f, dt);
+        printf("%.6f %.6f\n", (double)c, (double)boost_carga_rebufo(0.5f, 0, 200.0f, dt));
     } else if (n >= 5 && (!strcmp(a[1], "vuelo") || !strcmp(a[1], "crucero"))) {
         float crucero = !strcmp(a[1], "crucero") ? 1.0f : 0.0f;
         boost_vuelo_t b; float dt = (float)atof(a[4]), ug = n >= 6 ? (float)atof(a[5]) : -1.0f; int k, toca = 0;

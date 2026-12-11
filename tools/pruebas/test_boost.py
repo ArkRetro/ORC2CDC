@@ -54,6 +54,41 @@ class Boost(unittest.TestCase):
         self.assertTrue(any(m[1] == 2 for m in caida))
         self.assertEqual(caida[-1][1:3], [0, 0])
 
+    def test_hover(self):
+        """el vuelo largo del DeLorean: 20 s de despegar a tocar, sube y baja a 4 m/s como mucho, a la cima; pliega las
+        ruedas en 0,7 s al despegar y las despliega antes de tocar (verticales al tocar); por debajo de lo libre"""
+        dt = 1 / 60; v = 100.0
+        m = corre('hover', 4, v, dt)
+        self.assertAlmostEqual(m[-1][0], 20.0, delta=0.05); self.assertEqual(m[-1][1:4], [0, 0, 0])
+        self.assertAlmostEqual(max(x[2] for x in m), 4.0, places=4)
+        for a, b in zip(m, m[1:]): self.assertLessEqual(abs(b[2] - a[2]), 4.0 * dt + 1e-4)
+        lleno = next(x[0] for x in m if x[3] >= 1.0); self.assertAlmostEqual(lleno, 0.7, delta=2 * dt)
+        abajo = [x for x in m if x[1] == 4 and x[2] < 0.05]
+        self.assertTrue(all(x[3] < 0.02 for x in abajo[1:]))                 # tocando: ruedas verticales
+        despl = [x[0] for x in m if x[0] > 10 and x[3] < 1.0]; self.assertGreaterEqual(despl[-1] - despl[0], 0.65)
+
+    def test_hover_obstaculos(self):
+        """baja ANTES del obstaculo (mira v x 1,5 s por delante) y pasa por debajo con el coche y la holgura"""
+        dt = 1 / 60; v = 100.0
+        m = corre('hover', 4, v, dt, -1, '600,700,5.0', '1200,1400,3.0')
+        for t, f, h, p, s, li in m:
+            if li < 12: self.assertLessEqual(h, li - 1.38 - 0.30 + 1e-4, (t, s))
+        self.assertAlmostEqual(m[-1][0], 20.0, delta=0.05)
+
+    def test_hover_aterriza_antes(self):
+        """pedido el aterrizaje (la union, la meta, el tiempo): toca en h / 4 s, con las ruedas ya verticales"""
+        dt = 1 / 60
+        m = corre('hover', 4, 100.0, dt, 500)
+        self.assertAlmostEqual(m[-1][4], 600.0, delta=4.0); self.assertEqual(m[-1][1], 0)
+        m = corre('hover', 4, 100.0, dt, 30)                                  # recien despegado, aun plegando
+        self.assertLess(m[-1][0], 1.5); self.assertEqual(m[-1][1:4], [0, 0, 0])
+
+    def test_rebufo(self):
+        """la barra del DeLorean tambien se llena con 10 s de rebufo; sin rebufo no cambia"""
+        c, sin = corre('rebufo', 10, 1 / 60)[0]
+        self.assertAlmostEqual(c, 1.0, places=5); self.assertAlmostEqual(sin, 0.5, places=6)
+        c, _ = corre('rebufo', 5, 1 / 60)[0]; self.assertAlmostEqual(c, 0.5, delta=0.01)
+
     def test_ley(self):
         """la cima queda 0,80 m sobre el techo; el tiempo y las distancias de vuelo de la parabola con g = 15,6"""
         for techo in (3.20, 4.41, 1.32):

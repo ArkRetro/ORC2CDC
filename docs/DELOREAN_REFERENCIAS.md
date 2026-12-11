@@ -46,3 +46,12 @@ radial, cable sobre el arco delantero), trasera en carretera y de exposición (d
 tabiques, pilotos segmentados), Mr. Fusion, cabina (volante de tres radios, circuitos temporales con tres filas rojo /
 verde / ámbar, teclado, palanca), asientos y mamparo con el condensador, réplica nocturna con la puerta abierta. Todas
 en configuración de carretera.
+
+## Fotos del usuario de la ronda 2 (no están en el repositorio)
+
+Doce imágenes: trasera en carretera, tres cuartos trasero sobre fondo blanco, render trasero con puertas abiertas y
+pilotos encendidos, conducto lateral iluminado en azul, laterales izquierdo y derecho, frontal (cuatro faros cuadrados,
+rejilla negra, paragolpes plateado), un cartel con los pilotos encendidos, un render en vuelo (ruedas horizontales con
+impulsores cian y tiras cian), una vista cenital, una maqueta flotante y una infografía. Se usaron para el tono del acero,
+el conducto lateral, la llanta de turbina, los colores de las luces y la postura de las ruedas en vuelo. Nada de ellas
+se ha copiado: todo lo dibuja la herramienta.

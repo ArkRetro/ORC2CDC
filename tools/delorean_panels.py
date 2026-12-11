@@ -84,7 +84,7 @@ def emit(model, steel, ratio=1.0):
                 shades=np.tile([low,high],b-a+1)*factors[a]
                 if band in ((1,3,4,5,6) if ratio==1 else (1,3,4,5)) and factors[a]==1:
                     n=np.stack((normals[band][a:b+1],normals[band+1][a:b+1]),axis=1).reshape(-1,3)
-                    model.malla(0,steel,points,0xffcecece,esp=(2,0,0),N=n)
+                    model.malla(0,steel,points,0xffb4b6b8,esp=(2,0,0),N=n)
                 else:
                     model.malla(0,-1,points,0xff000000|shades.astype('uint32')*0x010101)
         # Labio del arco con retorno hacia el interior del guardabarros.
@@ -150,5 +150,5 @@ def finish(model, steel):
                 normals=[(side*.052*f/width,1.,-slope)
                          for width,slope in zip(span,np.gradient(center_y,zvals)) for f in (a,b)]
                 n=np.array(normals)
-                model.malla(0,steel,strip,0xffcecece,esp=(2,0,0),
+                model.malla(0,steel,strip,0xffb4b6b8,esp=(2,0,0),
                             N=n/np.linalg.norm(n,axis=1,keepdims=True))

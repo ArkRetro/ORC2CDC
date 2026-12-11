@@ -24,6 +24,7 @@ def rear_lights(model, vertices, faces, reduced, reduced_faces):
     relief = .87+.15*np.sin(np.pi*(yy%16)/16)+.035*np.cos(np.pi*xx/2)
     texture[:,:,:3] = np.where(interior[:,:,None], tint*relief[:,:,None], [37,35,34])
     index = model.textura_rgba('pilotos traseros', texture, 0, 1)
+    tiras = []
     for side in (-1, 1):
         # Una tira por lado: las ocho celdas comparten sus aristas verticales.
         points, texcoords = [], []
@@ -37,6 +38,8 @@ def rear_lights(model, vertices, faces, reduced, reduced_faces):
                 points.append((x,y,depth+.003))
                 texcoords.append((u*(127/128)+.5/128, t*(31/32)+.5/32))
         model.malla(0,index,points,0xffffffff,uv=texcoords)
+        tiras.append(points)
+    return tiras
 
 
 def reactor(model, vertices, faces, ratio):
@@ -130,11 +133,17 @@ def front_panel(model, source, source_faces, low, low_faces):
             depth=min(hit for v,f in surfaces if (hit:=native.profundidad(v,f,'frente',x,y)) is not None)
             row.append((x,y,depth-.003))
         rows.append(row)
+    lamps=[]
+    for left,right in ((4,34),(37,65),(190,218),(221,251)):       # los cuatro faros de la textura, sobre la superficie
+        x=((left+right)/2/256*2-1)*.773; y=.648-15.5/32*.123
+        depth=min(hit for v,f in surfaces if (hit:=native.profundidad(v,f,'frente',x,y)) is not None)
+        lamps.append((x,y,depth-.006,(right-left)/256*.773*.92,.040))
     for r in range(len(rows)-1):
         # Una tira por fila de la rejilla proyectada.
         points=[p for pair in zip(rows[r],rows[r+1]) for p in pair]
         uv=[((x/.773+1)*.5*255/256+.5/256,(.648-y)/.123*31/32+.5/32) for x,y,z in points]
         model.malla(0,tex,points,0xffffffff,uv=uv)
+    return lamps
 
 
 def rear_ducts(model):
@@ -188,7 +197,7 @@ def satin_map(model):
              +57*np.exp(-((horizon+.18)/.27)**2)
              -18*np.exp(-((horizon-.37)/.26)**2))
     rgba = np.full((32,32,4), 255, np.uint8)
-    rgba[:,:,:3] = np.clip(value[:,:,None] + np.array([-1,0,1]),0,255)
+    rgba[:,:,:3] = np.clip(.78*value[:,:,None] + np.array([-1,0,1]),0,255)   # (gris medio, no blanco)
     return model.textura_rgba('acero satinado',rgba,0,1)
 
 
@@ -218,7 +227,7 @@ def side_glass(model, side):
         native._cuad(model,0,-1,points,0xff404549)
 
 
-def road_wheel(model, vertices, faces, center, piece, ratio):
+def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     """Perfil de revolución del neumático y relieve radial tomado de la llanta R2."""
     import delorean_atlas as atlas
     from scipy.ndimage import gaussian_filter
@@ -241,8 +250,22 @@ def road_wheel(model, vertices, faces, center, piece, ratio):
     alloy=np.clip(177-4500*recess+2400*(dz-dy),45,203)
     tire=47-200*np.maximum(rad-.24,0)
     gray=np.where(rad<.196,alloy,tire)
+    # Llanta de turbina del DMC-12 (fotos 05 y 10): muchos radios finos algo curvados, aro pulido, buje con cuatro
+    # tuercas y tapacubos claro. Dibujada aquí (el relieve del STL queda debajo, atenuado) sobre el neumático negro.
+    R=.196; rn=rad/R; ang=np.arctan2(ry,rz)
+    radios=.5+.5*np.cos(26*(ang+.35*rn))
+    turbina=np.where(rn<1,118+62*radios**3,0)
+    turbina=np.where((rn>.88)&(rn<1),196,turbina)                 # el aro
+    turbina=np.where(rn<.36,150,turbina)                          # el buje
+    tuercas=np.zeros_like(rn,bool)
+    for k in range(4):
+        a=k*np.pi/2+np.pi/4
+        tuercas|=np.hypot(ry-.21*R*np.sin(a),rz-.21*R*np.cos(a))<.045*R
+    turbina=np.where(tuercas,58,turbina)
+    turbina=np.where(rn<.12,205,turbina)                          # el tapacubos
+    gray=np.where(rn<1,.8*turbina+.2*np.clip(gray,0,255),np.minimum(tire,44))
     rgba=np.full((128,128,4),255,np.uint8)
-    rgba[:,:,:3]=gray[:,:,None]
+    rgba[:,:,:3]=np.clip(gray,0,255)[:,:,None]
     # Una sola textura para las cuatro ruedas: las coordenadas van normalizadas a la caja de cada una.
     tex=model._tk.get('rueda')
     if tex is None:
@@ -275,6 +298,9 @@ def road_wheel(model, vertices, faces, center, piece, ratio):
                 kit=([127]*len(halo),[255]*len(halo),0xffb7f5ff,0xff747879))
     inner=np.percentile(axial,1)
     # Cara interior: el flanco y un disco; se ve poco desde las cámaras del juego.
+    if luz is not None:                                           # el impulsor de la Hover Conversion (delorean_luces)
+        import delorean_luces
+        delorean_luces.impulsor(model, luz, piece, side, max(x for _, x in profiles), radius, 10 if ratio == 1 else 8)
     for (ra,xa),(rb,xb),tone in [(profiles[-1],(.88*radius,inner),46),
                                    ((.88*radius,inner),(0,inner),45)]:
         points=np.stack((ring(ra,xa),ring(rb,xb)),axis=1).reshape(-1,3)

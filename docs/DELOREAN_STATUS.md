@@ -1,8 +1,37 @@
-# Estado del DeLorean (2026-12-10)
+# Estado del DeLorean (2026-12-10, ronda 2)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 2 (color, luces, interior, Hover Conversion)
+
+- Ficheros: ligero 352416 B, 960 mallas, 8325 vértices (los ~330 de más sobre 8000 son los brazos, el suelo, los
+  testigos de la vista 1 y los brillos del vuelo); normal 407520 B, 1080 mallas, 10361 vértices; texturas 92 KB (14);
+  bloque fijo 291380 / 354628 de 507904 B (57 % / 70 %). VUELO.DAT 5292 B (nuevo).
+- Flycast, binario de entrega: RAM libre al arrancar 464K (469K antes: VUELO.DAT y ~3 KB de código; .text 876448 B,
+  a 96 B de un límite de 8 KB del enlazado), "VOZ: VOCES.DAT, 35 muestras", ningún "Out of memory".
+- Flycast, binarios de prueba: en carrera 752-857K libres (mínimo 752K en LASV de noche, tras las lecturas de la ruta),
+  sin "Out of memory"; vuelos de 20 s en PALM, LAKE, SNOW (túnel y curvas) y LASV de noche (tramo cubierto); bajadas
+  ante lo que hay encima; aterrizaje antes de cada unión; ruedas horizontales con impulsores; rótulo HOVER CONVERSION.
+- Coste del vuelo por cuadro: un boost_libre (recorre los tramos de la etapa: 0-220) y un boost_calzada por paso;
+  no medido con DIAG_MS en esta ronda.
+
+## No resuelto o no verificado (ronda 2)
+
+- Cruzar checkpoints y bifurcaciones en el aire (pedido): no se hace; el vuelo aterriza antes de la unión (ver
+  docs/DELOREAN.md, "Uniones"). La meta igual: aterriza antes.
+- El testigo de freno del salpicadero y los pilotos de freno no se han capturado encendidos en la hoja (los de noche sí).
+- Pasada por el menú real con el binario de entrega: el arranque (RAM, VOZ) sí; el recorrido con teclas hasta la
+  carrera falló varias veces en la pantalla de título (la música del título salía MUS0 en vez de MUS30 y el guion se
+  desincronizaba), ver docs/DELOREAN_TESTS.md.
+- El tráfico debajo con la altura limitada (golpe y caída) y el apoyo al aterrizar sobre un vehículo con el vuelo
+  largo: por lectura del código (es el de la ronda anterior), sin prueba propia.
+- El tiempo agotado en el aire con el vuelo largo: por lectura del código y por la prueba de anfitrión del aterrizaje
+  pedido.
+- Las fotos de referencia se miraron; la silueta del STL no se ha retocado (casa con 05 y 10 a ojo).
+
+## Ronda 1
 
 ## Medido
 

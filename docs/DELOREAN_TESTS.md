@@ -38,3 +38,24 @@ Los guiones son los de las tandas del Firebird (pr.sh, camp.sh, vuelo.sh y menu2
 
 Resultado de la tanda: registro "BOOST: crucero si" en LASV (182 y 237 km/h) y en PALM (236 km/h), ruedas plegadas
 sobre el autobús, "CHISPA suelo" al aterrizar; vista interior completa; coste de dibujo y RAM en docs/DELOREAN_STATUS.md.
+
+## Ronda 2 (Hover Conversion, luces, interior)
+
+Anfitrión: test_boost.py `test_hover` (20 s de despegar a tocar, sube y baja a 4 m/s como mucho, pliegue en 0,7 s,
+ruedas verticales al tocar), `test_hover_obstaculos` (por debajo de lo libre menos el coche y la holgura en cada
+paso, bajando antes), `test_hover_aterriza_antes` (aterrizaje pedido: unión, meta, tiempo) y `test_rebufo` (10 s);
+test_salto_zonas.py `test_perfil_vuelo` (VUELO.DAT con la etapa sintética: viga, puente, señal, resplandor, túnel alto).
+Las pruebas del salto del Firebird no cambian y siguen en verde (su ley no se ha tocado: bst.hover = 0).
+
+Flycast (binarios de prueba, todos con PRUEBA_AUTO PRUEBA_FICHA=10 PRUEBA_SIN_TIEMPO y la barra que se llena sola):
+
+| clave | defines extra | qué mira | resultado (registro BOOSTHOVER) |
+|---|---|---|---|
+| hov | PRUEBA_BOOST=3 PRUEBA_BOOST_T=4 | 150 s de PALM a LAKE | 6 vuelos de 20 s (o menos, antes de la unión), bajadas a 2,8 / 1,8 / 1,3 m bajo lo que hay encima al final de PALM, cambio de etapa en el suelo |
+| hovl | + PRUEBA_BOOST_LADO=9 | despegue, vuelo y aterrizaje de lado | ruedas horizontales con impulsores cian |
+| tun2 | PRUEBA_NODO=8 PRUEBA_S0=4736 PRUEBA_V=200 | SNOW: túnel (s 1052-1628, techo 11,5 m) y curvas | cruza el túnel a 4,0 m y baja a 2,3 m bajo dos obstáculos a 4,0 m |
+| noc | PRUEBA_CURSO=1 PRUEBA_NODO=7 | LASV de noche | pilotos de noche, conducto azul, vuelo por el tramo cubierto (tun_dato 1) a 4,0 m |
+| int2 | PRUEBA_VISTA=1 PRUEBA_VISTA_FIJA | vista interior | manos y mangas en el volante, suelo y mamparo (sin carretera bajo el salpicadero), pilotos que parpadean |
+
+Binario de entrega por el menú real (menu_del.sh; su `hasta_menu` espera cualquier música del título: la del original
+cambia entre MUS30 y MUS0 y la de menu2.sh esperaba MUS30).
