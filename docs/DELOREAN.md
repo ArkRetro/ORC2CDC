@@ -391,6 +391,29 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   invertida y el rotulo salia en espejo); la llanta sale del STL de la rueda como antes.
 - Calandra y faros: 98,1 % visibles de frente, 97,6 % en 3/4.
 
+## Ronda 11 (2026-12-11): pilotos por celdas, interior a la vista y llamas de las turbinas
+
+- **Pilotos de freno celda a celda** (pedido del usuario: "cada cuadro deberá iluminarse de forma independiente"): cada
+  celda roja de los pilotos (columnas 1 a 6, dos filas, por lado) es su propio quad aditivo recortado al interior de la
+  celda (la junta oscura de 3 px de textura, siempre a la vista): freno (G_FRENO) intenso y posicion (G_NOCHE) tenue.
+  La blanca de dentro y la ambar de fuera no se encienden con el freno. Sin freno, el rojo oscuro de la textura.
+  El escalonado del centro hacia fuera (unos 30 ms por celda) necesita codigo en demo/main.c (kit_paso no tiene una
+  senal del freno): no esta escrito; ver docs/DELOREAN_STATUS.md.
+- **Interior visto desde fuera** (pedido: "falta todo el interior del coche"): la tapa del casco oscuro de la ronda 9
+  estaba a 0,75 en el habitaculo y lo tapaba (por los cristales se veia negro): ahora baja al suelo. En la pieza 0
+  (la vista 1 no la dibuja; alli sigue la cabina, pieza 13, sin duplicar): cuadro con visera, consola de los
+  circuitos temporales (la textura de la vista 1), tunel, caja del mando, paneles de las puertas con reposabrazos,
+  la caja del condensador tras los asientos con su Y aditiva (siempre encendida, chisporroteo del canal 96, mas de
+  noche), pilotos de la consola (canales 97 a 102), mazos de cables finos por el tunel, el salpicadero y detras de los
+  asientos; asientos del STL con mas caras (260 en el normal, 70 en el ligero). Cristales algo mas claros (alfa 112 y
+  tinte 0x343434; antes 140 y 0x4C4C4C). En el ligero, menos pilotos y mazos.
+- **Llamas de las turbinas en vuelo** (pedido: "el fuego que sueltan las turbinas al volar"): por salida, dos quads
+  cruzados (con tres no cabia el ligero en 8000 vertices) y tres discos escalonados que miran atras (de canto, desde la
+  camara de detras, los quads no se ven), con una textura de llama propia de 32 x 64 dibujada en delorean_luces (nucleo blanco amarillento, cuerpo
+  naranja, punta rojiza), con la ganancia bajando hacia la punta: con el canal TURBINA (revoluciones y ruido cada
+  50 ms) la llama se alarga con el gas; el halo de la boca, el de la ronda 5. Impulsores bajo las ruedas mas
+  brillantes, con un nucleo blanco azulado (solo en el normal) y un cono corto de luz hacia fuera de la rueda.
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

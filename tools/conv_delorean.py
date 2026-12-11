@@ -37,8 +37,8 @@ import stl_malla as mesh
 # vértice en orden lexicográfico. Cada rueda tiene su propio eje en ANI1.
 WHEELS = {4: 8, 22: 9, 3: 10, 21: 11}
 BUJES = {5: 3, 6: 4, 19: 21, 20: 22}
-BUDGET = [1750, 900, 280, 280, 280, 80, 80, 40, 150, 500, 60, 100,
-          140, 50, 80, 80, 32, 100, 280, 80, 80, 280, 280]
+BUDGET = [1750, 900, 280, 280, 280, 80, 80, 40, 150, 500, 60, 260,
+          140, 50, 80, 80, 32, 260, 280, 80, 80, 280, 280]   # (ronda 11: los asientos, 11 y 17, de 100 a 260)
 MAX_TIRA = 256          # la demo no dibuja más de 256 vértices por tira
 MALLAS = (1000, 1080)    # mallas como mucho: ligero (carrera) y normal (menú); cada unión cuesta 2 vértices
 LIGERO = 0.39           # fracción del presupuesto de triángulos en el ligero
@@ -343,7 +343,7 @@ def export(source, donor, ratio, ferrari, mapas=None, horno=None):
         tile = 32
         textured = False
         texture = -1
-        target = int(BUDGET[i] * ratio)
+        target = int(BUDGET[i] * ratio) if not (i in (11, 17) and ratio < 1) else 70   # (ronda 11: asientos del ligero)
         if i == 0:
             original_v, original_f = v, f
             v, f = kit_trasero(v, f, ratio)
@@ -402,6 +402,7 @@ def export(source, donor, ratio, ferrari, mapas=None, horno=None):
     if ratio < 1:                           # (los brillos del vuelo: solo en carrera)
         luces.tiras_bajos(model, luz)
         luces.turbinas(model, luz)
+        luces.llamas(model, luces.textura_llama(model), luz=luz)   # (ronda 11)
     # El conducto plateado de la cubierta al paso de rueda trasero (fotos 04, 05, 10), por fuera del costado.
     ruta = [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46), (.94, .42, 1.58), (.90, .28, 1.60)]
     luces.conducto(model, luz if ratio < 1 else None, ruta, .031, 6 if ratio == 1 else 5,
@@ -410,7 +411,7 @@ def export(source, donor, ratio, ferrari, mapas=None, horno=None):
         alma_conducto(model, ruta)
     antes = len(model.mallas)
     exterior.windshield(model, reflejo_cristal)
-    delorean_cabina.build(model,pivots,ratio)
+    delorean_cabina.build(model,pivots,ratio,luz)
     plate(model, anclas['zaga'])
     if mapas is not None:
         zaga_horneada(model, mapas, anclas['zaga'])

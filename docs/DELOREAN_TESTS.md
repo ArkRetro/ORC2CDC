@@ -102,3 +102,10 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
   el gris): 463K al arrancar, 788K en carrera, VOZ 35, sin "Out of memory". Pruebas: PALM de dia, LASV de noche
   frenando y de frente (PRUEBA_FRENTE=6), vuelo de lado y vista 1.
 
+## Ronda 11
+
+- Anfitrion: 73 pruebas, OK (5 saltadas); huecos 0 en el normal y el ligero.
+- Flycast: binario de entrega por el menu real (463K, VOZ 35, 788K en carrera); PALM de dia frenando, LASV de noche
+  frenando y de frente (PRUEBA_FRENTE=5), vista 1, vuelo por detras (PRUEBA_BOOST=3) y de lado; DIAG_MS en PALM y con
+  el salto, datos_mod12 frente a datos_mod13.
+

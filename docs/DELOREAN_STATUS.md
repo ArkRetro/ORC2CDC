@@ -1,8 +1,24 @@
-# Estado del DeLorean (2026-12-11, ronda 10)
+# Estado del DeLorean (2026-12-11, ronda 11)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 11 (pilotos por celdas, interior, llamas)
+
+- Normal 355104 B, 970 mallas, 9188 vertices, texturas 82048 B; ligero 332128 B, 965 mallas, 7978 vertices,
+  texturas 86144 B. Huecos 0 / 0; calandra 98,1 / 97,6 %.
+- Flycast: 463K al arrancar, VOZ 35, 788K en carrera, sin "Out of memory". DIAG_MS en PALM (PRUEBA_AUTO, s 5 a 60):
+  datos_mod12 dib 18,77 ms, 26026 vertices; datos_mod13 (interior y pilotos) 19,16 ms, 26762 (+0,39 ms). Con el salto
+  (PRUEBA_BOOST=3): 18,53 -> 18,54 ms (las llamas solo se dibujan en vuelo; la media del recorrido casi no cambia).
+- Pendiente (necesita codigo en demo/main.c, no escrito): el encendido escalonado de las celdas del freno (del centro
+  hacia fuera, 30 ms por celda). Propuesta: en kit_paso, bloque KIT_DELOREAN, guardar el instante en que se pisa el
+  freno y poner kit.can[k] = 255 cuando han pasado 30 k ms (k = 0..5, una por columna, de dentro hacia fuera), 0 al
+  soltar; en los datos, las celdas pasan de G_FRENO a esos canales. Calculo unos 70-90 B de .text (quedan unos 64 B
+  antes del salto de 8K). Canales libres para el DeLorean: 0..31 (el escaner del Firebird; el DeLorean no lleva) y
+  53..63.
+- Interior: la Y del condensador esta siempre encendida con un chisporroteo (canal 96, cambia cada 0,28 s): el
+  parpadeo lento pedido tambien necesitaria un canal nuevo en main.c.
 
 ## Ronda 10 (chapa de planos, gris metalizado, cero huecos)
 

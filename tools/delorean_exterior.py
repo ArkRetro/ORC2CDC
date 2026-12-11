@@ -231,8 +231,8 @@ def satin_map(model):
     return model.textura_rgba('acero satinado',rgba,0,1)
 
 
-CRISTAL_ESP = 0x8cffffff     # (ronda 7) el cristal como el del F430: alfa 140 y el reflejo entero
-CRISTAL_FIJO = 0xff4c4c4c    # y su tinte (el color fijo que se suma)
+CRISTAL_ESP = 0x70ffffff     # (ronda 7: alfa 140 como el F430; ronda 11: 112, para que se vea el interior desde fuera)
+CRISTAL_FIJO = 0xff343434    # y su tinte (el color fijo que se suma; ronda 11: de 0x4C a 0x34)
 
 
 def cristal(model, tex, puntos, normal):

@@ -672,7 +672,9 @@ def casco(ch):
     w = np.where(cerca, .58, planta(z) - .035)
     yb = float(np.min(estribo(np.linspace(Z_MORRO, Z_COLA, 200)))) + .005
     yt = np.minimum(cintura(z) - .02, np.where(z < Z_LUNA, capo(z)[0] - .03, 9))
-    yt = np.where((z > Z_LUNA - .05) & (z < Z_C + .05), np.minimum(yt, Y_ALFEIZAR - .05), yt)
+    # (ronda 11: en el habitáculo, la tapa del casco baja al suelo: antes, a 0,75, tapaba el interior y por los cristales
+    # se veía negro)
+    yt = np.where((z > Z_LUNA - .05) & (z < Z_C + .05), np.minimum(yt, .215), yt)
     yt = np.where(cerca, np.minimum(cintura(z) - .01, capo(z)[0] - .03 if False else cintura(z) - .01), yt)   # (sobre los pasos)
     # (siempre por dentro de la chapa: 4 cm por dentro del costado ajustado en lo alto y en lo bajo de cada estación)
     if ch.mapas is not None:

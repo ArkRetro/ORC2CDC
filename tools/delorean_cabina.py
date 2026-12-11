@@ -89,7 +89,7 @@ def instruments(model):
     return model.textura('instrumentos',256,256,(255<<16)|0x101,0,data)
 
 
-def build(model,pivots,ratio):
+def build(model,pivots,ratio,luz=None):
     atlas=instruments(model)
     def quad(points,color,piece=CABIN,rect=None):
         uv=None
@@ -283,3 +283,52 @@ def build(model,pivots,ratio):
                            (sign*.158,.009,0),(sign*.049,-.021,.005)]),
              0xff464845,0)
     housing(-.66,.65,.502,.698,-.588,.14,0xff515250,piece=0)
+    habitaculo_fuera(model,ratio,luz,quad,housing,tube)
+
+
+def habitaculo_fuera(model,ratio,luz,quad,housing,tube):
+    """(ronda 11, pedido del usuario: "falta todo el interior del coche") lo que se ve por los cristales desde fuera, en
+    la pieza 0 (la vista 1 no la dibuja: allí va la cabina, pieza 13): cuadro con visera, consola de los circuitos
+    temporales (la textura de la vista 1), túnel, paneles de las puertas, la caja del condensador tras los asientos con
+    su Y luminosa, mazos de cables y pilotos. Los asientos son los del STL (conv_delorean). En el ligero, menos."""
+    import delorean_luces as luces
+    normal=ratio==1
+    housing(-.586,-.115,.700,.762,-.541,.10,0xff2c2d2c,tilt=.03,piece=0)              # visera del cuadro
+    housing(-.586,-.115,.557,.700,-.541,.02,0xff454644,(0,0,295,99),piece=0)         # el cuadro
+    housing(-.139,.183,.487,.660,-.480,.123,0xff696962,(0,152,295,315),.043,piece=0) # circuitos temporales
+    housing(-.09,.09,.205,.36,-.10,.78,0xff383936,tilt=0,piece=0)                     # túnel
+    if normal:
+        housing(-.076,.103,.288,.344,.22,.20,0xff555750,tilt=0,piece=0)              # caja del mando
+        for sg in (-1,1):                                                           # paneles de las puertas
+            quad([(sg*.70,.74,-.62),(sg*.70,.74,.45),(sg*.70,.26,.45),(sg*.70,.26,-.62)],0xff3e3f3d,0)
+            quad([(sg*.695,.56,-.55),(sg*.695,.56,.35),(sg*.695,.52,.35),(sg*.695,.52,-.55)],0xff2a2b2a,0)   # el reposabrazos
+    # La caja del condensador entre los asientos, detrás (cara hacia delante), y su Y luminosa.
+    housing(-.135,.135,.46,.82,.66,.05,0xff4e504c,tilt=0,piece=0)
+    quad([(-.12,.805,.6595),(.12,.805,.6595),(.12,.475,.6595),(-.12,.475,.6595)],0xff1d1f1e,0)
+    if luz is not None:
+        c=(0,.64,.655)
+        for x,y in ((-.075,.775),(.075,.775),(0,.50)):
+            d=np.array([x-c[0],y-c[1]]); d/=np.linalg.norm(d); n=np.array([-d[1],d[0]])*.011
+            q=[(c[0]+n[0],c[1]+n[1],c[2]),(x+n[0],y+n[1],c[2]),(c[0]-n[0],c[1]-n[1],c[2]),(x-n[0],y-n[1],c[2])]
+            luces.aditiva(model,luz,q,0xfff0fff8,canal=255,ganancia=[200]*4)                   # siempre
+            luces.aditiva(model,luz,q,0xff90b8ff,canal=96,ganancia=[120]*4)                    # su chisporroteo
+            n2=n*2.6
+            halo=[(c[0]+n2[0],c[1]+n2[1],c[2]-.002),(x+n2[0],y+n2[1],c[2]-.002),(c[0]-n2[0],c[1]-n2[1],c[2]-.002),(x-n2[0],y-n2[1],c[2]-.002)]
+            luces.aditiva(model,luz,halo,0xff304a70,grupo=native.G_NOCHE)                      # de noche, más
+        # De noche, los circuitos temporales algo más vivos.
+        luces.aditiva(model,luz,[(-.13,.655,-.474),(.175,.655,-.474),(-.13,.49,-.482),(.175,.49,-.482)],0xff301a10,
+                      grupo=native.G_NOCHE)
+    # Pilotos de la consola (parpadeo del KIT 96..103, siempre en marcha).
+    for j,color in enumerate((0xffff4a30,0xff5cf070,0xffffb040,0xff5cf070,0xffff4a30,0xff8fdcff)[:6 if normal else 3]):
+        x=-.10+.04*j
+        lamp=[(x,.47,-.474),(x+.02,.47,-.474),(x+.02,.458,-.470),(x,.458,-.470)]
+        native._cuad(model,0,-1,lamp,0xff2a2522,pieza=0,kit=([97+j]*4,[255]*4,color,0xff2a2522))
+    # Mazos de cables: por el túnel, tras los asientos hasta la caja y bajo el salpicadero. Colores sobrios.
+    rutas=[[(-.05,.365,-.45),(-.05,.37,0.0),(-.06,.40,.45),(-.10,.55,.64)],
+           [(.05,.365,-.45),(.05,.37,0.0),(.06,.40,.45),(.10,.55,.64)]]
+    if normal:
+        rutas+=[[(-.60,.47,-.53),(-.30,.47,-.50),(-.10,.42,-.47)],[(.62,.47,-.53),(.35,.47,-.50),(.17,.43,-.47)],
+                [(-.45,.30,.62),(-.25,.34,.64),(-.14,.50,.66)],[(.45,.30,.62),(.25,.34,.64),(.14,.50,.66)]]
+    for k,r in enumerate(rutas if normal else []):   # (en el ligero, sin mazos: no caben en los 8000 vértices)
+        for j,col in enumerate((0xff6a2c26,0xff2e4560,0xff4f4f35)[:3 if normal else 1]):
+            tube([(x+.009*j,y,z) for x,y,z in r],.006,col,piece=0,count=4 if normal else 3)
