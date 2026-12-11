@@ -209,6 +209,42 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   Flycast no cuenta el relleno de la PVR). RAM libre al arrancar 464K (.text 876512 B, a 32 B del limite de 8 KB), "VOZ:
   VOCES.DAT, 35 muestras", sin "Out of memory"; en carrera 773-858K.
 
+## Ronda 5 (2026-12-11; DESVIACION pedida): exterior, brillo, sonido, musica y vuelo pilotable
+
+- **Exterior** (revision con vistas ampliadas en el anfitrion): (1) los retrovisores de las puertas sobresalen del
+  costado (correcto: son los espejos); (2) el canto de las puertas de ala de gaviota contra el techo dejaba un escalon
+  claro: las tiras del techo pasan un 4 % por fuera y tapan el canto (`delorean_panels.finish`); (3) astillas de la
+  simplificacion del STL junto a los montantes y tras el montante B, y dientes del faldon bajo el estribo: se quitan
+  las caras que asoman mas de 2 cm por fuera de la chapa por secciones o cuelgan bajo el estribo
+  (`delorean_panels.astillas`); en las vistas quedan triangulos claros dentro de la silueta junto a la base de la luna;
+  (4) el capo con facetas en el reflejo: normales de una superficie lisa ajustada (`capo_liso`); (5) sin caras sueltas
+  flotando ni huecos pasantes en las vistas.
+- **Brillo**: acero cepillado con mas reflejo (pintura 0x7D848C fria, reflejo x 0,82 con Fresnel desde 0,28, especular
+  0xD2D8E0) y un mapa de reserva con contraste (cielo frio, horizonte oscuro, vetas). Gomas y negros, mate.
+- **Pilotos de freno** celda a celda: la misma tira y UV que los pilotos con una mascara de celdas de 64x16 (aditiva):
+  se encienden solo los cuadrados rojos con su junta oscura; sin freno, rojo oscuro (de noche, tenue).
+- **Sonido** (DLSFX.DAT, `tools/delorean_sonido.py`, 101,6 KB en el AICA, cargado la primera carrera con el DeLorean):
+  0 despegue 35,5-39,5 s, 1 zumbido en bucle 8,0-10,0 s (con 0,4 s de fundido de la union), 2 aterrizaje 47,0-50,0 s, 3
+  estallido 29,0-33,0 s del fichero de efectos del usuario (55,4 s; el de 395 s es la cancion). El estallido sustituye
+  al "aceptar" del despegue del DeLorean; el Firebird no cambia.
+- **Musica**: la tarjeta 16 de la lista 2 del selector (tema 31, MUS74.ADP y avance MUS75.ADP, marca 'TM16' en el
+  tercer campo de MUSICA2): `python3 -I tools/menu_tema.py <MENU.DAT> <salida> --sitio 15 --cancion <cancion.mp3>`.
+  Rotulo "POWER OF LOVE (REMIX)"; caratula propia, procedural (tres haces de luz que convergen en un nucleo sobre azul
+  noche). Siempre libre, como las otras dos tarjetas de mas: no esta en el Salon (su pagina de musica vende las 21
+  pistas del original con los bits 0xAC..0xC0 seguidos de los de EXTRAS; una fila mas pide un bit, un precio y los
+  sprites del nombre en los atlas VQ de SALON.DAT: no hecho).
+- **Vuelo pilotable**: en el vuelo largo corre la fisica de carretera (coche_paso) con asfalto liso debajo y los bordes
+  del pasillo como muros (la respuesta del muro del juego, con chispas); la altura, `boost_hover_alto` despues de la
+  fisica. Sin humo ni marcas en el aire. Despega tambien en curva o cruzado (sin las condiciones de recta, deriva y
+  rumbo), con el coche llevado dentro del pasillo. Turbinas: resplandor ambar en el fondo de las dos salidas de la zaga
+  y halo en su borde, canal KIT1 104 (revoluciones y parpadeo).
+- Sin rebufo en vuelo (DeLorean): coche_paso no le pasa los coches de trafico a or2_rebufo con fase 4.
+- RAM: el codigo nuevo pasaba el .text de un limite de 8 KB (878348 B: 454K libres al arrancar y 746K en carrera, por
+  debajo de 750K). Se recupera con -Os (atributo) en funciones de carga que no corren por cuadro (lee_tablas,
+  hud_carga, gh_modelo, modelo_coloca, somb_lee, robot_band_carga, osage_inicia, tela_inicia, or2_inicia) y dejando
+  tres registros de medida del salto solo en los binarios de prueba: .text 876480 B (base 876512): 463K libres al
+  arrancar, 754K en carrera como poco.
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

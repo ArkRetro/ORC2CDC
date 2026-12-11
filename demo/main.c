@@ -1780,7 +1780,7 @@ static void somb_busca(void)
     dbglog(DBG_INFO, "SOMBRA: %s\n", somb_lba ? "SOMBRA.DAT (la sombra horneada en la ruta)" : "sin tabla");
 }
 /* la tabla del SEGnn seg en [cual] (-1: ninguna); suelta la que hubiera */
-static void somb_lee(int seg, int cual)
+__attribute__((optimize("Os"))) static void somb_lee(int seg, int cual)
 {
     uint32_t n, sz; uint8_t *b;
     free(somb_tb[cual]); somb_tb[cual] = NULL; somb_fil[cual] = somb_nr[cual] = 0; somb_sg[cual] = -1;
@@ -3784,7 +3784,7 @@ static void ruta_recorta(uint32_t q)
    tools/conv_tramo.py (x' = x cos + z sen + x0, z' = -x sen + z cos + z0, y' = y + y0); el cielo (lista 3, alrededor
    de la camara) solo gira; el plano del agua (lista 3, grupo 2: agua_dibuja) va en el marco de la etapa. En la ruta: posicion, perfil y alturas exteriores (el resto son desvios). Lo hace el hilo
    de carga, antes de dar el modelo por leido */
-static void modelo_coloca(modelo_t *m, const float *M)
+__attribute__((optimize("Os"))) static void modelo_coloca(modelo_t *m, const float *M)
 {
     float c = cosf(M[3]), sn = sinf(M[3]), x; uint32_t k, i, j, hechos = 0;
     for (k = 0; k < m->nmallas; k++) {
@@ -3874,8 +3874,8 @@ static unsigned bms_us[4], bms_n[4];                            /* medida: us y 
 #else
 #define BMS(k, x) do { x; } while (0)
 #endif
-#define BOOST_VUELA (bst.v.fase == 1 || bst.v.fase == 3 || bst.v.fase == 4)   /* en el aire sin fisica (la parabola, un techo
-                                                                   o el vuelo largo del DeLorean) */
+#define BOOST_VUELA (bst.v.fase == 1 || bst.v.fase == 3)       /* en el aire sin fisica (la parabola o un techo) */
+#define BOOST_AIRE (BOOST_VUELA || bst.v.fase == 4)             /* (y el vuelo largo del DeLorean, con la fisica de carretera) */
 #define BOOST_NMOD 20                                           /* >= NMODT (trafico, coches de carreras y camiones) */
 static struct {
     boost_zonas_t z; int ok;                                    /* SALTO.DAT (boost_busca; sin el, no hay salto) */
@@ -5212,7 +5212,7 @@ static void traf_choques(void)
                    BOOST_APOYO_VENT sobre su techo), ese techo es el suelo del paso siguiente: el coche se apoya en el en
                    lugar de hundirse en la caja (antes: el golpe normal con una separacion de 3-10 m en un paso) */
                 float tc_ = bst.techo_m[t->modelo][kb];
-                if (BOOST_VUELA && !bst.sin_apoyo && tc_ > ap_ && bst.bajo - tc_ < BOOST_APOYO_VENT &&
+                if (BOOST_AIRE && !bst.sin_apoyo && tc_ > ap_ && bst.bajo - tc_ < BOOST_APOYO_VENT &&
                     boost_sobre(&fa, &fb[kb], fabsf(yo.v - t->c.v) * (1.0f / 60) + 0.3f)) ap_ = tc_;
                 continue;
             }
@@ -6466,6 +6466,35 @@ static int muro_original(coche_t *c, float th, float *nx, float *ny, float *pen)
    - sin muros (dentro del pasillo no los hay), sin derrape (ni humo ni marcas: efectos_paso mira c->derrape) */
 FRIO static void boost_aterriza(coche_t *c);
 static int boost_apoyo_vale(float s, float ap);
+/* (DeLorean, ronda 5; DESVIACION pedida) los efectos de la Hover Conversion: DLSFX.DAT (tools/delorean_sonido.py: 0
+   despegue, 1 zumbido en bucle, 2 aterrizaje, 3 estallido), al AICA la primera carrera con el DeLorean y alli se quedan
+   (101 KB de la RAM de sonido; nada de la principal salvo el rato de la lectura). Canales propios: 0 y 2 por c[0], el
+   estallido por c[1] y el bucle por c[2] */
+static struct { uint32_t a[4], n[4], hz[4]; int ok, c[3], zumba, aterriza; } dls;
+FRIO static void dls_carga(void)
+{
+    uint32_t sz, k; uint8_t *b;
+    if (dls.ok) return;
+    dls.ok = -1;
+    if (!sfx_ok || !(b = gd_carga("DLSFX.DAT", &sz))) { dbglog(DBG_INFO, "DLSFX: no\n"); return; }
+    if (sz >= 72 && !memcmp(b, "DLS1", 4) && ((uint32_t *)b)[1] == 4)
+        for (k = 0; k < 4; k++) {
+            const uint32_t *e = (const uint32_t *)(b + 8) + 4 * k;
+            if (e[0] + e[1] <= sz) { dls.a[k] = sfx_muestra_sube(b + e[0], e[1]); dls.n[k] = e[2]; dls.hz[k] = e[3]; }
+        }
+    free(b);
+    for (k = 0; k < 3; k++) dls.c[k] = sfx_canal_nuevo();
+    dls.ok = dls.a[0] && dls.a[1] && dls.a[2] && dls.a[3] && dls.c[2] >= 0 ? 1 : -1;
+    dbglog(DBG_INFO, "DLSFX: %s (%u bytes)\n", dls.ok > 0 ? "bien" : "no", sz);
+}
+static void dls_toca(int k)
+{
+    if (dls.ok < 1) return;
+    if (k == 1) sfx_muestra_bucle_en(dls.c[2], dls.a[1], dls.n[1], dls.hz[1], 0x2400);
+    else sfx_muestra_toca_en(dls.c[k == 3], dls.a[k], dls.n[k], dls.hz[k], 0x3000);
+    dbglog(DBG_INFO, "DLSFX: toca %d\n", k);
+}
+static void dls_calla(void) { if (dls.ok > 0 && dls.zumba) { sfx_canal_calla(dls.c[2]); dls.zumba = 0; } }
 static float boost_hover_techo(float s, float largo);
 static float boost_hover_fin(void);
 static void boost_vuela(coche_t *c, float giro, float dt)
@@ -6480,15 +6509,6 @@ static void boost_vuela(coche_t *c, float giro, float dt)
     if (c->x > bst.x_hi) x = c->x - d > bst.x_hi ? (x < c->x - d ? x : c->x - d) : (x < bst.x_hi ? x : bst.x_hi);
     else if (x > bst.x_hi) x = bst.x_hi;
     c->x = x; c->s += v * dt; c->v = v;
-    if (bst.v.fase == 4) {                                      /* (DeLorean) el pasillo del vuelo largo: la calzada de aqui
-                                                                   menos BOOST_HOVER_BORDE por lado; si no la hay (sin franjas),
-                                                                   el de antes */
-        float li_, ld_, xa_, xb_;
-        limites(c->s, &li_, &ld_);
-        if (CON_SUP && boost_calzada(franjas(c->s), NBANDA, ld_, 0.0f, &xa_, &xb_) && xb_ - xa_ > 2.0f * BOOST_HOVER_BORDE + 0.5f) {
-            bst.x_lo = xa_ + BOOST_HOVER_BORDE; bst.x_hi = xb_ - BOOST_HOVER_BORDE;
-        }
-    }
     ruta_en(c->s, p, &th, NULL, NULL);
     h = th + c->a;                                              /* rumbo de la velocidad (+ derecha) */
     fis.vx = v * sinf(h); fis.vy = v * cosf(h); fis.psi = -(h + c->deriva); fis.w = 0.0f;
@@ -6499,11 +6519,7 @@ static void boost_vuela(coche_t *c, float giro, float dt)
     coche_coloca(c);
     {   /* el apoyo: el techo que tenia debajo en el paso anterior (traf_choques), mientras valga (boost_apoyo_vale) */
         float ap = bst.sin_apoyo ? 0.0f : bst.apoyo; int antes = bst.v.t_apoyo > 0.0f;
-        if (bst.v.fase == 4) {                                  /* (DeLorean) el vuelo largo */
-            int baja = c->s >= boost_hover_fin() - v * (bst.v.h / BOOST_HOVER_VZ + 0.5f) || tim_cuadros <= 0;
-            if (ap > 0.0f && bst.v.t_apoyo >= BOOST_APOYO_T) { bst.sin_apoyo = 1; ap = 0.0f; }
-            if (boost_hover_paso(&bst.v, dt, boost_hover_techo(c->s, v * BOOST_HOVER_ANTE), ap, baja)) boost_aterriza(c);
-        } else {
+        {
         if (ap > 0.0f && !boost_apoyo_vale(c->s, ap)) { bst.sin_apoyo = 1; ap = 0.0f; }
         if (boost_vuelo_crucero(&bst.v, dt, ap, bst.crucero)) boost_aterriza(c);
         else if (bst.v.apoyado && !antes) {                     /* toca el techo: el golpe sordo, flojo */
@@ -6531,9 +6547,32 @@ FRIO static void boost_aterriza(coche_t *c)
 /* un golpe con el trafico en el aire: la parabola se acaba y el coche cae (la fisica normal desde el paso siguiente) */
 FRIO static void boost_golpe_aire(void)
 {
-    if (!BOOST_VUELA) return;
+    if (!BOOST_AIRE) return;
+    dls_calla();
     boost_golpe(&bst.v); bst.n_golpes++;
     dbglog(DBG_INFO, "BOOST: golpe en el aire a %.2f m\n", (double)bst.v.h);
+}
+
+/* (DeLorean, ronda 5; DESVIACION pedida: "al volar se tiene que poder manejar el DeLorean con sus derrapes igual que si
+   estuvieras conduciendo en carretera") el vuelo largo corre la fisica de carretera (coche_paso, como en el suelo:
+   gas, freno, volante, derrape y cambios) con el asfalto liso debajo y, en vez de los muros, los bordes del pasillo
+   (la calzada menos BOOST_HOVER_BORDE por lado) con la respuesta del muro. Aqui, despues de la fisica de cada paso:
+   el pasillo del paso siguiente, la altura (boost_hover_paso), el aterrizaje y los sonidos */
+static void boost_hover_alto(coche_t *c, float dt)
+{
+    float v = c->v > 1.0f ? c->v : 1.0f, ap = bst.sin_apoyo ? 0.0f : bst.apoyo; int baja;
+    {   float li_, ld_, xa_, xb_;
+        limites(c->s, &li_, &ld_);
+        if (CON_SUP && boost_calzada(franjas(c->s), NBANDA, ld_, 0.0f, &xa_, &xb_) && xb_ - xa_ > 2.0f * BOOST_HOVER_BORDE + 0.5f) {
+            bst.x_lo = xa_ + BOOST_HOVER_BORDE; bst.x_hi = xb_ - BOOST_HOVER_BORDE;
+        }
+    }
+    baja = c->s >= boost_hover_fin() - v * (bst.v.h / BOOST_HOVER_VZ + 0.5f) || tim_cuadros <= 0;
+    if (ap > 0.0f && bst.v.t_apoyo >= BOOST_APOYO_T) { bst.sin_apoyo = 1; ap = 0.0f; }
+    if (boost_hover_paso(&bst.v, dt, boost_hover_techo(c->s, v * BOOST_HOVER_ANTE), ap, baja)) boost_aterriza(c);
+    else if (!dls.zumba && !dls.aterriza && bst.v.pliegue >= 1.0f) { dls_toca(1); dls.zumba = 1; }   /* el zumbido */
+    else if (bst.v.baja && !dls.aterriza && bst.v.h <= BOOST_HOVER_VZ * BOOST_HOVER_PLIEGA) { dls_calla(); dls_toca(2); dls.aterriza = 1; }
+    bst.bajo = boost_bajo(bst.v.h, bst.v.cab, bst.medio);
 }
 
 #define DERIVA_MAX 1.276f                                       /* 0x3400 = 73 grados */
@@ -6574,6 +6613,10 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
             sup_jug = CON_SUP || col_hay() ? e.sup[0] | e.sup[1] | e.sup[2] | e.sup[3] : 2u;   /* +244 (sin franjas: asfalto) */
             sup_cen = CON_SUP || col_hay() ? e.sup_centro : 2u;
         }
+        if (c == &yo && bst.v.fase == 4) {                      /* (DeLorean) en vuelo, asfalto liso debajo */
+            int i_; for (i_ = 0; i_ < 4; i_++) e.sup[i_] = 2u;
+            e.sup_centro = 2u; e.suelo_ok = 0; memcpy(sup_rueda, e.sup, sizeof sup_rueda); sup_jug = sup_cen = 2u;
+        }
         if (fis.grua > 0) {                                     /* grua del choque fuerte (PlWrecker) */
             float g[3], tg, gx, gz;
             if (!grua_on) {                                     /* el punto: 10 posiciones de carretera por delante */
@@ -6589,7 +6632,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         } else grua_on = 0;
         {   /* rebufo (CheckSlipStream): los coches de trafico cercanos */
             or2_otro_t ot[NTRAF]; int i, n = 0, cual[NTRAF]; float f0 = sinf(th0), f1 = cosf(th0), r0 = cosf(th0), r1 = -sinf(th0);
-            for (i = 0; i < NTRAF; i++) {
+            for (i = 0; i < NTRAF && !(c == &yo && bst.v.fase == 4); i++) {   /* (en vuelo, DeLorean: sin rebufo) */
                 const trafico_t *t = traf + i; float ds = t->c.s - c->s, dx = t->c.x - c->x, ht = th0 + t->c.a;
                 if (ds < -60.0f || ds > 60.0f) continue;
                 ot[n].dx = f0 * ds + r0 * dx; ot[n].dy = f1 * ds + r1 * dx;
@@ -6664,15 +6707,16 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
                la arena de tools/conv_tramo.py; sin esos datos, el borde del asfalto) con el coche como un punto a 1 m
                (PROVISIONAL). La respuesta es la de CbwColiWall (or2_choque_muro) con la normal hacia la calzada */
             float nx = 0, ny = 0, pen = 0, h, li, ld, xa, xb, xm = 0; int lado_m = 0, resp = 0; c->choque = 0; if (c->t_muro > 0) c->t_muro--;
-            if (COL_CUERPO) resp = muro_original(c, th1, &nx, &ny, &pen);
+            if (COL_CUERPO && !(c == &yo && bst.v.fase == 4)) resp = muro_original(c, th1, &nx, &ny, &pen);
             else {
                 fis.muro_mascara = 0;
                 limites(c->s, &li, &ld);
+                if (c == &yo && bst.v.fase == 4) { li = 1.0f - bst.x_lo; ld = bst.x_hi + 1.0f; }   /* (vuelo: el pasillo) */
                 lim = li - 1.0f;
                 if (c->x < -lim) { pen = -lim - c->x; c->x = -lim; nx = cosf(th1); ny = -sinf(th1); lado_m = -1; xm = -li - MURO_SONDA; }
                 lim = ld - 1.0f;
                 if (c->x > lim) { pen = c->x - lim; c->x = lim; nx = -cosf(th1); ny = sinf(th1); lado_m = 1; xm = ld + MURO_SONDA; }
-                if (muro_interior(c->s, c->x, 1.0f, &xa, &xb)) {     /* un muro entre las calzadas */
+                if (!(c == &yo && bst.v.fase == 4) && muro_interior(c->s, c->x, 1.0f, &xa, &xb)) {     /* un muro entre las calzadas */
                     if (x0 < (xa + xb) * 0.5f) { pen = c->x + 1.0f - xa; c->x = xa - 1.0f; nx = -cosf(th1); ny = sinf(th1); lado_m = 1; }
                     else { pen = xb - (c->x - 1.0f); c->x = xb + 1.0f; nx = cosf(th1); ny = -sinf(th1); lado_m = -1; }
                     xm = (xa + xb) * 0.5f;
@@ -6704,6 +6748,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         }
         memcpy(c->pose_t, fis.pose_t, sizeof c->pose_t); memcpy(c->pose_r, fis.pose_r, sizeof c->pose_r);
         coche_coloca(c);
+        if (c == &yo && bst.v.fase == 4) boost_hover_alto(c, dt);   /* (DeLorean) el vuelo largo: la altura */
         if (bst.v.fase == 2) {                                  /* (turbo boost) cayendo tras un golpe en el aire */
             if (boost_vuelo_paso(&bst.v, dt, 0.0f)) boost_aterriza(c);
             bst.bajo = boost_bajo(bst.v.h, bst.v.cab, bst.medio);
@@ -7632,6 +7677,7 @@ static void efectos_paso(const coche_t *c, float dt)
     memcpy(up, c->up, 12);
     r[0] = c->fw[1] * up[2] - c->fw[2] * up[1]; r[1] = c->fw[2] * up[0] - c->fw[0] * up[2]; r[2] = c->fw[0] * up[1] - c->fw[1] * up[0];
     chispas_paso(c, r);
+    if (c == &yo && bst.v.fase == 4) { for (i = 0; i < 4; i++) rmarca[i].hay = rmarca[i].activa = 0; return; }   /* (vuelo) */
     part_paso(c, r);
     for (i = 0; i < 4; i++) {
         rueda_marca_t *mk = rmarca + i;
@@ -14365,9 +14411,11 @@ FRIO static float boost_techos(void)
         }
         bst.techo_m[m][0] = fmaxf(trc[m].caja[1], a[0]);
         if (trem[m].ok) bst.techo_m[m][1] = trem[m].piv[1] + fmaxf(trem[m].caja1[1], a[1]);
+#ifdef PRUEBA_BOOST
         dbglog(DBG_INFO, "BOOST: modelo %d techo %.2f (caja %.2f malla %.2f) remolque %.2f (%.2f + caja %.2f malla %.2f)\n",
                trc[m].modelo, (double)bst.techo_m[m][0], (double)trc[m].caja[1], (double)a[0], (double)bst.techo_m[m][1],
                trem[m].ok ? (double)trem[m].piv[1] : 0.0, trem[m].ok ? (double)trem[m].caja1[1] : 0.0, (double)a[1]);
+#endif
         t = fmaxf(t, fmaxf(bst.techo_m[m][0], bst.techo_m[m][1]));
     }
     return t;
@@ -14397,6 +14445,7 @@ FRIO static void boost_carrera(int piloto_)
     }
     bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo); bst.crucero_max = 0.0f;   /* (el crucero de la rama: lo sustituye el vuelo largo) */
     bst.hover = (kit.ban & KIT_DELOREAN) != 0; bst.alto = kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE;
+    if (bst.hover) dls_carga();
     bst.t_base = boost_tiempo(bst.cima); boost_ley(1);
     bst.medio = fpar.modelo >= 0 && fpar.modelo < 30 ? fmaxf(fabsf(cjm[fpar.modelo].caja[2]), fabsf(cjm[fpar.modelo].caja[5])) : 2.4f;
     if (!bst.hover && bst.cima + bst.alto + BOOST_HOLGURA > bst.z.libre) {   /* (el alto: cola KT2 del coche) */
@@ -14496,8 +14545,8 @@ static int boost_motivo(void)
     if (fis.velocidad_hud < BOOST_KMH_MIN) return 2;
     if (fis.t_choque > 0.0f || fis.t_recup > 0.0f || fis.grua > 0 || fis.c283 > 0 || fis.c282 > 0 || yo.choque || yo.t_muro > 0) return 4;
     if (!sup_jug || (sup_jug & ~BOOST_CARRETERA)) return 3;
-    if (fabsf(yo.deriva) > BOOST_ANG_MAX || fabsf(yo.a) > BOOST_RUMBO_MAX) return 5;
-    if (bst.hover) return boost_motivo_hover();                 /* (DeLorean) el vuelo largo: sus reglas */
+    if (bst.hover) return boost_motivo_hover();                 /* (DeLorean: tambien en curva y cruzado) */
+    if (fabsf(yo.deriva) > BOOST_ANG_MAX || fabsf(yo.a) > BOOST_RUMBO_MAX) return 5;                 /* (DeLorean) el vuelo largo: sus reglas */
     boost_ley(1); m = boost_motivo_zona();                      /* (con crucero solo si la zona da para todo el vuelo) */
     if (m && bst.crucero_max > 0.0f) { boost_ley(0); m = boost_motivo_zona(); }   /* si no, el salto del Firebird */
     return m;
@@ -14536,6 +14585,9 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
     bst.carga = 0.0f; bst.t_lleno = 0; bst.puede = 0; bst.n_saltos++;
     if (bst.hover) {                                            /* (DeLorean) el vuelo largo */
         boost_hover_despega(&bst.v, bst.cima, yo.v); bst.x_lo = -1e9f; bst.x_hi = 1e9f;
+        boost_hover_alto(&yo, 0.0f);                            /* (el pasillo de aqui) y el coche dentro de el */
+        if (yo.x < bst.x_lo) yo.x = bst.x_lo; else if (yo.x > bst.x_hi) yo.x = bst.x_hi;
+        dls.zumba = dls.aterriza = 0; dls_toca(3); dls_toca(0);  /* el estallido y las ruedas plegandose */
         dbglog(DBG_INFO, "BOOST: Hover Conversion s %.1f (etapa %.1f) a %.1f km/h, altura %.2f\n", (double)yo.s, (double)(yo.s - s_etapa + bst.ofs), (double)fis.velocidad_hud, (double)boost_hover_techo(yo.s, yo.v * BOOST_HOVER_ANTE));
     } else boost_despega(&bst.v, bst.cima, yo.v);
     if (!bst.hover) bst.v.T = bst.t_vuelo;
@@ -14545,8 +14597,10 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
         if (turbo_taxi.activo) dbglog(DBG_INFO, "BOOST: el aceleron (estado %d, %.2f s) deja de empujar al despegar\n", turbo_taxi.estado, (double)turbo_taxi.t);
         turbo_taxi_suelta(&turbo_taxi);
     }
-    if (sfx_ok) sfx_menu(SFX_ACEPTA);
+    if (sfx_ok && dls.ok < 1) sfx_menu(SFX_ACEPTA);
+#ifdef PRUEBA_BOOST
     if (bst.crucero_max > 0.0f) dbglog(DBG_INFO, "BOOST: crucero %s\n", bst.crucero > 0.0f ? "si" : "no");
+#endif
     dbglog(DBG_INFO, "BOOST: despega %.4s s %.1f (etapa %.1f) x %.2f (%.1f..%.1f) a %.1f km/h (%.2f m/s), %.1f m\n", curso[cur_nodo].zona, (double)yo.s,
            (double)(yo.s - s_etapa + bst.ofs), (double)yo.x, (double)bst.x_lo, (double)bst.x_hi, (double)bst.v0, (double)yo.v, (double)(yo.v * bst.t_vuelo));
 }
@@ -14556,8 +14610,12 @@ static void boost_paso(int pulsa)
     int lleno;
     if (!bst.on || !fis_ok) return;
     if (bst.v.fase) return;                                     /* en el aire: ni carga ni disparo */
+#ifdef PRUEBA_BOOST
     if (bst.t_tierra < 1000 && (++bst.t_tierra == 2 || bst.t_tierra == 60))   /* (medida: el primer paso de fisica y 1 s despues) */
         dbglog(DBG_INFO, "BOOST: %d pasos despues %.1f km/h (despego a %.1f)\n", bst.t_tierra, (double)fis.velocidad_hud, (double)bst.v0);
+#else
+    if (bst.t_tierra < 1000) ++bst.t_tierra;
+#endif
     lleno = bst.carga >= 1.0f;
     bst.carga = boost_carga_paso(bst.carga, yo.t_derrape != 0, fis.desliz_grados, fis.velocidad_hud, 1.0f / 60);
     if (bst.hover)                                              /* (DeLorean) y con el rebufo del HUD (el de 7D30A4) */
@@ -14602,8 +14660,8 @@ static uint32_t __attribute__((noinline)) boost_mezcla(uint32_t a, uint32_t b, f
 }
 static void boost_hud_dibuja(uint32_t cuadro_)
 {
-    pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; int i, lleno = bst.carga >= 1.0f || BOOST_VUELA;
-    float f = BOOST_VUELA ? 0.0f : bst.carga * BOOST_HUD_NSEG, at = lleno && !bst.puede && !bst.v.fase ? 0.45f : 1.0f;
+    pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; int i, lleno = bst.carga >= 1.0f || BOOST_AIRE;
+    float f = BOOST_AIRE ? 0.0f : bst.carga * BOOST_HUD_NSEG, at = lleno && !bst.puede && !bst.v.fase ? 0.45f : 1.0f;
     float brillo = (float)(cuadro_ % 48u) * (1.0f / 48.0f) * (BOOST_HUD_NSEG + 3) - 1.5f;   /* el segmento por el que pasa el brillo */
     if (!bst.on) return;
     pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY); cx.gen.fog_type = PVR_FOG_DISABLE; pvr_poly_compile(&hd, &cx); pvr_prim(&hd, sizeof hd);
@@ -14621,7 +14679,7 @@ static void boost_hud_dibuja(uint32_t cuadro_)
     }
     if (lleno && kit.rot && kit.rot <= coche.ntex && coche.tv && coche.tv[kit.rot - 1]) {
         const tex_t *t = coche.texs + (kit.rot - 1); pvr_vertex_t v; float x = BOOST_HUD_X - 8.0f, y = BOOST_HUD_Y - 19.0f, a;
-        a = BOOST_VUELA ? 1.0f : !bst.puede ? 0.5f : (cuadro_ % 24u) < 16u ? 1.0f : 0.35f;   /* parpadea: 16 cuadros encendido, 8 a medias */
+        a = BOOST_AIRE ? 1.0f : !bst.puede ? 0.5f : (cuadro_ % 24u) < 16u ? 1.0f : 0.35f;   /* parpadea: 16 cuadros encendido, 8 a medias */
         pvr_poly_cxt_txr(&cx, PVR_LIST_TR_POLY, FMT[t->fmt & 0xff] | PVR_TXRFMT_TWIDDLED, t->w, t->h, coche.tv[kit.rot - 1], PVR_FILTER_NONE);
         cx.gen.fog_type = PVR_FOG_DISABLE; cx.txr.env = PVR_TXRENV_MODULATEALPHA;
         pvr_poly_compile(&hd, &cx); pvr_prim(&hd, sizeof hd);
@@ -14790,9 +14848,9 @@ static void boost_prueba(float *giro, float *gas, float *freno, uint32_t *nuevo)
     if (bst.v.fase == 4) {                                      /* (DeLorean) el vuelo largo, cada medio segundo */
         static int n_h; float li_ = bst.lib_ok && cur_nodo >= 0 ? boost_libre(&bst.lib, curso[cur_nodo].seg, yo.s - s_etapa + bst.ofs, 0.0f) : -1.0f;
         if (n_h++ % 30 == 0)
-            dbglog(DBG_INFO, "BOOSTHOVER t %.1f h %.2f obj %.2f libre %.1f pliegue %.2f baja %d %.4s s %.1f x %.2f (%.1f..%.1f) kmh %.1f tunel %d\n", (double)bst.v.t, (double)bst.v.h,
+            dbglog(DBG_INFO, "BOOSTHOVER t %.1f h %.2f obj %.2f libre %.1f pliegue %.2f baja %d %.4s s %.1f x %.2f (%.1f..%.1f) kmh %.1f tunel %d deriva %.1f derrape %d\n", (double)bst.v.t, (double)bst.v.h,
                    (double)boost_hover_techo(yo.s, yo.v * BOOST_HOVER_ANTE), (double)li_, (double)bst.v.pliegue, bst.v.baja, curso[cur_nodo].zona, (double)yo.s, (double)yo.x,
-                   (double)bst.x_lo, (double)bst.x_hi, (double)(yo.v * 3.6f * fpar.hud), tun_dato());
+                   (double)bst.x_lo, (double)bst.x_hi, (double)(yo.v * 3.6f * fpar.hud), tun_dato(), (double)(fis.beta * 57.29578f), yo.t_derrape);
     }
     if (bst.v.fase == 1) {
         float u = bst.v.t / bst.v.T;
@@ -16823,6 +16881,10 @@ static void kit_paso(int vel, float rev, int interior)
         for (i = 0; i < 6; i++) kit.can[120+i] = bst.on && bst.carga*6.0f >= i+1 ? 255 : 0;
         kit.can[126] = bst.on && bst.puede ? 255 : 0;
         kit.can[127] = bst.on && bst.v.fase ? (uint8_t)(255.0f * (bst.v.fase == 4 ? bst.v.pliegue : fminf(1.0f, bst.v.h / 1.4f))) : 0;
+        {   /* (ronda 5) las turbinas de la zaga en vuelo: con las revoluciones y un parpadeo */
+            uint32_t h_ = (uint32_t)(ahora / 50u) * 2246822519u;
+            kit.can[104] = bst.on && bst.v.fase == 4 ? (uint8_t)(255.0f * bst.v.pliegue * fminf(1.0f, 0.45f + 0.55f * rev) * (0.80f + 0.20f * (float)((h_ >> 13) & 255) / 255.0f)) : 0;
+        }
     }
     if (interior) {   /* 80..87: barras con la velocidad (300 = todas); 88..95: el modulador de voz (un nivel que late: dos
            ondas triangulares, en enteros); 112..119: intermitentes lentos, cada uno con su periodo. Solo con el
@@ -18097,7 +18159,7 @@ static uint32_t gh_gen;                                         /* (C2C 4) +1 ca
 static const int16_t *gh_gt; static uint32_t gh_gn; static int gh_g_ficha = -1; static uint32_t gh_g_n;
 static uint8_t *gh_gb;                                          /* el GHO1 del coche de la grabacion (o NULL) */
 static void gh_suelta_modelo(void) { free(gh_gb); gh_gb = NULL; gh_g_ficha = -1; gh_gt = gho_t; gh_gn = gho_n; }
-static void gh_modelo(void)
+__attribute__((optimize("Os"))) static void gh_modelo(void)
 {
     int f = gh_nrep && (gh_rep_cab.modelo & GH_GRABADO) ? (int)(gh_rep_cab.modelo & 0xff) : -1, r = 0;
     uint8_t *sec; char nom[16];
@@ -19103,7 +19165,7 @@ int main(int argc, char **argv)
 #ifdef PRUEBA_BOOST
             if (bst.on || bst.v.fase) dbglog(DBG_INFO, "BOOSTLIMPIA: fuera de la carrera con on %d fase %d h %.2f carga %.2f (reintenta %d): a cero\n", bst.on, bst.v.fase, (double)bst.v.h, (double)bst.carga, reintenta);
 #endif
-            if (bst.on || bst.v.fase) { bst.on = 0; memset(&bst.v, 0, sizeof bst.v); bst.bajo = bst.rueda = bst.cam_k = 0.0f; }   /* (turbo boost) fuera de la carrera, nada: tampoco la altura de un salto a medias (pausa en el aire y REINTENTAR / ABANDONAR) */
+            if (bst.on || bst.v.fase) { dls_calla(); bst.on = 0; memset(&bst.v, 0, sizeof bst.v); bst.bajo = bst.rueda = bst.cam_k = 0.0f; }   /* (turbo boost) fuera de la carrera, nada: tampoco la altura de un salto a medias (pausa en el aire y REINTENTAR / ABANDONAR) */
             if (!reintenta) curso_al_menu();                    /* la VRAM del curso, para el menu */
             if (!reintenta && rc_nmod) {                        /* los modelos de los coches de carreras */
                 for (i = 0; i < NTRAF; i++) if (traf[i].carril >= 0 && traf[i].modelo >= NMODTRAF) traf_aparca(traf + i);

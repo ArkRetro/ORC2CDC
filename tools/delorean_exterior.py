@@ -38,7 +38,7 @@ def rear_lights(model, vertices, faces, reduced, reduced_faces):
                 points.append((x,y,depth+.003))
                 texcoords.append((u*(127/128)+.5/128, t*(31/32)+.5/32))
         model.malla(0,index,points,0xffffffff,uv=texcoords)
-        tiras.append(points)
+        tiras.append((points,texcoords))
     return tiras
 
 
@@ -193,11 +193,14 @@ def satin_map(model):
     # 32x32 (2 KB): en carrera el motor usa el mapa de entorno de la etapa.
     y, x = np.mgrid[-1:1:32j,-1:1:32j]
     horizon = y+.16*x
-    value = (155+26*np.tanh(-horizon/.4)
-             +57*np.exp(-((horizon+.18)/.27)**2)
-             -18*np.exp(-((horizon-.37)/.26)**2))
+    # Ronda 5: acero cepillado con contraste (cielo claro y frio arriba, horizonte oscuro, suelo gris) y vetas
+    # horizontales finas: brillo metalico, no plastico ni blanco liso.
+    value = (150+48*np.tanh(-horizon/.25)
+             +40*np.exp(-((horizon+.30)/.18)**2)
+             -46*np.exp(-((horizon-.05)/.08)**2)
+             +6*np.sin(y*40.0))
     rgba = np.full((32,32,4), 255, np.uint8)
-    rgba[:,:,:3] = np.clip(.78*value[:,:,None] + np.array([-1,0,1]),0,255)   # (gris medio, no blanco)
+    rgba[:,:,:3] = np.clip(value[:,:,None] + np.array([-6,0,8]),0,255)   # (tinte frio)
     return model.textura_rgba('acero satinado',rgba,0,1)
 
 

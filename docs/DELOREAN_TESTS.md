@@ -60,3 +60,17 @@ Flycast (binarios de prueba, todos con PRUEBA_AUTO PRUEBA_FICHA=10 PRUEBA_SIN_TI
 Binario de entrega por el menú real (menu_del.sh, con `hasta_menu` esperando 8 s en el vídeo del título antes de
 START: con 3 s el primer START se perdía y el juego pasaba al vídeo de atracción): RAM, VOZ, Salón, selección, carrera
 y cambio de etapa en docs/DELOREAN_STATUS.md.
+
+## Ronda 5
+
+- Anfitrion: 69 pruebas en verde (5 saltadas). Nuevas: `test_sonido` (DLSFX.DAT: cabecera, 4 muestras, tamano en el
+  AICA) y `test_tarjeta_16` (la tarjeta 16 de la lista 2 en MENU.DAT). El derrape en vuelo y "el Firebird no cambia"
+  no tienen prueba de anfitrion (la fisica es de demo/main.c): el Firebird no pasa por ninguna rama nueva (todas miran
+  `bst.hover` o la fase 4, que solo pone el DeLorean) y test_boost sigue en verde.
+- Flycast, binario de entrega por el menu real (menu_mus.sh: START hasta la musica del menu, ENTIRETY, OUTRUN, ficha
+  10, tarjeta 16 de la lista 2): 463K al arrancar, 754K en carrera como poco, VOZ 35, sin "Out of memory", avance
+  MUS75 en el selector y MUS74 en carrera, cambio de etapa a ALPI.
+- Flycast, pruebas: hov8 (SNOW, PRUEBA_BOOST=35): despegue en curva (deriva -2,1), vuelo a 4,00 m derrapando (deriva
+  hasta 8,8, derrape 35), 162-263 km/h; hov9l (PALM, de lado): `DLSFX: toca 3, 0, 1`, sin "Rebufo" en el HUD al pasar
+  sobre el trafico; noc8 (LASV de noche): pilotos por celdas, de noche tenues y al frenar encendidos.
+

@@ -260,7 +260,7 @@ static void sus_reposo(or2_coche_t *c, const or2_param_t *p)
     }
 }
 
-void or2_inicia(or2_coche_t *c, const or2_param_t *p)
+__attribute__((optimize("Os"))) void or2_inicia(or2_coche_t *c, const or2_param_t *p)
 {
     int i;
     memset(c, 0, sizeof(*c));

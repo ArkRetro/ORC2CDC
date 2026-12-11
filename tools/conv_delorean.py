@@ -39,7 +39,7 @@ BUJES = {5: 3, 6: 4, 19: 21, 20: 22}
 BUDGET = [1750, 900, 280, 280, 280, 80, 80, 40, 150, 500, 60, 100,
           140, 50, 80, 80, 32, 100, 280, 80, 80, 280, 280]
 MAX_TIRA = 256          # la demo no dibuja más de 256 vértices por tira
-ACERO = 0xff6c6f72      # la pintura del acero (CEX2 ranura 0): gris medio
+ACERO = 0xff7d848c      # la pintura del acero (CEX2 ranura 0): gris medio frio (ronda 5: con mas reflejo)
 MALLAS = (1000, 1080)    # mallas como mucho: ligero (carrera) y normal (menú); cada unión cuesta 2 vértices
 LIGERO = 0.39           # fracción del presupuesto de triángulos en el ligero
 SOURCE_HASH = '305382c6c37998a7c70624bb3a3e4ed30c52fdfafab8e27672213dfdf407da7d'
@@ -120,6 +120,16 @@ def reduce_rear(vertices, faces, ratio):
                 points, triangles, np.zeros(len(triangles), int), target, plano_x=False)
         output.append((points, triangles))
     return native.junta(output)
+
+
+def capo_liso(puntos, normales):
+    """normales de y = a + b x^2 + c z + d z^2 + e x z ajustada a los puntos (el capo es simetrico en x)"""
+    x, y, z = puntos.T
+    A = np.column_stack((np.ones_like(x), x * x, z, z * z, x * z))
+    k, *_ = np.linalg.lstsq(A, y, rcond=None)
+    n = np.column_stack((-(2 * k[1] * x + k[4] * z), np.ones_like(x), -(k[2] + 2 * k[3] * z + k[4] * x)))
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    return np.where((n @ [0, 1, 0] > .5)[:, None], n, normales)
 
 
 def junta_tiras(model, objetivo):
@@ -230,6 +240,9 @@ def export(source, donor, ratio):
 
         if i in (0,1,2,18):
             f = f[~delorean_panels.replaces(v[f].mean(axis=1))]
+            # (ronda 5) Fuera las astillas de la simplificacion que asoman por fuera de los paneles por secciones
+            # (junto a los montantes, sobre los pasos de rueda) y los dientes del faldon bajo el estribo.
+            f = f[~delorean_panels.astillas(v[f].mean(axis=1))]
         normals, _ = mesh.normales_cara(v, f)
         centers = v[f].mean(axis=1)
         materials = np.zeros(len(f), int)
@@ -252,6 +265,10 @@ def export(source, donor, ratio):
             mat, side = divmod(key,6)
             group = f[groups == key]
             triangles, mapping, normals = mesh.normales(v, group, np.zeros(len(group), int))
+            if mat == 1 and i == 1:
+                # (ronda 5) El capo: normales de una superficie lisa (y ajustada por minimos cuadrados a un
+                # polinomio de grado 2 en x y z), sin las facetas de la malla reducida en el reflejo.
+                normals = capo_liso(v[mapping], normals)
             luminance = np.clip(.62 + .38 * (normals @ native.LUZ), .25, 1)
             shade = np.rint(luminance * [124, 190, 43, 150, 105][mat]).astype('uint32')
             colors = 0xff000000 | shade * 0x010101
@@ -270,6 +287,7 @@ def export(source, donor, ratio):
     exterior.rear_ducts(model)
     if ratio < 1:                           # (los brillos del vuelo: solo en carrera)
         luces.tiras_bajos(model, luz)
+        luces.turbinas(model, luz)
     # El conducto plateado de la cubierta al paso de rueda trasero (fotos 04, 05, 10), por fuera del costado.
     luces.conducto(model, luz if ratio < 1 else None, [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46),
                                 (.94, .42, 1.58), (.90, .28, 1.60)], .045, 6 if ratio == 1 else 5)
@@ -293,7 +311,7 @@ def export(source, donor, ratio):
     # Acero inoxidable cepillado gris medio (fotos 05, 06 y 10): pintura de la ranura 0 de CEX2 y reflejo más suave
     # que el de los Ferrari (antes 0xaaaaaa, 0,75 y 0,6: casi blanco en la selección).
     data, stats = model.bytes([[ACERO] * 8], conv_coche.bloque_svl(shadows), ani,
-                              conv_coche.fantasma(ghosts)[0], kit_ban=banderas, brillo=.58, f0=.40,
+                              conv_coche.fantasma(ghosts)[0], kit_ban=banderas, brillo=.82, f0=.28,
                               cola={"asiento": delorean_cabina.ASIENTO, "animacion": 15,
                                     "rotulo": rotulo, "alto": alto(model)})
     return data, stats

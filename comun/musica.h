@@ -29,7 +29,13 @@ void musica_nivel(float n);         /* volumen de la musica 0..1 (opcion de musi
 #define MUSICA_PISTA_EXTRA2 72
 #define MUSICA_AVANCE_EXTRA2 73
 #define MUSICA_MARCA_EXTRA2 0x35314D54u    /* 'TM15' */
-#define MUSICA_ES_EXTRA(k) ((k) == MUSICA_TEMA_EXTRA || (k) == MUSICA_TEMA_EXTRA2)   /* con tarjeta y avance propios */
+/* (DeLorean, ronda 5) la tarjeta 16 de la lista 2, detras de la 15: tema 31, MUS74.ADP y avance MUS75.ADP, marca 'TM16'
+   en el tercer campo libre de MUSICA2 (tools/menu_tema.py --sitio 15) */
+#define MUSICA_TEMA_EXTRA3 31
+#define MUSICA_PISTA_EXTRA3 74
+#define MUSICA_AVANCE_EXTRA3 75
+#define MUSICA_MARCA_EXTRA3 0x36314D54u    /* 'TM16' */
+#define MUSICA_ES_EXTRA(k) ((k) == MUSICA_TEMA_EXTRA || (k) == MUSICA_TEMA_EXTRA2 || (k) == MUSICA_TEMA_EXTRA3)   /* con tarjeta y avance propios */
 int musica_pista_tema(int k);       /* pista de carrera del tema k del selector (k; el 28, la 67; el 29, la 70; el 30, la 72) */
 int musica_avance_tema(int k);      /* pista del avance del tema k (0x21 + k; el 29, la 71; el 30, la 73; el 28 no tiene) */
 int musica_tema_pista(int n);       /* al reves (la 67: el 28; la 70: el 29; la 72: el 30) */

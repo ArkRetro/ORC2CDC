@@ -65,3 +65,11 @@ se ha copiado: todo lo dibuja la herramienta.
 | [classiccars.com, DMC-12 de 1981](https://classiccars.com/listings/view/1388776/1981-delorean-dmc-12-for-sale-in-morgantown-pennsylvania-19543) | Cuadro elevado sobre el volante, parasoles |
 
 Ninguna da la cota de los montantes ni del retrovisor: sus medidas salen de la luna del STL (la misma del exterior).
+
+## Material del usuario de la ronda 5 (no esta en el repositorio)
+
+Fotos del exterior y de la zaga (pilotos por celdas, salidas de la zaga) y un video del vuelo: solo como referencia
+(nada se usa tal cual como textura). Del video: bajo las ruedas plegadas, luces claras; en vuelo, las salidas de la zaga
+brillan en ambar. El fichero de efectos (55,4 s) da los cuatro sonidos de DLSFX.DAT y el de 395 s, la cancion de la
+tarjeta 16 (MUS74/MUS75); ninguno va al repositorio.
+

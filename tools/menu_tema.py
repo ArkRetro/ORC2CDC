@@ -50,6 +50,21 @@ AVANCE_INI, AVANCE_S, FUNDIDO_S = 40.0, 26.0, 1.5
 NOMBRE, ETIQUETA, ARTISTA = 'KNIGHT RIDER', 'SYNTHWAVE REMIX', 'REBORN SYNTH'
 COL_TAG = (204, 24, 32, 255)              # la pastilla de la etiqueta (rojo, como la del genero de otras del original)
 ARTE = 64                                 # la caratula: textura de ARTE x ARTE, dibujada en el hueco de la caja de CD
+CAMPO, PREVIA = 9, None                   # pan[MUSICA2][CAMPO] lleva la marca; PREVIA: (campo, marca) de la anterior
+DIBUJO = 'escaner'
+
+
+def configura(sitio):
+    """--sitio 15 (la tarjeta 16 de la lista 2: tema 31, MUS74 / MUS75, marca 'TM16' en el tercer campo libre;
+    el DeLorean, docs/DELOREAN.md "Musica"), detras de la 15"""
+    global TEMA, CUADRO, C0, TITULO, MARCA, PISTA, PISTA_AVANCE, CAMPO, PREVIA, NOMBRE, ETIQUETA, ARTISTA, DIBUJO, COL_TAG
+    if sitio == 14: return
+    if sitio != 15: raise SystemExit('--sitio: 14 o 15')
+    TEMA = 15; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 3 * T_TEXTO   # (detras del titulo de la 15: 1705)
+    MARCA = 0x36314D54; CAMPO = 10; PREVIA = (9, 0x35314D54)  # 'TM16' (comun/musica.h MUSICA_MARCA_EXTRA3); detras de 'TM15'
+    PISTA, PISTA_AVANCE = 74, 75
+    NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'POWER OF LOVE (REMIX)', 'REMIX', 'POL', 'energia'
+    COL_TAG = (40, 120, 220, 255)
 
 
 # ---------------------------------------------------------------- el arte
@@ -106,12 +121,29 @@ def caratula(n=ARTE):
     return o
 
 
+def caratula_energia(n=ARTE):
+    """(sitio 15) dibujo propio, procedural: tres haces de luz blanco azulada que convergen en un nucleo brillante
+    sobre azul noche, con un anillo tenue; ni fotos ni capturas"""
+    y, x = np.mgrid[:n, :n].astype(np.float64) / (n - 1) * 2 - 1    # -1..1
+    a = np.zeros((n, n, 3)); a[..., 2] += 0.10 + 0.10 * (1 - y) / 2; a[..., 1] += 0.03
+    r = np.hypot(x, y); ang = np.arctan2(y, x)
+    for d in (np.pi / 2, np.pi / 2 + 2 * np.pi / 3, np.pi / 2 - 2 * np.pi / 3):
+        dist = np.abs(np.sin(ang - d)) * r                         # distancia al haz
+        haz = np.exp(-(dist / 0.05) ** 2) * (np.cos(ang - d) > 0) * np.clip(1.0 - r / 1.05, 0, 1)
+        a += haz[..., None] * np.array([0.55, 0.80, 1.0])
+    a += (np.exp(-(r / 0.16) ** 2))[..., None] * np.array([1.0, 1.0, 1.0])
+    a += (0.35 * np.exp(-((r - 0.78) / 0.04) ** 2))[..., None] * np.array([0.3, 0.55, 0.9])
+    o = np.zeros((n, n, 4), np.uint8)
+    o[..., :3] = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8); o[..., 3] = 255
+    return o
+
+
 def genera(D, nombre, etiqueta, artista):
     from PIL import Image
     F = D.fuente(); gl = mm.glifos(D, F)
     return {'logo': _logo(gl, F, nombre), 'tag': _tag(gl, F, etiqueta), 'tira': _tira(gl, F, nombre, artista),
             'lcd': mm._lcd(gl, F, nombre), 'lcd2': mm._lcd(gl, F, b'(' + etiqueta + b')'), 'lcd3': mm._lcd(gl, F, artista),
-            'arte': Image.fromarray(caratula(), 'RGBA')}
+            'arte': Image.fromarray(caratula_energia() if DIBUJO == 'energia' else caratula(), 'RGBA')}
 
 
 # ---------------------------------------------------------------- el parche
@@ -124,7 +156,7 @@ def quita(D):
     """quita la tarjeta si esta (la marca): piezas, tramos, texturas (las de MUSICA2 que solo usan sus piezas) y sus
     sprites, que tienen que seguir al final de la tabla. Devuelve las texturas quitadas"""
     pm = D.p('MUSICA2')
-    if D.pan[pm][9] != MARCA: return []
+    if D.pan[pm][CAMPO] != MARCA: return []
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2'); u_l2, u_t2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
     t0, nt = D.pan[pm][5], D.pan[pm][6]
     suyas = {D.spr[p[2]][0] for p in D.pie if _es_mia(D, p)}
@@ -136,7 +168,7 @@ def quita(D):
     D.tra = [t for t in D.tra if not (t[1] in (u_l2, u_t2) and t[0].rstrip(b'\0') in fuera)]
     mm._reordena(D)
     for t in reversed(ts): mm._quita_tex(D, t)
-    D.pan[pm][9] = 0
+    D.pan[pm][CAMPO] = 0
     return ts
 
 
@@ -160,12 +192,14 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
     pm = D.p('MUSICA2')
     if D.pan[pm][8] != mm.MARCA_13:
         raise SystemExit('el MENU.DAT no lleva la tarjeta 14 de la lista 2 (marca SWR2 de tools/menu_musica.py): esta va detras')
+    if PREVIA and D.pan[pm][PREVIA[0]] != PREVIA[1]:
+        raise SystemExit('el MENU.DAT no lleva la tarjeta anterior (tools/menu_tema.py sin --sitio): esta va detras')
     quita(D)
     vram0 = D.pan[pm][7]
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2')
     if D.grp[g_l2][1] != CUADRO - 40 + 1 or D.grp[g_t2][1] != TITULO:
-        raise SystemExit('lista 2 con %d / %d cuadros: se esperaban %d / %d (14 tarjetas)' % (
-            D.grp[g_l2][1], D.grp[g_t2][1], CUADRO - 40 + 1, TITULO))
+        raise SystemExit('lista 2 con %d / %d cuadros: se esperaban %d / %d (%d tarjetas)' % (
+            D.grp[g_l2][1], D.grp[g_t2][1], CUADRO - 40 + 1, TITULO, TEMA))
     art = genera(D, nombre.encode('ascii'), etiqueta.encode('ascii'), artista.encode('ascii'))
     # atlas de los textos (512 x 64, ARGB4444) y la caratula aparte (64 x 64 opaca, en ARGB1555 como las opacas del
     # original de esta pantalla)
@@ -183,7 +217,7 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
     ta = _pon_tex(D, np.array(art['arte']), 0)
     x0, y0, x1, y1 = mm.PORTADA_DIBUJO; spr['arte'] = len(D.spr)   # (medio texel dentro: sin el borde del filtro)
     D.spr.append((ta, x1 - x0, y1 - y0, 0, 0.5 / ARTE, 0.5 / ARTE, 1 - 0.5 / ARTE, 1 - 0.5 / ARTE))
-    D.pan[pm][9] = MARCA
+    D.pan[pm][CAMPO] = MARCA
     # del cuadro del tema 11: el rotulo de la lista (126x17 en y = 350), el icono de la lista 2 (83, 118), la caja de
     # CD de la caratula (136x126 en 507, 265) y los 12 puntos apagados de la lista (y = 391,5) con el encendido
     en = lambda p, c: p[1] <= c < p[1] + max(1, p[3] >> 4)
@@ -225,7 +259,7 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
 
 
 def tiene(ruta):
-    try: D = mm.Dat(ruta); return D.pan[D.p('MUSICA2')][9] == MARCA
+    try: D = mm.Dat(ruta); return D.pan[D.p('MUSICA2')][CAMPO] == MARCA
     except (OSError, AssertionError, StopIteration): return False
 
 
@@ -254,10 +288,15 @@ def audio(cancion, sal, ini=AVANCE_INI):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('menu'); ap.add_argument('salida')
+    ap.add_argument('menu'); ap.add_argument('salida'); ap.add_argument('--sitio', type=int, default=14)
     ap.add_argument('--cancion'); ap.add_argument('--nombre', default=NOMBRE); ap.add_argument('--etiqueta', default=ETIQUETA)
     ap.add_argument('--artista', default=ARTISTA); ap.add_argument('--avance-ini', type=float, default=AVANCE_INI)
     ap.add_argument('--maqueta'); ap.add_argument('--quita', action='store_true')
+    pre = ap.parse_known_args()[0]; configura(pre.sitio)
+    for act in ap._actions:                                   # (los textos por defecto, los del sitio)
+        if act.dest == 'nombre': act.default = NOMBRE
+        if act.dest == 'etiqueta': act.default = ETIQUETA
+        if act.dest == 'artista': act.default = ARTISTA
     a = ap.parse_args()
     dest = os.path.join(a.salida, 'MENU.DAT')
     if os.path.exists(dest) and os.path.samefile(a.menu, dest): raise SystemExit('la salida es el MENU.DAT de entrada: otra carpeta')

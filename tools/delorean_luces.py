@@ -28,16 +28,24 @@ def aditiva(model, tex, puntos, color, grupo=0, pieza=0, canal=None, ganancia=No
     model.malla(2, tex, puntos, color, np.zeros((len(puntos), 2)), pieza=pieza, grupo=grupo, kit=kit)
 
 
+def mascara_celdas(model):
+    """(ronda 5) la mascara de las celdas de los pilotos: 64 x 16, blanco en el interior de cada cuadrado de la rejilla de
+    la textura de los pilotos (8 x 2 celdas) y negro en las juntas; aditiva (sin la junta no suma nada)"""
+    yy, xx = np.mgrid[:16, :64]
+    dentro = (xx % 8 > 0) & (xx % 8 < 7) & (yy % 8 > 0) & (yy % 8 < 7)
+    a = np.zeros((16, 64, 4), np.uint8); a[..., 3] = 255; a[dentro, :3] = 255
+    return model.textura_rgba('celdas pilotos', a, 2, 1, 0x400)
+
+
 def pilotos(model, tex, tiras):
-    """freno (G_FRENO) y noche (G_NOCHE) sobre las celdas rojas de los pilotos traseros: tiras = por lado, los puntos
-    (arriba, abajo) de las 9 columnas de la tira texturizada (delorean_exterior.rear_lights). Las celdas 1..6 son rojas;
-    la 0, la de marcha atrás, y la 7, el intermitente ámbar"""
-    for puntos in tiras:
-        p = np.asarray(puntos, float)[2:14] + (0, 0, .002)
-        aditiva(model, tex, p, 0xffc00806, grupo=native.G_FRENO)          # (sobre el rojo de la textura: rojo vivo,
-                                                                          # no naranja: el verde se satura antes)
-        aditiva(model, tex, p, 0xff6a0c06, grupo=native.G_NOCHE)
-        aditiva(model, tex, p, 0xff6a0c06, grupo=native.G_FRENO)          # (de noche y frenando, aún más)
+    """freno (G_FRENO) y noche (G_NOCHE) sobre las celdas rojas de los pilotos traseros, celda a celda (ronda 5: antes
+    dos bloques lisos): la misma tira y las mismas coordenadas de textura que los pilotos (delorean_exterior.rear_lights),
+    con la mascara de celdas; las columnas 1..6 son las rojas (la 0, la de marcha atras, y la 7, el intermitente ambar)"""
+    m = mascara_celdas(model)
+    for puntos, uv in tiras:
+        p = np.asarray(puntos, float)[2:14] + (0, 0, .002); t = np.asarray(uv, float)[2:14]
+        for col, gr in ((0xffd00a06, native.G_FRENO), (0xff600a05, native.G_NOCHE), (0xff600a05, native.G_FRENO)):
+            model.malla(2, m, p, col, t, grupo=gr)
 
 
 def faros(model, tex, centros):
@@ -88,6 +96,23 @@ def conducto(model, tex, ruta, radio, lados=6):
         aditiva(model, tex, halo, AZUL_NOCHE, grupo=native.G_NOCHE_SIEMPRE)
         n += 2 * len(halo)
     return n
+
+
+TURBINA = 104                   # canal KIT1 de las turbinas de la zaga (demo/main.c kit_paso: revoluciones y parpadeo)
+
+
+def turbinas(model, tex):
+    """(ronda 5) el resplandor de las dos salidas de la zaga en vuelo (el video: ambar intenso en las rejillas): un
+    cuadrilatero en el fondo de cada boca y un halo mayor en su borde que se apaga hacia fuera"""
+    for lado in (-1, 1):
+        x0, x1 = lado * .215, lado * .505
+        fondo = [(x0, 1.02, 1.79), (x1, 1.02, 1.79), (x0, .79, 1.79), (x1, .79, 1.79)]
+        aditiva(model, tex, fondo, 0xffffa640, canal=TURBINA)
+        cx, cy, z = lado * .36, .90, 2.10
+        anillo = []
+        for a in np.linspace(0, 2 * np.pi, 7):
+            anillo += [(cx + .15 * np.cos(a), cy + .13 * np.sin(a), z), (cx + .30 * np.cos(a), cy + .26 * np.sin(a), z + .03)]
+        aditiva(model, tex, anillo, 0xffff8a20, canal=TURBINA, ganancia=[170, 0] * 7)
 
 
 def impulsor(model, tex, pieza, lado, x_fuera, radio, lados=10):

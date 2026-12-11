@@ -27,6 +27,16 @@ def replaces(points):
     return flank|sill|roof
 
 
+def astillas(points):
+    """(ronda 5) caras del STL reducido que asoman por fuera de la chapa por secciones (mas de 2 cm fuera de la
+    linea de cintura por debajo del techo, entre los extremos) o cuelgan bajo el estribo entre los pasos de rueda"""
+    x,y,z=points.T
+    width,top=profile(z)
+    fuera=(z>STATIONS[0,0]+.05)&(z<STATIONS[-1,0]-.05)&(abs(x)>width+.02)&(y<top+.30)
+    faldon=(abs(x)>.70)&(z>-1.0)&(z<.66)&(y<.15)
+    return fuera|faldon
+
+
 def emit(model, steel, ratio=1.0):
     # Puntos por arco y lados del mazo: menos en el ligero (el de carrera).
     arc=13 if ratio==1 else 9
@@ -84,7 +94,7 @@ def emit(model, steel, ratio=1.0):
                 shades=np.tile([low,high],b-a+1)*factors[a]
                 if band in ((1,3,4,5,6) if ratio==1 else (1,3,4,5)) and factors[a]==1:
                     n=np.stack((normals[band][a:b+1],normals[band+1][a:b+1]),axis=1).reshape(-1,3)
-                    model.malla(0,steel,points,0xffb4b6b8,esp=(2,0,0),N=n)
+                    model.malla(0,steel,points,0xffd2d8e0,esp=(2,0,0),N=n)
                 else:
                     model.malla(0,-1,points,0xff000000|shades.astype('uint32')*0x010101)
         # Labio del arco con retorno hacia el interior del guardabarros.
@@ -138,7 +148,7 @@ def finish(model, steel):
         zvals=np.array([-.243,-.206,-.125,.36,.51,.582])
         center_y=np.array([1.073,1.095,1.111,1.119,1.116,1.099])
         span=np.array([.518,.528,.543,.551,.551,.541])
-        edges=(0,.285,.299,.305,.88,1)
+        edges=(0,.285,.299,.305,.88,1.04)   # (ronda 5: el borde tapa el canto de la puerta: sin ranura)
         for a,b,color in zip(edges,edges[1:],(163,78,120,168,158)):
             strip=[]
             for z,y,width in zip(zvals,center_y,span):
@@ -150,5 +160,5 @@ def finish(model, steel):
                 normals=[(side*.052*f/width,1.,-slope)
                          for width,slope in zip(span,np.gradient(center_y,zvals)) for f in (a,b)]
                 n=np.array(normals)
-                model.malla(0,steel,strip,0xffb4b6b8,esp=(2,0,0),
+                model.malla(0,steel,strip,0xffd2d8e0,esp=(2,0,0),
                             N=n/np.linalg.norm(n,axis=1,keepdims=True))
