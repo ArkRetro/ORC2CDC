@@ -427,6 +427,9 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument('--ferrari', type=Path, required=True,
                         help='el COCHE05.DAT (F430, modelo 5) de los datos del usuario: su gris metalizado y su mapa de reflejo')
+    parser.add_argument('--ajustada', action='store_true',
+                        help='la chapa ajustada al STL de las rondas 8 y 9 (sale deformada en el morro y las aletas: rechazada); '
+                             'sin la opcion, la chapa de planos limpia')
     args = parser.parse_args()
     args.salida.mkdir(parents=True, exist_ok=True)
     if args.donante.resolve().parent == args.salida.resolve():
@@ -440,6 +443,8 @@ def main():
     mapas = delorean_lofting.Lofting(mapas, carroceria)
     carroceria.mide_planta_lofting(mapas)
     mapas = delorean_lofting.Lofting(mapas.mapas, carroceria)
+    if not args.ajustada:
+        mapas = None
     donor = native.lee_ord7(args.donante)
     for name, ratio in [('COCHE10.DAT', 1.0), ('COCHE10L.DAT', LIGERO)]:
         data, stats = export(source, donor, ratio, args.ferrari, mapas)
