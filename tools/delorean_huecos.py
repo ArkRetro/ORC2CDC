@@ -1,0 +1,84 @@
+"""(ronda 8) ¿Se ve el fondo a través del coche? Desde un muestreo de vistas exteriores (32 direcciones repartidas por la
+esfera, de 10 grados por debajo del horizonte hasta la vertical), se pinta la silueta del modelo ORD7 (todas sus
+caras, las translúcidas incluidas: las ventanillas cuentan como cubiertas) y se buscan píxeles del fondo rodeados por
+el coche (agujeros cerrados de la silueta). Los huecos de rueda y los bajos no cuentan: dan al exterior por debajo.
+
+Uso: python3 -I tools/delorean_huecos.py COCHE10.DAT   (imprime los huecos por vista; código de salida 1 si hay)
+"""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage
+
+PIXEL = .008            # m por píxel
+MINIMO = 3              # agujeros de menos píxeles: ruido de la rasterización
+
+
+def direcciones(n=32):
+    i = np.arange(n) + .5
+    el = np.radians(-10 + 100 * i / n)                  # elevación de -10 a 90 grados
+    az = np.pi * (1 + 5 ** .5) * i
+    return np.column_stack((np.cos(el) * np.sin(az), np.sin(el), np.cos(el) * np.cos(az)))
+
+
+def triangulos(modelo):
+    """las caras del modelo (con el pivote de su pieza), (n, 3, 3)"""
+    T = []
+    v = modelo['v']
+    for m in modelo['mall']:
+        a, n, tex, nodo = m[4], m[5], m[6], m[7]
+        p = (nodo >> 8) & 255
+        if p == 13 or n < 3:                            # (el habitáculo de la vista 1: no se ve por fuera)
+            continue
+        P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
+        if 0 < p < 12:
+            P = P + modelo['pz'][p, :3]
+        T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
+    return np.concatenate(T)
+
+
+def huecos(T, d):
+    """(número de píxeles de fondo encerrados por la silueta, el mayor en cm2) en la vista desde la dirección d"""
+    d = d / np.linalg.norm(d)
+    ref = np.array([0, 1.0, 0]) if abs(d[1]) < .95 else np.array([1.0, 0, 0])
+    r = np.cross(ref, d); r /= np.linalg.norm(r)
+    u = np.cross(d, r)
+    xy = np.stack((T @ r, T @ u), axis=-1)
+    lo = xy.reshape(-1, 2).min(0) - .05
+    hi = xy.reshape(-1, 2).max(0) + .05
+    W, H = np.ceil((hi - lo) / PIXEL).astype(int)
+    img = Image.new('1', (int(W), int(H)), 0)
+    dib = ImageDraw.Draw(img)
+    px = (xy - lo) / PIXEL
+    for t in px:
+        dib.polygon([tuple(p) for p in t], fill=1, outline=1)
+    cub = np.asarray(img, bool)
+    dentro = ndimage.binary_fill_holes(cub) & ~cub
+    lab, n = ndimage.label(dentro)
+    if n == 0:
+        return 0, 0.0
+    tam = np.bincount(lab.ravel())[1:]
+    tam = tam[tam >= MINIMO]
+    return int(tam.sum()), float(tam.max() * (PIXEL * 100) ** 2) if len(tam) else 0.0
+
+
+def revisa(T, n=32):
+    return [(tuple(np.round(d, 2)), *huecos(T, d)) for d in direcciones(n)]
+
+
+def main():
+    from conv_stl_coche import lee_ord7
+    T = triangulos(lee_ord7(sys.argv[1]))
+    malos = 0
+    for d, npx, mayor in revisa(T):
+        if npx:
+            malos += 1
+            print('vista %s: %d px de fondo dentro de la silueta (el mayor, %.1f cm2)' % (d, npx, mayor))
+    print('%d de 32 vistas con huecos' % malos)
+    sys.exit(1 if malos else 0)
+
+
+if __name__ == '__main__':
+    main()

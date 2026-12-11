@@ -31,9 +31,45 @@ ACERO_ESP = 0xffffffff      # el especular de la pintura (el de los Ferrari del 
 NEGRO, JUNTA = 34, 22
 
 
+def estribo(z):
+    """(ronda 8) el canto de abajo del costado, medido en el STL: 0,13 entre los ejes, 0,17 delante y detrás de las
+    ruedas y subiendo en los voladizos (0,34 en el morro, 0,44 en la zaga)"""
+    return np.interp(z, [Z_MORRO, -2.16, -2.08, -1.80, -1.05, .70, 1.48, 1.70, 1.84, 1.92, Z_COLA],
+                     [.300, .300, .175, .175, .130, .135, .170, .175, .260, .360, .440])
+
+
+_PLANTA = None              # (ronda 8) la planta medida en el STL: (z, semiancho)
+
+
 def planta(z):
-    """semiancho del costado bajo: recto entre los chaflanes del morro y de la zaga"""
+    """semiancho del costado bajo: recto entre los chaflanes del morro y de la zaga; (ronda 8) con el STL, la medida"""
+    if _PLANTA is not None:
+        return np.interp(z, *_PLANTA)
     return np.interp(z, [Z_MORRO, -1.95, 1.80, Z_COLA], [.840, W, W, .860])
+
+
+def mide_planta_lofting(lof):
+    """(ronda 8b) la planta: el semiancho de la chapa suave a la altura de la moldura"""
+    global _PLANTA
+    zs = np.arange(Z_MORRO, Z_COLA + 1e-6, .05)
+    w = lof.costado(np.full(len(zs), (Y_MOLD0 + Y_MOLD1) / 2), zs)
+    ok = np.isfinite(w) & (w > .70)
+    _PLANTA = (zs[ok], w[ok])
+
+
+def mide_planta(mapas):
+    """(ronda 8) el semiancho del costado a la altura de la moldura (0,40-0,52) en la superficie limpia, cada 5 cm;
+    en los pasos de rueda (donde el mapa ve el fondo del paso) interpolado entre sus bordes y suavizado"""
+    global _PLANTA
+    zs = np.arange(Z_MORRO, Z_COLA + 1e-6, .05)
+    ys = np.arange(.40, .521, .02)
+    U = np.array([(y, z) for z in zs for y in ys])
+    h = mapas.costado.altura(U).reshape(len(zs), len(ys))
+    w = np.nanmax(np.where(np.isfinite(h), h, -1), axis=1)
+    malo = (w < .74) | ((arco(zs) > .40))
+    w[malo] = np.interp(zs[malo], zs[~malo], w[~malo])
+    w = np.convolve(np.pad(w, 2, mode='edge'), np.ones(5) / 5, mode='valid')
+    _PLANTA = (zs, w)
 
 
 def cintura(z):
@@ -52,7 +88,7 @@ def capo(z):
     return np.interp(z, [Z_CAPO, Z_LUNA], [.670, .825]), np.interp(z, [Z_CAPO, Z_LUNA], [.800, LUNA[0][0]])
 
 
-BISEL = .015                # (ronda 7) el bisel del hombro: 1,5 cm a cada lado de la arista
+BISEL = 0.0                 # (ronda 8: sin bisel; el canto lo da la superficie del STL. En la ronda 7, 1,5 cm)
 SUAVE = 45.0                # ángulo de arista (grados) del suavizado de las normales, como en los Ferrari
 
 
@@ -86,7 +122,7 @@ def arco(z):
 def estaciones(ratio, z0=Z_MORRO, z1=Z_COLA):
     """las z de las secciones: los quiebros de la planta y de los colores y los puntos de los arcos"""
     n = 13 if ratio == 1 else 9
-    z = [Z_MORRO, -1.95, -1.86, Z_LUNA, Z_C, 1.52, 1.80, Z_COLA]
+    z = [Z_MORRO, -2.16, -2.08, -1.95, -1.86, Z_LUNA, Z_C, 1.52, 1.70, 1.80, 1.84, 1.92, Z_COLA]
     for e, _, r in EJES:
         z += list(e - r * np.cos(np.linspace(0, np.pi, n)))
     z = np.unique(np.round(z, 4))
@@ -108,58 +144,170 @@ def _normal(P, fuera):
 
 
 class Chapa:
-    """emite tiras: acero (la pintura de la ranura 0 con el reflejo del mapa), negro o juntas; una normal por tira.
-    Guarda los triángulos (para las sombras y el fantasma)."""
-    def __init__(self, model, mapa, filas=4):
-        self.model, self.mapa, self.tri, self.acero, self.filas = model, mapa, [], [], filas
+    """las tiras de la carrocería. (ronda 8) Se guardan todas y al cerrar: se subdividen en una rejilla regular, se
+    ajustan a la superficie limpia del STL (delorean_mapas: por el eje de la normal, con las posiciones compartidas
+    soldadas), y se emiten: el acero con las normales de la superficie (las de la nube, o las de la jaula donde la arista
+    es viva), lo demás con su color por la luz. Guarda los triángulos (para las sombras y el fantasma)."""
+    def __init__(self, model, mapa, ratio=1.0, mapas=None):
+        self.model, self.mapa, self.mapas, self.tri, self.cola = model, mapa, mapas, [], []
+        self.paso = (.19, .15) if ratio == 1 else (.32, .26)      # lado de la rejilla: a lo largo y a lo ancho (m)
+        self.error = None
 
-    def tira(self, puntos, tipo, fuera, tono=None):
+    def tira(self, puntos, tipo, fuera, tono=None, fija=False):
         P = np.asarray(puntos, float).reshape(-1, 3)
-        if len(P) < 3:
-            return
-        contorno = np.concatenate((P[0::2], P[1::2][::-1]))
-        q = P - P.mean(0)
-        if 3 < len(P) <= 6 and np.linalg.svd(q, compute_uv=False)[-1] > .004:
-            for i in range(len(P) - 2):             # (no es un plano: cada triángulo con su normal)
-                self.tira(P[i:i + 3], tipo, fuera, tono)
-            return
-        n = _normal(contorno, fuera)
-        self.tri.extend(P[i:i + 3] for i in range(len(P) - 2))
-        for a in range(0, len(P) - 2, 254):               # (la demo no dibuja más de 256 vértices por tira)
-            trozo = P[a:a + 256]
-            if tipo in ('acero', 'bisel'):      # (se emite al cerrar, con las normales suavizadas)
-                self.acero.append((trozo, n, tipo == 'bisel'))
-            else:
-                luz = np.clip(.62 + .38 * (n @ native.LUZ), .35, 1.)
-                if tipo in ('ambar', 'mate', 'rojo'):   # (de frente al morro la luz casi no llega: que no salgan negros)
-                    luz = .78 + .22 * abs(n @ native.LUZ)
-                if tipo in ('ambar', 'rojo'):   # (intermitentes y catadióptricos: un color, sin textura)
-                    rgb = (230, 140, 30) if tipo == 'ambar' else (170, 20, 16)
-                    self.model.malla(0, -1, trozo, 0xff000000 | int(rgb[0] * luz) << 16 | int(rgb[1] * luz) << 8 | int(rgb[2] * luz))
-                    continue
-                base = {'negro': NEGRO, 'junta': JUNTA}.get(tipo, NEGRO) if tono is None else tono
-                c = int(round(base * luz))
-                if tipo == 'mate':              # (plata mate de los paragolpes: un punto azulado, como la chapa)
-                    self.model.malla(0, -1, trozo, 0xff000000 | c << 16 | min(255, c + 6) << 8 | min(255, c + 10))
-                else:
-                    self.model.malla(0, -1, trozo, 0xff000000 | c * 0x010101)
+        if len(P) >= 3:
+            self.cola.append((P, tipo, np.asarray(fuera, float), tono, fija))
 
-    def cuad(self, a, b, c, d, tipo, fuera, tono=None):
+    def cuad(self, a, b, c, d, tipo, fuera, tono=None, fija=False):
         """un cuadrilátero a b c d (en orden de contorno)"""
-        self.tira([a, b, d, c], tipo, fuera, tono)
+        self.tira([a, b, d, c], tipo, fuera, tono, fija)
 
-    def banda(self, fila0, fila1, tipo, fuera, tono=None):
+    def banda(self, fila0, fila1, tipo, fuera, tono=None, fija=False):
         """la banda entre dos filas de puntos (misma longitud): una tira en zigzag"""
         P = np.stack((np.asarray(fila0, float), np.asarray(fila1, float)), axis=1).reshape(-1, 3)
-        self.tira(P, tipo, fuera, tono)
+        self.tira(P, tipo, fuera, tono, fija)
+
+    def _rejilla(self, P, tipo='acero'):
+        """una tira en zigzag (dos filas) partida en una rejilla de filas; devuelve la lista de filas (cada una (m, 3))"""
+        if len(P) < 4 or len(P) % 2:
+            return None
+        A, B = P[0::2], P[1::2]
+        la, lb = self.paso
+        filas_a, filas_b = [A[0]], [B[0]]
+        a_lo_largo = np.all(np.abs(np.diff(A[:, 2])) >= .5 * np.linalg.norm(np.diff(A, axis=0), axis=1) - 1e-9)
+        for k in range(1, len(A)):
+            # Las tiras a lo largo del coche (costados, aletas, capó) se parten por la z de sus estaciones, igual en todas:
+            # las filas que comparten dos tiras quedan con los mismos vértices (sin juntas en T).
+            if a_lo_largo:
+                n = int(max(1, np.ceil(abs(A[k, 2] - A[k - 1, 2]) / la - 1e-9)))
+            else:
+                n = int(max(1, np.ceil(max(np.linalg.norm(A[k] - A[k - 1]), np.linalg.norm(B[k] - B[k - 1])) / la)))
+            for t in np.arange(1, n + 1) / n:
+                filas_a.append(A[k - 1] + (A[k] - A[k - 1]) * t)
+                filas_b.append(B[k - 1] + (B[k] - B[k - 1]) * t)
+        A, B = np.array(filas_a), np.array(filas_b)
+        if tipo != 'acero':                     # (lo negro y las juntas: menos filas a lo ancho; a lo largo, las mismas)
+            lb = max(lb, .30) if tipo != 'suelo' else 9.0
+        m = int(max(1, np.ceil(np.max(np.linalg.norm(B - A, axis=1)) / lb)))
+        return [A + (B - A) * (j / m) for j in range(m + 1)]
 
     def cierra(self):
-        """(ronda 7) emite el acero con las normales suavizadas como en los Ferrari: por vértice, la media ponderada por
-        el área de las caras de todas las tiras de acero que tocan esa posición y no se apartan más de SUAVE grados de
-        la cara propia. Los planos grandes pesan más: siguen de un tono y la luz rueda en los biseles."""
+        # 1. La rejilla: cada tira, en filas.
+        piezas = []
+        for P, tipo, fuera, tono, fija in self.cola:
+            filas = self._rejilla(P, tipo) if self.mapas is not None else None
+            piezas.append([P, tipo, fuera, tono, fija, filas])
+        # 2. El ajuste: posiciones soldadas (al mm), normal media de las tiras que las tocan, al mapa de su eje.
+        if self.mapas is not None:
+            clave, normales, posiciones = {}, [], []
+            for p in piezas:
+                P, tipo, fuera, tono, fija, filas = p
+                if fija:
+                    continue
+                pts = np.concatenate(filas) if filas is not None else P
+                n = _normal(np.concatenate((P[0::2], P[1::2][::-1])), fuera)
+                for q in pts:
+                    k = tuple(np.round(q, 3))
+                    if k not in clave:
+                        clave[k] = len(posiciones)
+                        posiciones.append(q)
+                        normales.append(np.zeros(3))
+                    normales[clave[k]] += n
+            Pq = np.array(posiciones)
+            ejes = [set() for _ in posiciones]
+            for p in piezas:
+                P, tipo, fuera, tono, fija, filas = p[:6]
+                if fija:
+                    continue
+                n = _normal(np.concatenate((P[0::2], P[1::2][::-1])), fuera)
+                a = int(np.argmax(np.abs(n)))
+                e = 'x' if a == 0 else ('y' if n[1] > 0 else None) if a == 1 else ('-z' if n[2] < 0 else '+z')
+                if e is None:
+                    continue
+                for q in (np.concatenate(filas) if filas is not None else P):
+                    ejes[clave[tuple(np.round(q, 3))]].add(e)
+            # (ronda 8b) A las superficies suaves ajustadas (delorean_lofting): por el eje de cada tira que toca la
+            # posición; en las aristas, por turnos en las dos.
+            Q, hecho = self.mapas.evalua(Pq, ejes)
+            self.ajuste = (Pq, ejes, hecho, np.linalg.norm(Q - Pq, axis=1))
+            vec = [set() for _ in range(len(Pq))]
+            for p in piezas:
+                if p[4]:
+                    continue
+                filas = p[5] if p[5] is not None else [p[0][0::2], p[0][1::2]]
+                ids = [[clave[tuple(np.round(q, 3))] for q in fila] for fila in filas]
+                for f0, f1 in zip(ids, ids[1:]):
+                    for k in range(min(len(f0), len(f1))):
+                        for a_, b_ in ((f0[k], f1[k]), (f0[k], f0[k + 1] if k + 1 < len(f0) else f0[k]),
+                                       (f1[k], f1[k + 1] if k + 1 < len(f1) else f1[k])):
+                            if a_ != b_:
+                                vec[a_].add(b_); vec[b_].add(a_)
+            # Los que no tocan ninguna superficie (marcos, alféizar, bordes) siguen a sus vecinos: sin escalones.
+            D = np.where(hecho[:, None], Q - Pq, 0.0)
+            libre = ~hecho
+            for it in range(40):
+                media = np.array([D[list(v)].mean(0) if v else D[i] for i, v in enumerate(vec)])
+                D = np.where(libre[:, None], media, D)
+            Q = Pq + D
+            for p in piezas:
+                if p[4]:                        # (las fijas siguen a las ajustadas en los vértices que comparten)
+                    p[0] = np.array([Q[clave[tuple(np.round(q, 3))]] if tuple(np.round(q, 3)) in clave else q for q in p[0]])
+                    continue
+                if p[5] is not None:
+                    p[5] = [np.array([Q[clave[tuple(np.round(q, 3))]] for q in fila]) for fila in p[5]]
+                else:
+                    p[0] = np.array([Q[clave[tuple(np.round(q, 3))]] for q in p[0]])
+            # Normales analíticas (gradiente de la superficie) donde la posición es de una sola superficie.
+            self._superficie = {}
+            for e in ('x', 'y', '-z', '+z'):
+                s_ = np.array([hecho[i] and ejes[i] == {e} for i in range(len(Q))])
+                if s_.any():
+                    nn = self.mapas.normal(Q[s_], e)
+                    for i, m in zip(np.flatnonzero(s_), nn):
+                        if np.all(np.isfinite(m)):
+                            self._superficie[tuple(np.round(Q[i], 3))] = m
+        else:
+            self._superficie = {}
+        # 3. Las tiras definitivas (una por banda de la rejilla) y su emisión.
+        tiras = []
+        for p in piezas:
+            P, tipo, fuera, tono, fija, filas = p[:6]
+            if filas is None:
+                tiras.append((P, tipo, fuera, tono))
+            else:
+                for f0, f1 in zip(filas, filas[1:]):
+                    tiras.append((np.stack((f0, f1), axis=1).reshape(-1, 3), tipo, fuera, tono))
+        acero = []
+        for P, tipo, fuera, tono in tiras:
+            self.tri.extend(P[i:i + 3] for i in range(len(P) - 2))
+            if tipo == 'acero':
+                acero.append((P, _normal(np.concatenate((P[0::2], P[1::2][::-1])), fuera)))
+            else:
+                self._color(P, tipo, fuera, tono)
+        self._acero(acero)
+        self.cola = []
+
+    def _color(self, P, tipo, fuera, tono):
+        n = _normal(np.concatenate((P[0::2], P[1::2][::-1])), fuera)
+        luz = np.clip(.62 + .38 * (n @ native.LUZ), .35, 1.)
+        if tipo in ('ambar', 'mate', 'rojo'):     # (de frente al morro la luz casi no llega: que no salgan negros)
+            luz = .78 + .22 * abs(n @ native.LUZ)
+        if tipo in ('ambar', 'rojo'):             # (intermitentes y catadióptricos: un color, sin textura)
+            rgb = (230, 140, 30) if tipo == 'ambar' else (170, 20, 16)
+            c = 0xff000000 | int(rgb[0] * luz) << 16 | int(rgb[1] * luz) << 8 | int(rgb[2] * luz)
+        else:
+            base = {'negro': NEGRO, 'junta': JUNTA, 'suelo': 16}.get(tipo, NEGRO) if tono is None else tono
+            g = int(round(base * luz))
+            c = 0xff000000 | g << 16 | min(255, g + 6) << 8 | min(255, g + 10) if tipo == 'mate' else 0xff000000 | g * 0x010101
+        for a in range(0, len(P) - 2, 254):
+            self.model.malla(0, -1, P[a:a + 256], c)
+
+    def _acero(self, acero):
+        """el acero: la normal de la superficie del STL (la del mapa) donde no se aparta más de SUAVE grados de la cara
+        de la jaula; si no, la media por área de las caras de la jaula a menos de SUAVE grados (arista viva)."""
         caras = {}
         tri_n = []
-        for P, n, _ in self.acero:
+        for P, n in acero:
             ns = []
             for i in range(len(P) - 2):
                 a, b, c = P[i:i + 3]
@@ -176,64 +324,30 @@ class Chapa:
                     caras.setdefault(tuple(np.round(q, 3)), []).append((m, area))
             tri_n.append(ns)
         lim = np.cos(np.radians(SUAVE))
-        for (P, n, bisel), ns in zip(self.acero, tri_n):
+        for (P, n), ns in zip(acero, tri_n):
             N = []
             for i, q in enumerate(P):
                 propias = [ns[j] for j in range(max(0, i - 2), min(len(ns), i + 1)) if ns[j] is not None]
                 ref = np.mean(propias, axis=0) if propias else n
                 ref = ref / np.linalg.norm(ref)
+                sup = self._superficie.get(tuple(np.round(q, 3)))
+                if sup is not None and np.all(np.isfinite(sup)) and sup @ ref >= lim:
+                    N.append(sup)
+                    continue
                 acc = sum((m * area for m, area in caras.get(tuple(np.round(q, 3)), []) if m @ ref >= lim), np.zeros(3))
                 N.append(acc / np.linalg.norm(acc) if np.linalg.norm(acc) > 1e-9 else ref)
-            self._emite(P, np.array(N), bisel)
-        self.acero = []
+            N = np.array(N)
+            for a in range(0, len(P) - 2, 254):
+                self.model.malla(0, self.mapa, P[a:a + 256], self._especular(P[a:a + 256], N[a:a + 256]), esp=(2, 0, 0),
+                                 N=N[a:a + 256])
 
-    def _especular(self, P, N, bisel):
-        """(ronda 7) el especular horneado por vértice: en los costados, más claro arriba junto al hombro y más oscuro
-        hacia la moldura y el estribo; en lo de arriba, casi entero; el bisel del hombro, entero (la banda clara de las
-        aristas del F430). Rango moderado; la oclusión se aplica después (delorean_luz)."""
-        if bisel:
-            f = np.ones(len(P))
-        else:
-            lado = np.abs(N[:, 1]) < .6
-            f = np.where(lado, .80 + .17 * np.clip((P[:, 1] - .20) / .58, 0, 1), .95)
+    def _especular(self, P, N):
+        """el especular horneado por vértice: en los costados, algo más claro arriba junto al hombro y más oscuro hacia
+        la moldura y el estribo; arriba, casi entero. Rango moderado; la oclusión se aplica después (delorean_luz)."""
+        lado = np.abs(N[:, 1]) < .6
+        f = np.where(lado, .82 + .15 * np.clip((P[:, 1] - .20) / .58, 0, 1), .96)
         g = np.clip(np.rint(255 * f), 0, 255).astype(np.uint32)
         return 0xff000000 | g * 0x010101
-
-    def _emite(self, P, N, bisel=False):
-        """(ronda 7) los paneles anchos se parten en filas (para que la luz horneada y el reflejo varíen dentro del
-        panel, como en la chapa curva de los Ferrari) y sus normales llevan un abombado leve (unos 7 grados de lado a
-        lado y 5 de punta a punta): la geometría sigue plana y recta, pero el reflejo corre por el panel como en un
-        coche de verdad. Los biseles y las piezas pequeñas, tal cual."""
-        if len(P) < 4 or len(P) % 2:
-            self.model.malla(0, self.mapa, P, self._especular(P, N, bisel), esp=(2, 0, 0), N=N)
-            return
-        A, B, NA, NB = P[0::2], P[1::2], N[0::2], N[1::2]
-        ancho = float(np.mean(np.linalg.norm(B - A, axis=1)))
-        tramos = np.linalg.norm(np.diff(A, axis=0), axis=1)
-        largo = float(tramos.sum())
-        if ancho < .06 and largo < .5 or bisel:
-            self.model.malla(0, self.mapa, P, self._especular(P, N, bisel), esp=(2, 0, 0), N=N)
-            return
-        k = int(np.clip(np.ceil(ancho / .22), 1, self.filas))
-        s = np.r_[0, np.cumsum(tramos)] / max(largo, 1e-9)
-        cruz = (B - A) / np.maximum(np.linalg.norm(B - A, axis=1, keepdims=True), 1e-9)
-        lon = np.gradient(A, axis=0)
-        lon /= np.maximum(np.linalg.norm(lon, axis=1, keepdims=True), 1e-9)
-        c_cruz = .12 if ancho >= .06 else 0.0
-        c_lon = .09 if largo >= .5 else 0.0
-
-        def fila(t):
-            Q = A + (B - A) * t
-            M = NA * (1 - t) + NB * t + c_cruz * (t - .5) * cruz + c_lon * (s[:, None] - .5) * lon
-            return Q, M / np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)
-        for j in range(k):
-            Q0, M0 = fila(j / k)
-            Q1, M1 = fila((j + 1) / k)
-            Pj = np.stack((Q0, Q1), axis=1).reshape(-1, 3)
-            Nj = np.stack((M0, M1), axis=1).reshape(-1, 3)
-            for a in range(0, len(Pj) - 2, 254):
-                self.model.malla(0, self.mapa, Pj[a:a + 256], self._especular(Pj[a:a + 256], Nj[a:a + 256], False),
-                                 esp=(2, 0, 0), N=Nj[a:a + 256])
 
     def malla(self):
         """(V, F) de todo lo emitido"""
@@ -254,8 +368,9 @@ def costados(ch, ratio):
     w = planta(z)
     xa, ya = arista(z)
     yr = arco(z)
-    filas = [np.column_stack((w - .045, np.maximum(Y_ESTRIBO, yr), z)),
-             np.column_stack((w, np.maximum(Y_BAJO, yr), z)),
+    ye = estribo(z)
+    filas = [np.column_stack((w - .045, np.maximum(ye, yr), z)),
+             np.column_stack((w, np.maximum(np.minimum(ye + .05, Y_MOLD0 - .02), yr), z)),
              np.column_stack((w, np.maximum(Y_MOLD0, yr), z)),
              np.column_stack((w, np.maximum(Y_MOLD1, yr), z)),
              np.column_stack((*arista_bajo(z), z))]
@@ -271,7 +386,7 @@ def costados(ch, ratio):
                 negro = banda in (0, 2)          # (6b: solo el estribo y la moldura)
                 ch.banda(_e(filas[banda][sel], lado), _e(filas[banda + 1][sel], lado), 'negro' if negro else 'acero',
                          (lado, .25 if banda < 3 else 1, 0))
-            if a < Z_COLA - 1e-6:           # el bisel del hombro (de la fila 4 a la de arriba)
+            if BISEL > 0 and a < Z_COLA - 1e-6:   # el bisel del hombro (de la fila 4 a la de arriba)
                 ch.banda(_e(filas[4][sel], lado), _e(bisel[sel], lado), 'bisel', (lado, 1.2, 0))
         # Por encima de la arista. Delante: la aleta plana hasta el canto del capó.
         for a, b in ((Z_CAPO, -1.95), (-1.95, Z_LUNA)):
@@ -309,7 +424,10 @@ def arcos(ch, ratio):
         for lado in (-1, 1):
             for a, b in tramos:             # (el labio sigue al costado: vertical abajo, inclinado arriba)
                 ch.banda(_e(borde[a:b + 1], lado), _e(labio[a:b + 1], lado), 'acero', (lado, .2, 0))
-            ch.banda(_e(borde, lado), _e(dentro, lado), 'negro', (0, -1, 0), tono=20)
+            ch.banda(_e(borde, lado), _e(dentro, lado), 'negro', (0, -1, 0), tono=20, fija=True)
+            # (ronda 8) El paso de rueda cerrado por dentro: la pared interior (media luna hasta la altura del eje).
+            fondo = np.column_stack((dentro[:, 0], np.full(n, y0), dentro[:, 2]))
+            ch.banda(_e(dentro, lado), _e(fondo, lado), 'negro', (-lado, 0, 0), tono=14, fija=True)
 
 
 def mazo(ch, ratio):
@@ -355,14 +473,14 @@ def frontal(ch):
     # Paragolpes (6b, foto 06): plata mate algo más oscuro que la chapa, con un labio negro abajo; su vuelta a la
     # esquina hasta el costado; intermitentes ámbar en las esquinas.
     zb = Z_MORRO - .006               # (ronda 7: a ras de la cara; antes sobresalía 3 cm)
-    for ya_, za, yb_, zb_, tipo, tono in ((.520, Z_MORRO, .515, zb, 'mate', 128), (.515, zb, .270, zb, 'mate', 118),
-                                         (.270, zb, .200, zb + .02, 'negro', 30), (.200, zb + .02, .170, -2.16, 'negro', 22)):
+    for ya_, za, yb_, zb_, tipo, tono in ((.520, Z_MORRO, .515, zb, 'mate', 128), (.515, zb, .330, zb, 'mate', 118),
+                                         (.330, zb, .300, -2.16, 'negro', 26)):
         ch.cuad((-w0 + .01, ya_, za), (w0 - .01, ya_, za), (w0 - .03, yb_, zb_), (-w0 + .03, yb_, zb_), tipo, (0, .2, -1), tono)
     for lado in (-1, 1):
         ch.cuad(_e((w0 - .01, .515, zb), lado), _e((w0, .52, Z_MORRO), lado),
-                _e((w0, .27, Z_MORRO), lado), _e((w0 - .01, .27, zb), lado), 'mate', (lado, 0, -1), 118)
-        ch.cuad(_e((w0 - .01, .27, zb), lado), _e((w0, .27, Z_MORRO), lado),
-                _e((w0 - .045, .17, Z_MORRO), lado), _e((w0 - .03, .17, -2.16), lado), 'negro', (lado, 0, -1))
+                _e((w0, .33, Z_MORRO), lado), _e((w0 - .01, .33, zb), lado), 'mate', (lado, 0, -1), 118)
+        ch.cuad(_e((w0 - .01, .33, zb), lado), _e((w0, .33, Z_MORRO), lado),
+                _e((w0 - .045, .30, Z_MORRO), lado), _e((w0 - .045, .30, -2.16), lado), 'negro', (lado, 0, -1))
         ch.cuad(_e((w0 - .19, .455, zb - .003), lado), _e((w0 - .035, .455, zb - .003), lado),
                 _e((w0 - .035, .405, zb - .003), lado), _e((w0 - .19, .405, zb - .003), lado), 'ambar', (0, 0, -1))
         ch.cuad(_e((w0 + .002, .455, zb + .004), lado), _e((w0 + .002, .455, Z_MORRO + .05), lado),
@@ -419,14 +537,17 @@ def zaga(ch):
         B, T, I = (X_ALFEIZAR, Y_ALFEIZAR + .006, Z_C), (xa1 - .03, ya1 + .012, zt), (.62, .868, zt)
         ch.tira(_e([B, techo, T, I], lado), 'acero', (lado * .4, 1, .3))
         # Su pared interior, del borde del contrafuerte a la cubierta del equipo.
-        ch.tira(_e([techo, (TECHO_X, .905, .64), I, (.62, .868, zt)], lado), 'acero', (-lado, .3, 0))
-    ch.cuad((-TECHO_X, techo[1], techo[2]), (TECHO_X, techo[1], techo[2]), (TECHO_X, .905, .64), (-TECHO_X, .905, .64), 'acero', (0, .4, 1))
+        ch.tira(_e([techo, (TECHO_X, .905, .64), I, (.62, .868, zt)], lado), 'acero', (-lado, .3, 0), fija=True)
+    ch.cuad((-TECHO_X, techo[1], techo[2]), (TECHO_X, techo[1], techo[2]), (TECHO_X, .905, .64), (-TECHO_X, .905, .64), 'acero', (0, .4, 1),
+            fija=True)
     # La zaga: un plano casi vertical de la cintura a los paragolpes, y la tapa entre los contrafuertes.
     wz = planta(Z_COLA)
     xt, yt = xa1 - .03, ya1 + .012
     pie = Z_COLA - .012
     ch.cuad((-xt, yt, zt), (xt, yt, zt), (wz, .600, pie), (-wz, .600, pie), 'acero', (0, .1, 1))
     ch.cuad((-.62, .868, zt), (.62, .868, zt), (xt, yt, zt), (-xt, yt, zt), 'acero', (0, 1, .2))
+    # (ronda 8) La cubierta entre el equipo y la zaga (bajo los conductos traseros), cerrada: sin ver el fondo.
+    ch.cuad((-.63, .855, 1.74), (.63, .855, 1.74), (.63, .866, zt + .005), (-.63, .866, zt + .005), 'negro', (0, 1, 0), 36, fija=True)
     for lado in (-1, 1):            # la esquina de la zaga
         xm, ym = arista_bajo(Z_COLA)
         ch.tira(_e([(wz, Y_MOLD1, Z_COLA), (xm, ym, Z_COLA), (wz, .600, pie), (xa1, ya1, Z_COLA), (xt, yt, zt)], lado), 'acero', (lado, .2, 1))
@@ -493,25 +614,47 @@ def detalles(ch):
 def suelo(ch):
     """(6b) los bajos: un suelo plano oscuro a la altura del canto del estribo (antes el suelo del STL bajaba casi al
     suelo y tapaba el hueco bajo el coche en el perfil)"""
-    w = planta(np.array([-2.16, 1.80])) - .05
-    ch.cuad((-w[0], Y_ESTRIBO - .005, -2.16), (w[0], Y_ESTRIBO - .005, -2.16), (w[1], Y_ESTRIBO - .005, 1.80),
-            (-w[1], Y_ESTRIBO - .005, 1.80), 'negro', (0, -1, 0), 16)
+    # (ronda 8) Los bajos, cerrados: un suelo a la altura del canto más bajo del estribo, de lado a lado por las mismas
+    # estaciones que el faldón de cada costado (del canto del estribo al suelo, fuera de los pasos de rueda): el borde
+    # del suelo y el pie del faldón son los mismos vértices (soldados), sin rendija por la que se vea el fondo.
+    y = float(np.min(estribo(np.linspace(Z_MORRO, Z_COLA, 200)))) - .006
+    z = np.linspace(-2.16, 1.95, 36)
+    pie = np.column_stack((planta(z) - .05, np.full(len(z), y), z))
+    ch.banda(_e(pie, -1), pie, 'suelo', (0, -1, 0), 16)
+    zl = z[arco(z) == 0]
+    for zz in np.split(zl, np.flatnonzero(np.diff(zl) > .1) + 1):
+        if len(zz) < 2:
+            continue
+        for lado in (-1, 1):
+            canto = np.column_stack((planta(zz) - .045, estribo(zz), zz))
+            p = np.column_stack((planta(zz) - .05, np.full(len(zz), y), zz))
+            ch.banda(_e(canto, lado), _e(p, lado), 'negro', (lado, -.3, 0), 18)
+    for zc, yt in ((-2.16, float(estribo(-2.16))), (1.95, .27)):
+        wc = float(planta(zc)) - .045
+        ch.cuad((-wc, yt, zc), (wc, yt, zc), (wc, y, zc), (-wc, y, zc), 'negro', (0, 0, np.sign(zc)), 14, fija=True)
 
 
-def construye(model, mapa, ratio):
+def construye(model, mapa, ratio, mapas=None):
     """toda la chapa; devuelve los anclajes (la z de la zaga por y, la cara del morro) y la malla (V, F)"""
-    ch = Chapa(model, mapa, 4 if ratio == 1 else 2)
+    ch = Chapa(model, mapa, ratio, mapas)
     costados(ch, ratio)
     arcos(ch, ratio)
     cara = frontal(ch)
     cabina(ch)
     prof_zaga = zaga(ch)
-    retrovisores(ch)
-    mazo(ch, ratio)
+    if mapas is None:               # (ronda 8: con el STL, retrovisores y cableado salen de él: equipo de conv_delorean)
+        retrovisores(ch)
+        mazo(ch, ratio)
     detalles(ch)
     suelo(ch)
     ch.cierra()
-    return {'zaga': prof_zaga, 'morro': cara}, ch.malla()
+    if mapas is not None:           # (ronda 8) los anclajes sobre la superficie del STL: z en función de (x, y)
+        zaga2 = lambda x, y: float(mapas.extremo('zaga', np.array([x]), np.array([y]))[0])
+        frente2 = lambda x, y: float(mapas.extremo('frente', np.array([x]), np.array([y]))[0])
+    else:
+        zaga2 = lambda x, y: prof_zaga(y)
+        frente2 = None
+    return {'zaga': zaga2, 'morro': cara, 'frente': frente2}, ch.malla()
 
 
 def mapa_ferrari(model, ruta):

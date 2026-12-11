@@ -25,7 +25,7 @@ def rear_lights(model, prof):
             for t in (0, 1):
                 x = side * (.165 + u*((.741 if t == 0 else .798)-.165))
                 y = .763 if t == 0 else .633
-                points.append((x,y,float(prof(y))+.003))
+                points.append((x,y,float(prof(x,y))+.012))   # (ronda 8: por delante de la cuerda de la jaula)
                 texcoords.append((u*(127/128)+.5/128, t*(31/32)+.5/32))
         model.malla(0,index,points,0xffffffff,uv=texcoords)
         tiras.append((points,texcoords))
@@ -93,7 +93,7 @@ def reactor(model, vertices, faces, ratio):
     model.malla(0,-1,ring[order],0xffd8d7ce)
 
 
-def front_panel(model, cara, ancho=.790, y0=.525, y1=.665):
+def front_panel(model, cara, ancho=.790, y0=.525, y1=.665, frente=None):
     """(ronda 6) la calandra y los cuatro faros sobre la cara plana del morro (delorean_carroceria.frontal):
     cara = [abajo izq, abajo der, arriba der, arriba izq]"""
     from PIL import Image, ImageDraw
@@ -129,15 +129,19 @@ def front_panel(model, cara, ancho=.790, y0=.525, y1=.665):
     data,_ = vq.codifica(np.asarray(image.convert('RGBA')),1,tiempo=float('inf'))
     tex = model.textura('calandra y faros',width,height,(255<<16)|0x101,0,data)
     (_, y0, z0), (_, y1, z1) = cara[1], cara[2]
-    def depth(y):
+    def depth(y, x=0.0):
+        if frente is not None:                  # (ronda 8) sobre la cara del morro del STL
+            d = frente(x, y)
+            if np.isfinite(d):
+                return d - .002
         return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
     rows=[]
     for y in (y0,y0+.03,y1-.05,y1):
-        rows.append([(x,y,depth(y)-.003) for x in np.linspace(-ancho,ancho,13)])
+        rows.append([(x,y,depth(y,x)-.010) for x in np.linspace(-ancho,ancho,13)])
     lamps=[]
     for left,right in ((4,34),(37,65),(190,218),(221,251)):       # los cuatro faros de la textura, sobre la cara
         x=((left+right)/2/256*2-1)*ancho; y=y1-31.5/64*(y1-y0)
-        lamps.append((x,y,depth(y)-.006,(right-left)/256*ancho*.92,.046))
+        lamps.append((x,y,depth(y,x)-.013,(right-left)/256*ancho*.92,.046))
     for r in range(len(rows)-1):
         # Una tira por fila de la rejilla proyectada.
         points=[p for pair in zip(rows[r],rows[r+1]) for p in pair]
@@ -174,7 +178,7 @@ def rear_ducts(model):
                 panel([(.205,yy,back),(.518,yy,back),(.518,yy,lip),(.205,yy,lip)], tone)
             panel([(.205,y,lip),(.518,y,lip),(.518,y-.013,lip),(.205,y-.013,lip)], 0xff57595a)
         panel([(.36,.79,1.79),(.36,.79,2.07),(.36,1.17,1.99),(.36,1.03,1.80)], 0xff2e3133)
-        panel([(.207,.782,1.765),(.515,.782,1.765),(.515,1.025,1.765),(.207,1.025,1.765)], 0xff17191b)
+        panel([(.207,.782,1.765),(.515,.782,1.765),(.515,1.20,1.765),(.207,1.20,1.765)], 0xff17191b)   # (ronda 8: el fondo, hasta arriba)
 
 
 def windshield(model, tex=None):
@@ -300,7 +304,7 @@ def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     radii=np.hypot(relative[:,1],relative[:,2])
     axial=side*relative[:,0]
     radius=radii.max()
-    angles=np.linspace(0,2*np.pi,17 if ratio==1 else 13)
+    angles=np.linspace(0,2*np.pi,17 if ratio==1 else 11)
     # (ronda 6) Un cilindro limpio: la cara de la llanta plana, el aro, el flanco y la banda de rodadura recta (antes
     # el perfil salía de percentiles del STL y la rueda quedaba con picos).
     xf=np.percentile(axial,99)

@@ -320,6 +320,31 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   - pintura: el gris de los Ferrari aclarado +20 / +16 / +12 (0xBCC4C8) para compensar la luz horneada; el suelo
     cuenta a medias en la oclusion (en vuelo no esta debajo).
 
+## Ronda 8 (2026-12-11): la carroceria ajustada al STL entero
+
+- **Superficie limpia** (tools/delorean_mapas.py): el STL R2 sin diezmar, muestreado (un punto cada 9 mm2 de cara,
+  semilla fija) y proyectado en mapas de 4 mm por pixel (costado de cada lado, planta, frente y zaga).
+- **Superficies suaves por bandas** (tools/delorean_lofting.py), no el punto mas cercano de la nube: el costado
+  x = S(z, y) por bandas entre las lineas de caracter (estribo a moldura, moldura a hombro), en cada estacion de 2,4 cm
+  una recta por minimos cuadrados reponderados que descartan lo que sobresale (la chapa es la envolvente de dentro),
+  sobre el mapa simetrizado (el minimo de los dos costados, con un cierre de 2 cm contra las motas de la pared de
+  dentro), coeficientes suavizados a lo largo de z (gaussiana de 18 cm) por tramos; la planta y = T(x, z) por parches
+  cuadraticos robustos (capo, aletas, techo, alfeizar, contrafuertes); morro y zaga z = F(x, y) por bandas (ajuste
+  robusto simetrico). La planta (el semiancho) y el canto del estribo salen de estas medidas.
+- **La jaula** (delorean_carroceria): la topologia de la ronda 6 en una rejilla regular (19 x 15 cm en el normal,
+  32 x 26 en el ligero; a lo largo, por la z de las estaciones, igual en las tiras que comparten fila: sin juntas en T),
+  cada posicion soldada llevada a la superficie de su eje (en las aristas, por turnos en las dos), las que no tocan
+  ninguna siguen a sus vecinas; normales del gradiente de la superficie donde la posicion es de una sola. Fuera el
+  bisel y el abombado falso de la ronda 7.
+- **Equipo adosado del STL** (conv_delorean.kit_lateral): las caras que sobresalen mas de 1 cm de la chapa suave, en
+  las zonas que se ven en las fotos (conducto tras la puerta y su bajada, cajas de las aletas delanteras,
+  retrovisores, cableado del estribo), por componentes conexas, cada una diezmada aparte, base hundida 1,5 cm,
+  normales transferidas de las caras originales (2 cm).
+- **Sin huecos** (tools/delorean_huecos.py y test_huecos): pasos de rueda cerrados por dentro, bajos cerrados con
+  faldon soldado al estribo, cierres delante y detras, cubierta cerrada bajo los conductos traseros.
+- Error de la chapa suave frente al STL (solo los pixeles de chapa, de -3 a +1 cm): costado 5,4 mm de media (4,0 de
+  mediana); planta 10,8 mm (8,5).
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

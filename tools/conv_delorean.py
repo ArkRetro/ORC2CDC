@@ -81,8 +81,8 @@ def plate(model, prof):
     texture = model.textura_rgba("BLOSTETIME", rgba, 0, 1)
     # Hueco central medido en el STL, por encima del paragolpes trasero.
     native._cuad(model, 0, texture,
-                 [(-.1525, .779, prof(.779) + .004), (.1525, .779, prof(.779) + .004),
-                  (.1525, .6265, prof(.6265) + .004), (-.1525, .6265, prof(.6265) + .004)],
+                 [(-.1525, .779, prof(.15, .779) + .013), (.1525, .779, prof(.15, .779) + .013),
+                  (.1525, .6265, prof(.15, .6265) + .013), (-.1525, .6265, prof(.15, .6265) + .013)],
                  0xffffffff, [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 
@@ -96,7 +96,7 @@ def kit_trasero(vertices, faces, ratio):
     fusion = (np.abs(x) < .151) & (y > 1.085) & (z > 1.38) & (z < 1.70)
     deck = (np.abs(x) < .60) & (z > .66) & (z < 1.77) & (y > .80) & ~duct & ~fusion
     points, triangles = mesh.compacta(vertices, faces[deck])
-    target = int(1100 * ratio)
+    target = int(900 * ratio)
     if len(triangles) > target:
         points, triangles = fast_simplification.simplify(points, triangles, target_count=target)
     cell = max(np.ptp(points, axis=0)) / 250
@@ -106,6 +106,81 @@ def kit_trasero(vertices, faces, ratio):
     if len(triangles) > target:
         points, triangles, _ = mesh.simplifica(points, triangles, np.zeros(len(triangles), int), target, plano_x=False)
     return points, triangles
+
+
+def kit_lateral(model, source, mapas, ratio):
+    """(ronda 8) El equipo adosado a la chapa (cables y conductos de los costados, cajas de las aletas delanteras,
+    retrovisores) sacado del STL: las caras que sobresalen más de 1 cm de la superficie limpia del costado
+    (delorean_mapas.residuo), por componentes conexas; lo menudo (menos de 12 cm2: tornillos) fuera; cada componente
+    diezmada aparte con su parte del presupuesto, su base hundida 1,5 cm en la chapa (sin huecos) y las normales
+    transferidas de las caras originales cercanas (2 cm). Devuelve (V, F) para las sombras."""
+    import fast_simplification
+    from scipy.spatial import cKDTree
+    V_all, F_all = [], []
+    base = 0
+    for i in (0, 1, 2, 18):
+        v, f = source[i]
+        v = v * [1, 1, -1]
+        f = np.ascontiguousarray(f[:, ::-1])
+        C = v[f].mean(axis=1)
+        x, y, z = C.T
+        r = mapas.residuo(C)                                            # (la chapa suave: delorean_lofting)
+        sel = np.isfinite(r) & (r > .010) & (y > .10) & (y < 1.02)
+        sel &= ~((np.abs(x) < .62) & (z > .55) & (y > .78))            # la cubierta (kit_trasero)
+        sel &= ~((y > .78) & (z > 1.50))                               # conductos traseros y reactor (aparte)
+        # (ronda 8b) Solo las piezas que se reconocen en las fotos: el conducto tras la puerta y su bajada al paso de
+        # rueda, las cajas de las aletas delanteras, los retrovisores y el cableado del estribo; lo demás del residuo
+        # (restos y astillas de la impresión) fuera.
+        zona = (((z > .50) & (z < 1.60) & (y > .18)) | ((z < -1.85) & (y > .28) & (y < .62))
+                | ((z > -.72) & (z < -.42) & (y > .78)) | ((y < .30) & (z > -1.10) & (z < .70)))
+        sel &= zona
+        if not sel.any():
+            continue
+        V_all.append(v); F_all.append(f[sel] + base); base += len(v)
+    V = np.concatenate(V_all); F = np.concatenate(F_all)
+    V, F = mesh.compacta(V, F)
+    graph = coo_matrix((np.ones(F.size, bool), (F.ravel(), F[:, [1, 2, 0]].ravel())), shape=(len(V), len(V)))
+    n_comp, labels = connected_components(graph, directed=False)
+    Nf, A = mesh.normales_cara(V, F)
+    arbol = cKDTree(V[F].mean(axis=1))
+    area_c = np.bincount(labels[F[:, 0]], weights=A, minlength=n_comp)
+    grandes = np.flatnonzero((area_c >= .0012) & (area_c <= .07))   # (más de 7 dm2 es chapa: aletas, paragolpes)
+    total = area_c[grandes].sum()
+    objetivo = 740 if ratio == 1 else 280
+    salida_v, salida_f = [], []
+    for c in grandes:
+        fc = F[labels[F[:, 0]] == c]
+        pv, pf = mesh.compacta(V, fc)
+        t = int(max(6, objetivo * area_c[c] / total))
+        if len(pf) > t:
+            pv, pf = fast_simplification.simplify(pv.astype(np.float32), pf.astype(np.int64), target_count=t)
+            pv = pv.astype(float)
+        if len(pf) > 2 * t:                 # (piezas de impresión abiertas: el colapso se queda corto)
+            pv, pf, _ = mesh.simplifica(pv, pf, np.zeros(len(pf), int), t, plano_x=False)
+        if len(pf) == 0:
+            continue
+        rv = mapas.residuo(pv)
+        hundir = np.isfinite(rv) & (rv < .02)
+        pv[hundir, 0] -= np.sign(pv[hundir, 0]) * .015
+        # Normales: media por área de las caras originales a menos de 2 cm.
+        N = np.zeros_like(pv)
+        for k, vecinas in enumerate(arbol.query_ball_point(pv, .02)):
+            if vecinas:
+                N[k] = (Nf[vecinas] * A[vecinas, None]).sum(0)
+        g, _ = mesh.normales_cara(pv, pf)
+        for k in range(3):
+            np.add.at(N, pf[:, k], g * 1e-6)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+        y_med, z_med = pv[:, 1].mean(), pv[:, 2].mean()
+        negro = abs(z_med + .55) < .12 and y_med > .78                 # los retrovisores
+        rgb = np.array((44, 45, 46) if negro else (92, 94, 96), float)
+        luz = np.clip(.60 + .40 * (N @ native.LUZ), .3, 1.1)
+        col = np.clip(luz[:, None] * rgb, 0, 255).astype(np.uint32)
+        colores = 0xff000000 | (col[:, 0] << 16) | (col[:, 1] << 8) | col[:, 2]
+        for strip in mesh.tiras(pf):
+            model.malla(0, -1, pv[strip], colores[strip])
+        salida_v.append(pv); salida_f.append(pf + sum(len(q) for q in salida_v[:-1]))
+    return (np.concatenate(salida_v), np.concatenate(salida_f)) if salida_v else None
 
 
 def quita_texturas(model):
@@ -153,13 +228,13 @@ def alto(model):
     return float(np.ceil(np.concatenate(ys).max() * 100) / 100)
 
 
-def export(source, donor, ratio, ferrari):
+def export(source, donor, ratio, ferrari, mapas=None):
     # (pip install fast-simplification: solo para convertir; las pruebas no lo necesitan)
     import fast_simplification
     model = native.Sal()
     # (ronda 6) El material de los Ferrari grises del juego: el reflejo propio del F430 y su gris metalizado.
     environment, pintura = carroceria.mapa_ferrari(model, ferrari)
-    anclas, chapa = carroceria.construye(model, environment, ratio)
+    anclas, chapa = carroceria.construye(model, environment, ratio, mapas)
     reflejo_cristal = carroceria.mapa_cristal(model, environment)
     luz = luces.textura(model)
     pivots = np.zeros_like(donor['pz'])
@@ -253,14 +328,19 @@ def export(source, donor, ratio, ferrari):
     body.append(chapa)
     exterior.side_glass(model, -1, reflejo_cristal)
     exterior.side_glass(model, 1, reflejo_cristal)
-    luces.faros(model, luz, exterior.front_panel(model, anclas['morro']))
+    luces.faros(model, luz, exterior.front_panel(model, anclas['morro'], frente=anclas.get('frente')))
+    if mapas is not None:
+        lateral = kit_lateral(model, source, mapas, ratio)
+        if lateral is not None:
+            body.append(lateral)
     exterior.rear_ducts(model)
     if ratio < 1:                           # (los brillos del vuelo: solo en carrera)
         luces.tiras_bajos(model, luz)
         luces.turbinas(model, luz)
     # El conducto plateado de la cubierta al paso de rueda trasero (fotos 04, 05, 10), por fuera del costado.
     luces.conducto(model, luz if ratio < 1 else None, [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46),
-                                (.94, .42, 1.58), (.90, .28, 1.60)], .031, 6 if ratio == 1 else 5)   # (ronda 7: 30 % más fino)
+                                (.94, .42, 1.58), (.90, .28, 1.60)], .031, 6 if ratio == 1 else 5,
+                   tubo=mapas is None)   # (ronda 8: el tubo sale del STL con el equipo lateral; aquí solo su brillo)
     exterior.windshield(model, reflejo_cristal)
     delorean_cabina.build(model,pivots,ratio)
     plate(model, anclas['zaga'])
@@ -272,6 +352,8 @@ def export(source, donor, ratio, ferrari):
     aditivas = {k for k, t in enumerate(model.tex) if t[2] & 0x400}
     delorean_luz.hornea(model, pivots, aditivas)
     quita_texturas(model)
+    if os.environ.get('DELOREAN_CUENTA'):           # (diagnóstico: mallas y vértices antes de juntar)
+        print('antes de juntar', len(model.mallas), sum(len(m['v']) for m in model.mallas))
     junta_tiras(model, MALLAS[ratio == 1])
     bv, bf = native.junta(body)
     shadows = native.volumenes(bv, wheels, F=bf)
@@ -302,9 +384,17 @@ def main():
     if args.donante.resolve().parent == args.salida.resolve():
         parser.error("Se requiere una salida distinta del directorio donante")
     source = parts(args.stl)
+    # (ronda 8) La superficie limpia de la carrocería, del STL entero (delorean_mapas), una vez para los dos modelos.
+    import delorean_mapas
+    mapas = delorean_mapas.Mapas([(source[i][0] * [1, 1, -1], np.ascontiguousarray(source[i][1][:, ::-1])) for i in (0, 1, 2, 18)])
+    # (ronda 8b) Las superficies suaves por bandas (delorean_lofting); la planta medida en ellas y otra pasada con ella.
+    import delorean_lofting
+    mapas = delorean_lofting.Lofting(mapas, carroceria)
+    carroceria.mide_planta_lofting(mapas)
+    mapas = delorean_lofting.Lofting(mapas.mapas, carroceria)
     donor = native.lee_ord7(args.donante)
     for name, ratio in [('COCHE10.DAT', 1.0), ('COCHE10L.DAT', LIGERO)]:
-        data, stats = export(source, donor, ratio, args.ferrari)
+        data, stats = export(source, donor, ratio, args.ferrari, mapas)
         (args.salida / name).write_bytes(data)
         print(name, len(data), stats)
 

@@ -70,7 +70,7 @@ def tiras_bajos(model, tex, z0=-1.02, z1=.66, y=.125, x=.86):
         aditiva(model, tex, p, CIAN, canal=VUELO)
 
 
-def conducto(model, tex, ruta, radio, lados=6):
+def conducto(model, tex, ruta, radio, lados=6, tubo=True):
     """el conducto plateado que baja de la cubierta al paso de rueda trasero (fotos 04, 05 y 10), por lado, y su brillo:
     cian en vuelo y azul tenue de noche (foto 04). Devuelve los vértices usados"""
     n = 0
@@ -80,7 +80,7 @@ def conducto(model, tex, ruta, radio, lados=6):
         u = np.cross(t, [0, 0, 1.0]); u[np.linalg.norm(u, axis=1) < 1e-3] = (1, 0, 0)
         u /= np.linalg.norm(u, axis=1, keepdims=True); w = np.cross(t, u)
         ang = np.linspace(0, 2 * np.pi, lados + 1)
-        for j in range(lados):
+        for j in range(lados if tubo else 0):
             a, b = ang[j], ang[j + 1]
             na = u * np.cos(a) + w * np.sin(a); nb = u * np.cos(b) + w * np.sin(b)
             pa, pb = path + radio * na, path + radio * nb
