@@ -104,6 +104,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.25 | DeLorean: carroceria y luces segun fotos, interior (brazos, suelo, pilotos), Hover Conversion de 20 s con VUELO.DAT (464K) |
 | 2.15.26 | DeLorean: brazos y manos del piloto del juego en la vista interior (ojo 41 cm atras), testigo de freno visible (456K) |
 | 2.15.27 | DeLorean, vista interior: sin manos, ojo mas cerca del salpicadero, montantes, marco del parabrisas, techo y cristal (464K) |
+| 2.15.28 | DeLorean: exterior (puertas enrasadas, sin astillas), acero mas metalico, pilotos de freno por celdas, vuelo pilotable con derrapes y despegue en curva, efectos de ruedas y turbinas, sonidos propios (DLSFX.DAT) y cancion en el selector (tarjeta 16) (463K) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
