@@ -9,8 +9,10 @@ la PVR); en consola real, nada.
 - Ficheros: ligero 352416 B, 960 mallas, 8325 vértices (los ~330 de más sobre 8000 son los brazos, el suelo, los
   testigos de la vista 1 y los brillos del vuelo); normal 407520 B, 1080 mallas, 10361 vértices; texturas 92 KB (14);
   bloque fijo 291380 / 354628 de 507904 B (57 % / 70 %). VUELO.DAT 5292 B (nuevo).
-- Flycast, binario de entrega: RAM libre al arrancar 464K (469K antes: VUELO.DAT y ~3 KB de código; .text 876448 B,
-  a 96 B de un límite de 8 KB del enlazado), "VOZ: VOCES.DAT, 35 muestras", ningún "Out of memory".
+- Flycast, binario de entrega por el menú real (licencia nueva, ENTIRETY, Salón, selección, OUTRUN con el DeLorean
+  hasta ALPI): RAM libre al arrancar 464K (469K antes: VUELO.DAT y ~3 KB de código; .text 876448 B, a 96 B de un
+  límite de 8 KB del enlazado), "VOZ: VOCES.DAT, 35 muestras", 496K en el menú, 788K al empezar la carrera, 755K como
+  poco en las lecturas de la ruta, cambio de etapa PALM -> ALPI; ningún "Out of memory"; KIT1 banderas 5e.
 - Flycast, binarios de prueba: en carrera 752-857K libres (mínimo 752K en LASV de noche, tras las lecturas de la ruta),
   sin "Out of memory"; vuelos de 20 s en PALM, LAKE, SNOW (túnel y curvas) y LASV de noche (tramo cubierto); bajadas
   ante lo que hay encima; aterrizaje antes de cada unión; ruedas horizontales con impulsores; rótulo HOVER CONVERSION.
@@ -22,9 +24,8 @@ la PVR); en consola real, nada.
 - Cruzar checkpoints y bifurcaciones en el aire (pedido): no se hace; el vuelo aterriza antes de la unión (ver
   docs/DELOREAN.md, "Uniones"). La meta igual: aterriza antes.
 - El testigo de freno del salpicadero y los pilotos de freno no se han capturado encendidos en la hoja (los de noche sí).
-- Pasada por el menú real con el binario de entrega: el arranque (RAM, VOZ) sí; el recorrido con teclas hasta la
-  carrera falló varias veces en la pantalla de título (la música del título salía MUS0 en vez de MUS30 y el guion se
-  desincronizaba), ver docs/DELOREAN_TESTS.md.
+- La pasada por el menú real con teclas necesitó esperar más en el vídeo del título (el guion de las tandas se
+  desincronizaba: pulsaba START antes de que el vídeo atendiera el mando); no es del juego.
 - El tráfico debajo con la altura limitada (golpe y caída) y el apoyo al aterrizar sobre un vehículo con el vuelo
   largo: por lectura del código (es el de la ronda anterior), sin prueba propia.
 - El tiempo agotado en el aire con el vuelo largo: por lectura del código y por la prueba de anfitrión del aterrizaje

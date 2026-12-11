@@ -57,5 +57,6 @@ Flycast (binarios de prueba, todos con PRUEBA_AUTO PRUEBA_FICHA=10 PRUEBA_SIN_TI
 | noc | PRUEBA_CURSO=1 PRUEBA_NODO=7 | LASV de noche | pilotos de noche, conducto azul, vuelo por el tramo cubierto (tun_dato 1) a 4,0 m |
 | int2 | PRUEBA_VISTA=1 PRUEBA_VISTA_FIJA | vista interior | manos y mangas en el volante, suelo y mamparo (sin carretera bajo el salpicadero), pilotos que parpadean |
 
-Binario de entrega por el menú real (menu_del.sh; su `hasta_menu` espera cualquier música del título: la del original
-cambia entre MUS30 y MUS0 y la de menu2.sh esperaba MUS30).
+Binario de entrega por el menú real (menu_del.sh, con `hasta_menu` esperando 8 s en el vídeo del título antes de
+START: con 3 s el primer START se perdía y el juego pasaba al vídeo de atracción): RAM, VOZ, Salón, selección, carrera
+y cambio de etapa en docs/DELOREAN_STATUS.md.
