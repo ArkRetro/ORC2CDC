@@ -273,6 +273,16 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
 - Normal 988 mallas, 7985 vertices, texturas 90 KB; ligero 925 mallas, 6993 vertices, 92 KB. Sin codigo nuevo en
   demo/main.c.
 
+## Ronda 6b (2026-12-11): costado, altura libre, paragolpes e intermitentes
+
+- Costado de acero desde la moldura (ahora de 3 cm: 0,515-0,545) hasta 0,22; debajo, el estribo negro de 5 cm hasta
+  0,17. Los suelos del STL (que bajaban casi al suelo) fuera: un suelo plano oscuro a 0,165, con hueco bajo el coche.
+- Paragolpes delantero de plata mate (vertex color algo mas oscuro que la chapa) con labio negro debajo e
+  intermitentes ambar en las esquinas (dos quads por lado, sin textura); calandra con DMC y los cuatro faros casi de
+  lado a lado (medio ancho 0,79, de 0,525 a 0,665) y faros mas grandes; capo de 0,80 de medio ancho delante.
+- Paragolpes trasero gris oscuro nervado de bajo los pilotos (0,60) a 0,25, con el hueco y los bajos debajo.
+- Pintura un punto mas clara que la del juego (0xA8B4BC + 12/8/6 = 0xB4BCC2): en vuelo de lado salia gris oscuro.
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

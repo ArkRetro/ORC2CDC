@@ -23,7 +23,7 @@ EJES = ((-1.425, .330, .378), (1.080, .330, .388))   # z del eje, y del centro, 
 Z_MORRO, Z_COLA = -2.300, 2.000       # los extremos de los costados (la cara del morro y la zaga van aparte)
 Z_CAPO = -2.255                       # borde delantero del capó
 Z_LUNA, Z_C = -.950, .620             # base de la luna y montante C (la zona del habitáculo)
-Y_ESTRIBO, Y_BAJO, Y_MOLD0, Y_MOLD1 = .170, .290, .500, .545
+Y_ESTRIBO, Y_BAJO, Y_MOLD0, Y_MOLD1 = .170, .220, .515, .545   # (6b: acero hasta .22; moldura de 3 cm)
 X_ALFEIZAR, Y_ALFEIZAR = .800, .800   # la base de las ventanillas (delorean_exterior.side_glass)
 LUNA = ((.725, .825, -.950), (.518, 1.062, -.240))   # la luna: medio ancho, y, z abajo y arriba (un plano)
 TECHO_Y, TECHO_X, TECHO_Z = 1.112, .548, (-.243, .585)
@@ -49,7 +49,7 @@ def arista(z):
 
 def capo(z):
     """la y del capó (un plano en cuña) y el x de su canto contra las aletas (recto, casi constante)"""
-    return np.interp(z, [Z_CAPO, Z_LUNA], [.670, .825]), np.interp(z, [Z_CAPO, Z_LUNA], [.740, LUNA[0][0]])
+    return np.interp(z, [Z_CAPO, Z_LUNA], [.670, .825]), np.interp(z, [Z_CAPO, Z_LUNA], [.800, LUNA[0][0]])
 
 
 def costado_x(y, z):
@@ -113,9 +113,18 @@ class Chapa:
             if tipo == 'acero':
                 self.model.malla(0, self.mapa, trozo, ACERO_ESP, esp=(2, 0, 0), N=np.tile(n, (len(trozo), 1)))
             else:
-                base = {'negro': NEGRO, 'junta': JUNTA}.get(tipo, NEGRO) if tono is None else tono
                 luz = np.clip(.62 + .38 * (n @ native.LUZ), .35, 1.)
-                self.model.malla(0, -1, trozo, 0xff000000 | int(round(base * luz)) * 0x010101)
+                if tipo in ('ambar', 'mate'):   # (de frente al morro la luz casi no llega: que no salgan negros)
+                    luz = .78 + .22 * abs(n @ native.LUZ)
+                if tipo == 'ambar':             # (los intermitentes: un color, sin textura)
+                    self.model.malla(0, -1, trozo, 0xff000000 | int(230 * luz) << 16 | int(140 * luz) << 8 | int(30 * luz))
+                    continue
+                base = {'negro': NEGRO, 'junta': JUNTA}.get(tipo, NEGRO) if tono is None else tono
+                c = int(round(base * luz))
+                if tipo == 'mate':              # (plata mate de los paragolpes: un punto azulado, como la chapa)
+                    self.model.malla(0, -1, trozo, 0xff000000 | c << 16 | min(255, c + 6) << 8 | min(255, c + 10))
+                else:
+                    self.model.malla(0, -1, trozo, 0xff000000 | c * 0x010101)
 
     def cuad(self, a, b, c, d, tipo, fuera, tono=None):
         """un cuadrilátero a b c d (en orden de contorno)"""
@@ -159,7 +168,7 @@ def costados(ch, ratio):
         for banda in range(4):
             for a, b in zip(cortes, cortes[1:]):
                 sel = (z >= a - 1e-6) & (z <= b + 1e-6)
-                negro = banda in (0, 2) or (banda == 1 and (b <= -1.86 + 1e-6 or a >= 1.52 - 1e-6))
+                negro = banda in (0, 2)          # (6b: solo el estribo y la moldura)
                 ch.banda(_e(filas[banda][sel], lado), _e(filas[banda + 1][sel], lado), 'negro' if negro else 'acero',
                          (lado, .25 if banda < 3 else 1, 0))
         # Por encima de la arista. Delante: la aleta plana hasta el canto del capó.
@@ -243,13 +252,21 @@ def frontal(ch):
         xb, yb = arista(Z_CAPO)
         ch.tira(_e([(w0, .520, Z_MORRO), (xa, ya, Z_MORRO), (x0, y0, Z_CAPO), (xb, yb, Z_CAPO)], lado), 'acero', (lado, .3, -1))
         ch.tira(_e([(w0, Y_MOLD1, Z_MORRO), (w0, .520, Z_MORRO), (xa, ya, Z_MORRO)], lado), 'acero', (lado, 0, -.2))
-    # Paragolpes: estante, cara vertical, faldón hacia atrás; y su vuelta a la esquina hasta el costado.
+    # Paragolpes (6b, foto 06): plata mate algo más oscuro que la chapa, con un labio negro abajo; su vuelta a la
+    # esquina hasta el costado; intermitentes ámbar en las esquinas.
     zb = Z_MORRO - .030
-    for ya_, za, yb_, zb_, tono in ((.520, Z_MORRO, .515, zb, 40), (.515, zb, .230, zb, 34), (.230, zb, .170, -2.16, 26)):
-        ch.cuad((-w0 + .01, ya_, za), (w0 - .01, ya_, za), (w0 - .03, yb_, zb_), (-w0 + .03, yb_, zb_), 'negro', (0, .2, -1), tono)
+    for ya_, za, yb_, zb_, tipo, tono in ((.520, Z_MORRO, .515, zb, 'mate', 128), (.515, zb, .270, zb, 'mate', 118),
+                                         (.270, zb, .200, zb + .02, 'negro', 30), (.200, zb + .02, .170, -2.16, 'negro', 22)):
+        ch.cuad((-w0 + .01, ya_, za), (w0 - .01, ya_, za), (w0 - .03, yb_, zb_), (-w0 + .03, yb_, zb_), tipo, (0, .2, -1), tono)
     for lado in (-1, 1):
         ch.cuad(_e((w0 - .01, .515, zb), lado), _e((w0, .52, Z_MORRO), lado),
+                _e((w0, .27, Z_MORRO), lado), _e((w0 - .01, .27, zb), lado), 'mate', (lado, 0, -1), 118)
+        ch.cuad(_e((w0 - .01, .27, zb), lado), _e((w0, .27, Z_MORRO), lado),
                 _e((w0 - .045, .17, Z_MORRO), lado), _e((w0 - .03, .17, -2.16), lado), 'negro', (lado, 0, -1))
+        ch.cuad(_e((w0 - .19, .455, zb - .003), lado), _e((w0 - .035, .455, zb - .003), lado),
+                _e((w0 - .035, .405, zb - .003), lado), _e((w0 - .19, .405, zb - .003), lado), 'ambar', (0, 0, -1))
+        ch.cuad(_e((w0 + .002, .455, zb + .004), lado), _e((w0 + .002, .455, Z_MORRO + .05), lado),
+                _e((w0 + .002, .405, Z_MORRO + .05), lado), _e((w0 + .002, .405, zb + .004), lado), 'ambar', (lado, 0, 0))
     return cara
 
 
@@ -308,19 +325,22 @@ def zaga(ch):
     wz = planta(Z_COLA)
     xt, yt = xa1 - .03, ya1 + .012
     pie = Z_COLA - .012
-    ch.cuad((-xt, yt, zt), (xt, yt, zt), (wz, .560, pie), (-wz, .560, pie), 'acero', (0, .1, 1))
+    ch.cuad((-xt, yt, zt), (xt, yt, zt), (wz, .600, pie), (-wz, .560, pie), 'acero', (0, .1, 1))
     ch.cuad((-.62, .868, zt), (.62, .868, zt), (xt, yt, zt), (-xt, yt, zt), 'acero', (0, 1, .2))
     for lado in (-1, 1):            # la esquina de la zaga
-        ch.tira(_e([(wz, Y_MOLD1, Z_COLA), (xa1, ya1, Z_COLA), (wz, .560, pie), (xt, yt, zt)], lado), 'acero', (lado, .2, 1))
-    # Paragolpes trasero negro nervado: planos que avanzan y retroceden.
+        ch.tira(_e([(wz, Y_MOLD1, Z_COLA), (xa1, ya1, Z_COLA), (wz, .600, pie), (xt, yt, zt)], lado), 'acero', (lado, .2, 1))
+    # Paragolpes trasero (6b, foto 01): gris oscuro nervado de bajo los pilotos a .25; debajo, el hueco (los bajos
+    # retroceden hasta el suelo plano).
     zp = Z_COLA + .040
-    perfil = [(.560, pie), (.545, zp), (.50, zp), (.49, zp - .012), (.44, zp - .012), (.43, zp), (.30, zp),
-              (.29, zp - .012), (.25, zp - .012), (.24, zp), (.18, zp - .05)]
+    perfil = [(.600, pie), (.585, zp), (.53, zp), (.52, zp - .012), (.47, zp - .012), (.46, zp), (.36, zp),
+              (.35, zp - .012), (.30, zp - .012), (.29, zp), (.25, zp - .02)]
     for (ya_, za), (yb_, zb) in zip(perfil, perfil[1:]):
-        ch.cuad((-wz, ya_, za), (wz, ya_, za), (wz, yb_, zb), (-wz, yb_, zb), 'negro', (0, .2, 1), 30 if za == zb else 22)
+        ch.cuad((-wz, ya_, za), (wz, ya_, za), (wz, yb_, zb), (-wz, yb_, zb), 'negro', (0, .2, 1), 46 if za == zb else 30)
+    ch.cuad((-wz + .03, .25, zp - .02), (wz - .03, .25, zp - .02), (wz - .05, .18, 1.80), (-wz + .05, .18, 1.80), 'negro', (0, -1, .3), 18)
     for lado in (-1, 1):
-        ch.tira(_e([(wz, .56, pie), (wz, .56, Z_COLA - .05), (wz, .18, zp - .05), (wz, .18, Z_COLA - .05)], lado), 'negro', (lado, 0, 0))
-    return lambda y: zt + (pie - zt) * (yt - y) / (yt - .560)
+        ch.tira(_e([(wz, .60, pie), (wz, .60, Z_COLA - .05), (wz, .25, zp - .02), (wz, .25, Z_COLA - .05)], lado), 'negro', (lado, 0, 0), 38)
+        ch.tira(_e([(wz, Y_MOLD1, Z_COLA), (wz, .600, pie), (wz, Y_ESTRIBO + .02, Z_COLA - .05), (wz, .25, Z_COLA - .05)], lado), 'acero', (lado, 0, .2))
+    return lambda y: zt + (pie - zt) * (yt - y) / (yt - .600)
 
 
 def retrovisores(ch):
@@ -335,6 +355,14 @@ def retrovisores(ch):
         ch.cuad(*_e([(.80, .80, -.60), (.90, .85, -.585), (.90, .87, -.53), (.80, .82, -.55)], lado), 'negro', (lado, 1, 0), 30)
 
 
+def suelo(ch):
+    """(6b) los bajos: un suelo plano oscuro a la altura del canto del estribo (antes el suelo del STL bajaba casi al
+    suelo y tapaba el hueco bajo el coche en el perfil)"""
+    w = planta(np.array([-2.16, 1.80])) - .05
+    ch.cuad((-w[0], Y_ESTRIBO - .005, -2.16), (w[0], Y_ESTRIBO - .005, -2.16), (w[1], Y_ESTRIBO - .005, 1.80),
+            (-w[1], Y_ESTRIBO - .005, 1.80), 'negro', (0, -1, 0), 16)
+
+
 def construye(model, mapa, ratio):
     """toda la chapa; devuelve los anclajes (la z de la zaga por y, la cara del morro) y la malla (V, F)"""
     ch = Chapa(model, mapa)
@@ -345,6 +373,7 @@ def construye(model, mapa, ratio):
     prof_zaga = zaga(ch)
     retrovisores(ch)
     mazo(ch, ratio)
+    suelo(ch)
     return {'zaga': prof_zaga, 'morro': cara}, ch.malla()
 
 
@@ -357,4 +386,7 @@ def mapa_ferrari(model, ruta):
     usos = Counter(R['mall'][k][6] for k, (tipo, ranura, _, _) in R['esp'].items() if tipo == 2 and ranura == 0)
     t = usos.most_common(1)[0][0]
     w, h, fmt, lista, ofs, tam = R['tex'][t]
-    return model.textura('reflejo F430', w, h, fmt, lista, bytes(R['blob'][ofs:ofs + tam])), int(R['col'][0][4])
+    c = int(R['col'][0][4])
+    # (6b) Un punto más clara que la del juego (+12 +8 +6): en vuelo, de lado y desde abajo, salía gris oscuro.
+    c = 0xff000000 | min(255, ((c >> 16) & 255) + 12) << 16 | min(255, ((c >> 8) & 255) + 8) << 8 | min(255, (c & 255) + 6)
+    return model.textura('reflejo F430', w, h, fmt, lista, bytes(R['blob'][ofs:ofs + tam])), c

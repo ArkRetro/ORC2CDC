@@ -90,7 +90,7 @@ def reactor(model, vertices, faces, ratio):
     model.malla(0,-1,ring[order],0xffd8d7ce)
 
 
-def front_panel(model, cara, ancho=.740):
+def front_panel(model, cara, ancho=.790, y0=.525, y1=.665):
     """(ronda 6) la calandra y los cuatro faros sobre la cara plana del morro (delorean_carroceria.frontal):
     cara = [abajo izq, abajo der, arriba der, arriba izq]"""
     from PIL import Image, ImageDraw
@@ -116,16 +116,16 @@ def front_panel(model, cara, ancho=.740):
     def depth(y):
         return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
     rows=[]
-    for y in (.525,.55,.60,.648):
+    for y in (y0,y0+.03,y1-.05,y1):
         rows.append([(x,y,depth(y)-.003) for x in np.linspace(-ancho,ancho,13)])
     lamps=[]
     for left,right in ((4,34),(37,65),(190,218),(221,251)):       # los cuatro faros de la textura, sobre la cara
-        x=((left+right)/2/256*2-1)*ancho; y=.648-15.5/32*.123
-        lamps.append((x,y,depth(y)-.006,(right-left)/256*ancho*.92,.040))
+        x=((left+right)/2/256*2-1)*ancho; y=y1-15.5/32*(y1-y0)
+        lamps.append((x,y,depth(y)-.006,(right-left)/256*ancho*.92,.046))
     for r in range(len(rows)-1):
         # Una tira por fila de la rejilla proyectada.
         points=[p for pair in zip(rows[r],rows[r+1]) for p in pair]
-        uv=[((x/ancho+1)*.5*255/256+.5/256,(.648-y)/.123*31/32+.5/32) for x,y,z in points]
+        uv=[((x/ancho+1)*.5*255/256+.5/256,(y1-y)/(y1-y0)*31/32+.5/32) for x,y,z in points]
         model.malla(0,tex,points,0xffffffff,uv=uv)
     return lamps
 

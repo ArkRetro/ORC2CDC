@@ -163,7 +163,8 @@ def export(source, donor, ratio, ferrari):
             v[:,1] -= .125*np.clip((v[:,1]-.15)/.17,0,1)
         low, high = v.min(axis=0), v.max(axis=0)
         center = (low + high) / 2
-        if i in (1, 2, 8, 9, 12, 14, 15, 16, 18):
+        if i in (1, 2, 7, 8, 9, 10, 12, 14, 15, 16, 18):
+            # (6b) Los suelos del STL (7, 10) bajaban casi al suelo: un suelo plano de la carroceria.
             # (ronda 6) El morro (1) y las puertas (2, 18) del STL los sustituye la carrocería de planos.
             # Suelo y volante de impresión sustituidos, ejes internos y una
             # pieza de 9 cm detrás de los asientos que no se ve desde ninguna cámara.
