@@ -80,8 +80,16 @@ python3 -I salto_zonas.py <datos> <salida> --jobs 4 [--informe] [--png DIR]
 Del STL montado del usuario (3,3 millones de triangulos) a 7972 vertices / 900 mallas en carrera y 10329 / 1000 en el
 menu, 88 KB de texturas. Ruedas animadas que se pliegan en el salto, luces, sombras, fantasma, matricula BLOSTETIME,
 color fijo acero, ocupantes con animaciones de coche cerrado y sentados en meta, Salon y seleccion ("DELOREAN DMC-12").
-Turbo boost del Firebird con 1 s de crucero en la cima cuando la zona da para el (si no, el salto del Firebird); sin
-aceleron. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELOREAN_STATUS.md`.
+Desde la 2.15.25: acero gris cepillado, luces de freno rojas (y testigo en el salpicadero), conducto y tiras cian,
+interior con antebrazos y manos que giran con el volante, suelo cerrado y pilotos siempre encendidos. Sin aceleron.
+
+Hover Conversion (solo el DeLorean, bandera KIT_DELOREAN): la barra se carga con derrape y con rebufo; el rotulo es
+"HOVER CONVERSION". Vuela hasta 20 s siguiendo la carretera (tambien en curvas) a la velocidad del despegue, dentro de la
+calzada menos 2 m por lado, a la altura menor entre la cima del trafico y lo libre que da VUELO.DAT (perfil de altura
+libre por etapa, 5292 B, `salto_zonas.py --vuelo`) menos el coche y 0,30 m, subiendo y bajando a 4 m/s como mucho. Las
+ruedas se pliegan en horizontal en 0,7 s y se despliegan en la bajada. Aterriza 20 m antes de cada union y antes de la
+meta (en las uniones hay objetos a 1-2 m sobre la calzada); el aterrizaje es el impacto de la 2.15.23. El Firebird no
+cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELOREAN_STATUS.md`.
 
 ## Revisiones
 
@@ -92,6 +100,7 @@ aceleron. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELO
 | 2.15.22 | Firebird: turbo boost (barra, salto, SALTO.DAT), apoyo en el techo del trafico y aceleron del taxi (469K) |
 | 2.15.23 | Firebird: impacto del aterrizaje del salto (chispas, camara, suspension, sonido) |
 | 2.15.24 | DeLorean DMC-12 de Regreso al futuro II en la ficha 10 (328 GTS), con turbo boost y crucero |
+| 2.15.25 | DeLorean: carroceria y luces segun fotos, interior (brazos, suelo, pilotos), Hover Conversion de 20 s con VUELO.DAT (464K) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
