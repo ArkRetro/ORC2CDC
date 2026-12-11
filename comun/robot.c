@@ -655,7 +655,7 @@ static void o_coloca(int p, motor_t *m, int ci, const mat_t S)   /* 522810 / PS2
     for (i = 0; i < osg[p].calienta; i++) o_paso(p, m, ci, S);   /* [0x378368] pasos */
 }
 static int o_hueso(const motor_t *m, uint32_t id) { return !(id & 0x8000u) && (int)(id & 0x7fffu) < m->n; }   /* 4F1EC0 */
-static void osage_inicia(int p, motor_t *m)                     /* 514F60 / PS2 0x208b58 */
+__attribute__((optimize("Os"))) static void osage_inicia(int p, motor_t *m)                     /* 514F60 / PS2 0x208b58 */
 {
     int ci; uint32_t k; mat_t S;
     if (!osg[p].ok) return;
@@ -999,7 +999,7 @@ static const uint32_t *bd_fila(void) { return t_band + 18 * bd.preset; }
 static float f32u(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
 /* 401080: la tela de c x f nodos entre a y b (espacio de la mano) */
-static void tela_inicia(const float *a, const float *b)
+__attribute__((optimize("Os"))) static void tela_inicia(const float *a, const float *b)
 {
     float d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, len, seg, s[3], l2, p[3];
     int r, c;
@@ -1067,7 +1067,7 @@ static void bd_matriz(void)                        /* push unit, T(pos), Rz, Ry,
 int robot_band_hay(void) { return mot_b != NULL && t_band != NULL; }
 uint32_t robot_band_motor_tam(void) { return ((sizeof(motor_t) + 31) & ~31u) + MOTOR_HB * ROBOT_HUESOS; }
 /* BAND.DAT (su RBT1: un personaje, el 4); mem: robot_band_motor_tam() bytes para su motor (el hueco de la union) */
-int robot_band_carga(void *mem, const void *rbt, uint32_t bytes)
+__attribute__((optimize("Os"))) int robot_band_carga(void *mem, const void *rbt, uint32_t bytes)
 {
     const uint32_t *w = rbt; const uint8_t *b = rbt; const rper_t *bp; motor_t *m = mem; uint32_t n; int j, k;
     robot_band_suelta();

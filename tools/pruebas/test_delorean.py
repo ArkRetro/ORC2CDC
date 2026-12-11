@@ -7,6 +7,8 @@ import comun
 import conv_delorean as cd
 import conv_stl_coche as native
 import salon_coche as sc
+import delorean_sonido as ds
+import menu_tema as mt
 
 
 def modelo(tiras, **kw):
@@ -72,6 +74,29 @@ class Delorean(unittest.TestCase):
         self.assertEqual((n12, n13), (12, 13))                       # sin 'alto' (el Firebird), la de siempre
         self.assertAlmostEqual(c13[-1], 1.38, places=5)
         self.assertEqual(c13[:-1], c12)                              # lo demas, igual
+
+    def test_sonido(self):
+        """DLSFX.DAT: cuatro muestras ADPCM alineadas a 32 bytes; el bucle del zumbido entra sin salto (su principio
+        es la continuacion de su final) y las sueltas empiezan y acaban en silencio"""
+        t = np.arange(int(12 * ds.HZ)) / ds.HZ; x = 0.5 * np.sin(2 * np.pi * 220 * t) * (1 + 0.3 * np.sin(2 * np.pi * 0.7 * t))
+        z = ds.trozo(x, 2.0, 4.0, bucle=True)
+        self.assertLess(abs(int(z[0]) - int(z[-1])), 0.1 * 32767)
+        u = ds.trozo(x, 5.0, 7.0); self.assertEqual((int(u[0]), int(u[-1])), (0, 0))
+        self.assertAlmostEqual(np.abs(u).max() / 32767, 10 ** (-3 / 20), places=3)
+        b = ds.empaqueta([u, z, u, z])
+        self.assertEqual(b[:4], b'DLS1'); n = struct.unpack_from('<I', b, 4)[0]; self.assertEqual(n, 4)
+        for k in range(4):
+            o, ln, mu, hz = struct.unpack_from('<4I', b, 8 + 16 * k)
+            self.assertEqual(o % 32, 0); self.assertEqual(hz, ds.HZ); self.assertLessEqual(o + ln, len(b)); self.assertGreaterEqual(ln * 2, mu)
+
+    def test_tarjeta_16(self):
+        """menu_tema.py --sitio 15: la tarjeta 16 (tema 31, MUS74 / MUS75, marca TM16 en el tercer campo), detras de la 15"""
+        import importlib
+        m = importlib.reload(mt); m.configura(15)
+        self.assertEqual((m.TEMA, m.CUADRO, m.C0, m.TITULO, m.PISTA, m.PISTA_AVANCE, m.CAMPO), (15, 620, 619, 1705, 74, 75, 10))
+        self.assertEqual(m.MARCA.to_bytes(4, 'little'), b'TM16'); self.assertEqual(m.PREVIA, (9, 0x35314D54))
+        a = m.caratula_energia(); self.assertEqual(a.shape, (64, 64, 4)); self.assertGreater(int(a[32, 32, :3].min()), 200)
+        importlib.reload(mt)
 
     def test_tabla_salon(self):
         self.assertIn('328 GTS', sc.TABLA); self.assertEqual(sc.SIN_COLOR['328 GTS'], (11, 26))

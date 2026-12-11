@@ -577,6 +577,20 @@ void sfx_muestra_toca_en(int canal_voz_se, uint32_t a, uint32_t muestras, uint32
     manda(canal_voz_se, AICA_CH_CMD_START, &m, a, hz, vol, 128);
 }
 
+/* (DeLorean) una muestra ADPCM ya subida, en bucle entero, por un canal propio (el zumbido del vuelo largo) */
+void sfx_muestra_bucle_en(int canal, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx)
+{
+    muestra_dat_t m; int vol;
+    if (!listo || !a || canal < 0) return;
+    vol = (int)(vol_se(vol_irx) * vol_general + 0.5f);
+    if (vol > 255) vol = 255;
+    if (vol <= 0) return;
+    memset(&m, 0, sizeof m);
+    m.formato = 2; m.bucle = 1; m.ini = 0; m.fin = muestras;
+    snd_sfx_stop(canal);
+    manda(canal, AICA_CH_CMD_START, &m, a, hz, vol, 128);
+}
+
 void sfx_voz_calla(void)
 {
     if (canal_voz >= 0) snd_sfx_stop(canal_voz);

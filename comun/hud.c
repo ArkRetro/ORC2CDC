@@ -139,7 +139,7 @@ static uint8_t *tab_en; static uint32_t tab_cap, tab_ocupa; static int tab_usado
 void hudd_tablas_en(void *p, uint32_t cap) { tab_en = p; tab_cap = p ? cap : 0; tab_usado = tab_fijo = 0; }
 void hudd_tablas_fijas(void *p, uint32_t cap) { hudd_tablas_en(p, cap); tab_fijo = p != NULL; }
 uint32_t hudd_tablas_ocupa(void) { return tab_ocupa; }
-static uint8_t *lee_tablas(uint32_t lba, uint32_t *meta, h_pc_t ***gp)
+__attribute__((optimize("Os"))) static uint8_t *lee_tablas(uint32_t lba, uint32_t *meta, h_pc_t ***gp)
 {
     enum { TROZO = 8 };
     uint8_t *t, *d = NULL, pz_[sizeof(h_pie_t)];
@@ -571,7 +571,7 @@ void hudd_cierra(hud_dat_t *h)
     free(h->pal); free(h->con_pal); free(h->falta); free(h);
 }
 
-int hud_carga(const char *fich, int modelo)
+__attribute__((optimize("Os"))) int hud_carga(const char *fich, int modelo)
 {
     /* En la RAM solo las tablas (48 KB de los 1182 de HUD.DAT): los texeles se leen del GD al subirlos (hudd_sube).
        Aqui, una vez, el fichero entero en el bufer prestado (hudd_bufer; si no, del monton y se libera) para contar

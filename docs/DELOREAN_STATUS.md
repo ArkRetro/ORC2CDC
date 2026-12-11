@@ -1,8 +1,25 @@
-# Estado del DeLorean (2026-12-11, ronda 4)
+# Estado del DeLorean (2026-12-11, ronda 5)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 5 (exterior, brillo, sonido, musica, vuelo pilotable)
+
+- Normal 407520 B, 1080 mallas, 10361 vertices, texturas 92 KB; ligero 347712 B, 1000 mallas, 7999 vertices,
+  texturas 94 KB. Pilotos de freno por celdas, turbinas de la zaga (canal 104), astillas fuera, capo liso, acero frio.
+- DLSFX.DAT 101,6 KB en el AICA, solo con el DeLorean y en la primera carrera con el (0 B de RAM principal al
+  arrancar): en Flycast el log da `DLSFX: toca 3, 0, 1, 2` (estallido, despegue, zumbido, aterrizaje) en cada vuelo.
+- Musica: tarjeta 16 de la lista 2 ("POWER OF LOVE (REMIX)"), MUS74/MUS75. No esta en el Salon (gratis, como las
+  otras dos de mas).
+- Vuelo pilotable: en SNOW despega en curva (deriva -2,1 grados) y derrapa en el aire (deriva hasta 8,8 grados, el
+  contador de derrape a 35) a 4,00 m, con la velocidad que lleva el jugador (162..263 km/h, no fija). Sin rebufo en
+  vuelo (el rebufo de la ronda anterior aun salia en el HUD; corregido y medido, ver DELOREAN_TESTS.md).
+- RAM (binario de entrega por el menu real, tarjeta 16 elegida, carrera PALM -> ALPI): 463K libres al arrancar, 495K
+  en el menu, 754K en carrera como poco; VOZ 35 muestras; ningun "Out of memory"; "musica: MUS74.ADP" en carrera.
+  .text 876480 B (no cruza el limite de 8 KB: ver DELOREAN.md).
+- Sin verificar: la compra en el Salon (no existe); el roce con el muro del pasillo en vuelo solo por codigo (la
+  respuesta del muro del juego); quedan triangulos claros junto a la base de la luna; consola real.
 
 ## Ronda 4 (vista 1: encuadre, parabrisas y cristal; sin brazos)
 

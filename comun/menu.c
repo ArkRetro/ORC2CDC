@@ -102,11 +102,11 @@ static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_STA
    WAVE REMASTER (MUS70 / avance MUS71), detras, solo si MENU.DAT la lleva (musica.h); el 30, KNIGHT RIDER (MUS72 /
    avance MUS73), detras de las dos, igual (tools/menu_tema.py). */
 #define N_LISTAS 3
-#define N_TEMAS 31
+#define N_TEMAS 32
 static int8_t TEMAS_LISTA[N_LISTAS] = { 9, 7, 13 };          /* (14 en la 2 con SPLASH WAVE y 15 con KNIGHT RIDER: menu_inicia) */
 static const uint8_t DESBLOQ_TEMA[N_TEMAS] = { 174, 174, 174, 174, 174, 174, 174, 172, 173, 174, 175, 176, 177, 178,
                                                179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192,
-                                               192, 192, 192 };
+                                               192, 192, 192, 192 };
 #define T_DEMO (8 * 60)                                     /* inactividad en el titulo hasta la demo */
 #define T_FUNDIDO 12
 #define T_CARGA_MAX 90                                      /* cuadros que se espera a la VRAM de una pantalla */
@@ -832,7 +832,7 @@ int menu_inicia(void)
     }
     /* tema de mas (tools/menu_musica.py): la marca en MUSICA2 y su tarjeta detras de ALL I WANT (14 en la lista 2) */
     if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA)       /* (y otro detras: tools/menu_tema.py) */
-        TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] == MUSICA_MARCA_EXTRA2 ? 15 : 14;
+        TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] != MUSICA_MARCA_EXTRA2 ? 14 : pan[pidx[V_MUS2]]._r[2] == MUSICA_MARCA_EXTRA3 ? 16 : 15;
     dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas\n", TEMAS_LISTA[2]);
 #ifdef PRUEBA_TAXI_DESBLOQUEO
     prueba_taxi_desbloqueo();
@@ -1058,7 +1058,7 @@ void menu_entra(int man, int pista, int npistas)
     manual = man; pista_sonando = -2; n_ok = npistas < N_TEMAS ? npistas : N_TEMAS;
     pista = musica_tema_pista(pista);                      /* (la 70 y la 67: los temas de mas) */
     elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (pista == MUSICA_TEMA_EXTRA && TEMAS_LISTA[2] > 13)
-                            || (pista == MUSICA_TEMA_EXTRA2 && TEMAS_LISTA[2] > 14)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
+                            || (pista == MUSICA_TEMA_EXTRA2 && TEMAS_LISTA[2] > 14) || (pista == MUSICA_TEMA_EXTRA3 && TEMAS_LISTA[2] > 15)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
     inact = 0; a_cab.u = -1; pant = -1;
     /* vuelta a los menus: 4457B7 del PC guarda (416420) si la licencia activa tiene cambios (+3F4 bit 1), p. ej. el
        tiempo de juego que suma la carrera (menu_suma_tiempo) */
