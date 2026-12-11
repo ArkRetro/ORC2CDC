@@ -12,6 +12,12 @@ from pathlib import Path
 from stl_interior import CAM_BYTES
 
 
+# El ojo de la vista interior (m, marco del coche). Ronda 3: 41 cm mas atras y 4 cm mas abajo que en la ronda 1
+# (-0,34 / 0,88 / 0,17) para que entren en el encuadre los brazos del piloto del juego en el volante (demo/main.c
+# robot_matrices con KIT_DELOREAN): sus manos quedan a 0,46 m de alto y la vista mira al frente, sin cabeceo.
+OJO = (-.34, .84, .58)
+
+
 def ajustar(origen, destino):
     data = bytearray(origen.read_bytes())
     fin = data.index(b'TIM1', data.index(b'CAM1') + CAM_BYTES)
@@ -20,7 +26,7 @@ def ajustar(origen, destino):
         raise ValueError('Disposición CAM1 desconocida')
     modelo = 11  # Ficha 10 del port.
     ojo = inicio + 4 * (31 * 13 + 20 * 30 * 9 + modelo * 9)
-    struct.pack_into('<3f', data, ojo, -.34, .880, .17)
+    struct.pack_into('<3f', data, ojo, *OJO)
     with destino.open('xb') as salida:
         salida.write(data)
 

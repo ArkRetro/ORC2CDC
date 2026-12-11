@@ -24,7 +24,7 @@ no cambian.
     python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida>
     python3 -I tools/menu_coche.py <datos de antes>/MENU.DAT <salida> --ficha 10 --nombre "DELOREAN DMC-12" --lista DELOREAN --color-fijo
     python3 -I tools/salon_coche.py <datos de antes>/SALON.DAT <salida> --viejo "328 GTS" --nombre "DELOREAN DMC-12" --lista DELOREAN --menu <salida>/MENU.DAT --sin-colores
-    python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT
+    python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT      # (ojo de la ronda 3)
     python3 -I tools/salto_zonas.py <datos> <salida> --vuelo --jobs 4      # VUELO.DAT (ronda 2)
     python3 -I tools/validate_delorean.py <salida>/COCHE10.DAT <salida>/COCHE10L.DAT
 
@@ -162,6 +162,29 @@ Todo aditivo (textura blanca de 8x8 con mezcla aditiva), en el ligero (el de car
 - De noche o en túnel (grupo 8): el halo azul tenue del conducto lateral (foto 04).
 - Interior: los seis testigos de energía (120-125) a media luz con la barra vacía y enteros con ella llena; una fila de
   seis pilotos que parpadean (96-101) sobre los circuitos temporales, siempre en carrera.
+
+## Brazos del piloto en la vista interior (ronda 3, 2026-12-11; DESVIACION pedida)
+
+Pedido: "Las manos son un placeholder cuando deberian ser las del piloto del original de PS2". **El original no dibuja
+la pareja en la vista interior (vm = 2) en ningun coche** (4A2BA0 / PC pc_camera.cpp kind[]: la carroceria entera solo
+con 0x4000; demo/main.c `coche_modo` y `robot_matrices` con coche_vis = 0 desde la cabina, como el original), y sus
+tablas de manos (tools/conv_chr.py `manos`, rob_disp_init) solo eligen puno o mano abierta en el hueso de cada mano,
+no una pieza para la cabina. Por eso es solo para el DeLorean (KIT_DELOREAN): `robot_matrices(..., 2)` pone las
+matrices del piloto (no de la acompanante) con el asiento KT2 del coche, como fuera, y `robot_dibuja` solo envia las
+piezas cuyos huesos son todos de brazo: `robot_brazos` (comun/robot.c) marca desde cada mano (rper_t mano_i / mano_d)
+ella y sus dedos y, hacia arriba, los padres con un solo hijo (antebrazo, brazo, hombro) hasta el pecho. Una pieza con
+pesos que toca un hueso del cuerpo no sale (sin cuerpo ni cabeza). La postura es la de conducir del original (MODC del
+modelo 11, cuadro por car+204): las manos en el aro, que es la pieza 1 con el mismo car+204. El modelo es el CHRppaa.DAT
+de los datos del usuario que el motor ya carga: nada se copia al repositorio ni a COCHE10.DAT. Se quitan los antebrazos
+y manos de bloque de la ronda 2 (ligero 8325 -> 8183 vertices). Con la pareja CHR1109: 10 piezas de 71, 309 vertices
+por cuadro. Las manos del original quedan a 0,46 m de alto y 0,19 m por delante del asiento, y la vista interior mira al
+frente sin cabeceo: con el ojo de la ronda 1 (-0,34 / 0,88 / 0,17) quedaban 49 grados por debajo del centro, fuera del
+encuadre. El ojo pasa a -0,34 / 0,84 / 0,58 (tools/delorean_camara.py: PARAM.DAT, solo el modelo 11). El testigo de
+freno pasa al borde de la visera, a la derecha del aro (antes quedaba dentro de la visera y no se veia).
+Coste (Flycast, DIAG_MS + DIAG_VTX, PALM, vista 1 fija, s 200-2900): dibujo 16,21 ms con los brazos frente a 15,78 sin
+ellos (PRUEBA_SIN_BRAZOS); CPU de la pareja 2245 frente a 1831 us por cuadro (el movimiento del piloto, robot_paso,
+ya corria antes). RAM: el codigo nuevo (1,3 KB) pasa el .text de un limite de 8 KB del enlazado: 456K libres al
+arrancar (464K en la Rev 2.15.25).
 
 ## Pendiente / no verificado
 

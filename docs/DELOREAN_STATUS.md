@@ -1,8 +1,23 @@
-# Estado del DeLorean (2026-12-10, ronda 2)
+# Estado del DeLorean (2026-12-11, ronda 3)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 3 (brazos del piloto del juego en la vista interior)
+
+- El original no dibuja la pareja en la vista interior de ningun coche; aqui, solo con el DeLorean, se dibujan los
+  brazos y las manos del piloto del juego (piezas cuyos huesos son todos de brazo, docs/DELOREAN.md) en su postura de
+  conducir, girando con el volante. Visto en Flycast en recta, en curva a los dos lados y frenando.
+- Ficheros: ligero 349024 B, 960 mallas, 8183 vertices; normal sin cambios. PARAM.DAT con el ojo nuevo.
+- RAM: 456K libres al arrancar (binario de entrega; "VOZ: VOCES.DAT, 35 muestras", sin "Out of memory"); en carrera
+  806K al empezar y 773K como poco (binarios de prueba, PALM).
+- Testigo de freno de la vista 1 encendido al frenar y pilotos traseros rojos (no naranjas) al frenar: vistos en Flycast.
+- Sin verificar: la acompanante no se dibuja (solo el piloto); con otras parejas (CHRppaa.DAT distintas) el numero de
+  piezas de brazo y su encaje en el aro, solo con CHR1109; las manos quedan algo por dentro del aro (la postura es la
+  de conducir del modelo 11, como fuera); el corte del hombro (piezas con pesos del pecho fuera) no se ve desde el ojo
+  en las pasadas hechas, pero no se ha mirado con la camara girando en vuelo; la pasada por el menu real con teclas no
+  se ha repetido (solo el arranque).
 
 ## Ronda 2 (color, luces, interior, Hover Conversion)
 

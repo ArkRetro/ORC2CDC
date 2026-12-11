@@ -194,8 +194,9 @@ def build(model,pivots,ratio):
         lamp=[(x,.676,-.493),(x+.026,.676,-.493),(x+.026,.664,-.488),(x,.664,-.488)]
         native._cuad(model,0,-1,lamp,0xff2a2522,pieza=CABIN,kit=([96+j]*4,[255]*4,color,0xff2a2522))
     # Testigo de freno delante del conductor (desde la vista 1 no se ve la zaga): rojo con el freno (grupo G_FRENO).
-    housing(-.40,-.29,.752,.776,-.545,.012,0xff2b2422,tilt=.004)
-    native._cuad(model,0,-1,[(-.392,.773,-.5495),(-.298,.773,-.5495),(-.298,.756,-.5455),(-.392,.756,-.5455)],
+    # En la cara del borde de la visera que mira al conductor, a la derecha del aro (antes quedaba dentro de la visera).
+    quad([(-.255,.771,-.5025),(-.165,.771,-.5025),(-.165,.754,-.5025),(-.255,.754,-.5025)],0xff2b2422)
+    native._cuad(model,0,-1,[(-.248,.768,-.5015),(-.172,.768,-.5015),(-.172,.757,-.5015),(-.248,.757,-.5015)],
                  0xffff2a18,pieza=CABIN,grupo=native.G_FRENO)
     # Suelo, túnel, reposapiés y pedales: desde el ojo de la vista 1 ya no se ve la carretera bajo el salpicadero.
     suelo=0xff262725
@@ -232,12 +233,7 @@ def build(model,pivots,ratio):
               (sign*.158,.009,-.002),(sign*.049,-.031,.006)],0xff464845,WHEEL)
     quad([(-.028,-.028,.007),(.028,-.028,.007),(.015,-.156,.035),(-.015,-.156,.035)],0xff414440,WHEEL)
     housing(-.065,.065,-.038,.037,.020,.032,0xff474946,tilt=.008,piece=WHEEL)
-    # Antebrazos (manga oscura) y manos del piloto a las diez y diez (pieza 1: giran con el volante; solo en la
-    # vista 1). Desde el ojo se ven las manos en el aro y la manga bajando hacia las esquinas de abajo.
-    for sign in (-1,1):
-        hx,hy=sign*.135,.093
-        tube([(hx,hy-.01,.015),(sign*.19,-.02,.17),(sign*.24,-.14,.34)],.036,0xff3e4552,WHEEL,6)
-        housing(hx-.03,hx+.03,hy-.035,hy+.03,.032,.05,0xffc4977a,tilt=0,piece=WHEEL)
+    # (Los brazos de la vista 1 son los del piloto del juego: demo/main.c robot_matrices con KIT_DELOREAN.)
     for x,col in ((-.037,0xff37986c),(.010,0xffb8372c),(.036,0xffbd3c31)):
         housing(x-.006,x+.006,-.002,.016,.026,.008,col,tilt=.002,piece=WHEEL)
 
