@@ -136,16 +136,22 @@ def front_panel(model, cara, ancho=.790, y0=.525, y1=.665, frente=None):
                 return d - .002
         return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
     rows=[]
+    # (ronda 9: 25 columnas, cada una delante de lo que hay a su alrededor: en las esquinas la chapa se curva y la
+    # calandra no puede quedar debajo entre columna y columna)
+    xs = np.linspace(-ancho, ancho, 25 if frente is not None else 13)
+    paso = xs[1] - xs[0]
     for y in (y0,y0+.03,y1-.05,y1):
-        rows.append([(x,y,depth(y,x)-.010) for x in np.linspace(-ancho,ancho,13)])
+        rows.append([(x,y,min(depth(y,x+dx) for dx in (-paso*.6,0,paso*.6))-.010) for x in xs])
     lamps=[]
     for left,right in ((4,34),(37,65),(190,218),(221,251)):       # los cuatro faros de la textura, sobre la cara
         x=((left+right)/2/256*2-1)*ancho; y=y1-31.5/64*(y1-y0)
-        lamps.append((x,y,depth(y,x)-.013,(right-left)/256*ancho*.92,.046))
+        lamps.append((x,y,min(depth(y,x+dx) for dx in (-.06,0,.06))-.013,(right-left)/256*ancho*.92,.046))
     for r in range(len(rows)-1):
         # Una tira por fila de la rejilla proyectada.
         points=[p for pair in zip(rows[r],rows[r+1]) for p in pair]
-        uv=[((x/ancho+1)*.5*255/256+.5/256,(y1-y)/(y1-y0)*63/64+.5/64) for x,y,z in points]
+        # (ronda 9) u crece hacia -x: de frente, la derecha del que mira es -x (la matrícula de la zaga, al revés);
+        # antes el rótulo DMC salía en espejo.
+        uv=[((1-x/ancho)*.5*255/256+.5/256,(y1-y)/(y1-y0)*63/64+.5/64) for x,y,z in points]
         model.malla(0,tex,points,0xffffffff,uv=uv)
     return lamps
 
@@ -179,6 +185,8 @@ def rear_ducts(model):
             panel([(.205,y,lip),(.518,y,lip),(.518,y-.013,lip),(.205,y-.013,lip)], 0xff57595a)
         panel([(.36,.79,1.79),(.36,.79,2.07),(.36,1.17,1.99),(.36,1.03,1.80)], 0xff2e3133)
         panel([(.207,.782,1.765),(.515,.782,1.765),(.515,1.20,1.765),(.207,1.20,1.765)], 0xff17191b)   # (ronda 8: el fondo, hasta arriba)
+    # (ronda 9) El fondo entre los dos conductos, sobre la zaga: sin ver el suelo desde arriba.
+    native._cuad(model,0,-1,[(-.21,.78,1.96),(.21,.78,1.96),(.21,.78,2.12),(-.21,.78,2.12)],0xff1c1e20)
 
 
 def windshield(model, tex=None):
@@ -223,9 +231,9 @@ def cristal(model, tex, puntos, normal):
 def side_glass(model, side, tex=None):
     # Secciones entre el larguero y el borde inferior de la abertura del R2.
     # (ronda 6) El borde delantero sigue al montante A (la luna de delorean_carroceria), 3 cm por detrás.
-    sections = [(-.88,.794,.806),(-.70,.792,.866),(-.49,.790,.936),(-.30,.790,1.000),
-                (-.12,.790,1.048),(.47,.790,1.065),(.585,.792,1.044),
-                (.623,.795,1.005)]
+    sections = [(-.74,.794,.806),(-.58,.792,.866),(-.40,.790,.935),(-.22,.790,1.010),
+                (-.08,.790,1.075),(.47,.790,1.090),(.585,.792,1.065),
+                (.623,.795,1.025)]   # (ronda 9: con la luna y el techo medidos)
     def point(z,y):
         return [side*(.801-.81*(y-.79)), y, z]
 
@@ -292,6 +300,10 @@ def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     turbina=np.where(tuercas,40,turbina)
     turbina=np.where(rn<.12,165,turbina)                                    # el tapacubos
     flanco=22+16*np.sin(np.clip((rn-1)/.62,0,1)*np.pi)
+    # (ronda 9) La llanta de turbina real del STL: su relieve horneado (sombreado por el gradiente y el fondo hundido
+    # entre aletas) en lugar del dibujo, en gris medio oscuro; el anillo en bisel y el flanco, como antes.
+    real=np.clip(28+.55*(alloy-45),24,115)          # (oscura y contrastada)
+    turbina=np.where(rn<.86,np.where(rn<.12,turbina,real),turbina)
     gray=np.where(rn<1,turbina,flanco)
     rgba=np.full((128,128,4),255,np.uint8)
     rgba[:,:,:3]=np.clip(gray,0,255)[:,:,None]

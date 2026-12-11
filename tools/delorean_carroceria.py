@@ -22,11 +22,11 @@ K = .450                    # inclinación del costado alto: de W en la moldura 
 EJES = ((-1.425, .330, .350), (1.080, .330, .365))   # (ronda 7: el arco delantero bajo la arista)   # z del eje, y del centro, radio del paso de rueda
 Z_MORRO, Z_COLA = -2.300, 2.000       # los extremos de los costados (la cara del morro y la zaga van aparte)
 Z_CAPO = -2.255                       # borde delantero del capó
-Z_LUNA, Z_C = -.950, .620             # base de la luna y montante C (la zona del habitáculo)
+Z_LUNA, Z_C = -.800, .620             # base de la luna y montante C (la zona del habitáculo)
 Y_ESTRIBO, Y_BAJO, Y_MOLD0, Y_MOLD1 = .170, .220, .515, .545   # (6b: acero hasta .22; moldura de 3 cm)
 X_ALFEIZAR, Y_ALFEIZAR = .800, .800   # la base de las ventanillas (delorean_exterior.side_glass)
-LUNA = ((.725, .825, -.950), (.518, 1.062, -.240))   # la luna: medio ancho, y, z abajo y arriba (un plano)
-TECHO_Y, TECHO_X, TECHO_Z = 1.112, .548, (-.243, .585)
+LUNA = ((.725, .818, -.800), (.530, 1.100, -.130))   # (ronda 9: medida en la silueta del STL)   # la luna: medio ancho, y, z abajo y arriba (un plano)
+TECHO_Y, TECHO_X, TECHO_Z = 1.130, .548, (-.133, .585)
 ACERO_ESP = 0xffffffff      # el especular de la pintura (el de los Ferrari del juego: blanco)
 NEGRO, JUNTA = 34, 22
 
@@ -35,7 +35,7 @@ def estribo(z):
     """(ronda 8) el canto de abajo del costado, medido en el STL: 0,13 entre los ejes, 0,17 delante y detrás de las
     ruedas y subiendo en los voladizos (0,34 en el morro, 0,44 en la zaga)"""
     return np.interp(z, [Z_MORRO, -2.16, -2.08, -1.80, -1.05, .70, 1.48, 1.70, 1.84, 1.92, Z_COLA],
-                     [.300, .300, .175, .175, .130, .135, .170, .175, .260, .360, .440])
+                     [.350, .340, .175, .175, .130, .135, .170, .175, .260, .360, .440])
 
 
 _PLANTA = None              # (ronda 8) la planta medida en el STL: (z, semiancho)
@@ -85,7 +85,7 @@ def arista(z):
 
 def capo(z):
     """la y del capó (un plano en cuña) y el x de su canto contra las aletas (recto, casi constante)"""
-    return np.interp(z, [Z_CAPO, Z_LUNA], [.670, .825]), np.interp(z, [Z_CAPO, Z_LUNA], [.800, LUNA[0][0]])
+    return np.interp(z, [Z_CAPO, Z_LUNA], [.670, .818]), np.interp(z, [Z_CAPO, Z_LUNA], [.800, LUNA[0][0]])
 
 
 BISEL = 0.0                 # (ronda 8: sin bisel; el canto lo da la superficie del STL. En la ronda 7, 1,5 cm)
@@ -195,7 +195,7 @@ class Chapa:
         # 1. La rejilla: cada tira, en filas.
         piezas = []
         for P, tipo, fuera, tono, fija in self.cola:
-            filas = self._rejilla(P, tipo) if self.mapas is not None else None
+            filas = self._rejilla(P, tipo) if self.mapas is not None and fija != 3 else None   # (3: por dentro, sin rejilla)
             piezas.append([P, tipo, fuera, tono, fija, filas])
         # 2. El ajuste: posiciones soldadas (al mm), normal media de las tiras que las tocan, al mapa de su eje.
         if self.mapas is not None:
@@ -249,7 +249,23 @@ class Chapa:
                 media = np.array([D[list(v)].mean(0) if v else D[i] for i, v in enumerate(vec)])
                 D = np.where(libre[:, None], media, D)
             Q = Pq + D
+            # (ronda 9) El campo de desplazamiento de la chapa (media ponderada de los 6 vértices ajustados más cercanos, a
+            # menos de 12 cm): lo siguen los marcos de los cristales, los montantes y los propios cristales, sin rendijas.
+            from scipy.spatial import cKDTree
+            arbol, Dq = cKDTree(Pq), Q - Pq
+            def campo(P):
+                P = np.asarray(P, float).reshape(-1, 3)
+                d, i = arbol.query(P, k=6, distance_upper_bound=.12)
+                ok = np.isfinite(d)
+                w = np.where(ok, 1.0 / np.maximum(d, .005), 0.0)
+                i = np.where(ok, i, 0)
+                tot = w.sum(1, keepdims=True)
+                return np.where(tot > 0, (w[..., None] * Dq[i]).sum(1) / np.maximum(tot, 1e-12), 0.0)
+            self.campo = campo
             for p in piezas:
+                if p[4] == 2:                   # (siguen el campo)
+                    p[0] = p[0] + campo(p[0])
+                    continue
                 if p[4]:                        # (las fijas siguen a las ajustadas en los vértices que comparten)
                     p[0] = np.array([Q[clave[tuple(np.round(q, 3))]] if tuple(np.round(q, 3)) in clave else q for q in p[0]])
                     continue
@@ -400,10 +416,11 @@ def costados(ch, ratio):
         zz = np.array([Z_LUNA, Z_C])
         xa, ya = arista_arriba(zz)
         ch.banda(_e(np.column_stack((xa, ya, zz)), lado), _e([(X_ALFEIZAR, Y_ALFEIZAR, Z_LUNA), (X_ALFEIZAR, Y_ALFEIZAR + .006, Z_C)], lado),
-                 'acero', (lado, 1, 0))
+                 'acero', (lado, 1, 0), fija=True)
         # El pie del montante A: el triángulo entre la aleta, el alféizar y la base de la luna.
         xa, ya = arista_arriba(Z_LUNA)
-        ch.tira(_e([(xa, ya, Z_LUNA), (X_ALFEIZAR, Y_ALFEIZAR, Z_LUNA), (LUNA[0][0], LUNA[0][1], Z_LUNA)], lado), 'acero', (lado, 1, -1))
+        ch.tira(_e([(xa, ya, Z_LUNA), (X_ALFEIZAR, Y_ALFEIZAR, Z_LUNA), (LUNA[0][0], LUNA[0][1], Z_LUNA)], lado), 'acero', (lado, 1, -1),
+                fija=True)
     return filas
 
 
@@ -473,14 +490,14 @@ def frontal(ch):
     # Paragolpes (6b, foto 06): plata mate algo más oscuro que la chapa, con un labio negro abajo; su vuelta a la
     # esquina hasta el costado; intermitentes ámbar en las esquinas.
     zb = Z_MORRO - .006               # (ronda 7: a ras de la cara; antes sobresalía 3 cm)
-    for ya_, za, yb_, zb_, tipo, tono in ((.520, Z_MORRO, .515, zb, 'mate', 128), (.515, zb, .330, zb, 'mate', 118),
-                                         (.330, zb, .300, -2.16, 'negro', 26)):
+    for ya_, za, yb_, zb_, tipo, tono in ((.520, Z_MORRO, .515, zb, 'mate', 128), (.515, zb, .380, zb, 'mate', 118),
+                                         (.380, zb, .345, -2.16, 'negro', 26)):
         ch.cuad((-w0 + .01, ya_, za), (w0 - .01, ya_, za), (w0 - .03, yb_, zb_), (-w0 + .03, yb_, zb_), tipo, (0, .2, -1), tono)
     for lado in (-1, 1):
         ch.cuad(_e((w0 - .01, .515, zb), lado), _e((w0, .52, Z_MORRO), lado),
-                _e((w0, .33, Z_MORRO), lado), _e((w0 - .01, .33, zb), lado), 'mate', (lado, 0, -1), 118)
-        ch.cuad(_e((w0 - .01, .33, zb), lado), _e((w0, .33, Z_MORRO), lado),
-                _e((w0 - .045, .30, Z_MORRO), lado), _e((w0 - .045, .30, -2.16), lado), 'negro', (lado, 0, -1))
+                _e((w0, .38, Z_MORRO), lado), _e((w0 - .01, .38, zb), lado), 'mate', (lado, 0, -1), 118)
+        ch.cuad(_e((w0 - .01, .38, zb), lado), _e((w0, .38, Z_MORRO), lado),
+                _e((w0 - .045, .35, Z_MORRO), lado), _e((w0 - .045, .345, -2.16), lado), 'negro', (lado, 0, -1))
         ch.cuad(_e((w0 - .19, .455, zb - .003), lado), _e((w0 - .035, .455, zb - .003), lado),
                 _e((w0 - .035, .405, zb - .003), lado), _e((w0 - .19, .405, zb - .003), lado), 'ambar', (0, 0, -1))
         ch.cuad(_e((w0 + .002, .455, zb + .004), lado), _e((w0 + .002, .455, Z_MORRO + .05), lado),
@@ -497,22 +514,23 @@ def cabina(ch):
         ch.cuad((x0, TECHO_Y, zt0), (x1, TECHO_Y - (.02 if abs(x1) > .5 else 0), zt0),
                 (x1, TECHO_Y - (.02 if abs(x1) > .5 else 0), zt1), (x0, TECHO_Y, zt1), 'acero', (0, 1, 0))
     # La moldura de la luna contra el techo.
-    ch.cuad((-xl1, yl1, zl1), (xl1, yl1, zl1), (TECHO_X, TECHO_Y - .02, zt0), (-TECHO_X, TECHO_Y - .02, zt0), 'negro', (0, 1, -.5), 30)
+    ch.cuad((-xl1, yl1, zl1), (xl1, yl1, zl1), (TECHO_X, TECHO_Y - .02, zt0), (-TECHO_X, TECHO_Y - .02, zt0), 'negro', (0, 1, -.5), 30,
+            fija=True)          # (ronda 9: lo que toca un cristal se queda en su sitio; lo que comparte con la chapa la sigue)
     for lado in (-1, 1):
         ch.cuad(_e((.154, TECHO_Y + .002, zt0), lado), _e((.166, TECHO_Y + .002, zt0), lado),
                 _e((.166, TECHO_Y + .002, zt1), lado), _e((.154, TECHO_Y + .002, zt1), lado), 'junta', (0, 1, 0))
         # Canto del techo sobre la ventanilla (su borde de arriba: delorean_exterior.side_glass).
-        sec = [(-.12, 1.048), (.47, 1.065), (.585, 1.044)]
+        sec = [(-.08, 1.075), (.47, 1.090), (.585, 1.065)]
         borde = [(.801 - .81 * (y - .79), y, z) for z, y in sec]
         arriba = [(TECHO_X, TECHO_Y - .02, min(max(z, zt0), zt1)) for z, _ in sec]
-        ch.banda(_e(borde, lado), _e(arriba, lado), 'acero', (lado, 1, 0))
+        ch.banda(_e(borde, lado), _e(arriba, lado), 'acero', (lado, 1, 0), fija=True)
         # Montante A (negro, estrecho): entre el borde de la luna y el de la ventanilla, del alféizar al techo.
-        ch.tira(_e([(X_ALFEIZAR, Y_ALFEIZAR, Z_LUNA), (xl0, yl0, zl0), (X_ALFEIZAR - .003, .806, -.88),
-                    (xl1, yl1, zl1), (.801 - .81 * (1.048 - .79), 1.048, -.12), (TECHO_X, TECHO_Y - .02, zt0)], lado),
-                'negro', (lado, .6, -.6), 30)
+        ch.tira(_e([(X_ALFEIZAR, Y_ALFEIZAR, Z_LUNA), (xl0, yl0, zl0), (X_ALFEIZAR - .003, .806, -.74),
+                    (xl1, yl1, zl1), (.801 - .81 * (1.075 - .79), 1.075, -.08), (TECHO_X, TECHO_Y - .02, zt0)], lado),
+                'negro', (lado, .6, -.6), 30, fija=True)
         # Montante C: entre el canto trasero de la ventanilla y el contrafuerte.
-        ch.tira(_e([(X_ALFEIZAR, Y_ALFEIZAR + .006, Z_C), (.801 - .81 * (1.005 - .79), 1.005, .623),
-                    (.585 - .0, 1.044, .62), (TECHO_X, TECHO_Y - .02, zt1)], lado), 'acero', (lado, .6, .3))
+        ch.tira(_e([(X_ALFEIZAR, Y_ALFEIZAR + .006, Z_C), (.801 - .81 * (1.025 - .79), 1.025, .623),
+                    (.585 - .0, 1.065, .62), (TECHO_X, TECHO_Y - .02, zt1)], lado), 'acero', (lado, .6, .3), fija=True)
         # Juntas verticales de las puertas (delante, tras la rueda; detrás, en el montante B) del estribo a la arista.
         for zj in (-.739, .739):
             xa, ya = arista_bajo(zj)
@@ -534,7 +552,7 @@ def zaga(ch):
         xa, ya = arista_arriba(zz)
         ch.banda(_e(np.column_stack((xa, ya, zz)), lado), _e([(X_ALFEIZAR, Y_ALFEIZAR + .006, Z_C), (xa1 - .03, ya1 + .012, zt)], lado),
                  'acero', (lado, 1, 0))
-        B, T, I = (X_ALFEIZAR, Y_ALFEIZAR + .006, Z_C), (xa1 - .03, ya1 + .012, zt), (.62, .868, zt)
+        B, T, I = (X_ALFEIZAR, Y_ALFEIZAR + .006, Z_C), (xa1 - .03, ya1 + .012, zt), (.62, .98, zt)   # (ronda 9: el contrafuerte, a la altura del STL)
         ch.tira(_e([B, techo, T, I], lado), 'acero', (lado * .4, 1, .3))
         # Su pared interior, del borde del contrafuerte a la cubierta del equipo.
         ch.tira(_e([techo, (TECHO_X, .905, .64), I, (.62, .868, zt)], lado), 'acero', (-lado, .3, 0), fija=True)
@@ -554,8 +572,8 @@ def zaga(ch):
     # Paragolpes trasero (ronda 7, foto 01): gris oscuro en dos escalones, canto de abajo recto y el hueco debajo; en el
     # escalón de arriba, el rótulo en relieve (letras propias dibujadas aquí, claras sobre gris oscuro).
     zp = Z_COLA + .040
-    perfil = [(.600, pie), (.588, zp), (.450, zp), (.440, zp - .022), (.290, zp - .022), (.270, zp - .040),
-              (.270, Z_COLA - .05)]
+    perfil = [(.600, pie), (.588, zp), (.450, zp), (.440, zp - .022), (.375, zp - .022), (.360, zp - .040),
+              (.360, Z_COLA - .05)]   # (ronda 9: el canto de abajo a la altura del STL)
     tonos = (70, 64, 44, 58, 36, 20)
     for (ya_, za), (yb_, zb), tono in zip(perfil, perfil[1:], tonos):
         ch.cuad((-wz, ya_, za), (wz, ya_, za), (wz, yb_, zb), (-wz, yb_, zb), 'mate', (0, .1 if za == zb else .6, 1), tono)
@@ -565,7 +583,9 @@ def zaga(ch):
             lat += [(wz, ya_, za), (wz, ya_, min(za, Z_COLA - .05))]
         ch.tira(_e(lat, lado), 'mate', (lado, 0, 0), 46)
     # El fondo del hueco bajo el paragolpes, en sombra (cierra el canto de abajo: sin dientes).
-    ch.cuad((-wz, .270, Z_COLA - .05), (wz, .270, Z_COLA - .05), (wz - .045, Y_ESTRIBO, Z_COLA - .05), (-wz + .045, Y_ESTRIBO, Z_COLA - .05), 'negro', (0, 0, 1), 14)
+    ch.cuad((-wz, .360, Z_COLA - .05), (wz, .360, Z_COLA - .05), (wz - .045, Y_ESTRIBO, Z_COLA - .05), (-wz + .045, Y_ESTRIBO, Z_COLA - .05), 'negro', (0, 0, 1), 14)
+    if ch.mapas is not None:        # (ronda 9: el paragolpes con el rótulo, horneado del STL en conv_delorean)
+        return lambda y: zt + (pie - zt) * (yt - y) / (yt - .600)
     rotulo = _rotulo(ch.model)
     yr0, yr1, xr = .468, .572, .30
     ch.model.malla(0, rotulo, [(-xr, yr1, zp + .003), (xr, yr1, zp + .003), (-xr, yr0, zp + .003), (xr, yr0, zp + .003)],
@@ -629,9 +649,78 @@ def suelo(ch):
             canto = np.column_stack((planta(zz) - .045, estribo(zz), zz))
             p = np.column_stack((planta(zz) - .05, np.full(len(zz), y), zz))
             ch.banda(_e(canto, lado), _e(p, lado), 'negro', (lado, -.3, 0), 18)
-    for zc, yt in ((-2.16, float(estribo(-2.16))), (1.95, .27)):
+    for zc, yt in ((-2.16, float(estribo(-2.16))), (1.95, .36)):
         wc = float(planta(zc)) - .045
         ch.cuad((-wc, yt, zc), (wc, yt, zc), (wc, y, zc), (-wc, y, zc), 'negro', (0, 0, np.sign(zc)), 14, fija=True)
+
+
+def casco(ch):
+    """(ronda 9) un casco interior oscuro, 5 cm por dentro de la chapa y por debajo de la cintura (el habitáculo queda
+    libre: se ve por las ventanillas): por cualquier rendija entre piezas se ve oscuro, nunca el fondo"""
+    z = np.unique(np.r_[np.linspace(-2.10, 1.90, 17), [e + s * (r + .06) for e, _, r in EJES for s in (-1, 1)]])
+    # (en los pasos de rueda, por dentro de las ruedas: las ruedas se ven enteras)
+    cerca = np.array([min(abs(zz - e) - r for e, _, r in EJES) < .055 for zz in z])
+    w = np.where(cerca, .58, planta(z) - .035)
+    yb = float(np.min(estribo(np.linspace(Z_MORRO, Z_COLA, 200)))) + .005
+    yt = np.minimum(cintura(z) - .02, np.where(z < Z_LUNA, capo(z)[0] - .03, 9))
+    yt = np.where((z > Z_LUNA - .05) & (z < Z_C + .05), np.minimum(yt, Y_ALFEIZAR - .05), yt)
+    yt = np.where(cerca, np.minimum(cintura(z) - .01, capo(z)[0] - .03 if False else cintura(z) - .01), yt)   # (sobre los pasos)
+    # (siempre por dentro de la chapa: 4 cm por dentro del costado ajustado en lo alto y en lo bajo de cada estación)
+    if ch.mapas is not None:
+        wt = np.where(cerca, .58, np.fmin(ch.mapas.costado(yt, z), planta(z)) - .04)
+        wb = np.where(cerca, .58, np.fmin(ch.mapas.costado(np.full(len(z), .25), z), planta(z)) - .05)
+    else:
+        wt = wb = w
+    wt = np.where(np.isfinite(wt), wt, w - .05)
+    wb = np.where(np.isfinite(wb), wb, w - .05)
+    for lado in (-1, 1):
+        ch.banda(np.column_stack((lado * wb, np.full(len(z), yb), z)), np.column_stack((lado * wt, yt, z)), 'negro', (lado, 0, 0), 10,
+                 fija=3)
+    w = wt
+    ch.banda(np.column_stack((-w, yt, z)), np.column_stack((w, yt, z)), 'negro', (0, 1, 0), 10, fija=3)
+    for k, sg in ((0, -1), (-1, 1)):
+        ch.cuad((-w[k], yb, z[k]), (w[k], yb, z[k]), (w[k], yt[k], z[k]), (-w[k], yt[k], z[k]), 'negro', (0, 0, sg), 10, fija=3)
+
+
+def forro(ch):
+    """(ronda 9) el forro del techo: oscuro, 3 cm por debajo, de montante a montante (por las rendijas del canto del
+    techo se ve el forro, no el fondo; por las ventanillas, como en un coche de verdad)"""
+    zt0, zt1 = TECHO_Z
+    y = TECHO_Y - .045
+    ch.cuad((-TECHO_X, y, zt0 - .02), (TECHO_X, y, zt0 - .02), (TECHO_X, y, zt1 + .02), (-TECHO_X, y, zt1 + .02), 'negro', (0, -1, 0), 40,
+            fija=3)
+
+
+def chapa_delante(T, x0=-1.0, x1=1.0, y0=.30, y1=.85, z_max=-1.9, paso=.005):
+    """(ronda 9) z de lo más adelantado de la chapa (triángulos T, (n, 3, 3)) del morro en (x, y): la cara sobre la que
+    se apoya la calandra; NaN donde no hay chapa"""
+    T = T[(T[:, :, 2] < z_max).all(1)]
+    nx, ny = int(round((x1 - x0) / paso)) + 1, int(round((y1 - y0) / paso)) + 1
+    Z = np.full((ny, nx), np.inf)
+    for (ax, ay, az), (bx, by, bz), (cx, cy, cz) in T:
+        den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(den) < 1e-12:
+            continue
+        i0 = max(int(np.floor((min(ax, bx, cx) - x0) / paso)), 0); i1 = min(int(np.ceil((max(ax, bx, cx) - x0) / paso)), nx - 1)
+        j0 = max(int(np.floor((min(ay, by, cy) - y0) / paso)), 0); j1 = min(int(np.ceil((max(ay, by, cy) - y0) / paso)), ny - 1)
+        if i1 < i0 or j1 < j0:
+            continue
+        yy, xx = np.mgrid[j0:j1 + 1, i0:i1 + 1].astype(float)
+        xx = x0 + xx * paso; yy = y0 + yy * paso
+        l0 = ((by - cy) * (xx - cx) + (cx - bx) * (yy - cy)) / den
+        l1 = ((cy - ay) * (xx - cx) + (ax - cx) * (yy - cy)) / den
+        l2 = 1 - l0 - l1
+        e = -1e-6
+        dentro = (l0 >= e) & (l1 >= e) & (l2 >= e)
+        zz = np.where(dentro, l0 * az + l1 * bz + l2 * cz, np.inf)
+        sub = Z[j0:j1 + 1, i0:i1 + 1]
+        np.copyto(sub, np.minimum(sub, zz))
+
+    def f(x, y):
+        i = int(round((min(max(x, x0), x1) - x0) / paso)); j = int(round((min(max(y, y0), y1) - y0) / paso))
+        v = Z[max(j - 1, 0):j + 2, max(i - 1, 0):i + 2].min()          # lo más adelantado de la vecindad (3 x 3)
+        return float(v) if np.isfinite(v) else float('nan')
+    return f
 
 
 def construye(model, mapa, ratio, mapas=None):
@@ -647,18 +736,25 @@ def construye(model, mapa, ratio, mapas=None):
         mazo(ch, ratio)
     detalles(ch)
     suelo(ch)
+    casco(ch)
+    forro(ch)
     ch.cierra()
     if mapas is not None:           # (ronda 8) los anclajes sobre la superficie del STL: z en función de (x, y)
         zaga2 = lambda x, y: float(mapas.extremo('zaga', np.array([x]), np.array([y]))[0])
-        frente2 = lambda x, y: float(mapas.extremo('frente', np.array([x]), np.array([y]))[0])
+        crudo = lambda x, y: float(mapas.extremo('frente', np.array([x]), np.array([y]))[0])
+        delante = chapa_delante(ch.malla()[0].reshape(-1, 3, 3))
+        # (ronda 9, aviso del usuario: la chapa tapaba los faros) la calandra va sobre la cara del STL, pero nunca
+        # detrás de la chapa ajustada: donde el STL se retranquea (los faros de los lados), sobre la chapa.
+        frente2 = lambda x, y: min(crudo(x, y), delante(x, y)) if np.isfinite(crudo(x, y)) else delante(x, y)
     else:
         zaga2 = lambda x, y: prof_zaga(y)
         frente2 = None
-    return {'zaga': zaga2, 'morro': cara, 'frente': frente2}, ch.malla()
+    return {'zaga': zaga2, 'morro': cara, 'frente': frente2, 'campo': getattr(ch, 'campo', None)}, ch.malla()
 
 
 REFLEJO_SUELO = 34.     # lo más oscuro del reflejo del acero (de 255)
-REFLEJO_GANA = 1.25     # y su ganancia sobre el del F430 difuminado
+ACLARA = (0, 0, 0)      # (ronda 9: sin aclarar; el gris de los Ferrari tal cual)
+REFLEJO_GANA = 1.0     # y su ganancia sobre el del F430 difuminado
 
 
 def mapa_ferrari(model, ruta):
@@ -673,7 +769,7 @@ def mapa_ferrari(model, ruta):
     c = int(R['col'][0][4])
     # (6b) Más clara que la del juego (ronda 7: +20 +16 +12, por la luz horneada): en vuelo, de lado y desde abajo, salía
     # gris oscuro.
-    c = 0xff000000 | min(255, ((c >> 16) & 255) + 20) << 16 | min(255, ((c >> 8) & 255) + 16) << 8 | min(255, (c & 255) + 12)
+    c = 0xff000000 | min(255, ((c >> 16) & 255) + ACLARA[0]) << 16 | min(255, ((c >> 8) & 255) + ACLARA[1]) << 8 | min(255, (c & 255) + ACLARA[2])
     # (ronda 9) El acero inoxidable cepillado no es un espejo: refleja el entorno difuminado. Con el mapa del F430 tal
     # cual (un trozo de cielo con nubes en el centro y un anillo negro alrededor), los paneles planos del DeLorean, que
     # miran casi todos al mismo sitio, lo amplían y salen a manchas, y de canto, negros. Aquí va el mismo mapa del

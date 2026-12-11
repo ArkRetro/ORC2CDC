@@ -1,8 +1,24 @@
-# Estado del DeLorean (2026-12-11, ronda 7)
+# Estado del DeLorean (2026-12-11, ronda 9)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 9 (tono, faros, siluetas)
+
+- Normal 375904 B, 976 mallas, 10478 vertices, texturas 63616 B; ligero 332256 B, 953 mallas, 8005 vertices,
+  texturas 84096 B (dentro del presupuesto: menos de 1000 / 8000).
+- Tono: ACLARA 0, REFLEJO_GANA 1,0, REFLEJO_SUELO 34. En vuelo, de lado, la sombra sigue saliendo del codigo
+  (luz_aplica / coche_color con CARRO_BRILLO y cex_lv); main.c sin tocar.
+- Calandra y faros visibles (`delorean_huecos.py --calandra`): normal 98,1 % de frente, 96,1 / 96,4 % en 3/4;
+  ligero 97,7 / 95,9 / 95,8 % (antes 59,8 / 60 %).
+- IoU de la chapa contra el STL (pieza 0, sin ruedas), normal / ligero, antes (ronda 8) -> ahora: perfil
+  0,875 / 0,870 -> 0,938 / 0,933; planta 0,958 / 0,951 -> 0,960 / 0,957; frente 0,921 / 0,940 -> 0,932 / 0,942.
+  No llega al 0,97 pedido en perfil y planta.
+- Huecos (32 vistas): normal 10, ligero 20 con agujeros pequenos (el mayor 30 cm2; la mayoria de 2 a 7 cm2), en la
+  junta de la luna con el techo y en el contrafuerte. No esta a cero.
+- No hecho: equipo de la cubierta rediezmado por componente, frente horneado, tapa de gasolina, lamas de las
+  ventanillas traseras, retrovisores del STL, hombro del neumatico.
 
 ## Ronda 7 (la tecnica de los Ferrari)
 

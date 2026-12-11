@@ -165,13 +165,21 @@ class Lofting:
         y = np.full(np.broadcast(x, z).shape, np.nan)
         cx = L.capo(z)[1]
         ax = L.arista(z)[0]
-        def ev(nom, s):
+        def val(nom, xx, zz):
             c = self.parches.get(nom)
             if c is None:
-                return
-            D = np.column_stack((np.ones(s.sum()), z[s], z[s] ** 2, x[s] ** 2, x[s] ** 2 * z[s], x[s]))
+                return np.full(len(xx), np.nan)
+            D = np.column_stack((np.ones(len(xx)), zz, zz ** 2, xx ** 2, xx ** 2 * zz, xx))
             D = D[:, [0, 1, 2, 5]] if nom in ('aleta', 'alfeizar') else D[:, :len(c)]
-            y[s] = D @ c
+            return D @ c
+
+        def ev(nom, s):
+            if not s.any():
+                return
+            if nom == 'aleta':          # (ronda 9) continua con el capó en su canto: sin escalón ni rendija entre los dos
+                y[s] = val('capo', cx[s], z[s]) + val('aleta', x[s], z[s]) - val('aleta', cx[s], z[s])
+            else:
+                y[s] = val(nom, x[s], z[s])
         frente = (z >= L.Z_CAPO - .01) & (z <= L.Z_LUNA + .01)
         ev('capo', frente & (x <= cx + .002))
         ev('aleta', frente & (x > cx + .002))

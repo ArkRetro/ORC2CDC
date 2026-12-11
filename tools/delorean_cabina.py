@@ -250,7 +250,7 @@ def build(model,pivots,ratio):
         tira=[v for par in zip(fuera,dentro) for v in par]
         model.malla(0,-1,np.array(tira),negro,pieza=CABIN)
         # Marco de la puerta de ala de gaviota: borde superior (riel del techo), alfeizar y la ventanilla practicable.
-        sec=[(-.88,.794,.806),(-.49,.790,.936),(-.12,.790,1.048),(.47,.790,1.065),(.623,.795,1.005)]   # (ronda 6: la ventanilla de delorean_exterior.side_glass)
+        sec=[(-.74,.794,.806),(-.40,.790,.935),(-.08,.790,1.075),(.47,.790,1.090),(.623,.795,1.025)]   # (ronda 6: la ventanilla de delorean_exterior.side_glass)
         px=lambda z,y,d=0.0: (sign*(.801-.81*(y-.79)-.02-d),y,z)
         riel=[v for z,b0,t0 in sec for v in (px(z,t0),px(z,t0-.045,.03))]
         model.malla(0,-1,np.array(riel),negro,pieza=CABIN)
@@ -270,7 +270,7 @@ def build(model,pivots,ratio):
     housing(-.08,.08,.99,1.022,-.300,.02,0xff1e1f1f,tilt=.008)
     quad([(-.074,1.018,-.2995),(.074,1.018,-.2995),(.074,.994,-.2995),(-.074,.994,-.2995)],0xff5d6670)
     housing(-.01,.01,1.02,1.05,-.29,.01,negro,tilt=0)
-    quad([(-.725,.823,-.95),(.725,.823,-.95),(.71,.722,-.79),(-.71,.722,-.79)],negro)   # (ronda 6: hasta la base de la luna nueva)
+    quad([(-.725,.816,-.80),(.725,.816,-.80),(.71,.722,-.70),(-.71,.722,-.70)],negro)   # (ronda 6: hasta la base de la luna nueva)
     for x,col in ((-.037,0xff37986c),(.010,0xffb8372c),(.036,0xffbd3c31)):
         housing(x-.006,x+.006,-.002,.016,.026,.008,col,tilt=.002,piece=WHEEL)
 

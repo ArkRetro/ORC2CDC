@@ -345,6 +345,29 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
 - Error de la chapa suave frente al STL (solo los pixeles de chapa, de -3 a +1 cm): costado 5,4 mm de media (4,0 de
   mediana); planta 10,8 mm (8,5).
 
+## Ronda 9 (2026-12-11): tono, faros a la vista, siluetas y horneados
+
+- **Tono**: fuera el aclarado de la pintura (ACLARA 0, antes +20 / +16 / +12) y REFLEJO_GANA 1,0 (antes 1,25);
+  REFLEJO_SUELO 34 sin cambios. Gris medio claro en la seleccion, el Salon y PALM. En vuelo, de lado, la sombra sale
+  del codigo (demo/main.c: luz_aplica / coche_color, CARRO_BRILLO y la luz de la etapa cex_lv para la pintura de
+  tipo 2); en los datos no hay palanca (b1 / b1n de la cola KT2 solo tocan la pintura de tipo 1). main.c sin tocar.
+- **Faros y calandra a la vista** (aviso del usuario: la chapa los tapaba): la cara del STL se retranquea en los
+  faros de los lados (8-12 cm detras de la chapa ajustada), y la calandra se ponia ahi. Ahora va sobre la cara del
+  STL pero nunca detras de la chapa (delorean_carroceria.chapa_delante: lo mas adelantado de la chapa del morro en una
+  rejilla de 5 mm), 1 cm por delante, en 25 columnas (cada una delante de lo que tiene alrededor). Los faros de noche
+  (G_FARO) se colocan con la misma cota, 3 mm por delante de la calandra. Prueba: `delorean_huecos.py --calandra`
+  (frente y 3/4 delantero a cada lado, z-buffer de 4 mm; lo que queda a menos de 3 mm por detras de otra cosa cuenta
+  como tapado): 59,8 % -> 98,1 % de frente y 60 % -> 96 % en 3/4.
+  El rotulo DMC de la calandra salia en espejo (u crecia hacia +x; de frente la derecha del que mira es -x): corregido.
+- **Siluetas**: luna y techo (Z_LUNA -0,80, techo 1,13), contrafuerte a la altura del STL, aleta continua con el capo
+  en planta, paragolpes trasero con el canto a 0,36, casco interior oscuro y forro del techo (sin fondo visible).
+  IoU de la pieza de chapa contra el STL en docs/DELOREAN_STATUS.md.
+- **Horneados**: escalon alto del paragolpes trasero con el relieve del STL (conv_delorean.zaga_horneada, 256 x 32 VQ,
+  leido desde detras); cara de la llanta con el relieve de la turbina del STL, oscura y con contraste.
+- Pendiente de la ronda: equipo de la cubierta rediezmado por componente, frente horneado, tapa de gasolina, lamas
+  negras de las ventanillas traseras, retrovisores con la forma del STL, hombro redondeado del neumatico; huecos a
+  cero (quedan agujeros pequenos en la junta de la luna con el techo y en el contrafuerte).
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

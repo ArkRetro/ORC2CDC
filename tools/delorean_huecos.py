@@ -68,7 +68,99 @@ def revisa(T, n=32):
     return [(tuple(np.round(d, 2)), *huecos(T, d)) for d in direcciones(n)]
 
 
+def triangulos_marcados(modelo, marca):
+    """como triangulos(), y un vector booleano: True en los triángulos de las mallas para las que marca(modelo, m)"""
+    T, S = [], []
+    v = modelo['v']
+    for k, m in enumerate(modelo['mall']):
+        a, n, nodo = m[4], m[5], m[7]
+        p = (nodo >> 8) & 255
+        if p == 13 or n < 3:
+            continue
+        if k >= modelo['ini'][2] and not marca(modelo, m):     # lo translúcido (cristales, luces de G_FARO) no tapa
+            continue
+        P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
+        if 0 < p < 12:
+            P = P + modelo['pz'][p, :3]
+        T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
+        S.append(np.full(n - 2, bool(marca(modelo, m))))
+    return np.concatenate(T), np.concatenate(S)
+
+
+def es_calandra(modelo, m):
+    """(ronda 9) las tiras de la textura de la calandra y los faros: 256 x 64, en el morro"""
+    if m[6] < 0 or tuple(modelo['tex'][m[6]][:2]) != (256, 64):
+        return False
+    v = modelo['v'][m[4]:m[4] + m[5]]
+    return float(v['z'].max()) < -1.8
+
+
+def visible(T, S, d, pixel=.004, margen=.003):
+    """(ronda 9) fracción visible de los triángulos marcados S desde la dirección d (proyección paralela, con
+    profundidad): píxeles donde lo marcado es lo primero (con `margen` m de ventaja: lo que está a ras, como una chapa
+    coplanar que daría z-fighting, cuenta como tapado) / píxeles que ocupa lo marcado proyectado. Devuelve
+    (fracción, imagen RGB: verde visible, rojo tapado)"""
+    d = np.asarray(d, float); d = d / np.linalg.norm(d)
+    ref = np.array([0, 1.0, 0]) if abs(d[1]) < .95 else np.array([1.0, 0, 0])
+    r = np.cross(ref, d); r /= np.linalg.norm(r)
+    u = np.cross(d, r)
+    Tm = T[S]
+    lo = np.stack((Tm @ r, Tm @ u), -1).reshape(-1, 2).min(0) - .05
+    hi = np.stack((Tm @ r, Tm @ u), -1).reshape(-1, 2).max(0) + .05
+    W, H = np.ceil((hi - lo) / pixel).astype(int)
+    zo = np.full((H, W), -np.inf)          # lo más cercano de lo demás
+    zm = np.full((H, W), -np.inf)          # lo más cercano de lo marcado
+    P2 = (np.stack((T @ r, T @ u), -1) - lo) / pixel
+    Z = T @ d
+    for t, z, s in zip(P2, Z, S):
+        x0, y0 = np.floor(t.min(0)).astype(int); x1, y1 = np.ceil(t.max(0)).astype(int)
+        x0, y0 = max(x0, 0), max(y0, 0); x1, y1 = min(x1, W - 1), min(y1, H - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        (ax, ay), (bx, by), (cx, cy) = t
+        den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(den) < 1e-9:
+            continue
+        yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1] + .5
+        l0 = ((by - cy) * (xx - cx) + (cx - bx) * (yy - cy)) / den
+        l1 = ((cy - ay) * (xx - cx) + (ax - cx) * (yy - cy)) / den
+        l2 = 1 - l0 - l1
+        dentro = (l0 >= 0) & (l1 >= 0) & (l2 >= 0)
+        if not dentro.any():
+            continue
+        zz = l0 * z[0] + l1 * z[1] + l2 * z[2]
+        buf = zm if s else zo
+        sub = buf[y0:y1 + 1, x0:x1 + 1]
+        np.copyto(sub, np.maximum(sub, np.where(dentro, zz, -np.inf)))
+    mio = np.isfinite(zm)
+    ve = mio & (zm > zo + margen)
+    rgb = np.zeros((H, W, 3), np.uint8)
+    rgb[np.isfinite(zo)] = 70
+    rgb[mio] = [220, 30, 30]
+    rgb[ve] = [40, 210, 60]
+    return float(ve.sum()) / max(int(mio.sum()), 1), rgb[::-1]
+
+
+VISTAS_MORRO = {'frente': (0, .12, -1), '3/4 izq': (-.7, .25, -.7), '3/4 der': (.7, .25, -.7)}
+
+
 def main():
+    if sys.argv[1] == '--calandra':           # (ronda 9) ¿se ven la calandra y los faros de frente y en 3/4?
+        from conv_stl_coche import lee_ord7
+        T, S = triangulos_marcados(lee_ord7(sys.argv[2]), es_calandra)
+        malas, imgs = 0, []
+        for nom, d in VISTAS_MORRO.items():
+            f, img = visible(T, S, d)
+            imgs.append(img)
+            malas += f < .9
+            print('calandra y faros, vista %s: %.1f %% visible' % (nom, 100 * f))
+        if len(sys.argv) > 3:
+            W = sum(i.shape[1] for i in imgs); H = max(i.shape[0] for i in imgs)
+            o = np.zeros((H, W, 3), np.uint8); x = 0
+            for i in imgs:
+                o[:i.shape[0], x:x + i.shape[1]] = i; x += i.shape[1]
+            Image.fromarray(o).save(sys.argv[3])
+        sys.exit(1 if malas else 0)
     from conv_stl_coche import lee_ord7
     T = triangulos(lee_ord7(sys.argv[1]))
     malos = 0

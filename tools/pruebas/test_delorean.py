@@ -60,6 +60,27 @@ class Delorean(unittest.TestCase):
             res = dh.revisa(dh.triangulos(native.lee_ord7(ruta)))
             print('huecos', ruta, sum(1 for _, n, _ in res if n), 'vistas de', len(res), 'mayor %.1f cm2' % max(m for *_, m in res))
 
+    def test_calandra_visible(self):
+        # (ronda 9, aviso del usuario: la chapa tapaba los faros) una placa marcada delante de una pared se ve entera;
+        # con una chapa coplanar (a 1 mm) o delante, no. Con DELOREAN_DAT: la calandra y los faros de frente y en 3/4
+        # delantero, al menos el 90 % de su área proyectada visible.
+        def placa(z, x0=-.5, x1=.5):
+            return np.array([[[x0, 0, z], [x1, 0, z], [x1, .2, z]], [[x0, 0, z], [x1, .2, z], [x0, .2, z]]])
+        marcada, pared = placa(-1.0), placa(-.9, -1, 1)
+        for tapa, minimo, maximo in ((None, .99, 1.0), (placa(-1.001), 0, .01), (placa(-1.05, 0, .5), .45, .55)):
+            T = np.concatenate([marcada, pared] + ([tapa] if tapa is not None else []))
+            S = np.arange(len(T)) < 2
+            f, _ = dh.visible(T, S, (0, .12, -1))
+            self.assertTrue(minimo <= f <= maximo, (f, minimo, maximo))
+        ruta = os.environ.get('DELOREAN_DAT')
+        if ruta:
+            T, S = dh.triangulos_marcados(native.lee_ord7(ruta), dh.es_calandra)
+            self.assertTrue(S.any())
+            for nom, d in dh.VISTAS_MORRO.items():
+                f, _ = dh.visible(T, S, d)
+                print('calandra', nom, '%.1f %%' % (100 * f))
+                self.assertGreaterEqual(f, .9, nom)
+
     def test_lofting_envolvente(self):
         # (ronda 8) el ajuste robusto se queda con la envolvente de dentro: los puntos del equipo (hacia fuera) no tiran
         y = np.linspace(.2, .5, 200)

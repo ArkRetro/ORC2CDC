@@ -83,3 +83,14 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
   seleccion y PALM. Pruebas: noche en LASV (PRUEBA_CURSO=1 PRUEBA_NODO=7) y vuelo de lado (PRUEBA_BOOST=3
   PRUEBA_BOOST_LADO=7).
 
+## Ronda 9
+
+- Anfitrion: 73 pruebas, OK (5 saltadas). Nueva `test_calandra_visible`: una placa marcada se ve entera; con una
+  chapa a 1 mm delante (z-fighting) o delante de media placa, no. Con DELOREAN_DAT, la calandra y los faros del
+  COCHE10.DAT al menos al 90 % de su area proyectada de frente y en 3/4 delantero.
+- `python3 -I tools/delorean_huecos.py --calandra COCHE10.DAT [imagen.png]`: porcentaje visible por vista (verde
+  visible, rojo tapado en la imagen); codigo 1 si alguna baja del 90 %.
+- Flycast: binario de entrega por el menu real (seleccion de 3/4 delantero y de frente, Salon), PALM de dia
+  (DeLorean y Firebird), LASV de noche frenando, LASV de noche con la camara delante (PRUEBA_FRENTE=6, faros
+  encendidos), vuelo de lado y vista 1.
+

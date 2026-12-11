@@ -132,7 +132,7 @@ def kit_lateral(model, source, mapas, ratio):
         # rueda, las cajas de las aletas delanteras, los retrovisores y el cableado del estribo; lo demás del residuo
         # (restos y astillas de la impresión) fuera.
         zona = (((z > .50) & (z < 1.60) & (y > .18)) | ((z < -1.85) & (y > .28) & (y < .62))
-                | ((z > -.72) & (z < -.42) & (y > .78)) | ((y < .30) & (z > -1.10) & (z < .70)))
+                | ((z > -.72) & (z < -.42) & (y > .78)))                      # (ronda 9: sin el cableado bajo el estribo: colgaba)
         sel &= zona
         if not sel.any():
             continue
@@ -146,7 +146,7 @@ def kit_lateral(model, source, mapas, ratio):
     area_c = np.bincount(labels[F[:, 0]], weights=A, minlength=n_comp)
     grandes = np.flatnonzero((area_c >= .0012) & (area_c <= .07))   # (más de 7 dm2 es chapa: aletas, paragolpes)
     total = area_c[grandes].sum()
-    objetivo = 740 if ratio == 1 else 280
+    objetivo = 740 if ratio == 1 else 250
     salida_v, salida_f = [], []
     for c in grandes:
         fc = F[labels[F[:, 0]] == c]
@@ -181,6 +181,50 @@ def kit_lateral(model, source, mapas, ratio):
             model.malla(0, -1, pv[strip], colores[strip])
         salida_v.append(pv); salida_f.append(pf + sum(len(q) for q in salida_v[:-1]))
     return (np.concatenate(salida_v), np.concatenate(salida_f)) if salida_v else None
+
+
+def zaga_horneada(model, lof, prof):
+    """(ronda 9) el escalón de arriba del paragolpes trasero con su rótulo en relieve, horneado del STL: render
+    ortográfico de la zaga (el mapa en bruto, z máxima por píxel) sombreado por su gradiente, en el gris oscuro del
+    paragolpes; 256 x 32 VQ. Se pega sobre la superficie de la zaga (prof)"""
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    import vq
+    mapa = lof.mapas.zaga
+    x0, x1, y0, y1 = -.80, .80, .455, .585
+    W, H = 256, 32
+    yy, xx = np.mgrid[y1:y0:complex(0, H * 2), x1:x0:complex(0, W * 2)]
+    ij = np.stack(((xx - mapa.lo[0]) / .004, (yy - mapa.lo[1]) / .004))
+    h = mapa.crudo.copy()
+    h[~np.isfinite(h)] = np.nanmin(np.where(np.isfinite(h), h, np.inf))
+    from scipy.ndimage import grey_closing
+    z = map_coordinates(gaussian_filter(grey_closing(h, size=(3, 3)), 1.4), ij, order=1)
+    gy, gx = np.gradient(z, (y1 - y0) / (H * 2), (x1 - x0) / (W * 2))
+    luz = np.clip(.72 + 2.2 * (gy * .55 - gx * .25), .35, 1.25)
+    hundido = np.clip((np.median(z) - z) / .01, 0, 1)
+    g = np.clip(68 * luz * (1 - .45 * hundido), 18, 170)
+    from PIL import Image
+    a = np.asarray(Image.fromarray(g.astype(np.uint8)).resize((W, H), Image.Resampling.LANCZOS)).astype(float)
+    rgba = np.full((H, W, 4), 255, np.uint8)
+    rgba[..., 0] = np.clip(a, 0, 255); rgba[..., 1] = np.clip(a + 2, 0, 255); rgba[..., 2] = np.clip(a + 4, 0, 255)
+    datos, _ = vq.codifica(rgba, 1, tiempo=float('inf'))
+    tex = model.textura('zaga horneada', W, H, (255 << 16) | 0x101, 0, datos)
+    xs = np.linspace(x0, x1, 9)
+    for ya, yb in ((y1, y0),):
+        P = [p for x in xs for p in ((x, ya, prof(x, ya) + .006), (x, yb, prof(x, yb) + .006))]
+        # (vista desde detrás: la x del coche crece hacia la izquierda; la imagen va al revés para leer el rótulo)
+        uv = [p for x in xs for p in (((x1 - x) / (x1 - x0) * (W - 1) / W + .5 / W, .5 / H), ((x1 - x) / (x1 - x0) * (W - 1) / W + .5 / W, 1 - .5 / H))]
+        model.malla(0, tex, P, 0xffffffff, uv=uv)
+
+
+def sigue_chapa(model, desde, campo):
+    """(ronda 9) las mallas emitidas desde `desde` (cristales y sus marcos) siguen a la chapa ajustada al STL"""
+    if campo is None:
+        return
+    for m in model.mallas[desde:]:
+        v = m['v']
+        P = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
+        P += campo(P)
+        v['x'], v['y'], v['z'] = P[:, 0], P[:, 1], P[:, 2]
 
 
 def quita_texturas(model):
@@ -326,6 +370,7 @@ def export(source, donor, ratio, ferrari, mapas=None):
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
     body.append(chapa)
+    antes = len(model.mallas)
     exterior.side_glass(model, -1, reflejo_cristal)
     exterior.side_glass(model, 1, reflejo_cristal)
     luces.faros(model, luz, exterior.front_panel(model, anclas['morro'], frente=anclas.get('frente')))
@@ -341,9 +386,12 @@ def export(source, donor, ratio, ferrari, mapas=None):
     luces.conducto(model, luz if ratio < 1 else None, [(.56, .99, .70), (.76, .94, .92), (.90, .80, 1.20), (.95, .62, 1.46),
                                 (.94, .42, 1.58), (.90, .28, 1.60)], .031, 6 if ratio == 1 else 5,
                    tubo=mapas is None)   # (ronda 8: el tubo sale del STL con el equipo lateral; aquí solo su brillo)
+    antes = len(model.mallas)
     exterior.windshield(model, reflejo_cristal)
     delorean_cabina.build(model,pivots,ratio)
     plate(model, anclas['zaga'])
+    if mapas is not None:
+        zaga_horneada(model, mapas, anclas['zaga'])
     if ratio == 1:
         # El normal solo se ve en el menú y el Salón: sin habitáculo de la vista 1
         # (pieza 13) ni volante móvil (pieza 1); por fuera se ve la copia de la pieza 0.
