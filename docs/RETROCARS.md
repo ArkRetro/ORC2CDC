@@ -61,7 +61,8 @@ Detalle: `docs/DELOREAN.md` y los demas `docs/DELOREAN_*.md`.
 ## Ecto-1 (ficha 11)
 
 Nombre en los menus: ECTO-1. Sustituye al 512 BB (modelo 3) y hereda su clase, prestaciones, fisica y sonido; blanco
-fijo, sin mecanicas especiales. Cadillac Miller-Meteor de 1959 del kit de impresion del usuario: aletas rojas, cromados,
+fijo. La caza (Rev 2.15.32): con el claxon (X) se abre la puerta derecha, un rayo atrapa al coche de trafico mas cercano
+por delante y el premio es un aceleron y 10 s de sirena y luces; la copiloto lleva el mono. Cadillac Miller-Meteor de 1959 del kit de impresion del usuario: aletas rojas, cromados,
 banda blanca, equipo del techo con la escalera a la derecha, barras azules y rojas que destellan (KIT1, sin codigo
 nuevo), emblema del usuario en las puertas y el porton, matricula BLOSTE-1, vista interior propia. Carrera 7941
 vertices / 995 mallas, menu 10379 / 1095; 82 KB de texturas; RAM al arrancar 468K. Regenerar, medidas y lo no
@@ -117,6 +118,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.29 | DeLorean rehecho: chapa de planos limpia sin huecos, gris metalizado de los Ferrari (0x676D73) con reflejo difuminado, faros a la vista, freno por celdas independientes, interior visible desde fuera (asientos, consola, condensador), llamas de las turbinas y cabina de la vista interior cerrada con el ojo mas cerca de la luna (463K) |
 | 2.15.30 | DeLorean: vuelo fuera de la calzada sin frenar (VUELO.DAT con dos perfiles), plata del 365 GTS/4 Daytona (0xEBEBEB) con su reflejo nitido; rotulo PORT BY ARKRETRO en el titulo (453K) |
 | 2.15.31 | Pausa: las luces animadas de KIT1 y el zumbido del vuelo se paran; DeLorean: brazos de las ruedas plegadas, capo mas oscuro con nervios y tapa, cajas de las aletas, faros frios; VUELO.DAT se lee con la primera carrera del DeLorean (468K) |
+| 2.15.32 | Ecto-1 en la ficha 11 (512 BB): Cadillac de 1959 del kit del usuario, luces del techo, emblema y matricula BLOSTE-1; la caza con el claxon (puerta, rayo, coche cazado, aceleron y 10 s de sirena), copiloto con el mono, sonido del rayo y de la sirena (ECSFX.DAT) y tarjeta GHOSTBUSTERS (REMIX) (MUS76 / MUS77) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el

@@ -145,6 +145,55 @@ Firebird) subiría el reflejo un tercio; se deja en 0,75 / 0,6, lo pedido.
 Las tiras salen cortas (unos 2 vértices por triángulo): la malla reducida, partida por aristas vivas, da grupos
 lisos pequeños.
 
+## Ronda 2 (Rev 2.15.32): capó, caza, traje, sonido, canción
+
+Lo de arriba describe la ronda 1; esto es lo que cambia. **Ahora sí hay código** (comun/ecto.c y .h nuevos, y cambios
+en demo/main.c, comun/turbo_taxi.c, comun/musica.c/.h y comun/menu.c): .text 876764 -> 883168 B (+6404).
+
+Regenerar (además de lo de arriba; `<m17>` es la carpeta con el Ecto-1 de la ronda 1):
+
+    python3 -I tools/conv_ecto1.py <stl> <antes>/COCHE11.DAT <salida> --ferrari <antes>/COCHE05.DAT --emblema-png <logo.png>
+    python3 -I tools/ecto1_caja.py <antes>/TRAFC.DAT <salida>/TRAFC.DAT --modelo 3
+    python3 -I tools/ecto1_sonido.py <rayo.mp4> <salida> --sirena <sirena.m4a>
+    python3 -I tools/menu_tema.py <m17>/MENU.DAT <salida> --sitio 16 --cancion <tema.m4a> --caratula <logo.png>
+
+- **Capó** ("parece abollado"): las piezas de pintura se reducían y calculaban sus normales por separado; en las
+  juntas (capó y aletas) los vértices casi iguales llevaban normales distintas. Ahora se sueldan (posición y normal
+  compartidas a menos de 12 mm y 45 grados), cada normal se promedia con sus vecinas (4 vueltas) y lo que mira arriba
+  en el capó lleva la normal de una superficie lisa ajustada (cuadrática). Con el reflejo a rayas (cebra) el capó sale
+  en bandas continuas; los dos nervios del capó no quedan como arista (se pierden al reducir).
+- **Blanco a la sombra**: brillo del reflejo 1,0 en KIT1 (`--brillo`; antes 0,75). Visto de frente con el sol detrás
+  sale blanco, no gris medio.
+- **Caja de choque** propia (TRAFC.DAT, bloque CJM1, modelo 3): 2,06 x 1,50 x 5,80 m, simétrica a lo largo (el
+  registro no dice qué extremo es el morro): el morro queda dentro y la zaga sobresale 0,7 m (antes 0,4 y 1,5).
+  No se ha medido su efecto en adelantamientos ni muros.
+- **La caza** (bandera 128 de KIT1, `--sin-caza` la quita; ley en comun/ecto.c, probada en el anfitrión):
+  - con el claxon (X) elige el coche de tráfico más cercano por delante, a menos de 60 m y dentro de 25 grados (ni
+    coches de carreras, ni de misión, ni golpeados o cerrándose). Sin objetivo no pasa nada;
+  - la puerta delantera derecha (pieza 2 de ANI1, con su cristal, su moldura y su emblema) se abre 60 grados en
+    0,25 s; asoma el lanzador (pieza 3, 3 cajas);
+  - 1 s de rayo: cuatro cintas aditivas de cara a la cámara que ondulan (resplandor violeta, núcleo blanco rosado, un
+    hilo rojo anaranjado y uno azul) y un destello en la punta; sin textura (color por vértice), 76 vértices;
+  - el objetivo parpadea como los coches que se cierran tras un choque (+B62) y va hasta 5,5 m por delante del
+    jugador; al llegar, su plaza queda libre (ni choque ni adelantamiento: no puntúa);
+  - premio: el acelerón del taxi (turbo_taxi_dispara: el mismo empuje sin el gesto de freno y gas; con el Ecto-1 el
+    freno no lo arma) y 10 s con las barras azules, las rojas y la sirena de arriba (canal 5 de KIT1) a pleno, durante
+    los que no se puede volver a cazar. Fuera del premio las luces del techo van apagadas de día y sin destello;
+  - en pausa todo quieto (el paso no corre) y los bucles de sonido callados.
+- **Traje de la copiloto**: la acompañante lleva casi toda su ropa y su piel en una textura (128 x 128 en VQ); al
+  cargar la pareja con el Ecto-1 se retiñe su libro de colores en la RAM antes de subirla: lo que no es de tono cálido
+  (piel, pelo, labios) pasa a un mono beige con su sombreado. Sin RAM ni texturas nuevas. Es una heurística de color:
+  ropa de tonos cálidos (rojo, naranja, rosa) se queda como está. Solo en carrera y meta (en la selección el juego no
+  dibuja a los ocupantes). Sin mochila ni parche.
+- **Sonido** (ECSFX.DAT, 57 KB, al AICA la primera carrera con el Ecto-1; nada al arrancar): 0 arranque del rayo
+  (2,45-3,45 s del vídeo), 1 zumbido en bucle (12,0-13,5 s), 2 corte (22,0-23,6 s) y 3 la sirena del premio en bucle
+  (6,0-9,0 s de su audio, con un paso alto de 600 Hz: es una escena con motor y ambiente debajo, sin tramo limpio).
+  La sirena se corta al acabar el premio, sin fundido.
+- **Canción**: tarjeta 17 de la lista 2, "GHOSTBUSTERS (REMIX)" (tema 32, MUS76.ADP y avance MUS77.ADP, marca 'TM17'
+  en el cuarto campo de MUSICA2), con el logotipo del usuario de carátula (`--caratula`).
+- **RAM**: los vértices del coche no cuentan (va en su bloque fijo de 507904 B): se probó a quitar 580 y la RAM libre
+  no cambió; se han vuelto a poner. Lo que baja la RAM es el código nuevo: ver el informe de la entrega.
+
 ## Otra ficha
 
 `conv_ecto1.py --ficha N` (donante: el COCHEnn.DAT de esa ficha; nunca la 7), `menu_coche.py --ficha N`,
