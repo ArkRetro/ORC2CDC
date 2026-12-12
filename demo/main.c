@@ -19507,6 +19507,22 @@ int main(int argc, char **argv)
             if (t_estado == 50 && !aviso_rama) texto_centro("");
             if (auto_ && (nuevo & CONT_START)) { estado = TITULO; nuevo = 0; auto_ = 0; texto_centro(""); hud_baja_tex(); menu_entra(manual_, pista, NPISTAS); }
             else if (!pausa && (nuevo & CONT_START)) { pausa = 1; menu_pausa_entra(); nuevo = 0; }   /* START: pausa */
+#ifdef PRUEBA_PAUSA
+            {   /* prueba: pausa en el paso PRUEBA_PAUSA de la carrera (crono) durante PRUEBA_PAUSA_N pasos; el estado antes,
+                   durante y despues (s, x, v, crono, tiempo, vuelo, trafico) */
+                static int pp_n = -1; float ts_ = 0; int k_;
+#ifndef PRUEBA_PAUSA_N
+#define PRUEBA_PAUSA_N 300
+#endif
+                for (k_ = 0; k_ < NTRAF; k_++) if (traf[k_].carril >= 0) ts_ += traf[k_].c.s;
+                if (pp_n < 0 && !pausa && ((PRUEBA_PAUSA) > 0 ? crono == (PRUEBA_PAUSA) : bst.v.fase && bst.v.h > 1.0f)) { pausa = 1; menu_pausa_entra(); pp_n = 0; }   /* (<= 0: en el aire) */
+                if (pp_n >= 0 && pp_n <= PRUEBA_PAUSA_N && (pp_n % 60 == 0 || pp_n == PRUEBA_PAUSA_N))
+                    dbglog(DBG_INFO, "PAUSA %d: s %.4f x %.4f v %.4f kmh %.3f crono %d tim %d bst fase %d t %.4f h %.4f trafico %.3f pos %.3f %.3f %.3f\n", pp_n,
+                           (double)yo.s, (double)yo.x, (double)yo.v, (double)fis.velocidad_hud, crono, tim_cuadros, bst.v.fase, (double)bst.v.t, (double)bst.v.h, (double)ts_,
+                           (double)yo.pos[0], (double)yo.pos[1], (double)yo.pos[2]);
+                if (pp_n >= 0 && pp_n < PRUEBA_PAUSA_N + 1 && ++pp_n == PRUEBA_PAUSA_N + 1 && pausa) { pausa = 0; menu_pausa_sale(); dbglog(DBG_INFO, "PAUSA: sigue\n"); }
+            }
+#endif
             if (!pausa) {
 #ifdef PRUEBA_V
                 if (t_estado == 1 && fis_ok) {                  /* prueba: sale lanzado a PRUEBA_V km/h */
@@ -20174,7 +20190,8 @@ int main(int argc, char **argv)
         if (cex_n && color_jug() != cex_color) coche_color(color_jug());   /* color elegido (boton Y del menu) */
         /* luces: car+4 de 4A25F0 (noche_ban, en ani.ban con 0x800 de los faros abiertos); freno = pedal pisado */
         coche_anima_matrices(estado == TITULO);                 /* piezas animadas (46AE70) */
-        if (kit.ok) {                                           /* (KIT1) escaner y cuadro de instrumentos */
+        if (kit.ok && !pausa) {                                 /* (KIT1) escaner y cuadro de instrumentos; (pausa real, 2026-12-12)
+                                                                   en pausa quietos: ni el escaner, ni los parpadeos, ni las turbinas */
             int v_ = estado == TITULO ? 0 : fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f);
             kit_paso(menu_mph() ? (int)((float)v_ * 0.621371f) : v_, estado != TITULO && fis_ok ? (float)fis.rpm_suave * (1.0f / 9000.0f) : 0.0f,
                      estado != TITULO && !mundo_fuera && !fin24 && coche_modo(estado == CARRERA) == 1);
