@@ -14463,8 +14463,8 @@ static void ecto_carrera(int boton)
     if (ecto.objetivo >= 0 && ((ecto.fase >= 1 && ecto.fase <= 3) || ecto.cazado)) {
         trafico_t *t = traf + ecto.objetivo;
         const float ds_ = t->c.s - yo.s;
-        if (ecto.fase < 3 && !ecto.cazado) { ecto_ds0 = ds_; ecto_x0 = t->c.x; }   /* (ronda 3) el arrastre parte de donde esta al salir el rayo */
-        if (t->carril < 0 || t->c5c1 || t->b6c || (ecto.fase < 3 && !ecto.cazado && (ds_ < 1.0f || ds_ > ECTO_ALCANCE + 25.0f))) { ecto_pierde(&ecto); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2); dbglog(DBG_INFO, "ECTO: objetivo perdido\n"); }
+        if (ecto.fase < 3 && !ecto.cazado) { ecto_ds0 = ds_; ecto_x0 = t->c.x; ecto.t_rayo = ecto_t_rayo(ds_); }   /* (ronda 3b) de lejos, el rayo dura mas */   /* (ronda 3) el arrastre parte de donde esta al salir el rayo */
+        if (t->carril < 0 || t->c5c1 || t->b6c || (ecto.fase < 3 && !ecto.cazado && (ds_ < 1.0f || ds_ > ECTO_ALCANCE + 40.0f))) { ecto_pierde(&ecto); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2); dbglog(DBG_INFO, "ECTO: objetivo perdido\n"); }
         else if (ecto.cazado) {
             traf_aparca(t); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2);
             dbglog(DBG_INFO, "ECTO: cazado (%d)\n", ecto.cazas);
@@ -14532,7 +14532,8 @@ static void ecto_rayo_dibuja(void)
             n[0] = d[1] * q[2] - d[2] * q[1]; n[1] = d[2] * q[0] - d[0] * q[2]; n[2] = d[0] * q[1] - d[1] * q[0];
             l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             {   /* de cerca la cinta no pasa de ~1,5 % del ancho de la pantalla (antes, de frente, salia enorme) */
-                const float dq = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]), tope = dq * 0.015f, an = ancho[k] < tope || k == 0 ? (k == 0 && ancho[k] > tope * 3.0f ? tope * 3.0f : ancho[k]) : tope;
+                const float dq = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]), tope = dq * 0.015f, an0 = ancho[k] < tope || k == 0 ? (k == 0 && ancho[k] > tope * 3.0f ? tope * 3.0f : ancho[k]) : tope,
+                            an = an0 > dq * (k ? 0.0012f : 0.0030f) ? an0 : dq * (k ? 0.0012f : 0.0030f);   /* (ronda 3b) de lejos, al menos ~1 punto */
                 l = l > 1e-6f ? an / l : 0.0f;
             }
             ok[i] = 1;

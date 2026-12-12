@@ -5,6 +5,7 @@
 void ecto_inicia(ecto_t *e)
 {
     e->fase = 0; e->t = 0.0f; e->puerta = 0.0f; e->asiento = 0.0f; e->arrastre = 0.0f; e->premio = 0.0f; e->objetivo = -1;
+    e->t_rayo = ECTO_T_RAYO;
     e->cazado = 0; e->cazas = 0; e->hecho = 0; e->acelera = 0;
 }
 
@@ -18,6 +19,14 @@ int ecto_elige(const float (*rel)[2], const unsigned char *vale, int n)
         d2m = d2; mejor = i;
     }
     return mejor;
+}
+
+float ecto_t_rayo(float d)
+{
+    float u;
+    if (!(d > ECTO_CERCA)) return ECTO_T_RAYO;
+    u = (d - ECTO_CERCA) / (ECTO_ALCANCE - ECTO_CERCA); if (u > 1.0f) u = 1.0f;
+    return ECTO_T_RAYO + (ECTO_T_RAYO_MAX - ECTO_T_RAYO) * u;
 }
 
 int ecto_listo(const ecto_t *e) { return e->fase == 0 && e->premio <= 0.0f; }
@@ -41,7 +50,7 @@ int ecto_paso(ecto_t *e, int boton, int objetivo, float dt)
     switch (e->fase) {
     case 0:
         if (boton && e->premio <= 0.0f && objetivo >= 0) {
-            e->fase = 1; e->t = 0.0f; e->objetivo = objetivo; e->arrastre = 0.0f; e->hecho = 0; empieza = 1;
+            e->fase = 1; e->t = 0.0f; e->objetivo = objetivo; e->arrastre = 0.0f; e->hecho = 0; e->t_rayo = ECTO_T_RAYO; empieza = 1;
         }
         break;
     case 1:                                 /* la puerta se abre */
@@ -54,7 +63,7 @@ int ecto_paso(ecto_t *e, int boton, int objetivo, float dt)
         break;
     case 3: {                               /* el rayo: el coche llega */
         float u;
-        e->t += dt; u = e->t / ECTO_T_RAYO;
+        e->t += dt; u = e->t / (e->t_rayo > 0.05f ? e->t_rayo : ECTO_T_RAYO);
         if (u >= 1.0f) { e->arrastre = 1.0f; e->cazado = 1; e->hecho = 1; e->cazas++; e->fase = 4; e->t = 0.0f; }
         else e->arrastre = u * u * (3.0f - 2.0f * u);
         break;

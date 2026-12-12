@@ -6,6 +6,7 @@
  *   prueba_ecto caza <dt> <s> <pulsa cada s> <pausa t0> <pausa t1> [pierde t]
  *                                  s segundos de pasos con el claxon cada tanto y un objetivo siempre a mano; entre t0 y
  *                                  t1 no hay pasos (la pausa); por paso: t fase puerta arrastre premio cazado cazas asiento acelera
+ *   prueba_ecto trayo <d>          lo que dura el rayo (s) para un objetivo a d m (ecto_t_rayo)
  *   prueba_ecto aceleron <punta> <objetivo> <v> <dt>   el aceleron disparado a v m/s: t estado tope acel activo v
  * La usa tools/pruebas/test_ecto1.py. Sin datos del juego.
  */
@@ -23,6 +24,7 @@ int main(int argc, char **argv)
         printf("%d\n", ecto_elige((const float (*)[2])rel, vale, n));
         return 0;
     }
+    if (argc >= 3 && !strcmp(argv[1], "trayo")) { printf("%.4f\n", ecto_t_rayo((float)atof(argv[2]))); return 0; }
     if (argc >= 7 && !strcmp(argv[1], "caza")) {
         const float dt = (float)atof(argv[2]), s = (float)atof(argv[3]), cada = (float)atof(argv[4]), p0 = (float)atof(argv[5]), p1 = (float)atof(argv[6]);
         const float pierde = argc > 7 ? (float)atof(argv[7]) : -1.0f;
