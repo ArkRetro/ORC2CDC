@@ -241,8 +241,11 @@ def pilotos(model, luz):
             else:
                 _forma(model, luz, (cx, cy, z), w, h, 0xff780a08, p=p, n=12, grupo=native.G_NOCHE)
                 _forma(model, luz, (cx, cy, z), w, h, 0xffff2414, p=p, n=12, grupo=native.G_FRENO)
-            # el resplandor del freno: disco radial centrado, 1,6 veces la lente (cae a ~1/7 en el borde de ella)
-            _halo(model, luz, (cx, cy, z + .004), (w * 1.6, 0, 0), (0, h * 1.6, 0), 0xff600a08, grupo=native.G_FRENO)
+            # el resplandor del freno: disco radial centrado, 1,3 veces la lente (GUIA_RENDER 3: como mucho 1,3)
+            _halo(model, luz, (cx, cy, z + .004), (w * 1.3, 0, 0), (0, h * 1.3, 0), 0xff600a08, grupo=native.G_FRENO)
+            if p == 2.0:                                        # la bala, tambien en 3/4: un plano a 45 grados por fuera,
+                d = np.array([s * .7071, 0, .7071]) * w * 1.3   # centrado en la lente y del mismo tamano (sin retraso)
+                _halo(model, luz, (cx, cy, z + .004), d, (0, h * 1.3, 0), 0xff600a08, grupo=native.G_FRENO)
 
 
 # ------------------------------------------------------------------ luces del techo (KIT1)
@@ -293,14 +296,23 @@ def _tambor(model, luz, cx, cz, y0, y1, r, canal, lados, on, off, halo):
     for a in ang:
         P += [(cx, y1 + .01, cz), (cx + r * .8 * np.cos(a), y1, cz + r * .8 * np.sin(a))]
     model.malla(0, -1, P, off, kit=([canal] * n, [255] * n, on, off))
-    # (Rev 2.15.33) el halo radial del foco, poco mayor que el: uno vertical de cara atras (la camara de persecucion)
-    # y otro horizontal encima de la tapa (la camara alta y la de arriba); antes dos planos verticales en cruz de 2,4
-    # veces el radio, que sobresalian del foco y desde arriba no se veian
-    yc, w = (y0 + y1) / 2, r * 1.45
-    _halo(model, luz, (cx, yc, cz + r * 1.02), (w, 0, 0), (0, (y1 - y0) * .75, 0), 0xff000000,
-          kit=([canal] * 4, [255] * 4, halo, 0xff000000))
-    _halo(model, luz, (cx, y1 + .012, cz), (w, 0, 0), (0, 0, w), 0xff000000,
-          kit=([canal] * 4, [255] * 4, halo, 0xff000000))
+    # (Rev 2.15.33, GUIA_RENDER 3) el halo radial del foco, 1,45 veces su radio: tres planos verticales a 0, 60 y 120
+    # grados por su eje y un disco horizontal sobre la tapa (la camara alta), en UNA tira (quads unidos por triangulos
+    # degenerados: 22 vertices, una malla). Antes dos planos verticales en cruz de 2,4 veces el radio
+    yc, w, hv = (y0 + y1) / 2, r * 1.45, (y1 - y0) * .75
+    quads = []
+    for g in (0.0, np.pi / 3, 2 * np.pi / 3):
+        e = np.array([np.cos(g), 0, np.sin(g)]) * w; c = np.array([cx, yc, cz]); v = np.array([0, hv, 0])
+        quads.append([c - e + v, c + e + v, c + e - v, c - e - v])
+    c = np.array([cx, y1 + .012, cz])
+    quads.append([c + (-w, 0, -w), c + (w, 0, -w), c + (w, 0, w), c + (-w, 0, w)])
+    P, uv = [], []
+    for k, q in enumerate(quads):
+        o = [q[0], q[1], q[3], q[2]]; t = [UVQ[0], UVQ[1], UVQ[3], UVQ[2]]
+        if k: P += [P[-1], o[0]]; uv += [uv[-1], t[0]]
+        P += o; uv += t
+    n = len(P)
+    model.malla(2, luz, P, 0xff000000, uv=np.array(uv), kit=([canal] * n, [255] * n, halo, 0xff000000))
 
 
 def balizas(model, luz, lados=6):
