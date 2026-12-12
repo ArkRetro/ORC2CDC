@@ -11,6 +11,7 @@ E = ep.ESCALA
 NEGRO = 0xff0b0b0c
 AZUL_ON, AZUL_OFF = 0xff78aaff, 0xff0c2466          # la lente de las barras: encendida y apagada
 HALO_AZUL = 0xff2858e0
+HALO_BARRA = 0xff5a8cff                         # (ronda 3b) la banda de luz de las barras (aditiva)
 # canales KIT1 (los del "escaner": una lampara que va y viene por kit_col columnas en kit_periodo s; main.c kit_paso):
 # con 4 columnas, la 0 y la 3 se encienden alternas (cada una ~1/3 del periodo) y la 1 y la 2, entre medias
 KIT_COLUMNAS, KIT_PERIODO = 4, 0.72
@@ -248,14 +249,14 @@ def pilotos(model, luz):
                 _forma(model, luz, (cx, cy, z), w, h, 0xff780a08, p=p, n=12, grupo=native.G_NOCHE)
                 _forma(model, luz, (cx, cy, z), w, h, 0xffff2414, p=p, n=12, grupo=native.G_FRENO)
             # el resplandor del freno: disco radial centrado, 1,3 veces la lente (GUIA_RENDER 3: como mucho 1,3)
-            _halo(model, luz, (cx, cy, z + .004), (w * 1.3, 0, 0), (0, h * 1.3, 0), 0xff600a08, grupo=native.G_FRENO)
+            _halo(model, luz, (cx, cy, z + .004), (w * 1.3, 0, 0), (0, h * 1.3, 0), HALO_FRENO, grupo=native.G_FRENO)
             if p == 2.0:                                        # la bala, tambien en 3/4: un plano a 45 grados por fuera,
                 d = np.array([s * .7071, 0, .7071]) * w * 1.3   # centrado en la lente y del mismo tamano (sin retraso)
-                _halo(model, luz, (cx, cy, z + .004), d, (0, h * 1.3, 0), 0xff600a08, grupo=native.G_FRENO)
+                _halo(model, luz, (cx, cy, z + .004), d, (0, h * 1.3, 0), HALO_FRENO, grupo=native.G_FRENO)
 
 
 # ------------------------------------------------------------------ luces del techo (KIT1)
-def _lente(model, x0, x1, y0, y1, z0, z1, canal):
+def _lente(model, x0, x1, y0, y1, z0, z1, canal, luz=None):
     """un tramo de barra de luces: la lente (caja sin fondo) cuyo color pone la demo con el canal. (Rev 2.15.33) Con
     una fila de vertices en medio de las caras de delante y de detras, mas encendida (ganancia 255) que el borde de
     abajo (110) y el de arriba (215): una banda de luz dentro de la propia lente en vez de un bloque de color liso;
@@ -269,6 +270,31 @@ def _lente(model, x0, x1, y0, y1, z0, z1, canal):
     for x in (x0, x1):
         q = [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
         native._cuad(model, 0, -1, q, AZUL_OFF, kit=([canal] * 4, [200] * 4, AZUL_ON, AZUL_OFF))
+    if luz is not None:
+        _banda(model, luz, x0, x1, y0, y1, z0, z1, canal)
+
+
+def _banda(model, luz, x0, x1, y0, y1, z0, z1, canal, crece=.30):
+    """(ronda 3b, GUIA_RENDER 3: "la barra entera se lee como luz") la luz aditiva de un tramo de barra: una banda con
+    la textura radial tomada por su eje (u = 0,5; v de 0 a 1 a traves de la cara), asi que lleva un nucleo brillante a
+    lo largo de la barra y bordes que caen a negro; en la cara de delante, en la de arriba y en la de detras, `crece`
+    mas alta que la lente (repartido arriba y abajo) y un pelo por fuera. En UNA tira (caras unidas por triangulos
+    degenerados: 16 vertices). Apagada, negra (aditiva: no suma)"""
+    e = .004
+    h = (y1 - y0) * crece / 2; d = (z1 - z0) * crece / 2
+    a, b = min(x0, x1) + .01, max(x0, x1) - .01                 # (sin pisar el modulo central ni los focos)
+    zf, zt = min(z0, z1) - e, max(z0, z1) + e
+    caras = ([(a, y1 + h, zf), (b, y1 + h, zf), (a, y0 - h, zf), (b, y0 - h, zf)],           # delante (z menor)
+             [(a, y1 + e, zt + d), (b, y1 + e, zt + d), (a, y1 + e, zf - d), (b, y1 + e, zf - d)],   # arriba
+             [(a, y0 - h, zt), (b, y0 - h, zt), (a, y1 + h, zt), (b, y1 + h, zt)])           # detras
+    P, uv = [], []
+    for k, q in enumerate(caras):
+        t = [(.5, 0.0), (.5, 0.0), (.5, 1.0), (.5, 1.0)]
+        if k:
+            P += [P[-1], q[0]]; uv += [uv[-1], t[0]]
+        P += q; uv += t
+    n = len(P)
+    model.malla(2, luz, P, 0xff000000, uv=np.array(uv), kit=([canal] * n, [255] * n, HALO_BARRA, 0xff000000))
 
 
 def barras(model, luz, ligero):
@@ -285,9 +311,10 @@ def barras(model, luz, ligero):
             m = ancho * .52
             tramos = [(-ancho, -m, orden[0]), (-m, -.03, CAN_BALIZA_A), (.03, m, CAN_BALIZA_B), (m, ancho, orden[1])]
         for x0, x1, canal in tramos:
-            _lente(model, x0, x1, ya, yb, za, zb, canal)
+            _lente(model, x0, x1, ya, yb, za, zb, canal, luz)
 
 
+HALO_FRENO = 0xfff0200c             # (ronda 3b) el resplandor del freno (antes 0x600a08: se veia flojo desde la persecucion)
 ROJO_ON, ROJO_OFF, HALO_ROJO = 0xffff5038, 0xff5a0a08, 0xffe02810
 
 

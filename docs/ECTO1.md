@@ -347,3 +347,28 @@ Ver el informe de la entrega y docs/RETROCARS.md. En particular: consola real; e
 vuelco; fantasma de la Contrarreloj en carrera; INFARTO, COAST 2 COAST y OUTRUN2SP; la compra en el Salón con una
 licencia sin el truco; la caja de choque es la del 512 BB (4,4 m): el Ecto-1 sobresale unos 0,4 m por delante y 1,5 m
 por detrás.
+
+### Ronda 3b: correcciones tras la verificacion independiente (solo Flycast)
+
+- **Caza con el binario de entrega.** Con el alcance de 90 m no hubo ninguna caza en 110 s ni en 200 s de PALM: el
+  trafico nace a unos 400 m y casi nunca baja de 90. `ECTO_ALCANCE` pasa a 480 m. Sigue ganando el mas cercano dentro
+  del cono, en el marco de la carretera. El rayo dura 1 s hasta 90 m (`ECTO_CERCA`) y crece hasta 2,5 s a 480 m
+  (`ecto_t_rayo`). La cinta tiene un ancho minimo de un punto aprox. vista de lejos. Medido con el binario de entrega
+  por el menu real: 7 cazas en 110 s, y 5 en 80 s con los coches nuevos. Cada una llega a «cazado» y a «puerta
+  cerrada, aceleron». Limitacion: de lejos, en curva, el rayo atraviesa los edificios.
+- **Capo (GUIA_RENDER 5).** La cara de arriba del capo se rehace como rejilla regular (`tools/ecto1_capo.py`): rayos
+  verticales contra el STL sin reducir, con el contorno buscado por biseccion. Es de 7x11 en el normal y 6x9 en el
+  ligero, con celdas de unos 12 cm, y las normales salen del campo de alturas. El labio y los cantos quedan como salen
+  de la reduccion. La pintura usa el reflejo del Daytona difuminado (`REFLEJO_GAUSS` = 8/256); los cromos y los
+  cristales siguen con el nitido. Desvio p90 entre la normal de la cara y la de sus vertices en el capo del ligero:
+  49,7 -> 18,7 grados (objetivo, menos de 20). Para pagar la rejilla y las bandas, `PRESUPUESTO['P']` baja de 865/610
+  a 835/570. En Flycast (`PRUEBA_FRENTE=4.4`) el capo sale blanco y mucho mas liso. Siguen viendose pliegues en el
+  borde delantero, donde el labio no se ha re-mallado.
+- **Barras del techo.** Cada tramo lleva una banda aditiva (`_banda`) con la textura radial tomada por su eje, en las
+  caras de delante, de arriba y de detras: un nucleo brillante a lo largo de la barra, con su canal KIT. Cuesta 16
+  vertices por tramo. El resplandor del freno conserva el tamano (1,3 veces la lente) y es mas vivo (`HALO_FRENO`).
+- **MENU.DAT.** Solo vale la receta de seis pasos (datos_mod19.md5.txt). La de un paso de la 2.15.32 se pasa del
+  limite de VRAM.
+- Presupuestos: normal 10464 vertices y 1095 mallas; ligero 7965 vertices y 995 mallas; texturas de 81664 y 89856 B;
+  huecos 0/0; cabina con 0 rayos. Arranque con 457K libres y VOCES.DAT con 35 muestras; minimo en carrera 721K;
+  0 «Out of memory».

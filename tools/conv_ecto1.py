@@ -32,7 +32,7 @@ CROMO_FIJO = 0xff6c7076             # el cromo: tipo 2 sin ranura, casi todo ref
 CROMO_ESP = 0xfff0f0f0
 ROJO_ESP = 0xff909090
 # triangulos de la mitad simetrica (pintura, rojo, cromo, lentes) y de las piezas sueltas (S): normal y ligero
-PRESUPUESTO = {'P': (865, 610), 'R': (40, 30), 'C': (285, 190), 'L': (30, 20), 'S': (590, 360)}
+PRESUPUESTO = {'P': (835, 570), 'R': (40, 30), 'C': (285, 190), 'L': (30, 20), 'S': (590, 360)}
 LENTE = (150, 14, 18)
 CRISTAL_ESP = 0x56ffffff            # alfa 86: que se vea el interior (como el DeLorean de la ronda 12)
 CRISTAL_FIJO = 0xff262626
@@ -124,7 +124,30 @@ GIRO = {'P': .5, 'R': .5}              # (ronda 3) coseno minimo del giro de una
 # GUIA_RENDER 1: normales de la referencia unida (radio, angulo maximo a la cara de salida), cosido de bordes y vueltas
 # del reparto por la malla de salida
 RADIO_N, ANGULO_N, COSIDO, VUELTAS_N = .035, 40.0, .03, 2
-CAPO_LISO = 'hood'                     # la pieza con la normal de una superficie lisa ajustada (None: ninguna)
+CAPO_LISO = None                       # la pieza con la normal de una superficie lisa ajustada (None: ninguna; antes 'hood')
+REFLEJO_GAUSS = 8                      # (GUIA_RENDER 5) difuminado del reflejo de la pintura, de 256 (0: el nitido)
+CAPO_PUNTOS = ((7, 11), (6, 9))       # puntos de la rejilla del capo (media, a lo ancho y a lo largo): normal y ligero
+CAPO_REJILLA = 'hood'                  # (GUIA_RENDER 5) la pieza cuya cara de arriba se rehace en rejilla (ecto1_capo)
+
+
+def _capo_rejilla(r, V, F, otras, dice, nx=7, nz=11):
+    """(GUIA_RENDER 5) la cara de arriba del capo, rejilla regular sobre el kit sin reducir (ecto1_capo); lo demas de la
+    pieza reducida (el labio, los cantos) va a otras como 'hood:borde'. Devuelve la pieza de la rejilla"""
+    import ecto1_capo as ec
+    nombre, clase, P, N, Fn = r
+    G = ec.rejilla(V, F, nx, nz)
+    if G is None:
+        dice('  capo en rejilla: no (sin cara de arriba)')
+        return r
+    Pg, Fg = ec.malla(G)
+    resto = ec.quita_arriba(P, Fn, G)
+    if len(resto):
+        us = np.zeros(len(P), bool); us[resto.ravel()] = True
+        nuevo = np.cumsum(us) - 1
+        otras.append((nombre + ':borde', clase, P[us], N[us], nuevo[resto]))
+    dice('  capo en rejilla %dx%d: %d triangulos arriba (antes %d en toda la pieza; quedan %d del borde)' % (
+        G.shape[0], G.shape[1], len(Fg), len(Fn), len(resto)))
+    return (nombre, clase, Pg, ec.normales_rejilla(G), Fg)
 
 
 def _reducida(nombre, clase, V, F, Fv, objetivo, plano_x, dice):
@@ -187,6 +210,8 @@ def carroceria(carpeta, ligero, dice=print):
     for nombre, clase, lado, grupo, s, V, F, Fv in datos:
         objetivo = max(6, int(round(PRESUPUESTO[grupo][ligero] * s / pesos[grupo])))
         r, vf, _ = _reducida(nombre, clase, V, F, Fv, objetivo, lado == 'M', dice)
+        if nombre == CAPO_REJILLA:
+            r = _capo_rejilla(r, V, F, mitad, dice, *CAPO_PUNTOS[ligero])
         (mitad if lado is not None else sueltas).append(r)
         todo.append(vf)
         if lado is not None:
@@ -444,7 +469,7 @@ def bisagra():
     return np.array([(9932.8 - ep.CX) * E, (165.0 - ep.SUELO) * E, -(865.7 - ep.YC) * E])
 
 
-def emite(model, piezas, env, lados=(1.0,), puerta=None):
+def emite(model, piezas, env, lados=(1.0,), puerta=None, env_c=None):
     """las piezas reducidas en el modelo (lados = (1, -1): las dos mitades de lo simetrico). puerta: el pivote de la
     puerta delantera derecha; sus piezas, en el lado derecho, van en la pieza 2 (relativas al pivote)"""
     for nombre, clase, P, N, Fn in piezas:
@@ -459,7 +484,7 @@ def emite(model, piezas, env, lados=(1.0,), puerta=None):
                 elif clase == 'R':
                     model.malla(0, env, Ps, ROJO_ESP, esp=(2, -1, ROJO), N=Ns, **kw)
                 elif clase == 'C':
-                    model.malla(0, env, Ps, CROMO_ESP, esp=(2, -1, CROMO_FIJO), N=Ns, **kw)
+                    model.malla(0, env if env_c is None else env_c, Ps, CROMO_ESP, esp=(2, -1, CROMO_FIJO), N=Ns, **kw)
                 elif clase == 'L':
                     model.malla(0, -1, Ps, _liso(Ns, LENTE), **kw)
                 else:
@@ -510,14 +535,17 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     import ecto1_extras as ex
     import ecto1_cabina as cab
     model = native.Sal()
-    carroceria_d.REFLEJO_VARIANTE = 'nitido'
+    # (GUIA_RENDER 5, punto 3) la pintura con el reflejo del Daytona difuminado (gaussiana de REFLEJO_GAUSS / 256): un
+    # blanco de 1959, no un espejo. Los cromos y los cristales, con el nitido
+    carroceria_d.DIFUMINADO['ecto'] = REFLEJO_GAUSS
+    carroceria_d.REFLEJO_VARIANTE = 'ecto' if REFLEJO_GAUSS else 'nitido'
     env, _, nitido = carroceria_d.mapa_ferrari(model, ferrari)
     tex_cristal = carroceria_d.mapa_cristal(model, nitido)
     luz = ex.textura_halo(model)                               # (ronda 3) todas las luces aditivas, con el disco difuminado
     mitad, sueltas, (bv, bf), tapas = carroceria(carpeta, ligero, dice)
     piv_puerta = bisagra() if caza else None
-    emite(model, mitad, env, (1.0, -1.0), piv_puerta)
-    emite(model, sueltas, env)
+    emite(model, mitad, env, (1.0, -1.0), piv_puerta, env_c=nitido)
+    emite(model, sueltas, env, env_c=nitido)
     laminas = cristales(carpeta)
     emite_cristales(model, tex_cristal, laminas, piv_puerta)
     # ruedas: una sola rueda en el kit, en los cuatro ejes (ANI1: 8 y 9 delante, 10 y 11 detras; 4..7 sus bujes)
