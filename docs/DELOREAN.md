@@ -21,7 +21,7 @@ no cambian.
 ## Regenerar (repetible byte a byte)
 
     pip install fast-simplification        # (solo para convertir; numpy, scipy y Pillow ya estaban)
-    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida>
+    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida> --ferrari <datos>/COCHE05.DAT
     python3 -I tools/menu_coche.py <datos de antes>/MENU.DAT <salida> --ficha 10 --nombre "DELOREAN DMC-12" --lista DELOREAN --color-fijo
     python3 -I tools/salon_coche.py <datos de antes>/SALON.DAT <salida> --viejo "328 GTS" --nombre "DELOREAN DMC-12" --lista DELOREAN --menu <salida>/MENU.DAT --sin-colores
     python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT      # (ojo de la ronda 3)
@@ -244,6 +244,196 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   hud_carga, gh_modelo, modelo_coloca, somb_lee, robot_band_carga, osage_inicia, tela_inicia, or2_inicia) y dejando
   tres registros de medida del salto solo en los binarios de prueba: .text 876480 B (base 876512): 463K libres al
   arrancar, 754K en carrera como poco.
+
+## Ronda 6 (2026-12-11; DESVIACION pedida): carroceria de planos y material de los Ferrari grises
+
+- **Por que**: el STL R2 es una malla de impresion (facetas torcidas, paredes dobles); la chapa por secciones
+  interpoladas y el voxel suavizado daban lineas onduladas, capo con manchas, paneles de tono distinto, morro romo,
+  dientes en los bajos y puntas en los montantes.
+- **Carroceria nueva** (`tools/delorean_carroceria.py`, sustituye a delorean_panels y delorean_shell, retirados):
+  simetrica, de planos rectos definidos por puntos clave medidos en el STL (sin escalar: el techo a 1,13 casa con el
+  1,140 real). Costado bajo vertical a 0,91 hasta la moldura negra (0,50-0,545), costado alto inclinado hasta la arista
+  de cintura (0,82-0,86, una recta de 0,655 en el morro a 0,79 en la zaga), estribo negro 0,17-0,29, aletas planas con
+  canto contra el capo, capo de un plano (0,670 en el morro a 0,825 en la base de la luna, unos 6,7 grados), luna de un
+  plano, techo plano con las juntas de las alas de gaviota en x = 0,16, montantes A negros y estrechos, contrafuertes
+  planos del techo a la zaga, zaga vertical, paragolpes negros (delante vertical, detras nervado), pasos de rueda
+  circulares concentricos a los ejes con su labio y pase de rueda oscuro, juntas de las puertas en z = -0,739 y 0,739
+  como tiras oscuras sobre la chapa. Una normal por tira (un plano, un tono); las piezas que no son planas, un
+  triangulo por tira. Ventanillas, retrovisores, calandra con los cuatro faros y pilotos por celdas encima, anclados a
+  esos planos.
+- **Del STL queda** el equipo de la pelicula: el de la cubierta entre los contrafuertes (bobinas, cajas, tubos;
+  simplificado), los conductos y lamas traseros, el reactor y Mr. Fusion (rehechos por secciones), el cableado, los
+  bujes plegables, los suelos y el interior. Las ruedas son cilindros limpios con la textura de turbina.
+- **Material**: el de los Ferrari grises del juego: el gris metalizado de la paleta comun de los Ferrari (juego 0,
+  ranura 4 = 0xA8B4BC, la plata del juego) como pintura fija de la ranura 0 en los dos juegos, el mapa de reflejo
+  propio del F430 (ronda 7: COCHE05.DAT, modelo 5; en la ronda 6 se leyó por error COCHE13.DAT, que es el Dino 246: la textura de sus mallas de pintura, 256 x 256 VQ, 18 KB) y el reflejo de
+  los Ferrari (CARRO_BRILLO 0,75, REFL_F0 0,6). Se lee de los datos del usuario al convertir (`--ferrari`) y solo va
+  al COCHE10*.DAT. Sin grano cepillado: cada malla de pintura lleva una sola textura (el reflejo) y el grano pediria
+  una segunda pasada de toda la chapa.
+- Normal 988 mallas, 7985 vertices, texturas 90 KB; ligero 925 mallas, 6993 vertices, 92 KB. Sin codigo nuevo en
+  demo/main.c.
+
+## Ronda 6b (2026-12-11): costado, altura libre, paragolpes e intermitentes
+
+- Costado de acero desde la moldura (ahora de 3 cm: 0,515-0,545) hasta 0,22; debajo, el estribo negro de 5 cm hasta
+  0,17. Los suelos del STL (que bajaban casi al suelo) fuera: un suelo plano oscuro a 0,165, con hueco bajo el coche.
+- Paragolpes delantero de plata mate (vertex color algo mas oscuro que la chapa) con labio negro debajo e
+  intermitentes ambar en las esquinas (dos quads por lado, sin textura); calandra con DMC y los cuatro faros casi de
+  lado a lado (medio ancho 0,79, de 0,525 a 0,665) y faros mas grandes; capo de 0,80 de medio ancho delante.
+- Paragolpes trasero gris oscuro nervado de bajo los pilotos (0,60) a 0,25, con el hueco y los bajos debajo.
+- Pintura un punto mas clara que la del juego (0xA8B4BC + 12/8/6 = 0xB4BCC2): en vuelo de lado salia gris oscuro
+  (ronda 7: +20/16/12).
+
+## Ronda 7 (2026-12-11): la tecnica de los Ferrari (normales, luz horneada, texturas de detalle, cristales)
+
+- **El F430 del juego** (COCHE05.DAT, modelo 5; en la ronda 6 se tomo por error COCHE13.DAT, que es el Dino 246: la
+  paleta es la misma, el mapa de reflejo no): 1389 mallas y 12519 vertices (carroceria 853 / 8781, cada rueda unas 93 /
+  600, habitaculo 120 / 1031), 27 texturas. Normales suavizadas: entre la normal de vertice y la de sus caras, mediana
+  4,8 grados, 90 % por debajo de 17, 99 % por debajo de 49 (angulo de arista de unos 45). Luz horneada en los colores
+  de vertice de lo que no es pintura: de 185 a 249 (mediana 217); en la pintura, el especular blanco salvo en los huecos
+  (el 5 % por debajo de 52) y la luz de CEX2 de 186 a 248. Texturas: reflejo de la pintura 256 x 256 y una copia en la
+  lista translucida para los cristales (tipo 2 sin ranura, alfa 140, tinte 0x4C4C4C), atlas de 256 x 128 de detalles
+  y bajos, faros e intermitentes con lente, pilotos con su textura (grupos de freno y noche), rejillas, logotipos,
+  neumatico de frente (llanta, flanco) 64 x 64 y banda de rodadura 64 x 16, discos y pinzas.
+- **Aplicado al DeLorean** (las lineas rectas de la ronda 6 se quedan):
+  - normales suavizadas por vertice (media por area de las caras de la chapa a menos de 45 grados) y bisel de 1,5 cm a
+    cada lado de la arista del hombro: la luz rueda en el canto; los paneles anchos partidos en filas con un abombado
+    leve de las normales (7 grados de lado a lado, 5 de punta a punta): la chapa sigue plana, el reflejo corre;
+  - oclusion ambiental horneada (tools/delorean_luz.py: el coche entero en voxeles de 2,5 cm mas el suelo, 40 rayos
+    por vertice): en la pintura, el especular y la luz de CEX2 hasta 0,22; en lo demas, el color hasta 0,70 (el rango
+    del F430);
+  - calandra de 256 x 64 con lamas en relieve y faros de reflector y lente estriada; llanta de turbina con fondo hundido
+    y sombra del aro; flanco del neumatico con su panza; manetas y catadioptricos (quads de color); las juntas siguen
+    siendo tiras finas oscuras (la pintura solo admite su reflejo como textura);
+  - cristales oscuros con reflejo como los del F430 (copia del mapa a 128 x 128 en la lista translucida, 6 KB);
+  - el equipo de la cubierta sin el atlas a manchas: gris metal oscuro, bobinas rojas, rejillas negras, Mr. Fusion
+    blanco roto, con normales suavizadas y la oclusion;
+  - texturas sin usar fuera (en el normal, los instrumentos de la vista 1: 18 KB).
+  - (auditoria intermedia) ruedas: llanta de turbina mas oscura (aletas gris medio sobre fondo oscuro, buje, anillo
+    en bisel), hundida 2,5 cm respecto al flanco negro en degradado, llanta al 61 % del diametro; conductos 30 % mas
+    finos en metal oscuro con degradado; el cableado del costado como cinta fina oscura pegada a la chapa; paragolpes
+    trasero gris oscuro en dos escalones con el canto de abajo recto, el fondo del hueco en sombra y el rotulo DELOREAN
+    en relieve (letras de la fuente del paquete, 128 x 16); paragolpes delantero a ras de la cara; en el especular de la
+    chapa, degradado vertical (claro junto al hombro, oscuro hacia la moldura y el estribo) y el bisel entero (la banda
+    clara de las aristas); marcos de la ventanilla pequena y del montante B en la ventanilla. Sin tapa del deposito:
+    en el DMC-12 la boca de llenado va bajo el capo delantero.
+  - pintura: el gris de los Ferrari aclarado +20 / +16 / +12 (0xBCC4C8) para compensar la luz horneada; el suelo
+    cuenta a medias en la oclusion (en vuelo no esta debajo).
+
+## Ronda 8 (2026-12-11): la carroceria ajustada al STL entero
+
+- **Superficie limpia** (tools/delorean_mapas.py): el STL R2 sin diezmar, muestreado (un punto cada 9 mm2 de cara,
+  semilla fija) y proyectado en mapas de 4 mm por pixel (costado de cada lado, planta, frente y zaga).
+- **Superficies suaves por bandas** (tools/delorean_lofting.py), no el punto mas cercano de la nube: el costado
+  x = S(z, y) por bandas entre las lineas de caracter (estribo a moldura, moldura a hombro), en cada estacion de 2,4 cm
+  una recta por minimos cuadrados reponderados que descartan lo que sobresale (la chapa es la envolvente de dentro),
+  sobre el mapa simetrizado (el minimo de los dos costados, con un cierre de 2 cm contra las motas de la pared de
+  dentro), coeficientes suavizados a lo largo de z (gaussiana de 18 cm) por tramos; la planta y = T(x, z) por parches
+  cuadraticos robustos (capo, aletas, techo, alfeizar, contrafuertes); morro y zaga z = F(x, y) por bandas (ajuste
+  robusto simetrico). La planta (el semiancho) y el canto del estribo salen de estas medidas.
+- **La jaula** (delorean_carroceria): la topologia de la ronda 6 en una rejilla regular (19 x 15 cm en el normal,
+  32 x 26 en el ligero; a lo largo, por la z de las estaciones, igual en las tiras que comparten fila: sin juntas en T),
+  cada posicion soldada llevada a la superficie de su eje (en las aristas, por turnos en las dos), las que no tocan
+  ninguna siguen a sus vecinas; normales del gradiente de la superficie donde la posicion es de una sola. Fuera el
+  bisel y el abombado falso de la ronda 7.
+- **Equipo adosado del STL** (conv_delorean.kit_lateral): las caras que sobresalen mas de 1 cm de la chapa suave, en
+  las zonas que se ven en las fotos (conducto tras la puerta y su bajada, cajas de las aletas delanteras,
+  retrovisores, cableado del estribo), por componentes conexas, cada una diezmada aparte, base hundida 1,5 cm,
+  normales transferidas de las caras originales (2 cm).
+- **Sin huecos** (tools/delorean_huecos.py y test_huecos): pasos de rueda cerrados por dentro, bajos cerrados con
+  faldon soldado al estribo, cierres delante y detras, cubierta cerrada bajo los conductos traseros.
+- Error de la chapa suave frente al STL (solo los pixeles de chapa, de -3 a +1 cm): costado 5,4 mm de media (4,0 de
+  mediana); planta 10,8 mm (8,5).
+
+## Ronda 9 (2026-12-11): tono, faros a la vista, siluetas y horneados
+
+- **Tono**: fuera el aclarado de la pintura (ACLARA 0, antes +20 / +16 / +12) y REFLEJO_GANA 1,0 (antes 1,25);
+  REFLEJO_SUELO 34 sin cambios. Gris medio claro en la seleccion, el Salon y PALM. En vuelo, de lado, la sombra sale
+  del codigo (demo/main.c: luz_aplica / coche_color, CARRO_BRILLO y la luz de la etapa cex_lv para la pintura de
+  tipo 2); en los datos no hay palanca (b1 / b1n de la cola KT2 solo tocan la pintura de tipo 1). main.c sin tocar.
+- **Faros y calandra a la vista** (aviso del usuario: la chapa los tapaba): la cara del STL se retranquea en los
+  faros de los lados (8-12 cm detras de la chapa ajustada), y la calandra se ponia ahi. Ahora va sobre la cara del
+  STL pero nunca detras de la chapa (delorean_carroceria.chapa_delante: lo mas adelantado de la chapa del morro en una
+  rejilla de 5 mm), 1 cm por delante, en 25 columnas (cada una delante de lo que tiene alrededor). Los faros de noche
+  (G_FARO) se colocan con la misma cota, 3 mm por delante de la calandra. Prueba: `delorean_huecos.py --calandra`
+  (frente y 3/4 delantero a cada lado, z-buffer de 4 mm; lo que queda a menos de 3 mm por detras de otra cosa cuenta
+  como tapado): 59,8 % -> 98,1 % de frente y 60 % -> 96 % en 3/4.
+  El rotulo DMC de la calandra salia en espejo (u crecia hacia +x; de frente la derecha del que mira es -x): corregido.
+- **Siluetas**: luna y techo (Z_LUNA -0,80, techo 1,13), contrafuerte a la altura del STL, aleta continua con el capo
+  en planta, paragolpes trasero con el canto a 0,36, casco interior oscuro y forro del techo (sin fondo visible).
+  IoU de la pieza de chapa contra el STL en docs/DELOREAN_STATUS.md.
+- **Horneados**: escalon alto del paragolpes trasero con el relieve del STL (conv_delorean.zaga_horneada, 256 x 32 VQ,
+  leido desde detras); cara de la llanta con el relieve de la turbina del STL, oscura y con contraste.
+- Pendiente de la ronda: equipo de la cubierta rediezmado por componente, frente horneado, tapa de gasolina, lamas
+  negras de las ventanillas traseras, retrovisores con la forma del STL, hombro redondeado del neumatico; huecos a
+  cero (quedan agujeros pequenos en la junta de la luna con el techo y en el contrafuerte).
+
+## Ronda 10 (2026-12-11): chapa de planos, gris metalizado de los Ferrari y cero huecos
+
+- **Chapa**: la de planos de la ronda 7 (commit 136ce32: la ajustada al STL queda tras --ajustada y no se entrega).
+  El usuario da el diseno por bueno: sin curvatura nueva (la curvatura analitica que se probo se retiro: diseno
+  congelado).
+- **Color** (pedido del usuario: "gris metalizado, un gris que haya de los Ferrari"): el gris metalizado oscuro de los
+  Ferrari, juego 1, color 4 de su paleta CEX2 (0x676D73; la plata, 0xA8B4BC, es la del juego 0), como pintura fija en
+  la ranura 0 de los dos juegos, sin aclarar (ACLARA 0); brillo 0,75 y f0 0,6 como los Ferrari; reflejo difuminado del
+  F430 con REFLEJO_SUELO 12 y REFLEJO_GANA 0,75 (media del mapa 34, como la del mapa nitido del F430, 35; con 34 y 1,0
+  era 65 y lavaba el gris).
+- **Cero huecos** (delorean_huecos, 32 vistas, normal y ligero; test_huecos lo exige): casco interior por dentro del
+  costado inclinado (sobresalia: los parches negros del costado y la cuna de la puerta); alma oscura entre el conducto
+  plateado y la chapa; cableado a 4 mm del costado y siguiendo la planta; juntas de las puertas sobre la planta (no a
+  W) y hasta el cableado; arcos de 13 puntos tambien en el ligero; paredes de los conductos traseros hasta la punta de
+  las lamas y tapas entre lama y lama; panel bajo entre los conductos detras de Mr. Fusion; forro del techo hasta el
+  borde de las ventanillas; esquina del montante A bajo el techo; respaldos oscuros bajo la base de la luna y el borde
+  trasero del techo; canto del capo 2 cm antes de la luna. Los brillos aditivos del vuelo ya no cuentan como tapa (de
+  dia no se ven).
+- **Horneados con la chapa de planos**: los mapas del STL solo para hornear texturas (conv_delorean, `horno`): el
+  escalon alto del paragolpes trasero con el rotulo en relieve (muestreado en -x: el modelo es el STL con la z
+  invertida y el rotulo salia en espejo); la llanta sale del STL de la rueda como antes.
+- Calandra y faros: 98,1 % visibles de frente, 97,6 % en 3/4.
+
+## Ronda 11 (2026-12-11): pilotos por celdas, interior a la vista y llamas de las turbinas
+
+- **Pilotos de freno celda a celda** (pedido del usuario: "cada cuadro deberá iluminarse de forma independiente"): cada
+  celda roja de los pilotos (columnas 1 a 6, dos filas, por lado) es su propio quad aditivo recortado al interior de la
+  celda (la junta oscura de 3 px de textura, siempre a la vista): freno (G_FRENO) intenso y posicion (G_NOCHE) tenue.
+  La blanca de dentro y la ambar de fuera no se encienden con el freno. Sin freno, el rojo oscuro de la textura.
+  El escalonado del centro hacia fuera (unos 30 ms por celda) necesita codigo en demo/main.c (kit_paso no tiene una
+  senal del freno): no esta escrito; ver docs/DELOREAN_STATUS.md.
+- **Interior visto desde fuera** (pedido: "falta todo el interior del coche"): la tapa del casco oscuro de la ronda 9
+  estaba a 0,75 en el habitaculo y lo tapaba (por los cristales se veia negro): ahora baja al suelo. En la pieza 0
+  (la vista 1 no la dibuja; alli sigue la cabina, pieza 13, sin duplicar): cuadro con visera, consola de los
+  circuitos temporales (la textura de la vista 1), tunel, caja del mando, paneles de las puertas con reposabrazos,
+  la caja del condensador tras los asientos con su Y aditiva (siempre encendida, chisporroteo del canal 96, mas de
+  noche), pilotos de la consola (canales 97 a 102), mazos de cables finos por el tunel, el salpicadero y detras de los
+  asientos; asientos del STL con mas caras (260 en el normal, 70 en el ligero). Cristales algo mas claros (alfa 112 y
+  tinte 0x343434; antes 140 y 0x4C4C4C). En el ligero, menos pilotos y mazos.
+- **Llamas de las turbinas en vuelo** (pedido: "el fuego que sueltan las turbinas al volar"): por salida, dos quads
+  cruzados (con tres no cabia el ligero en 8000 vertices) y tres discos escalonados que miran atras (de canto, desde la
+  camara de detras, los quads no se ven), con una textura de llama propia de 32 x 64 dibujada en delorean_luces (nucleo blanco amarillento, cuerpo
+  naranja, punta rojiza), con la ganancia bajando hacia la punta: con el canal TURBINA (revoluciones y ruido cada
+  50 ms) la llama se alarga con el gas; el halo de la boca, el de la ronda 5. Impulsores bajo las ruedas mas
+  brillantes, con un nucleo blanco azulado (solo en el normal) y un cono corto de luz hacia fuera de la rueda.
+
+## Ronda 12 (2026-12-11): celdas nitidas, interior a la vista, llama legible y cabina cerrada
+
+- **Freno**: sin escalonado (el usuario quiere los cuadros a la vez, separados por la junta). Cada quad encendido se
+  calcula sobre la misma tira y las mismas coordenadas de textura que los pilotos, en el interior de su celda; ahora
+  medio pixel de textura mas adentro por lado (de 2,5 a 14,5 de los 16 de la celda) para que a distancia de carrera el
+  filtrado no empaste la junta. Blancas y ambar, apagadas con el freno.
+- **Interior desde fuera**: cristales con alfa 86 (antes 112) y tinte neutro 0x262626 (0x343434); la oclusion horneada
+  no oscurece el habitaculo mas de un 20 % (delorean_luz.hornea); asientos de 105 a 138 de gris y salpicadero, visera,
+  tunel, puertas y caja del condensador mas claros; de noche, la Y y los circuitos temporales con mas brillo propio.
+- **Llama**: eje hacia atras y 32 grados hacia abajo (desde la camara de persecucion el plano ancho se ve de arriba),
+  dos planos (ancho 0,20 y estrecho 0,14) de cinco filas, 0,95 m (a fondo se ven 0,6-0,9 m: la ganancia cae hacia la
+  punta), nucleo y halo ancho (0,34 m) tenue; sin los discos naranja y rojo de la ronda 11 (los vertices pasan a la
+  longitud).
+- **Vista 1** (pedido: "acerca la camara mas al parabrisas y que se note que no hay huecos; parece que las puertas
+  esten abiertas"): ojo -0,34 / 0,87 / 0,21 (antes 0,33; tools/delorean_camara.py, PARAM.DAT del modelo 11). Cabina
+  cerrada (pieza 13, solo la vista 1): panel de cada puerta del suelo al alfeizar y de la mampara a detras del
+  asiento, marco entre el montante A y la ventanilla, montante por fuera en el plano de la luna, ventanilla de marco a
+  marco, luna hasta el montante, forro y marco superior hasta el riel. Prueba `delorean_huecos.py --cabina` y
+  `test_cabina_cerrada`: desde el ojo, fov horizontal de 70 grados con giros de +-10 en guinada y cabeceo, 15552 rayos;
+  ninguno sale sin tocar la cabina o sus cristales (antes 1600).
 
 ## Pendiente / no verificado
 

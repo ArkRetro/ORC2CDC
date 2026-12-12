@@ -38,14 +38,32 @@ def mascara_celdas(model):
 
 
 def pilotos(model, tex, tiras):
-    """freno (G_FRENO) y noche (G_NOCHE) sobre las celdas rojas de los pilotos traseros, celda a celda (ronda 5: antes
-    dos bloques lisos): la misma tira y las mismas coordenadas de textura que los pilotos (delorean_exterior.rear_lights),
-    con la mascara de celdas; las columnas 1..6 son las rojas (la 0, la de marcha atras, y la 7, el intermitente ambar)"""
-    m = mascara_celdas(model)
+    """(ronda 11, pedido del usuario: "cada cuadro deberá iluminarse de forma independiente") freno y posición celda a
+    celda: cada celda roja de los pilotos (columnas 1..6 de la textura de delorean_exterior.rear_lights, dos filas) es
+    su propio quad aditivo, recortado al interior de la celda (la junta oscura de 3 píxeles de textura queda siempre
+    a la vista). Freno (G_FRENO) intenso; posición (G_NOCHE) tenue. La de marcha atrás (columna 0, blanca, la de
+    dentro) y el intermitente (7, ámbar, la de fuera) no se encienden con el freno. Devuelve las celdas
+    (lado, columna, fila) en el orden de dentro hacia fuera."""
+    celdas = []
     for puntos, uv in tiras:
-        p = np.asarray(puntos, float)[2:14] + (0, 0, .002); t = np.asarray(uv, float)[2:14]
-        for col, gr in ((0xffd00a06, native.G_FRENO), (0xff600a05, native.G_NOCHE), (0xff600a05, native.G_FRENO)):
-            model.malla(2, m, p, col, t, grupo=gr)
+        P = np.asarray(puntos, float).reshape(9, 2, 3)          # (columna 0..8, arriba / abajo)
+
+        def en(u, t):                                           # el punto de la tira en (u de 0 a 8 columnas, t de 0 a 1)
+            c = min(int(u), 7); f = u - c
+            arriba = P[c, 0] + (P[c + 1, 0] - P[c, 0]) * f
+            abajo = P[c, 1] + (P[c + 1, 1] - P[c, 1]) * f
+            return arriba + (abajo - arriba) * t + (0, 0, .003)
+        for col in range(1, 7):
+            for fila in range(2):
+                # el interior de la celda: 16 px por celda, junta en 0-1 y 15. (ronda 12) El quad encendido, medio píxel
+                # más adentro por cada lado (de 2.5 a 14.5): a distancia de carrera el filtrado no empasta la junta.
+                u0, u1 = col + 2.5 / 16, col + 14.5 / 16
+                t0, t1 = (fila * 16 + 2.5) / 32, (fila * 16 + 14.5) / 32
+                q = [en(u0, t0), en(u1, t0), en(u1, t1), en(u0, t1)]
+                native._cuad(model, 2, tex, q, 0xffd80c06, np.zeros((4, 2)), grupo=native.G_FRENO)
+                native._cuad(model, 2, tex, q, 0xff580904, np.zeros((4, 2)), grupo=native.G_NOCHE)
+                celdas.append((np.sign(P[0, 0, 0]), col, fila))
+    return celdas
 
 
 def faros(model, tex, centros):
@@ -70,7 +88,7 @@ def tiras_bajos(model, tex, z0=-1.02, z1=.66, y=.125, x=.86):
         aditiva(model, tex, p, CIAN, canal=VUELO)
 
 
-def conducto(model, tex, ruta, radio, lados=6):
+def conducto(model, tex, ruta, radio, lados=6, tubo=True):
     """el conducto plateado que baja de la cubierta al paso de rueda trasero (fotos 04, 05 y 10), por lado, y su brillo:
     cian en vuelo y azul tenue de noche (foto 04). Devuelve los vértices usados"""
     n = 0
@@ -80,15 +98,16 @@ def conducto(model, tex, ruta, radio, lados=6):
         u = np.cross(t, [0, 0, 1.0]); u[np.linalg.norm(u, axis=1) < 1e-3] = (1, 0, 0)
         u /= np.linalg.norm(u, axis=1, keepdims=True); w = np.cross(t, u)
         ang = np.linspace(0, 2 * np.pi, lados + 1)
-        for j in range(lados):
+        for j in range(lados if tubo else 0):
             a, b = ang[j], ang[j + 1]
             na = u * np.cos(a) + w * np.sin(a); nb = u * np.cos(b) + w * np.sin(b)
             pa, pb = path + radio * na, path + radio * nb
-            luz = np.clip(.62 + .38 * ((na + nb) / 2 @ native.LUZ), .3, 1.)
-            # acero cepillado gris medio con bandas (las espiras del tubo flexible)
-            tono = (luz * 150).astype(np.uint32)
-            c = 0xff000000 | (tono * 0x010101)
-            model.malla(0, -1, np.stack((pa, pb), 1).reshape(-1, 3), np.repeat(c, 2))
+            # (ronda 7) metal oscuro con degradado: claro arriba, oscuro abajo (por vértice, según su normal)
+            tonos = []
+            for nn in (na, nb):
+                tonos.append(np.clip(52 + 70 * (.5 + .5 * nn[:, 1]) + 18 * (nn @ native.LUZ), 30, 150).astype(np.uint32))
+            c = 0xff000000 | (np.stack(tonos, 1).reshape(-1) * 0x010101)
+            model.malla(0, -1, np.stack((pa, pb), 1).reshape(-1, 3), c)
             n += 2 * len(path)
         if tex is None: continue
         halo = [p for q in zip(path + (radio * 1.5) * u, path - (radio * 1.5) * u) for p in q]
@@ -115,6 +134,49 @@ def turbinas(model, tex):
         aditiva(model, tex, anillo, 0xffff8a20, canal=TURBINA, ganancia=[170, 0] * 7)
 
 
+def textura_llama(model):
+    """(ronda 11) la llama de las turbinas, 32 x 64, dibujada aquí: núcleo blanco amarillento en la raíz (arriba), cuerpo
+    naranja y punta rojiza que se apaga; los bordes, a negro (aditiva: el negro no suma)"""
+    yy, xx = np.mgrid[:64, :32].astype(float)
+    t = yy / 63.0                                        # 0 en la boca, 1 en la punta
+    ancho = .95 - .75 * t
+    r = np.abs(xx - 15.5) / 15.5 / np.maximum(ancho, .05)
+    cuerpo = np.clip(1 - r, 0, 1) ** 1.2 * np.clip(1.15 - t, 0, 1)
+    nucleo = np.clip(1 - r / .45, 0, 1) * np.clip(1 - t / .45, 0, 1)
+    rgb = np.stack((255 * cuerpo, 255 * cuerpo * (.62 - .35 * t), 255 * cuerpo * (.22 - .15 * t) + 40 * cuerpo * t), -1)
+    rgb += nucleo[..., None] * np.array([0, 140, 170])
+    a = np.zeros((64, 32, 4), np.uint8); a[..., :3] = np.clip(rgb, 0, 255); a[..., 3] = 255
+    return model.textura_rgba('llama turbinas', a, 2, 1, 0x400)
+
+
+def llamas(model, tex, largo=.95, luz=None):
+    """(ronda 11, pedido del usuario: "el fuego que sueltan las turbinas al volar"; ronda 12: que se lea desde la
+    cámara de persecución) en cada salida de la zaga, la llama con su textura (núcleo blanco amarillento, cuerpo naranja,
+    punta rojiza) en dos planos que se cruzan a lo largo de un eje que sale hacia atrás y algo hacia abajo (32 grados):
+    el plano ancho, casi horizontal, es el que se ve desde arriba y detrás; el otro, de lado. Cinco filas; la ganancia
+    baja hacia la punta: con poco gas el canal TURBINA (revoluciones y ruido cada 50 ms, main.c) sube poco y solo se ve
+    el principio (corta); a fondo, 0,6-0,9 m. En la boca, el núcleo y un halo ancho y tenue."""
+    luz_blanca = luz if luz is not None else textura(model)
+    eje = np.array([0, -np.sin(np.radians(32)), np.cos(np.radians(32))])
+    for lado in (-1, 1):
+        cx, cy, z0 = lado * .36, .90, 2.13
+        for d, ancho in ((np.array([1.0, 0, 0]), .20), (np.cross(eje, [1.0, 0, 0]), .14)):
+            P, uv, g = [], [], []
+            for t in np.linspace(0, 1, 5):
+                c = np.array([cx, cy, z0]) + eje * largo * t
+                w = ancho * (1 - .65 * t)
+                for s_ in (-1, 1):
+                    P.append(tuple(c + s_ * w * d)); uv.append(((s_ + 1) / 2 * 31 / 32 + .5 / 32, t * 63 / 64 + .5 / 64))
+                    g.append(int(255 * (1 - .5 * t) ** 1.2))
+            model.malla(2, tex, P, 0xff000000, np.array(uv), kit=([TURBINA] * len(P), g, 0xffffffff, 0xff000000))
+        for dz, r, on, g0 in ((.01, .15, 0xfffff0b0, 255), (.03, .34, 0xff7a3410, 140)):   # núcleo y halo ancho tenue
+            ang = np.linspace(0, 2 * np.pi, 7)
+            P = []
+            for a_ in ang:
+                P += [(cx, cy, z0 + dz), (cx + r * np.cos(a_), cy + r * .9 * np.sin(a_), z0 + dz)]
+            aditiva(model, luz_blanca, P, on, canal=TURBINA, ganancia=[g0, 0] * len(ang))
+
+
 def impulsor(model, tex, pieza, lado, x_fuera, radio, lados=10):
     """el resplandor del impulsor en la cara de fuera de la rueda (pieza de la rueda: gira con el plegado y queda hacia
     abajo en vuelo, foto 08): un disco y un aro mayor que se apaga hacia fuera"""
@@ -128,4 +190,14 @@ def impulsor(model, tex, pieza, lado, x_fuera, radio, lados=10):
     aditiva(model, tex, p, CIAN, pieza=pieza, canal=VUELO)
     inner, outer = ring(radio * .75), ring(radio * 1.25, .10)
     p = [v for pair in zip(inner, outer) for v in pair]
-    aditiva(model, tex, p, CIAN, pieza=pieza, canal=VUELO, ganancia=[200, 0] * len(inner))
+    aditiva(model, tex, p, CIAN, pieza=pieza, canal=VUELO, ganancia=[230, 0] * len(inner))
+    # (ronda 11) Más brillo: un núcleo blanco azulado en el centro y un cono corto de luz hacia fuera de la rueda (hacia
+    # abajo con la rueda plegada).
+    if lados >= 10:                 # (el núcleo, solo en el normal; en el ligero el disco ya es más intenso)
+        p = []
+        for q in ring(radio * .35):
+            p += [centro, q]
+        aditiva(model, tex, p, 0xffc8f4ff, pieza=pieza, canal=VUELO)
+    base, punta = ring(radio * .70, .01), ring(radio * .95, .32)
+    p = [v for pair in zip(base, punta) for v in pair]
+    aditiva(model, tex, p, 0xff3aa8d8, pieza=pieza, canal=VUELO, ganancia=[170, 0] * len(base))

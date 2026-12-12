@@ -74,3 +74,44 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
   hasta 8,8, derrape 35), 162-263 km/h; hov9l (PALM, de lado): `DLSFX: toca 3, 0, 1`, sin "Rebufo" en el HUD al pasar
   sobre el trafico; noc8 (LASV de noche): pilotos por celdas, de noche tenues y al frenar encendidos.
 
+## Ronda 6
+
+- Anfitrion: `test_carroceria_planos` (cada tira de acero es un plano con una sola normal, simetria, tiras de 256
+  vertices como mucho, menos de 1700 / 1500 vertices de chapa). Conversion repetible byte a byte.
+- Flycast: binario de entrega por el menu real (menu_del.sh con START hasta la musica del menu): 463K al arrancar,
+  790K en carrera, VOZ 35, sin "Out of memory"; Salon (pagina FERRARIS, el DeLorean junto al 360 Spider plata),
+  seleccion y PALM. Pruebas: noche en LASV (PRUEBA_CURSO=1 PRUEBA_NODO=7) y vuelo de lado (PRUEBA_BOOST=3
+  PRUEBA_BOOST_LADO=7).
+
+## Ronda 9
+
+- Anfitrion: 73 pruebas, OK (5 saltadas). Nueva `test_calandra_visible`: una placa marcada se ve entera; con una
+  chapa a 1 mm delante (z-fighting) o delante de media placa, no. Con DELOREAN_DAT, la calandra y los faros del
+  COCHE10.DAT al menos al 90 % de su area proyectada de frente y en 3/4 delantero.
+- `python3 -I tools/delorean_huecos.py --calandra COCHE10.DAT [imagen.png]`: porcentaje visible por vista (verde
+  visible, rojo tapado en la imagen); codigo 1 si alguna baja del 90 %.
+- Flycast: binario de entrega por el menu real (seleccion de 3/4 delantero y de frente, Salon), PALM de dia
+  (DeLorean y Firebird), LASV de noche frenando, LASV de noche con la camara delante (PRUEBA_FRENTE=6, faros
+  encendidos), vuelo de lado y vista 1.
+
+## Ronda 10
+
+- Anfitrion: 73 pruebas, OK (5 saltadas). `test_huecos` exige 0 vistas con huecos en el COCHE10.DAT de DELOREAN_DAT y
+  en el COCHE10L.DAT de al lado; `test_calandra_visible` sigue por encima del 90 %.
+- Flycast, binario de entrega por el menu real (menu10.sh: como el de siempre, y en la seleccion el F430 con Y hasta
+  el gris): 463K al arrancar, 788K en carrera, VOZ 35, sin "Out of memory". Pruebas: PALM de dia, LASV de noche
+  frenando y de frente (PRUEBA_FRENTE=6), vuelo de lado y vista 1.
+
+## Ronda 11
+
+- Anfitrion: 73 pruebas, OK (5 saltadas); huecos 0 en el normal y el ligero.
+- Flycast: binario de entrega por el menu real (463K, VOZ 35, 788K en carrera); PALM de dia frenando, LASV de noche
+  frenando y de frente (PRUEBA_FRENTE=5), vista 1, vuelo por detras (PRUEBA_BOOST=3) y de lado; DIAG_MS en PALM y con
+  el salto, datos_mod12 frente a datos_mod13.
+
+## Ronda 12
+
+- Anfitrion: 74 pruebas, OK (5 saltadas). Nueva `test_cabina_cerrada` (caja cerrada: 0 rayos fuera; abierta por un
+  lado: alguno; con DELOREAN_DAT, la cabina del COCHE10L.DAT: 0 de 15552). `python3 -I tools/delorean_huecos.py
+  --cabina COCHE10L.DAT` da los rayos que salen.
+

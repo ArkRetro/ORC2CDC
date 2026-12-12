@@ -1,8 +1,70 @@
-# Estado del DeLorean (2026-12-11, ronda 5)
+# Estado del DeLorean (2026-12-11, ronda 11)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 11 (pilotos por celdas, interior, llamas)
+
+- Normal 355104 B, 970 mallas, 9188 vertices, texturas 82048 B; ligero 332128 B, 965 mallas, 7978 vertices,
+  texturas 86144 B. Huecos 0 / 0; calandra 98,1 / 97,6 %.
+- Flycast: 463K al arrancar, VOZ 35, 788K en carrera, sin "Out of memory". DIAG_MS en PALM (PRUEBA_AUTO, s 5 a 60):
+  datos_mod12 dib 18,77 ms, 26026 vertices; datos_mod13 (interior y pilotos) 19,16 ms, 26762 (+0,39 ms). Con el salto
+  (PRUEBA_BOOST=3): 18,53 -> 18,54 ms (las llamas solo se dibujan en vuelo; la media del recorrido casi no cambia).
+- Pendiente (necesita codigo en demo/main.c, no escrito): el encendido escalonado de las celdas del freno (del centro
+  hacia fuera, 30 ms por celda). Propuesta: en kit_paso, bloque KIT_DELOREAN, guardar el instante en que se pisa el
+  freno y poner kit.can[k] = 255 cuando han pasado 30 k ms (k = 0..5, una por columna, de dentro hacia fuera), 0 al
+  soltar; en los datos, las celdas pasan de G_FRENO a esos canales. Calculo unos 70-90 B de .text (quedan unos 64 B
+  antes del salto de 8K). Canales libres para el DeLorean: 0..31 (el escaner del Firebird; el DeLorean no lleva) y
+  53..63.
+- Interior: la Y del condensador esta siempre encendida con un chisporroteo (canal 96, cambia cada 0,28 s): el
+  parpadeo lento pedido tambien necesitaria un canal nuevo en main.c.
+
+## Ronda 10 (chapa de planos, gris metalizado, cero huecos)
+
+- Normal 299296 B, 802 mallas, 7870 vertices, texturas 63616 B; ligero 311680 B, 857 mallas, 7405 vertices,
+  texturas 84096 B.
+- Huecos: 0 de 32 vistas en el normal y en el ligero (antes 19 y 17). Calandra y faros 98,1 % / 97,6 %.
+- Color: 0x676D73 (gris metalizado oscuro de los Ferrari), REFLEJO_SUELO 12, REFLEJO_GANA 0,75. RGB medio del
+  costado en la seleccion de Flycast: antes (datos_mod11, plata) 145 152 156; ahora 97 101 104; F430 en ese gris,
+  96 96 96. Capo, por el reflejo del cielo: 151 157 158 -> 143 144 145.
+- La ajustada al STL (rondas 8 y 9) queda tras --ajustada, sin entregar; la curvatura analitica sobre los planos,
+  cancelada por el usuario.
+
+## Ronda 9 (tono, faros, siluetas)
+
+- Normal 375904 B, 976 mallas, 10478 vertices, texturas 63616 B; ligero 332256 B, 953 mallas, 8005 vertices,
+  texturas 84096 B (dentro del presupuesto: menos de 1000 / 8000).
+- Tono: ACLARA 0, REFLEJO_GANA 1,0, REFLEJO_SUELO 34. En vuelo, de lado, la sombra sigue saliendo del codigo
+  (luz_aplica / coche_color con CARRO_BRILLO y cex_lv); main.c sin tocar.
+- Calandra y faros visibles (`delorean_huecos.py --calandra`): normal 98,1 % de frente, 96,1 / 96,4 % en 3/4;
+  ligero 97,7 / 95,9 / 95,8 % (antes 59,8 / 60 %).
+- IoU de la chapa contra el STL (pieza 0, sin ruedas), normal / ligero, antes (ronda 8) -> ahora: perfil
+  0,875 / 0,870 -> 0,938 / 0,933; planta 0,958 / 0,951 -> 0,960 / 0,957; frente 0,921 / 0,940 -> 0,932 / 0,942.
+  No llega al 0,97 pedido en perfil y planta.
+- Huecos (32 vistas): normal 10, ligero 20 con agujeros pequenos (el mayor 30 cm2; la mayoria de 2 a 7 cm2), en la
+  junta de la luna con el techo y en el contrafuerte. No esta a cero.
+- No hecho: equipo de la cubierta rediezmado por componente, frente horneado, tapa de gasolina, lamas de las
+  ventanillas traseras, retrovisores del STL, hombro del neumatico.
+
+## Ronda 7 (la tecnica de los Ferrari)
+
+- Normales suavizadas con bisel en el hombro y abombado leve, oclusion horneada, calandra, faros, ruedas, cristales con
+  reflejo, equipo por colores (docs/DELOREAN.md). Normal 869 mallas, 7676 vertices, 73 KB de texturas; ligero 907
+  mallas, 6982 vertices, 93 KB.
+- El reflejo es ya el del F430 de verdad (COCHE05.DAT); en la ronda 6 se leyo el COCHE13.DAT, el Dino 246.
+- Pendiente: en vuelo, de lado y desde abajo, la chapa sigue algo oscura con el mapa de la etapa.
+
+## Ronda 6 (carroceria de planos, gris de los Ferrari)
+
+- Carroceria rehecha de planos rectos (docs/DELOREAN.md); del STL solo el equipo de la pelicula. Normal 339488 B,
+  988 mallas, 7985 vertices; ligero 316704 B, 925 mallas, 6993 vertices; texturas 90 / 92 KB.
+- Flycast (binario de entrega, por el menu real): 463K libres al arrancar, 790K al empezar la carrera, VOZ 35, sin
+  "Out of memory"; Salon, seleccion, PALM de dia, LASV de noche frenando y vuelo de lado vistos.
+- No casa con las fotos: el equipo de la cubierta sigue siendo el del STL simplificado; sin grano cepillado; las
+  rejillas de lamas del cristal trasero no estan (las tapa el equipo); los intermitentes de los paragolpes, el
+  rotulo DELOREAN del paragolpes trasero y las manetas no estan; en vuelo, visto de lado y desde abajo, el gris sale
+  oscuro (refleja el suelo del mapa, como un Ferrari gris).
 
 ## Ronda 5 (exterior, brillo, sonido, musica, vuelo pilotable)
 

@@ -15,7 +15,9 @@ from stl_interior import CAM_BYTES
 # El ojo de la vista interior (m, marco del coche): la cabeza de un conductor sentado (ronda 4: a medio camino entre el
 # de la ronda 1, -0,34 / 0,88 / 0,17, demasiado cerca, y el de la 3, 0,58, demasiado atras). El parte de arriba del aro
 # y del cuadro quedan en el tercio de abajo, el marco del parabrisas arriba y el montante izquierdo a un lado.
-OJO = (-.34, .87, .33)
+# (ronda 12, pedido: "acerca la cámara más al parabrisas") 12 cm más adelante: z 0,21 (sin llegar al 0,17 de la ronda 1,
+# demasiado cerca); se siguen viendo el borde de arriba del cuadro, los circuitos temporales y la parte de arriba del aro.
+OJO = (-.34, .87, .21)
 
 
 def ajustar(origen, destino):

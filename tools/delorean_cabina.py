@@ -89,7 +89,7 @@ def instruments(model):
     return model.textura('instrumentos',256,256,(255<<16)|0x101,0,data)
 
 
-def build(model,pivots,ratio):
+def build(model,pivots,ratio,luz=None):
     atlas=instruments(model)
     def quad(points,color,piece=CABIN,rect=None):
         uv=None
@@ -240,7 +240,7 @@ def build(model,pivots,ratio):
     negro=0xff1b1c1c
     cristal=[]
     for z,x,y in luna:
-        cristal+= [(-x+.03,y-.012,-z+.004),(x-.03,y-.012,-z+.004)]
+        cristal+= [(-x,y-.012,-z+.004),(x,y-.012,-z+.004)]   # (ronda 12: hasta el montante, sin rendija)
     alfa=[0x30,0x30,0x26,0x26,0x1e,0x1e,0x18,0x18]
     model.malla(2,-1,np.array(cristal),[(a<<24)|0x8a9690 for a in alfa],pieza=CABIN)
     for sign in (-1,1):
@@ -250,7 +250,7 @@ def build(model,pivots,ratio):
         tira=[v for par in zip(fuera,dentro) for v in par]
         model.malla(0,-1,np.array(tira),negro,pieza=CABIN)
         # Marco de la puerta de ala de gaviota: borde superior (riel del techo), alfeizar y la ventanilla practicable.
-        sec=[(-.627,.789,.806),(-.30,.790,.963),(-.08,.790,1.048),(.47,.790,1.065),(.623,.795,1.005)]
+        sec=[(-.74,.794,.806),(-.40,.790,.935),(-.08,.790,1.075),(.47,.790,1.090),(.623,.795,1.025)]   # (ronda 6: la ventanilla de delorean_exterior.side_glass)
         px=lambda z,y,d=0.0: (sign*(.801-.81*(y-.79)-.02-d),y,z)
         riel=[v for z,b0,t0 in sec for v in (px(z,t0),px(z,t0-.045,.03))]
         model.malla(0,-1,np.array(riel),negro,pieza=CABIN)
@@ -260,17 +260,28 @@ def build(model,pivots,ratio):
         corredera=[px(-.36,.80),px(-.12,.889),px(.13,.913),px(.335,.912),px(.40,.893),px(.47,.80)]
         tira=[v for q in corredera for v in (q,(q[0],q[1]+.012,q[2]))]
         model.malla(0,-1,np.array(tira),0xff3a3c3c,pieza=CABIN)    # el marco de la ventanilla pequena
-        lateral=[v for z,b0,t0 in sec for v in (px(z,b0+.02,-.01),px(z,t0-.04,-.01))]
+        lateral=[v for z,b0,t0 in sec for v in (px(z,b0-.005,-.01),px(z,t0+.005,-.01))]   # (ronda 12: de marco a marco, sin rendijas)
         model.malla(2,-1,np.array(lateral),0x1e8a9690,pieza=CABIN)  # el cristal lateral, apenas tintado
+        # (ronda 12, pedido: "parece que las puertas estén abiertas") la cabina cerrada: el panel de la puerta del suelo
+        # al alféizar, de la mampara del salpicadero hasta detrás del asiento, y el marco entre el montante A y la
+        # ventanilla (por ahí se veía la carretera). Delante, el panel llega hasta las esquinas del salpicadero.
+        native._cuad(model,0,-1,[(sign*.735,.80,-.90),(sign*.735,.80,.70),(sign*.685,.19,.70),(sign*.685,.19,-.90)],0xff3a3b39,
+                     pieza=CABIN)
+        marco=[v for z,x,y in luna for v in ((sign*x,y-.012,-z),px(-z,y))]
+        model.malla(0,-1,np.array(marco),negro,pieza=CABIN)
+        # Y el montante por fuera, en el plano de la luna, 14 cm más allá del borde del cristal (entre cristal y montante
+        # se colaba la vista de fuera).
+        ala=[v for z,x,y in luna for v in ((sign*(x-.005),y-.012,-z+.002),(sign*(x+.14),y-.012,-z+.002))]
+        model.malla(0,-1,np.array(ala),negro,pieza=CABIN)
     # Marco superior y techo (forro gris), parasoles y retrovisor; el borde inferior de la luna sobre el salpicadero.
-    quad([(-.52,1.05,-.235),(.52,1.05,-.235),(.51,1.03,-.25),(-.51,1.03,-.25)],negro)
-    quad([(-.55,1.075,.70),(.55,1.075,.70),(.55,1.072,-.24),(-.55,1.072,-.24)],0xff3c3d3b)
+    quad([(-.72,1.078,-.235),(.72,1.078,-.235),(.51,1.03,-.25),(-.51,1.03,-.25)],negro)   # (ronda 12: hasta el forro)
+    quad([(-.72,1.075,.70),(.72,1.075,.70),(.72,1.072,-.36),(-.72,1.072,-.36)],0xff3c3d3b)   # (ronda 12: hasta el riel; solo vista 1)
     for x0,x1 in ((-.52,-.12),(.12,.52)):
         quad([(x0,1.064,-.08),(x1,1.064,-.08),(x1,1.058,-.23),(x0,1.058,-.23)],0xff4a4a46)   # (plegados)
     housing(-.08,.08,.99,1.022,-.300,.02,0xff1e1f1f,tilt=.008)
     quad([(-.074,1.018,-.2995),(.074,1.018,-.2995),(.074,.994,-.2995),(-.074,.994,-.2995)],0xff5d6670)
     housing(-.01,.01,1.02,1.05,-.29,.01,negro,tilt=0)
-    quad([(-.725,.80,-.835),(.725,.80,-.835),(.71,.722,-.79),(-.71,.722,-.79)],negro)
+    quad([(-.725,.816,-.80),(.725,.816,-.80),(.71,.722,-.70),(-.71,.722,-.70)],negro)   # (ronda 6: hasta la base de la luna nueva)
     for x,col in ((-.037,0xff37986c),(.010,0xffb8372c),(.036,0xffbd3c31)):
         housing(x-.006,x+.006,-.002,.016,.026,.008,col,tilt=.002,piece=WHEEL)
 
@@ -282,4 +293,53 @@ def build(model,pivots,ratio):
         quad(HUB+np.array([(sign*.051,.010,0),(sign*.158,.030,-.006),
                            (sign*.158,.009,0),(sign*.049,-.021,.005)]),
              0xff464845,0)
-    housing(-.66,.65,.502,.698,-.588,.14,0xff515250,piece=0)
+    housing(-.66,.65,.502,.698,-.588,.14,0xff6a6b68,piece=0)   # (ronda 12: más claro, de 0x51 a 0x6A)
+    habitaculo_fuera(model,ratio,luz,quad,housing,tube)
+
+
+def habitaculo_fuera(model,ratio,luz,quad,housing,tube):
+    """(ronda 11, pedido del usuario: "falta todo el interior del coche") lo que se ve por los cristales desde fuera, en
+    la pieza 0 (la vista 1 no la dibuja: allí va la cabina, pieza 13): cuadro con visera, consola de los circuitos
+    temporales (la textura de la vista 1), túnel, paneles de las puertas, la caja del condensador tras los asientos con
+    su Y luminosa, mazos de cables y pilotos. Los asientos son los del STL (conv_delorean). En el ligero, menos."""
+    import delorean_luces as luces
+    normal=ratio==1
+    housing(-.586,-.115,.700,.762,-.541,.10,0xff4a4b49,tilt=.03,piece=0)              # visera del cuadro
+    housing(-.586,-.115,.557,.700,-.541,.02,0xff454644,(0,0,295,99),piece=0)         # el cuadro
+    housing(-.139,.183,.487,.660,-.480,.123,0xff696962,(0,152,295,315),.043,piece=0) # circuitos temporales
+    housing(-.09,.09,.205,.36,-.10,.78,0xff545552,tilt=0,piece=0)                     # túnel
+    if normal:
+        housing(-.076,.103,.288,.344,.22,.20,0xff555750,tilt=0,piece=0)              # caja del mando
+        for sg in (-1,1):                                                           # paneles de las puertas
+            quad([(sg*.70,.74,-.62),(sg*.70,.74,.45),(sg*.70,.26,.45),(sg*.70,.26,-.62)],0xff5a5b58,0)
+            quad([(sg*.695,.56,-.55),(sg*.695,.56,.35),(sg*.695,.52,.35),(sg*.695,.52,-.55)],0xff2a2b2a,0)   # el reposabrazos
+    # La caja del condensador entre los asientos, detrás (cara hacia delante), y su Y luminosa.
+    housing(-.135,.135,.46,.82,.66,.05,0xff686a66,tilt=0,piece=0)
+    quad([(-.12,.805,.6595),(.12,.805,.6595),(.12,.475,.6595),(-.12,.475,.6595)],0xff1d1f1e,0)
+    if luz is not None:
+        c=(0,.64,.655)
+        for x,y in ((-.075,.775),(.075,.775),(0,.50)):
+            d=np.array([x-c[0],y-c[1]]); d/=np.linalg.norm(d); n=np.array([-d[1],d[0]])*.011
+            q=[(c[0]+n[0],c[1]+n[1],c[2]),(x+n[0],y+n[1],c[2]),(c[0]-n[0],c[1]-n[1],c[2]),(x-n[0],y-n[1],c[2])]
+            luces.aditiva(model,luz,q,0xfff0fff8,canal=255,ganancia=[200]*4)                   # siempre
+            luces.aditiva(model,luz,q,0xff90b8ff,canal=96,ganancia=[120]*4)                    # su chisporroteo
+            n2=n*2.6
+            halo=[(c[0]+n2[0],c[1]+n2[1],c[2]-.002),(x+n2[0],y+n2[1],c[2]-.002),(c[0]-n2[0],c[1]-n2[1],c[2]-.002),(x-n2[0],y-n2[1],c[2]-.002)]
+            luces.aditiva(model,luz,halo,0xff4a70a8,grupo=native.G_NOCHE)                      # de noche, más
+        # De noche, los circuitos temporales algo más vivos.
+        luces.aditiva(model,luz,[(-.13,.655,-.474),(.175,.655,-.474),(-.13,.49,-.482),(.175,.49,-.482)],0xff5a3420,
+                      grupo=native.G_NOCHE)
+    # Pilotos de la consola (parpadeo del KIT 96..103, siempre en marcha).
+    for j,color in enumerate((0xffff4a30,0xff5cf070,0xffffb040,0xff5cf070,0xffff4a30,0xff8fdcff)[:6 if normal else 3]):
+        x=-.10+.04*j
+        lamp=[(x,.47,-.474),(x+.02,.47,-.474),(x+.02,.458,-.470),(x,.458,-.470)]
+        native._cuad(model,0,-1,lamp,0xff2a2522,pieza=0,kit=([97+j]*4,[255]*4,color,0xff2a2522))
+    # Mazos de cables: por el túnel, tras los asientos hasta la caja y bajo el salpicadero. Colores sobrios.
+    rutas=[[(-.05,.365,-.45),(-.05,.37,0.0),(-.06,.40,.45),(-.10,.55,.64)],
+           [(.05,.365,-.45),(.05,.37,0.0),(.06,.40,.45),(.10,.55,.64)]]
+    if normal:
+        rutas+=[[(-.60,.47,-.53),(-.30,.47,-.50),(-.10,.42,-.47)],[(.62,.47,-.53),(.35,.47,-.50),(.17,.43,-.47)],
+                [(-.45,.30,.62),(-.25,.34,.64),(-.14,.50,.66)],[(.45,.30,.62),(.25,.34,.64),(.14,.50,.66)]]
+    for k,r in enumerate(rutas if normal else []):   # (en el ligero, sin mazos: no caben en los 8000 vértices)
+        for j,col in enumerate((0xff6a2c26,0xff2e4560,0xff4f4f35)[:3 if normal else 1]):
+            tube([(x+.009*j,y,z) for x,y,z in r],.006,col,piece=0,count=4 if normal else 3)
