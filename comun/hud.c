@@ -444,6 +444,8 @@ int hudd_sube(hud_dat_t *h, int t0, int nt)
     if (!h) return -1;
     if (nt < 0) nt = h->n_tex - t0;
     fin = t0 + nt; if (fin > (int)h->n_tex) fin = h->n_tex;
+    if (fin <= t0) return 0;
+    uint8_t nueva[fin - t0]; memset(nueva, 0, sizeof nueva);
     for (i = t0; i < fin; i++) if (h->usada[i] && !h->vtex[i]) {
         if (h->tex[i].off < lo) lo = h->tex[i].off;
         if (h->tex[i].off + h->tex[i].tam > hi) hi = h->tex[i].off + h->tex[i].tam;
@@ -455,24 +457,30 @@ int hudd_sube(hud_dat_t *h, int t0, int nt)
         for (i = t0; i < fin; i++) if (h->usada[i] && !h->vtex[i]) v += (tam_vram(h, i) + 4 + 31) & ~31u;
         if (v > pvr_mem_available()) return -2;
     }
+    /* (Rev 2.15.33) la VRAM de todas, antes de leer nada: con la VRAM libre partida en huecos la suma cabia, se leian
+       del GD todos los sectores (1,1 MB la lista 2 de la musica) y la reserva fallaba a medias, cuadro tras cuadro */
+    for (i = t0; i < fin; i++) if (h->usada[i] && !h->vtex[i]) nueva[i - t0] = 1;
+    for (i = t0; i < fin; i++) {
+        if (!nueva[i - t0]) continue;
+#ifdef DIAG_PVRMEM
+        { extern const void *pvrmem_dueno; pvrmem_dueno = h; h->vtex[i] = pvr_mem_malloc(tam_vram(h, i)); pvrmem_dueno = NULL; }
+#else
+        h->vtex[i] = pvr_mem_malloc(tam_vram(h, i));
+#endif
+        if (!h->vtex[i]) { hudd_baja(h, t0, nt); return -2; }
+    }
     if (h->meta && !h->tx) {                                /* del GD: los sectores que cubren esas texturas */
         s0 = lo / 2048; ns = (hi + 2047) / 2048 - s0;
         if ((pres && !pres_ocupado && ns * 2048 <= pres_tam) || ns * 2048 <= HUDD_TROZO + 2048 + 32 || cabe_seguido(ns * 2048)) {
-            if (!(b = toma(ns * 2048))) return -3;
-            if (lee_sect(h->lba + s0, ns, b)) { deja(b); return -4; }
+            if (!(b = toma(ns * 2048))) { hudd_baja(h, t0, nt); return -3; }
+            if (lee_sect(h->lba + s0, ns, b)) { deja(b); hudd_baja(h, t0, nt); return -4; }
         } else {                                            /* (c2c8) mas de 10 KB sin el prestado: por trozos */
-            if (!(b = toma(HUDD_TROZO + 2048 + 32))) return -3;
+            if (!(b = toma(HUDD_TROZO + 2048 + 32))) { hudd_baja(h, t0, nt); return -3; }
             trozos = 1; dbglog(DBG_INFO, "HUD: texturas %d..%d del GD por trozos (%uK seguidos sin bufer)\n", t0, fin - 1, (unsigned)(ns * 2));
         }
     }
     for (i = t0; i < fin; i++) {
-        if (!h->usada[i] || h->vtex[i]) continue;
-#ifdef DIAG_PVRMEM
-        { extern const void *pvrmem_dueno; pvrmem_dueno = h; h->vtex[i] = pvr_mem_malloc(tam_vram(h, i)); pvrmem_dueno = NULL; }
-        if (!h->vtex[i]) { deja(b); hudd_baja(h, t0, nt); return -2; }
-#else
-        if (!(h->vtex[i] = pvr_mem_malloc(tam_vram(h, i)))) { deja(b); hudd_baja(h, t0, nt); return -2; }
-#endif
+        if (!nueva[i - t0]) continue;
         if (trozos) {
             int r = sube_trozos(h, i, b, h->vtex[i]);
             if (r < 0) { deja(b); hudd_baja(h, t0, nt); return r; }

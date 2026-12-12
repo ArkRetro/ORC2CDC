@@ -25,10 +25,11 @@ import ecto1_piezas as ep
 MAX_TIRA = 256
 KIT_ECTO = 128                      # demo/main.c: la caza (comun/ecto.c)
 MIN_CAMARAS = 8
+CAPO_AJUSTADO = True                # el capo, con la normal de una superficie lisa ajustada (False: la del campo de toda la pintura)
 E = ep.ESCALA
 BLANCO = 0xfff4f4f0                 # la pintura (ranura 0 de CEX2, los 8 colores de los dos juegos)
 ROJO = 0xffc8101c                   # aletas y molduras
-CROMO_FIJO = 0xff3a3c40             # el cromo: tipo 2 sin ranura, casi todo reflejo
+CROMO_FIJO = 0xff6c7076             # el cromo: tipo 2 sin ranura, casi todo reflejo
 CROMO_ESP = 0xfff0f0f0
 ROJO_ESP = 0xff909090
 # triangulos de la mitad simetrica (pintura, rojo, cromo, lentes) y de las piezas sueltas (S): normal y ligero
@@ -129,7 +130,7 @@ def _reducida(nombre, clase, V, F, Fv, objetivo, plano_x, dice):
     # la pintura, con un radio mayor (7 cm): el reflejo corre liso por los paneles (con 3 cm salia arrugado)
     N = ep.normales_transferidas(P, N0, origen, radio=.07 if clase == 'P' else .03)
     dice('  %-16s %-4s vistos %5d de %5d -> %4d (objetivo %d)' % (nombre, clase if isinstance(clase, str) else 'col', len(Fv), len(F), len(Fr), objetivo))
-    return (nombre, clase, P, N, Fn), (Vr, Fr)
+    return (nombre, clase, P, N, Fn), (Vr, Fr), origen
 
 
 def carroceria(carpeta, ligero, dice=print):
@@ -167,19 +168,21 @@ def carroceria(carpeta, ligero, dice=print):
         grupo = clase if lado is not None else 'S'
         pesos[grupo] = pesos.get(grupo, 0.0) + s
         datos.append((nombre, clase, lado, grupo, s, V, F, Fv))
-    mitad, sueltas, todo = [], [], []
+    mitad, sueltas, todo, origenes = [], [], [], []
     for nombre, clase, lado, grupo, s, V, F, Fv in datos:
         objetivo = max(6, int(round(PRESUPUESTO[grupo][ligero] * s / pesos[grupo])))
-        r, vf = _reducida(nombre, clase, V, F, Fv, objetivo, lado == 'M', dice)
+        r, vf, org = _reducida(nombre, clase, V, F, Fv, objetivo, lado == 'M', dice)
+        if clase == 'P' and lado is not None:
+            origenes.append(org)
         (mitad if lado is not None else sueltas).append(r)
         todo.append(vf)
         if lado is not None:
             todo.append(ep.espejo_x(*vf))
-    _suelda_pintura(mitad)
+    _suelda_pintura(mitad, origenes)
     return mitad, sueltas, native.junta(todo), tapas
 
 
-def _suelda_pintura(piezas, radio=.012, angulo=45.0, vueltas=4):
+def _suelda_pintura(piezas, origenes=(), radio=.012, angulo=45.0, vueltas=8):
     """(ronda 2: "el capo parece abollado") las piezas de pintura se reducen por separado y cada una calcula sus
     normales sola: en la junta de dos piezas contiguas (capo y aletas, techo y montantes) los vertices casi iguales
     llevaban normales distintas y el reflejo se partia a facetas. Aqui se sueldan: los vertices de pintura a menos de
@@ -198,6 +201,14 @@ def _suelda_pintura(piezas, radio=.012, angulo=45.0, vueltas=4):
         g = [j for j in g if N[j] @ N[i] >= cu]
         Pn[i] = P[g].mean(0); n = N[g].sum(0); Nn[i] = n / max(np.linalg.norm(n), 1e-9)
     P, N = Pn, Nn
+    # (ronda 3: "los elementos del chasis parecen poco integrados") cada pieza transferia las normales solo de SU malla
+    # del kit: a los dos lados de una junta (capo y aletas, aletas y puertas, techo y montantes, porton y aletas de
+    # detras) salian normales distintas y cada pieza reflejaba con su tono. Ahora toda la pintura las toma del mismo
+    # campo: las muestras de TODAS las piezas de pintura del kit (las dos mitades), a 10 cm y a menos de 50 grados.
+    if origenes:
+        Po = np.concatenate([o[0] for o in origenes]); No = np.concatenate([o[1] for o in origenes]); Wo = np.concatenate([o[2] for o in origenes])
+        esp = [-1.0, 1.0, 1.0]
+        N = ep.normales_transferidas(P, N, (np.vstack((Po, Po * esp)), np.vstack((No, No * esp)), np.concatenate((Wo, Wo))), radio=.10, angulo=50.0)
     # vecinos por arista dentro de cada pieza, mas los soldados
     vec = [set(g) for g in cKDTree(P).query_ball_point(P, 1e-4)]
     for k, a in zip(idx, cortes):
@@ -213,17 +224,27 @@ def _suelda_pintura(piezas, radio=.012, angulo=45.0, vueltas=4):
     # el capo: lo que mira arriba lleva la normal de una superficie lisa ajustada a sus vertices (cuadratica en x y z):
     # un degradado continuo, sin facetas (como el capo_liso del DeLorean)
     for k, a_, b_ in zip(idx, cortes, cortes[1:]):
-        if piezas[k][0] != 'hood':
+        if piezas[k][0] != 'hood' or not CAPO_AJUSTADO:
             continue
-        sel = np.arange(a_, b_)[N[a_:b_, 1] > .80]
-        if len(sel) < 12:
+        aj = np.arange(a_, b_)[N[a_:b_, 1] > .80]
+        if len(aj) < 12:
             continue
-        x, y, z = P[sel].T
-        A = np.column_stack((np.ones(len(sel)), x * x, z, z * z, x * x * z))        # (simetrica en x)
+        x, y, z = P[aj].T
+        A = np.column_stack((np.ones(len(aj)), x * x, z, z * z, x * x * z))         # (simetrica en x)
         c, *_ = np.linalg.lstsq(A, y, rcond=None)
+        # (ronda 3) la llevan TODOS los vertices del capo que miran arriba (antes solo los de normal casi vertical: el
+        # nervio central y el borde de delante quedaban con la suya y el reflejo salia a dientes y a planos sueltos)
+        sel = np.arange(a_, b_)[N[a_:b_, 1] > .35]
+        x, y, z = P[sel].T
         gx = 2 * c[1] * x + 2 * c[4] * x * z; gz = c[2] + 2 * c[3] * z + c[4] * x * x
-        n = np.column_stack((-gx, np.ones(len(sel)), -gz)); n /= np.linalg.norm(n, axis=1, keepdims=True)
-        N[sel] = n
+        n = np.column_stack((-gx, np.ones(len(sel)), -gz)); N[sel] = n / np.linalg.norm(n, axis=1, keepdims=True)
+    # y al final los vertices del mismo sitio (los de una junta) llevan la misma normal
+    Nn = N.copy()
+    for i, g in enumerate(cKDTree(P).query_ball_point(P, 1e-4)):
+        if len(g) > 1:
+            g = [j for j in g if N[j] @ N[i] >= cu]
+            n = N[g].sum(0); Nn[i] = n / max(np.linalg.norm(n), 1e-9)
+    N = Nn
     en0 = np.abs(P[:, 0]) < 1e-6
     N[en0, 0] = 0.0; N[en0] /= np.maximum(np.linalg.norm(N[en0], axis=1, keepdims=True), 1e-9)
     for k, a, b_ in zip(idx, cortes, cortes[1:]):
@@ -316,7 +337,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     carroceria_d.REFLEJO_VARIANTE = 'nitido'
     env, _, nitido = carroceria_d.mapa_ferrari(model, ferrari)
     tex_cristal = carroceria_d.mapa_cristal(model, nitido)
-    luz = delorean_luces.textura(model)
+    luz = ex.textura_halo(model)                               # (ronda 3) todas las luces aditivas, con el disco difuminado
     mitad, sueltas, (bv, bf), tapas = carroceria(carpeta, ligero, dice)
     piv_puerta = bisagra() if caza else None
     emite(model, mitad, env, (1.0, -1.0), piv_puerta)

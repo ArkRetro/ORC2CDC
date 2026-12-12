@@ -14439,9 +14439,7 @@ static void ecto_carrera(int boton)
         dbglog(DBG_INFO, "ECTO: caza %d, plaza %d (modelo %d) a %.1f m, x %.1f (el jugador %.1f)\n", ecto.cazas + 1, ecto.objetivo,
                trc[traf[ecto.objetivo].modelo].modelo, (double)ecto_ds0, (double)ecto_x0, (double)yo.x);
     }
-#ifdef PRUEBA_ECTO
-    else if (boton && ecto_listo(&ecto)) dbglog(DBG_INFO, "ECTO: sin objetivo\n");
-#endif
+    else if (boton && ecto_listo(&ecto)) dbglog(DBG_INFO, "ECTO: claxon sin objetivo a tiro\n");
     if (ecto.objetivo >= 0 && ((ecto.fase >= 1 && ecto.fase <= 3) || ecto.cazado)) {
         trafico_t *t = traf + ecto.objetivo;
         if (t->carril < 0 || t->c5c1 || t->b6c) { ecto_pierde(&ecto); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2); dbglog(DBG_INFO, "ECTO: objetivo perdido\n"); }

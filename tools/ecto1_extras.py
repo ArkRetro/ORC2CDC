@@ -163,6 +163,24 @@ def textura_faro(model):
 FAROS = [(.656, 166.4), (.868, 166.4)]          # x (m) y z del kit de los dos faros de cada lado
 Z_FARO = 978.6                                  # y del kit de la lente
 R_FARO = 5.9 * E
+UVQ = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)      # un quad con la textura entera (orden de contorno)
+
+
+def textura_halo(model, n=32):
+    """(ronda 3) la luz aditiva radial de todas las luces del coche: disco blanco con caida suave hasta negro en el
+    borde (aditiva: el negro no suma), n x n en RGB565. Ningun quad de luz va ya con la textura lisa: sin ella salian
+    rectangulos de color alrededor de los pilotos y de las barras"""
+    y, x = (np.mgrid[:n, :n] + .5) / n * 2 - 1
+    r = np.clip(np.hypot(x, y) / (1 - 1.5 / n), 0, 1)
+    v = (1 - r) ** 2 * (1 + 1.2 * np.exp(-(r / .28) ** 2))
+    a = np.zeros((n, n, 4), np.uint8); a[..., :3] = np.clip(np.rint(255 * v), 0, 255)[..., None]; a[..., 3] = 255
+    return model.textura_rgba('halo radial', a, 2, 1, 0x400)
+
+
+def _halo(model, luz, c, eu, ev, color, **kw):
+    """un disco de luz centrado en c, con los semiejes eu y ev (vectores)"""
+    c, eu, ev = (np.asarray(v, float) for v in (c, eu, ev))
+    native._cuad(model, 2, luz, [c - eu + ev, c + eu + ev, c + eu - ev, c - eu - ev], color, UVQ, **kw)
 
 
 def faros(model, tex, luz, lados=8):
@@ -176,17 +194,12 @@ def faros(model, tex, luz, lados=8):
                 P += [c, c + (R_FARO * np.cos(a), R_FARO * np.sin(a), 0)]
                 uv += [(.5, .5), (.5 + .47 * np.cos(a), .5 - .47 * np.sin(a))]
             model.malla(0, tex, P, 0xffffffff, uv=np.array(uv))
-            q = [c + (-1.5 * R_FARO, 1.5 * R_FARO, -.012), c + (1.5 * R_FARO, 1.5 * R_FARO, -.012),
-                 c + (1.5 * R_FARO, -1.5 * R_FARO, -.012), c + (-1.5 * R_FARO, -1.5 * R_FARO, -.012)]
-            P = []
-            for a in ang:
-                P += [c + (0, 0, -.012), c + (1.25 * R_FARO * np.cos(a), 1.25 * R_FARO * np.sin(a), -.012)]
-            model.malla(2, luz, P, 0xfffff4d8, np.zeros((len(P), 2)), grupo=native.G_FARO)
+            _halo(model, luz, c + (0, 0, -.012), (1.9 * R_FARO, 0, 0), (0, 1.9 * R_FARO, 0), 0xfffff4d8, grupo=native.G_FARO)
         # la luz de posicion / intermitente del paragolpes: lente ambar y, de noche, encendida (grupo 8)
         x0, x1, y0, y1, z = s * xk(9897.6), s * xk(9908.0), yk(140.6), yk(148.2), zk(979.0)
         q = [(x0, y1, z), (x1, y1, z), (x1, y0, z), (x0, y0, z)]
         native._cuad(model, 0, -1, q, 0xffc8842a)
-        native._cuad(model, 2, luz, [(a, b, c - .006) for a, b, c in q], 0xffb86810, np.zeros((4, 2)), grupo=native.G_NOCHE_SIEMPRE)
+        _halo(model, luz, ((x0 + x1) / 2, (y0 + y1) / 2, z - .006), (abs(x1 - x0) * .85, 0, 0), (0, (y1 - y0) * 1.1, 0), 0xffd87818, grupo=native.G_NOCHE_SIEMPRE)
 
 
 def pilotos(model, luz):
@@ -197,19 +210,18 @@ def pilotos(model, luz):
             xa, xb = s * xk(x0), s * xk(x1)
             ya, yb = yk(z0), yk(z1)
             z = zk(y) + .006
-            q = [(xa, yb, z), (xb, yb, z), (xb, ya, z), (xa, ya, z)]
-            native._cuad(model, 2, luz, q, 0xff600806, np.zeros((4, 2)), grupo=native.G_NOCHE)
-            native._cuad(model, 2, luz, q, 0xffff1c10, np.zeros((4, 2)), grupo=native.G_FRENO)
+            cx, cy = (xa + xb) / 2, (ya + yb) / 2
+            w, h = abs(xb - xa) / 2, (yb - ya) / 2
+            # dentro de la lente, con su forma (el disco cae a negro en el borde de la lente): posicion y freno
+            _halo(model, luz, (cx, cy, z), (w * 1.25, 0, 0), (0, h * 1.25, 0), 0xff780a08, grupo=native.G_NOCHE)
+            _halo(model, luz, (cx, cy, z), (w * 1.35, 0, 0), (0, h * 1.35, 0), 0xffff2414, grupo=native.G_FRENO)
+            # y el resplandor difuminado del freno, contenido y centrado en la lente
+            r = max(w, h) * 1.9
+            _halo(model, luz, (cx, cy, z + .004), (r, 0, 0), (0, r, 0), 0xff90100c, grupo=native.G_FRENO)
             if lateral:                                         # las balas, tambien de lado (por fuera de la aleta)
                 xo = min(xa, xb) - .006 if s < 0 else max(xa, xb) + .006
-                q = [(xo, yb, z), (xo, yb, z - .16), (xo, ya, z - .16), (xo, ya, z)]
-                native._cuad(model, 2, luz, q, 0xff500604, np.zeros((4, 2)), grupo=native.G_NOCHE)
-                native._cuad(model, 2, luz, q, 0xffe01408, np.zeros((4, 2)), grupo=native.G_FRENO)
-            # el resplandor del freno alrededor
-            cx, cy = (xa + xb) / 2, (ya + yb) / 2
-            w, h = abs(xb - xa) * 1.1, (yb - ya) * 1.3
-            q = [(cx - w, cy + h, z + .004), (cx + w, cy + h, z + .004), (cx + w, cy - h, z + .004), (cx - w, cy - h, z + .004)]
-            native._cuad(model, 2, luz, q, 0xff58080a, np.zeros((4, 2)), grupo=native.G_FRENO)
+                _halo(model, luz, (xo, cy, z - .08), (0, 0, .11), (0, h * 1.3, 0), 0xff600806, grupo=native.G_NOCHE)
+                _halo(model, luz, (xo, cy, z - .08), (0, 0, .15), (0, h * 1.9, 0), 0xffe01408, grupo=native.G_FRENO)
 
 
 # ------------------------------------------------------------------ luces del techo (KIT1)
@@ -221,11 +233,11 @@ def _lente(model, luz, x0, x1, y0, y1, z0, z1, canal, halo=True):
     for x in (x0, x1):
         q = [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
         native._cuad(model, 0, -1, q, AZUL_OFF, kit=([canal] * 4, [200] * 4, AZUL_ON, AZUL_OFF))
-    if halo:
-        d = .05
-        for z in (z0 - .004, z1 + .004):
-            q = [(x0 - d, y1 + d, z), (x1 + d, y1 + d, z), (x1 + d, y0 - d * .5, z), (x0 - d, y0 - d * .5, z)]
-            native._cuad(model, 2, luz, q, 0xff000000, np.zeros((4, 2)), kit=([canal] * 4, [255] * 4, HALO_AZUL, 0xff000000))
+    if halo:                                                # el foco: un disco difuminado delante y detras
+        c = ((x0 + x1) / 2, (y0 + y1) / 2)
+        for z in (z0 - .006, z1 + .006):
+            _halo(model, luz, c + (z,), ((x1 - x0) * .62, 0, 0), (0, (y1 - y0) * 1.5, 0), 0xff000000,
+                  kit=([canal] * 4, [255] * 4, HALO_AZUL, 0xff000000))
 
 
 def barras(model, luz, ligero):
@@ -260,10 +272,9 @@ def _tambor(model, luz, cx, cz, y0, y1, r, canal, lados, on, off, halo):
         P += [(cx, y1 + .01, cz), (cx + r * .8 * np.cos(a), y1, cz + r * .8 * np.sin(a))]
     model.malla(0, -1, P, off, kit=([canal] * n, [255] * n, on, off))
     for d in ((1, 0), (0, 1)):                                  # el halo, en cruz
-        w = r * 2.0
-        q = [(cx - w * d[0], y1 + .06, cz - w * d[1]), (cx + w * d[0], y1 + .06, cz + w * d[1]),
-             (cx + w * d[0], y0 - .03, cz + w * d[1]), (cx - w * d[0], y0 - .03, cz - w * d[1])]
-        native._cuad(model, 2, luz, q, 0xff000000, np.zeros((4, 2)), kit=([canal] * 4, [255] * 4, halo, 0xff000000))
+        w = r * 2.4
+        _halo(model, luz, (cx, (y0 + y1) / 2, cz), (w * d[0], 0, w * d[1]), (0, w, 0), 0xff000000,
+              kit=([canal] * 4, [255] * 4, halo, 0xff000000))
 
 
 def balizas(model, luz, lados=6):

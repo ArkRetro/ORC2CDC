@@ -113,6 +113,7 @@ static const uint8_t DESBLOQ_TEMA[N_TEMAS] = { 174, 174, 174, 174, 174, 174, 174
 #define T_SUELTA_COCHE 2                                    /* cuadros sin VRAM hasta soltar el coche 3D */
 #define T_REORDENA 20                                       /* ... y hasta bajar todas las pantallas y subirlas otra vez */
 #define PRECARGA_MARGEN (128 * 1024)                        /* VRAM que se deja libre al precargar */
+#define MUSICA_VRAM_MAX (1700 * 1024)                       /* VRAM del selector de musica: COMUN + MUSICA + la lista mayor */
 #define HOLGURA (256 * 1024)                                /* libre de mas antes de subir sin echar nada */
 #define PISTA_MENU 30                                       /* musica de los menus */
 #define PISTA_AVANCE 33                                     /* avance del tema k: pista 33 + k */
@@ -680,7 +681,15 @@ static int asegura(int mascara)
                 if (cargada[q] && !(mascara & (1 << q)) && (v < 0 || edad[q] < edad[v])) v = q;
             /* con holgura (la VRAM libre puede estar partida: un intento fallido avisa "out of PVR memory") */
             if (pvr_mem_available() >= pan[pidx[p]].vram + (v < 0 ? 16384 : HOLGURA) && !sube_p(p)) break;
-            if (v < 0) { if (!hudd_pendiente() && !sube_p(p)) break; ok = 0; if (!sube_err) sube_err = -2; break; }
+            if (v < 0) {
+                if (!hudd_pendiente() && !sube_p(p)) break;
+                if (!sube_err) sube_err = -2;
+                /* (Rev 2.15.33) con liberaciones pendientes no se suben aun las pantallas menores: ocupaban los huecos
+                   y la grande (MUSICA2 con sus tarjetas de mas: 1152K en bloques de 256K) ya no encontraba sitio
+                   aunque la VRAM libre sumara de sobra; el selector salia sin tarjetas */
+                if (hudd_pendiente()) return 0;
+                ok = 0; break;
+            }
             baja_p(v);
         }
     }
@@ -834,6 +843,13 @@ int menu_inicia(void)
     if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA)       /* (y otro detras: tools/menu_tema.py) */
         TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] != MUSICA_MARCA_EXTRA2 ? 14 : pan[pidx[V_MUS2]]._r[2] != MUSICA_MARCA_EXTRA3 ? 15 : pan[pidx[V_MUS2]]._r[3] == MUSICA_MARCA_EXTRA4 ? 17 : 16;
     dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas\n", TEMAS_LISTA[2]);
+    {   /* la VRAM del selector de musica (COMUN, MUSICA y la lista mayor) frente a la que deja libre el menu con el
+           coche 3D fuera (1824K medidos): tools/pruebas/test_ecto1.py compara MENU.DAT con este limite */
+        uint32_t m = 0;
+        for (i = V_MUS0; i <= V_MUS2; i++) if (pidx[i] >= 0 && pan[pidx[i]].vram > m) m = pan[pidx[i]].vram;
+        if (pidx[V_COMUN] >= 0 && pidx[V_MUSICA] >= 0 && (m += pan[pidx[V_COMUN]].vram + pan[pidx[V_MUSICA]].vram) > MUSICA_VRAM_MAX)
+            dbglog(DBG_ERROR, "menu: el selector de musica pide %uK de VRAM (limite %uK)\n", (unsigned)(m >> 10), (unsigned)(MUSICA_VRAM_MAX >> 10));
+    }
 #ifdef PRUEBA_TAXI_DESBLOQUEO
     prueba_taxi_desbloqueo();
 #endif
