@@ -372,3 +372,39 @@ por detrás.
 - Presupuestos: normal 10464 vertices y 1095 mallas; ligero 7965 vertices y 995 mallas; texturas de 81664 y 89856 B;
   huecos 0/0; cabina con 0 rayos. Arranque con 457K libres y VOCES.DAT con 35 muestras; minimo en carrera 721K;
   0 «Out of memory».
+
+## Rev 2.15.33: resumen de la entrega (solo Flycast)
+
+HEAD de la rama ecto con 03eb184 (2.15.32) de base: 56758bc (selector y luces), 1da4a9f (halos), 86e65fd (chasis),
+53847c0 y 0a29bae (caza), 6b2be90 (capó, reflejo, barras) y el cierre (documentación y LEEME del taxi).
+
+- **Selector de música.** Causa: falta de VRAM en el menú (COMUN + MUSICA + MUSICA2 = 1822,8K frente a 1824K libres),
+  cabecera de MUSICA2 corta (1152K para 1314K reales) y hudd_sube leyendo del GD antes de reservar. Arreglo: textos de
+  las tarjetas 15-17 en un atlas VQ y una tira ARGB4444 (lista 2 en 1708,9K, 115K de margen), cabecera real
+  (`vram_real`), VRAM reservada antes de leer y `asegura` sin subir las pantallas menores con bajas pendientes.
+- **Luces.** Posición y freno dentro de cada lente con su forma, resplandor del freno 1,3 veces la lente, barras del
+  techo con banda aditiva por su eje, halos de focos, rojas y sirena más pequeños.
+- **Chasis.** Cosido de bordes, normales de la referencia unida del kit, cromos con la chapa de debajo, luz igual en
+  las juntas, techo apoyado; capó en rejilla sobre el STL sin reducir y reflejo difuminado en la pintura.
+- **Caza con asiento.** X → puerta → asiento del copiloto fuera con la copiloto → rayo y arrastre → asiento dentro →
+  puerta → acelerón y 10 s de sirena. Objetivo en el marco de la carretera hasta 480 m; el rayo dura 1 s hasta 90 m y
+  hasta 2,5 s a 480 m; objetivo perdido a mitad: sin premio.
+
+Medidas de esta revisión (datos de scratchpad/ecto/datos_mod19, regenerados desde HEAD con md5 idénticos):
+
+| Modelo | Vértices | Mallas | Texturas (B, ficheros, la mayor) | Tira máx. | Huecos | Cabina vista 1 |
+|---|---|---|---|---|---|---|
+| COCHE11.DAT (normal) | 10464 / 10500 | 1095 / 1100 | 81664, 9, 32768 | 256 | 0 de 32 | - |
+| COCHE11L.DAT (ligero) | 7965 / 8000 | 995 / 1000 | 89856, 10, 32768 | 255 | 0 de 32 | 0 rayos |
+
+Binario de entrega compilado desde HEAD por el menú real (licencia nueva, ENTIRETY, OUTRUN con el Ecto-1, X real cada
+0,7 s durante 60 s en PALM): "VOZ: VOCES.DAT, 35 muestras", 457K libres al arrancar, 462K en el menú, mínimo en
+carrera 721K (un instante, tras la lectura de la unión), 0 "Out of memory", 0 "out of PVR"; 4 cazas (a 398, 49, 59 y
+205 m), cada una con "cazado" y "puerta cerrada, acelerón, premio 10 s". Pruebas de anfitrión: 92, OK (9 saltadas sin
+datos); con ECTO1_DAT y OR2_MENU sobre datos_mod19, también OK.
+
+No verificado en esta revisión: consola real; la sirena y su fundido oídos (Flycast con audio nulo); la pausa a mitad
+de caza y la caza en la vista 1 con el binario de entrega; una pérdida del objetivo a mitad en carrera (solo en el
+anfitrión); la canción MUS76 entera en carrera; el Ferrari y el DeLorean en el selector con este MENU.DAT; el capó aún
+muestra pliegues en el labio delantero; de lejos y en curva el rayo atraviesa los edificios; Firebird, DeLorean y
+taxi solo comprobados por md5 de sus datos (idénticos a la 2.15.32), no en carrera.

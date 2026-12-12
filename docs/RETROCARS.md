@@ -119,6 +119,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.30 | DeLorean: vuelo fuera de la calzada sin frenar (VUELO.DAT con dos perfiles), plata del 365 GTS/4 Daytona (0xEBEBEB) con su reflejo nitido; rotulo PORT BY ARKRETRO en el titulo (453K) |
 | 2.15.31 | Pausa: las luces animadas de KIT1 y el zumbido del vuelo se paran; DeLorean: brazos de las ruedas plegadas, capo mas oscuro con nervios y tapa, cajas de las aletas, faros frios; VUELO.DAT se lee con la primera carrera del DeLorean (468K) |
 | 2.15.32 | Ecto-1 en la ficha 11 (512 BB): Cadillac de 1959 del kit del usuario, luces del techo, emblema y matricula BLOSTE-1; la caza con el claxon (puerta, rayo, coche cazado, aceleron y 10 s de sirena), copiloto con el mono, sonido del rayo y de la sirena (ECSFX.DAT) y tarjeta GHOSTBUSTERS (REMIX) (MUS76 / MUS77) |
+| 2.15.33 | Ecto-1: selector de musica arreglado (VRAM reservada antes de leer, textos de las tarjetas 15-17 en VQ, 115K de margen; las tres listas y la tarjeta GHOSTBUSTERS (REMIX) se ven), luces dentro de las lentes y barras del techo como luz, chasis cosido con normales continuas y capo en rejilla, la caza con el asiento del copiloto fuera y la copiloto (puerta, asiento, rayo, asiento, puerta, aceleron) y objetivo en el marco de la carretera hasta 480 m (457K) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
