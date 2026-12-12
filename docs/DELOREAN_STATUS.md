@@ -1,8 +1,20 @@
-# Estado del DeLorean (2026-12-11, ronda 11)
+# Estado del DeLorean (2026-12-12, ronda 13)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 13 (vuelo fuera de la calzada, plata del Daytona, rotulo del titulo)
+
+- Flycast, binario de entrega: 453K libres al arrancar (459K con VUELO.DAT de un bloque; 463K en la ronda 12: el
+  segundo perfil, 9 KB mas, se lee al arrancar), VOZ 35, 778K en carrera, sin "Out of memory". .text 818628 B (+64).
+- Vuelo (PRUEBA_BOOST=1027, volante a la derecha en el aire, PALM): despega a 102 km/h en x -1, se va a x 18-27 m
+  (fuera de la calzada, hasta el limite rodable) y vuela 20 s entre 79 y 118 km/h sin frenar; bajo las palmeras del
+  arcen baja a ras (0,35 m) y vuelve a 4 m; aterriza en x 14 a 129 km/h.
+- Color: Daytona = ficha 0, COCHE00.DAT; juego 0 (ranura 0 de su pintura), color 4 del Salon = 0xEBEBEB. RGB medio en
+  la seleccion de Flycast (cajas puestas a mano en cada captura: la plataforma gira y el encuadre no coincide del todo):
+  Daytona costado 167 168 167, capo 219 220 220; DeLorean nitido 170 172 170 / 230 229 229; leve 132 134 132 /
+  248 248 248; difuso 165 166 165 / 188 188 187. Por defecto, el nitido (texturas 94 / 98 KB, dentro de los 100).
 
 ## Ronda 11 (pilotos por celdas, interior, llamas)
 

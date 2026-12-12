@@ -3882,6 +3882,7 @@ static struct {
     float crucero, crucero_max, t_base;                         /* s a altura constante en la cima (0: el salto del Firebird) */
     int hover;                                                  /* (KIT_DELOREAN) Hover Conversion: el vuelo largo (fase 4) */
     boost_libre_t lib; int lib_ok;                              /* VUELO.DAT: la altura libre sobre la calzada (boost_busca) */
+    boost_libre_t lib2;                                         /* (ronda 13) y en todo el ancho rodable: fuera de la calzada */
     float alto;                                                 /* el alto del coche (cola KT2; BOOST_ALTO_COCHE sin ella) */
     int on;                                                     /* en esta carrera: coche con KIT_SALTO, modo OutRun y zonas */
     float carga;                                                /* la barra: 0..1 */
@@ -6555,18 +6556,15 @@ FRIO static void boost_golpe_aire(void)
 
 /* (DeLorean, ronda 5; DESVIACION pedida: "al volar se tiene que poder manejar el DeLorean con sus derrapes igual que si
    estuvieras conduciendo en carretera") el vuelo largo corre la fisica de carretera (coche_paso, como en el suelo:
-   gas, freno, volante, derrape y cambios) con el asfalto liso debajo y, en vez de los muros, los bordes del pasillo
-   (la calzada menos BOOST_HOVER_BORDE por lado) con la respuesta del muro. Aqui, despues de la fisica de cada paso:
-   el pasillo del paso siguiente, la altura (boost_hover_paso), el aterrizaje y los sonidos */
+   gas, freno, volante, derrape y cambios) con el asfalto liso debajo (fuera de la calzada tambien: ni frenada ni
+   agarre de fuera de pista) y los muros de la carretera (ronda 13; antes un pasillo, la calzada menos 2 m). Aqui,
+   despues de la fisica de cada paso: la altura (boost_hover_paso), el aterrizaje y los sonidos */
 static void boost_hover_alto(coche_t *c, float dt)
 {
     float v = c->v > 1.0f ? c->v : 1.0f, ap = bst.sin_apoyo ? 0.0f : bst.apoyo; int baja;
-    {   float li_, ld_, xa_, xb_;
-        limites(c->s, &li_, &ld_);
-        if (CON_SUP && boost_calzada(franjas(c->s), NBANDA, ld_, 0.0f, &xa_, &xb_) && xb_ - xa_ > 2.0f * BOOST_HOVER_BORDE + 0.5f) {
-            bst.x_lo = xa_ + BOOST_HOVER_BORDE; bst.x_hi = xb_ - BOOST_HOVER_BORDE;
-        }
-    }
+    /* (ronda 13, pedido: "que pueda salirse de pista volando como lo haria en carretera") sin pasillo: los muros y
+       limites de la carretera (coche_paso) y el asfalto liso debajo; la altura, la de VUELO.DAT medida en todo el
+       ancho rodable (tools/salto_zonas.py --vuelo) */
     baja = c->s >= boost_hover_fin() - v * (bst.v.h / BOOST_HOVER_VZ + 0.5f) || tim_cuadros <= 0;
     if (ap > 0.0f && bst.v.t_apoyo >= BOOST_APOYO_T) { bst.sin_apoyo = 1; ap = 0.0f; }
     if (boost_hover_paso(&bst.v, dt, boost_hover_techo(c->s, v * BOOST_HOVER_ANTE), ap, baja)) boost_aterriza(c);
@@ -6613,9 +6611,10 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
             sup_jug = CON_SUP || col_hay() ? e.sup[0] | e.sup[1] | e.sup[2] | e.sup[3] : 2u;   /* +244 (sin franjas: asfalto) */
             sup_cen = CON_SUP || col_hay() ? e.sup_centro : 2u;
         }
-        if (c == &yo && bst.v.fase == 4) {                      /* (DeLorean) en vuelo, asfalto liso debajo */
-            int i_; for (i_ = 0; i_ < 4; i_++) e.sup[i_] = 2u;
-            e.sup_centro = 2u; e.suelo_ok = 0; memcpy(sup_rueda, e.sup, sizeof sup_rueda); sup_jug = sup_cen = 2u;
+        if (c == &yo && bst.v.fase == 4) {                      /* (DeLorean) en vuelo, asfalto liso debajo (ronda 13: tambien
+                                                                   fuera de la calzada; boost_sup_vuelo) */
+            int i_; for (i_ = 0; i_ < 4; i_++) e.sup[i_] = boost_sup_vuelo(4, e.sup[i_]);
+            e.sup_centro = boost_sup_vuelo(4, e.sup_centro); e.suelo_ok = 0; memcpy(sup_rueda, e.sup, sizeof sup_rueda); sup_jug = sup_cen = 2u;
         }
         if (fis.grua > 0) {                                     /* grua del choque fuerte (PlWrecker) */
             float g[3], tg, gx, gz;
@@ -6707,16 +6706,15 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
                la arena de tools/conv_tramo.py; sin esos datos, el borde del asfalto) con el coche como un punto a 1 m
                (PROVISIONAL). La respuesta es la de CbwColiWall (or2_choque_muro) con la normal hacia la calzada */
             float nx = 0, ny = 0, pen = 0, h, li, ld, xa, xb, xm = 0; int lado_m = 0, resp = 0; c->choque = 0; if (c->t_muro > 0) c->t_muro--;
-            if (COL_CUERPO && !(c == &yo && bst.v.fase == 4)) resp = muro_original(c, th1, &nx, &ny, &pen);
+            if (COL_CUERPO) resp = muro_original(c, th1, &nx, &ny, &pen);   /* (ronda 13: tambien en vuelo) */
             else {
                 fis.muro_mascara = 0;
                 limites(c->s, &li, &ld);
-                if (c == &yo && bst.v.fase == 4) { li = 1.0f - bst.x_lo; ld = bst.x_hi + 1.0f; }   /* (vuelo: el pasillo) */
                 lim = li - 1.0f;
                 if (c->x < -lim) { pen = -lim - c->x; c->x = -lim; nx = cosf(th1); ny = -sinf(th1); lado_m = -1; xm = -li - MURO_SONDA; }
                 lim = ld - 1.0f;
                 if (c->x > lim) { pen = c->x - lim; c->x = lim; nx = -cosf(th1); ny = sinf(th1); lado_m = 1; xm = ld + MURO_SONDA; }
-                if (!(c == &yo && bst.v.fase == 4) && muro_interior(c->s, c->x, 1.0f, &xa, &xb)) {     /* un muro entre las calzadas */
+                if (muro_interior(c->s, c->x, 1.0f, &xa, &xb)) {     /* un muro entre las calzadas */
                     if (x0 < (xa + xb) * 0.5f) { pen = c->x + 1.0f - xa; c->x = xa - 1.0f; nx = -cosf(th1); ny = sinf(th1); lado_m = 1; }
                     else { pen = xb - (c->x - 1.0f); c->x = xb + 1.0f; nx = cosf(th1); ny = -sinf(th1); lado_m = -1; }
                     xm = (xa + xb) * 0.5f;
@@ -14391,6 +14389,10 @@ FRIO static void boost_busca(void)
     b = gd_carga("VUELO.DAT", &sz); bst.lib_ok = 0;           /* (el vuelo largo del DeLorean; unos KB) */
     if (b && sz >= 16) { uint8_t *c = realloc(b, sz); if (c) b = c; }
     if (b && !boost_libre_abre(&bst.lib, b, sz)) bst.lib_ok = 1; else free(b);
+    if (bst.lib_ok) {   /* (ronda 13) detras, alineado a 4, el bloque VLO1 de fuera de la calzada (tools/salto_zonas.py) */
+        uint32_t k; const uint8_t *q = (const uint8_t *)b;
+        for (k = 16; k + 16 <= sz; k += 4) if (!memcmp(q + k, "VLO1", 4)) { boost_libre_abre(&bst.lib2, q + k, sz - k); break; }
+    }
     dbglog(DBG_INFO, "BOOST: VUELO.DAT %s (%u bytes)\n", bst.lib_ok ? "bien" : "no", bst.lib_ok ? (unsigned)sz : 0u);
 }
 /* el techo de cada modelo de trafico cargado (m sobre la calzada): lo mayor entre el alto de su caja de choque (520950:
@@ -14552,11 +14554,17 @@ static int boost_motivo(void)
     return m;
 }
 /* la altura a la que puede volar el DeLorean con lo que hay encima de [s, s + largo] de la ruta (yo.s): la cima, o lo
-   libre de VUELO.DAT menos el coche y BOOST_HOLGURA. Sin VUELO.DAT, la calzada (no despega) */
+   libre de VUELO.DAT menos el coche y BOOST_HOLGURA (fuera de la calzada, la de su segundo bloque). Sin VUELO.DAT, la
+   calzada (no despega) */
 static float boost_hover_techo(float s, float largo)
 {
+    const boost_libre_t *L = &bst.lib; float li, ld, xa, xb;
     if (!bst.lib_ok || cur_nodo < 0 || cur_nodo >= ncurso) return 0.0f;
-    return fminf(bst.cima, boost_libre(&bst.lib, curso[cur_nodo].seg, s - s_etapa + bst.ofs, largo) - bst.alto - BOOST_HOLGURA);
+    /* (ronda 13) con el centro del coche fuera de la calzada (arcen, hierba, arena: vuela hasta los muros de la
+       carretera), el perfil de todo el ancho rodable; si no hay, el de la calzada */
+    limites(s, &li, &ld);
+    if (bst.lib2.d && CON_SUP && !boost_calzada(franjas(s), NBANDA, ld, yo.x, &xa, &xb)) L = &bst.lib2;
+    return fminf(bst.cima, boost_libre(L, curso[cur_nodo].seg, s - s_etapa + bst.ofs, largo) - bst.alto - BOOST_HOLGURA);
 }
 /* la s donde el vuelo tiene que haber aterrizado: el principio de la union (bifurcacion, checkpoint o meta: VUELO.DAT
    solo tiene las etapas y en las uniones hay objetos a 1-2 m sobre la calzada) o el final de la ruta leida */

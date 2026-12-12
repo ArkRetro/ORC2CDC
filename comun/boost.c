@@ -235,3 +235,5 @@ int boost_solapa(float ax, float ay, float ra, const float *ca, float bx, float 
     }
     return x1 > cb[3] && x0 < cb[0] && z1 > cb[5] - m && z0 < cb[2] + m;
 }
+
+uint32_t boost_sup_vuelo(int fase, uint32_t sup) { return fase == 4 ? 2u : sup; }

@@ -115,3 +115,10 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
   lado: alguno; con DELOREAN_DAT, la cabina del COCHE10L.DAT: 0 de 15552). `python3 -I tools/delorean_huecos.py
   --cabina COCHE10L.DAT` da los rayos que salen.
 
+## Ronda 13
+
+- Anfitrion: 75 pruebas, OK (5 saltadas). Nueva `test_vuelo_fuera_de_calzada` (test_boost.py: boost_sup_vuelo, en vuelo
+  la superficie es siempre el asfalto liso, tambien sobre arcen, hierba o arena; en el suelo, la de verdad).
+- Flycast: titulo (titulo.sh), seleccion con el Daytona en sus colores (menu13.sh), las tres variantes del reflejo,
+  PALM, LASV de noche y el vuelo fuera de la calzada (PRUEBA_BOOST=1027 PRUEBA_BOOST_MURO=1).
+

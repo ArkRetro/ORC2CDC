@@ -776,35 +776,40 @@ def construye(model, mapa, ratio, mapas=None, horneado=False):
 
 # (ronda 10) Con el gris metalizado oscuro de los Ferrari (0x676D73), el reflejo difuminado no puede lavarlo: su media
 # queda como la del mapa nítido del F430 (35 de 255; con 34 y 1,0 era 65 y la chapa salía plata en la selección).
-REFLEJO_SUELO = 12.     # lo más oscuro del reflejo del acero (de 255)
-ACLARA = (0, 0, 0)      # (ronda 9: sin aclarar; el gris de los Ferrari tal cual)
-REFLEJO_GANA = .75     # y su ganancia sobre el del F430 difuminado
+# (ronda 13, pedido del usuario: "la paleta de color metalizado con brillo" del 365 GTS/4 Daytona) el primer color de
+# la pagina COLORES DEL COCHE del Salon: SALON.DAT, la primera fila visible es el registro 1 (modelo 1, ficha 0:
+# COCHE00.DAT, el Daytona) con el color 4; coche_color(4) toma cex_col[8 x ranura + 3]: la pintura del Daytona (CEX2
+# tipo 2) es la ranura 0, juego 0, color 4: 0xEBEBEB (la plata clara; la del juego 1, 0x808080, va en sus mallas de
+# tipo 1). Con el mapa de reflejo propio del Daytona, sin levantar ni bajar (SUELO 0, GANA 1).
+COLOR = (0, 3)          # (juego, indice 0..7 de la paleta CEX2 del coche de --ferrari)
+REFLEJO_SUELO = 0.      # lo más oscuro del reflejo (de 255)
+ACLARA = (0, 0, 0)      # (ronda 9: sin aclarar)
+REFLEJO_GANA = 1.0     # y su ganancia
+REFLEJO_VARIANTE = 'nitido' # (ronda 13: por defecto, el mas parecido al Daytona) 'nitido' (el mapa tal cual), 'leve' (gaussiana de 5 / 256) o 'difuso' (14 / 256)
+DIFUMINADO = {'leve': 5, 'difuso': 14}
 
 
 def mapa_ferrari(model, ruta):
-    """(ronda 6) el material de los Ferrari grises del juego, del F430 (COCHE05.DAT, modelo 5; ronda 7: en la ronda 6 se tomó por error el COCHE13.DAT, el Dino 246, con la misma paleta): su mapa de reflejo propio (la textura
-    de sus mallas de pintura, CEX2 tipo 2 ranura 0) y su gris metalizado (ronda 10: juego 1, color 4, el gris metalizado oscuro). Se lee
-    de los datos del usuario al convertir y solo va al COCHE10*.DAT. Devuelve (textura, color)."""
+    """(ronda 6) el material de un Ferrari del juego (ronda 13: el 365 GTS/4 Daytona, COCHE00.DAT; antes el F430,
+    COCHE05.DAT): su mapa de reflejo propio (la textura de sus mallas de pintura, CEX2 tipo 2 ranura 0) y el color
+    COLOR de su paleta. Se lee de los datos del usuario al convertir y solo va al COCHE10*.DAT. Devuelve (textura del
+    reflejo de la pintura, color, textura nítida para los cristales)."""
     from collections import Counter
     R = native.lee_ord7(ruta)
     usos = Counter(R['mall'][k][6] for k, (tipo, ranura, _, _) in R['esp'].items() if tipo == 2 and ranura == 0)
     t = usos.most_common(1)[0][0]
     w, h, fmt, lista, ofs, tam = R['tex'][t]
-    # (ronda 10, pedido del usuario: "gris metalizado, un gris que haya de los Ferrari") el gris metalizado oscuro de
-    # los Ferrari: juego 1, color 4 (0x676D73); el del juego 0, color 4 (0xA8B4BC), es la plata.
-    c = int(R['col'][1][4])
-    # (6b) Más clara que la del juego (ronda 7: +20 +16 +12, por la luz horneada): en vuelo, de lado y desde abajo, salía
-    # gris oscuro.
+    c = int(R['col'][COLOR[0]][COLOR[1]])
     c = 0xff000000 | min(255, ((c >> 16) & 255) + ACLARA[0]) << 16 | min(255, ((c >> 8) & 255) + ACLARA[1]) << 8 | min(255, (c & 255) + ACLARA[2])
-    # (ronda 9) El acero inoxidable cepillado no es un espejo: refleja el entorno difuminado. Con el mapa del F430 tal
-    # cual (un trozo de cielo con nubes en el centro y un anillo negro alrededor), los paneles planos del DeLorean, que
-    # miran casi todos al mismo sitio, lo amplían y salen a manchas, y de canto, negros. Aquí va el mismo mapa del
-    # F430 difuminado (gaussiana de 14 de 256 píxeles) y con el negro levantado, a 128 x 128 (6 KB en vez de 18).
     import vq
     from PIL import Image, ImageFilter
+    nitido = model.textura('reflejo ferrari', w, h, fmt, lista, bytes(R['blob'][ofs:ofs + tam]))
+    if REFLEJO_VARIANTE == 'nitido':
+        return nitido, c, nitido
+    # (ronda 9) En paneles planos el mapa nítido se amplía y sale a manchas: difuminado (gaussiana de DIFUMINADO de
+    # 256 píxeles), a 128 x 128 (6 KB).
     a = np.asarray(vq.decodifica(bytes(R['blob'][ofs:ofs + tam]), w, h, fmt & 255, ((fmt >> 16) & 255) + 1), np.uint8)
-    nitido = model.textura('reflejo F430', w, h, fmt, lista, bytes(R['blob'][ofs:ofs + tam]))
-    b = Image.fromarray(a[..., :3]).filter(ImageFilter.GaussianBlur(14 * w / 256))
+    b = Image.fromarray(a[..., :3]).filter(ImageFilter.GaussianBlur(DIFUMINADO[REFLEJO_VARIANTE] * w / 256))
     b = np.asarray(b.resize((128, 128), Image.Resampling.BOX), float)
     b = REFLEJO_SUELO + (255 - REFLEJO_SUELO) * (b / 255.) * REFLEJO_GANA
     b = np.dstack((np.clip(np.rint(b), 0, 255).astype(np.uint8), np.full((128, 128), 255, np.uint8)))

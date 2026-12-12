@@ -225,6 +225,14 @@ class Boost(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_vuelo_fuera_de_calzada(self):
+        """(DeLorean, ronda 13) en el vuelo largo (fase 4) la superficie bajo las ruedas es siempre el asfalto liso (2),
+        tambien sobre el arcen (8), la hierba o la arena (fuera de la calzada no frena); en el suelo, la de verdad"""
+        for sup in (2, 1 << 8, 1 << 10, 1 << 11, 1 << 12, 1):
+            self.assertEqual(corre('sup', 4, sup)[0][0], 2)
+            for fase in (0, 1, 2, 3):
+                self.assertEqual(corre('sup', fase, sup)[0][0], sup)
+
     def test_calzada(self):
         """la calzada de las franjas de la colision, como tools/salto_zonas.py: la tira de material de carretera del centro"""
         casos = [  # (franjas [(desvio, material)], limite derecho, calzada esperada del centro)

@@ -149,6 +149,9 @@ float boost_zona_metros(const boost_zonas_t *z, int seg, int *n);
 /* franjas: nb pares (desvio donde empieza, material) de izquierda a derecha, lim_der el limite derecho. Devuelve 1 y
    [xa, xb] = la tira seguida de franjas de calzada que contiene el desvio x; 0 si x no esta sobre calzada */
 int  boost_calzada(const float *franjas, int nb, float lim_der, float x, float *xa, float *xb);
+/* (DeLorean, ronda 13) la superficie bajo una rueda: en el vuelo largo (fase 4), siempre el asfalto liso (bandera 2:
+   ni la frenada ni el agarre de fuera de pista, ni polvo, ni la tierra), dentro o fuera de la calzada; si no, sup */
+uint32_t boost_sup_vuelo(int fase, uint32_t sup);
 
 #ifdef __cplusplus
 }

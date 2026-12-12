@@ -1,6 +1,6 @@
 """DeLorean (DMC-12 con el equipo de Regreso al futuro II) del STL montado R2 a ORD7, en la ficha 10.
 
-Uso: python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <COCHE10.DAT de antes> salida/ --ferrari <COCHE05.DAT>
+Uso: python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <COCHE10.DAT de antes> salida/ --ferrari <COCHE00.DAT> [--reflejo leve]
 Escribe salida/COCHE10.DAT (menú y Salón) y salida/COCHE10L.DAT (carrera). Requiere numpy,
 scipy, Pillow y fast-simplification (pip install fast-simplification; solo para convertir).
 El donante (el COCHE10.DAT de antes: el 328 GTS) aporta los parámetros de ANI1; la
@@ -452,11 +452,15 @@ def main():
     for name in ('stl', 'donante', 'salida'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--ferrari', type=Path, required=True,
-                        help='el COCHE05.DAT (F430, modelo 5) de los datos del usuario: su gris metalizado y su mapa de reflejo')
+                        help='el COCHE00.DAT (365 GTS/4 Daytona, ficha 0; ronda 13) de los datos del usuario: su plata '
+                             'metalizada (juego 0, color 4) y su mapa de reflejo')
+    parser.add_argument('--reflejo', choices=('nitido', 'leve', 'difuso'), default=carroceria.REFLEJO_VARIANTE,
+                        help='el mapa de reflejo de la pintura: tal cual, difuminado leve (5 / 256) o difuminado (14 / 256)')
     parser.add_argument('--ajustada', action='store_true',
                         help='la chapa ajustada al STL de las rondas 8 y 9 (sale deformada en el morro y las aletas: rechazada); '
                              'sin la opcion, la chapa de planos limpia')
     args = parser.parse_args()
+    carroceria.REFLEJO_VARIANTE = args.reflejo
     args.salida.mkdir(parents=True, exist_ok=True)
     if args.donante.resolve().parent == args.salida.resolve():
         parser.error("Se requiere una salida distinta del directorio donante")

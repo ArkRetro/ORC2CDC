@@ -70,7 +70,7 @@ enum { P_TITULO, P_MENU, P_MODO, P_COCHE, P_CAMBIO, P_MUSICA, P_LICENCIA, P_EDIT
                                                                de INFARTO / CONTRARRELOJ (TABLERO.DAT) */
 #define VB(v) (1 << (v))
 static const int MASCARA[NP] = {
-    VB(V_TITULO), VB(V_COMUN) | VB(V_MENU), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_COCHE),
+    VB(V_TITULO) | VB(V_COMUN), VB(V_COMUN) | VB(V_MENU),   /* (el titulo, con COMUN por su fuente: el rotulo del port) */ VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_COCHE),
     VB(V_COMUN) | VB(V_COCHE) | VB(V_CAMBIO), VB(V_COMUN) | VB(V_MUSICA), VB(V_COMUN) | VB(V_LICENCIA),
     VB(V_COMUN) | VB(V_LICENCIA), VB(V_COMUN) | VB(V_OPCIONES) | VB(V_PAUSA), VB(V_COMUN) | VB(V_RANKING), VB(V_COMUN) | VB(V_MULTI),
     VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) };
@@ -3237,6 +3237,9 @@ void menu_dibuja(void)
         hudd_dibuja(md, us[U_TFONDO], 0, 0, 0, 1, 1, 0);
         hudd_dibuja(md, us[U_TLOGO], 0, 0, 0, 1, 2, 0);
         hudd_dibuja(md, us[U_TSTART], 0, 0, 0, a, 3, 0);
+        /* (pedido del usuario, 2026-12-12: "en la pantalla de inicio, PORT BY ARKRETRO") abajo y centrado, con la fuente
+           del menu, en el azul oscuro del logo (el fondo del titulo es blanco) */
+        texto_c("PORT BY ARKRETRO", 320, 446, 4, 1, 3.5f, 0x23457E);
         return;
     }
     hudd_dibuja(md, us[U_FONDO], 0, 0, 0, 1, 0.0002f, 1);  /* detras del coche 3D */

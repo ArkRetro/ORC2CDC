@@ -25,6 +25,7 @@
  *                                                                    s, libre en s; "baja s": aterrizaje pedido desde esa s
  *   prueba_boost rebufo <s> <dt>                                     la barra tras <s> s de rebufo a 200 km/h
  *   prueba_boost zona <SALTO.DAT>                                    de la entrada "seg s largo" por linea: 1 / 0
+ *   prueba_boost sup fase sup                                        la superficie bajo la rueda (en vuelo, 2)
  *   prueba_boost calzada                                             de la entrada "x lim f0 m0 .. f9 m9": 1 xa xb / 0
  * La usa tools/pruebas/test_boost.py. Sin datos del juego.
  */
@@ -175,6 +176,8 @@ int main(int n, char **a)
             for (k = 0; k < 20; k++) if (scanf("%f", &f[k]) != 1) return 0;
             if (boost_calzada(f, 10, lim, x, &xa, &xb)) printf("1 %.4f %.4f\n", (double)xa, (double)xb); else printf("0\n");
         }
+    } else if (n >= 4 && !strcmp(a[1], "sup")) {              /* (ronda 13) prueba_boost sup fase sup: la superficie */
+        printf("%u\n", (unsigned)boost_sup_vuelo(atoi(a[2]), (uint32_t)strtoul(a[3], NULL, 0)));
     } else { fprintf(stderr, "uso: ver la cabecera de prueba_boost.c\n"); return 2; }
     return 0;
 }

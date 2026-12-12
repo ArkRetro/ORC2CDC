@@ -21,7 +21,7 @@ no cambian.
 ## Regenerar (repetible byte a byte)
 
     pip install fast-simplification        # (solo para convertir; numpy, scipy y Pillow ya estaban)
-    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida> --ferrari <datos>/COCHE05.DAT
+    python3 -I tools/conv_delorean.py DeLorean_montado_R2.stl <datos de antes>/COCHE10.DAT <salida> --ferrari <datos>/COCHE00.DAT [--reflejo leve]   (ronda 13: el Daytona)
     python3 -I tools/menu_coche.py <datos de antes>/MENU.DAT <salida> --ficha 10 --nombre "DELOREAN DMC-12" --lista DELOREAN --color-fijo
     python3 -I tools/salon_coche.py <datos de antes>/SALON.DAT <salida> --viejo "328 GTS" --nombre "DELOREAN DMC-12" --lista DELOREAN --menu <salida>/MENU.DAT --sin-colores
     python3 -I tools/delorean_camara.py <datos de antes>/PARAM.DAT <salida>/PARAM.DAT      # (ojo de la ronda 3)
@@ -434,6 +434,34 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   marco, luna hasta el montante, forro y marco superior hasta el riel. Prueba `delorean_huecos.py --cabina` y
   `test_cabina_cerrada`: desde el ojo, fov horizontal de 70 grados con giros de +-10 en guinada y cabeceo, 15552 rayos;
   ninguno sale sin tocar la cabina o sus cristales (antes 1600).
+
+## Ronda 13 (2026-12-12): vuelo fuera de la calzada, plata del Daytona y rotulo del titulo
+
+- **Vuelo fuera de la calzada** (pedido: "que pueda salirse de pista volando como lo haria en carretera ... si se sale al
+  arcen fuera de carretera no bajaria su velocidad"): fuera el pasillo (la calzada menos 2 m que hacia de muro); en
+  vuelo, los mismos muros y limites que en el suelo (muro_original con la colision del original; si no, los limites de la
+  ruta y los muros entre calzadas). Debajo, siempre el asfalto liso (comun/boost.c boost_sup_vuelo: ni frenada ni
+  agarre de fuera de pista, ni polvo ni tierra; la "fuera" de puntos y misiones mira esa misma superficie). Aterrizar
+  fuera de la calzada vale: al tocar, la fisica de esa superficie. El Firebird no cambia (su salto conserva el pasillo
+  de boost_pasillo).
+- **Altura fuera de la calzada**: VUELO.DAT lleva ahora dos perfiles (dos bloques VLO1 seguidos): el de siempre (sobre
+  la calzada menos 1 m) y, detras, el de todo el ancho rodable (los limites de la ruta menos 1 m por lado: el muro de la
+  orilla, a menos de 0,3 m del limite, no cuenta; lo para la colision). boost_hover_techo usa el segundo cuando el centro
+  del coche no esta sobre la calzada (boost_calzada en su x). Decidido con datos: con un solo perfil de todo el ancho
+  (lo primero que se probo), en PALM las farolas y palmeras del arcen (3-5 m, entre 0,4 y 21 m fuera de la calzada)
+  bajaban el vuelo sobre la calzada a 0,35 m durante cientos de metros (Flycast: "libre 1.0"); con dos, sobre la
+  calzada vuela como antes y fuera baja a lo que dejan los obstaculos del arcen (no los atraviesa).
+- **Plata del Daytona** (pedido: "la paleta de color metalizado con brillo" del 365 GTS/4 Daytona): en SALON.DAT, la
+  primera fila de COLORES DEL COCHE es el registro 1 (modelo 1, ficha 0: COCHE00.DAT) con el color 4; coche_color(4) da
+  cex_col[8 x ranura + 3]: la pintura del Daytona (CEX2 tipo 2) es la ranura 0, juego 0, color 4 = 0xEBEBEB (sus mallas
+  de tipo 1, ranura 1: 0x808080). El DeLorean la lleva como pintura fija con el mapa de reflejo propio del Daytona
+  (--ferrari COCHE00.DAT), brillo 0,75 y f0 0,6, especular blanco; tres variantes del mapa (--reflejo): nitido (el del
+  Daytona tal cual, 256 x 256), leve (gaussiana de 5 / 256, 128 x 128) y difuso (14 / 256), sin levantar ni bajar. Por
+  defecto el nitido: el mas parecido al Daytona de la seleccion (RGB en docs/DELOREAN_STATUS.md).
+- **Rotulo del titulo** (pedido: "en la pantalla de inicio, PORT BY ARKRETRO"): comun/menu.c, pantalla TITULO, abajo y
+  centrado (y 446, bajo el INICIO), con la fuente del menu (el grupo COMUN se sube tambien en el titulo) en el azul
+  oscuro del logo. Codigo comun: vale igual para la clasica. No habia texto de creditos en el titulo.
+- .text 818564 -> 818628 B (+64: sin el pasillo del vuelo, con el segundo perfil de VUELO.DAT, boost_sup_vuelo y el rotulo).
 
 ## Pendiente / no verificado
 

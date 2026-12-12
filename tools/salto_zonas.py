@@ -200,12 +200,18 @@ VUELO_BORDE = 2.0                    # m: en el vuelo largo el centro del coche 
                                      # franja de 1,0 m junto al borde (farolas, ramas) no limita la altura
 
 
-def perfil(m):
+def perfil(m, ancho=False):
     """altura libre (m) en cada punto de la ruta de la etapa m: lo mas bajo de lo que hay sobre la calzada (menos
-    VUELO_BORDE - 1 m de cada lado) entre ALTO_MIN y VUELO_TOPE m, y de cualquier techo sobre el centro y a +-2,2 m; ensanchado
-    VUELO_MARGEN m a lo largo; inf donde no hay nada"""
-    R = m.ruta; C = calzada(R)
-    alto, _, _, techo = obstaculos(m, C, VUELO_TOPE, -(VUELO_BORDE - 1.0))
+    VUELO_BORDE - 1 m de cada lado) entre ALTO_MIN y VUELO_TOPE m, y de cualquier techo sobre el centro y a +-2,2 m;
+    ensanchado VUELO_MARGEN m a lo largo; inf donde no hay nada. (ronda 13) Con ancho: lo mismo en todo el ancho rodable
+    (los limites de la ruta, los mismos muros que en el suelo, menos 1 m por lado: el muro de la orilla, a menos de 0,3 m
+    del limite, no cuenta; lo para la colision). El perfil del vuelo fuera de la calzada."""
+    R = m.ruta
+    if ancho and R.shape[1] > C_LIM + 1:
+        C = np.column_stack((-R[:, C_LIM], R[:, C_LIM + 1])); margen = -1.0
+    else:
+        C = calzada(R); margen = -(VUELO_BORDE - 1.0)
+    alto, _, _, techo = obstaculos(m, C, VUELO_TOPE, margen)
     li = np.minimum(alto, techo.min(1))
     w = int(np.ceil(VUELO_MARGEN / PASO)); n = len(li); out = li.copy()
     for d in range(1, w + 1):
@@ -449,15 +455,15 @@ def _una(arg):
 
 
 def _una_vuelo(arg):
-    """el perfil de una etapa (para --jobs): (seg, tramos, texto)"""
+    """los perfiles de una etapa (para --jobs): (seg, (tramos sobre la calzada, tramos en todo el ancho), texto)"""
     datos, seg, nombre = arg
     import sombra_ruta as sr
     fich = 'SEG%02d.DAT' % seg
     if not os.path.exists(os.path.join(datos, fich)): return seg, None, '%s: no esta' % fich
-    m = sr.lee_ord7(datos, fich); li = perfil(m); t = tramos_libre(li)
+    m = sr.lee_ord7(datos, fich); li = perfil(m); t = tramos_libre(li); t2 = tramos_libre(perfil(m, True))
     bajo = float(np.min(li)) if np.isfinite(li).any() else float('inf')
-    return seg, t, 'SEG%02d %s: %d tramos, %.0f m con algo encima por debajo de %.0f m, lo mas bajo a %.1f m' % (
-        seg, nombre, len(t), PASO * sum(b - a + 1 for a, b, _ in t), VUELO_TOPE, bajo)
+    return seg, (t, t2), 'SEG%02d %s: %d tramos, %.0f m con algo encima por debajo de %.0f m, lo mas bajo a %.1f m; fuera de la calzada %d tramos, %.0f m' % (
+        seg, nombre, len(t), PASO * sum(b - a + 1 for a, b, _ in t), VUELO_TOPE, bajo, len(t2), PASO * sum(b - a + 1 for a, b, _ in t2))
 
 
 def main():
@@ -475,12 +481,16 @@ def main():
             import multiprocessing as mp
             with mp.Pool(a.jobs) as pool: res = pool.map(_una_vuelo, args, 1)
         else: res = [_una_vuelo(x) for x in args]
-        perfiles = {}
+        perfiles, perfiles_ancho = {}, {}
         for seg, t, texto in res:
             print(texto)
-            if t is not None: perfiles[seg] = t
+            if t is not None: perfiles[seg], perfiles_ancho[seg] = t
         os.makedirs(a.salida, exist_ok=True)
-        b = empaqueta_vuelo(perfiles); ruta = os.path.join(a.salida, 'VUELO.DAT')
+        b = empaqueta_vuelo(perfiles)
+        # (ronda 13) Detras, alineado a 4, el perfil fuera de la calzada (todo el ancho rodable): otro bloque VLO1 que el
+        # juego usa cuando el centro del coche no esta sobre la calzada (demo/main.c boost_hover_techo).
+        b += b'\0' * (-len(b) % 4) + empaqueta_vuelo(perfiles_ancho)
+        ruta = os.path.join(a.salida, 'VUELO.DAT')
         if os.path.islink(ruta): os.unlink(ruta)
         with open(ruta, 'wb') as f: f.write(b)
         print('VUELO.DAT: %d bytes, %d etapas, %d tramos' % (len(b), len(perfiles), sum(len(t) for t in perfiles.values())))
