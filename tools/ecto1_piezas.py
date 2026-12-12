@@ -36,11 +36,14 @@ def a_juego(T):
 
 
 def lee(carpeta, nombre):
-    """los triangulos de una pieza en los ejes del juego"""
+    """los triangulos de una pieza en los ejes del juego (los aparatos de ASIENTA, ya apoyados)"""
     T = sm.lee_stl(os.path.join(str(carpeta), nombre + '.stl'))
     if nombre == PUERTA_DER[0]:
         T = T + PUERTA_DER[1]
-    return a_juego(T)
+    T = a_juego(T)
+    if nombre in ASIENTA:
+        T[..., 1] -= ASIENTA[nombre]
+    return T
 
 
 def nombres(carpeta):
@@ -120,11 +123,12 @@ def normales_transferidas(P, N0, origen, radio=0.03, angulo=45.0):
     return N
 
 
-def reduce(V, F, objetivo, plano_x=False):
-    """colapso de aristas (stl_malla.simplifica: bordes abiertos sujetos) hasta `objetivo` triangulos"""
+def reduce(V, F, objetivo, plano_x=False, giro=0.2):
+    """colapso de aristas (stl_malla.simplifica: bordes abiertos sujetos) hasta `objetivo` triangulos. giro: coseno
+    minimo entre la normal de una cara antes y despues de un colapso (0,2: hasta 78 grados; la pintura, 0,75)"""
     if len(F) <= objetivo:
         return V, F
-    V, F, _ = sm.simplifica(V, F, np.zeros(len(F), int), int(objetivo), borde=40.0, plano_x=plano_x)
+    V, F, _ = sm.simplifica(V, F, np.zeros(len(F), int), int(objetivo), borde=40.0, plano_x=plano_x, giro=giro)
     return V, F
 
 
@@ -170,6 +174,10 @@ SIMETRICAS = {
 }
 
 # Piezas que no son simetricas (o que el kit trae en un solo sitio): tal cual. Color: 'C' cromo o (r, g, b).
+# (ronda 3) aparatos del techo que el kit deja en el aire: se bajan (m, ejes del juego) hasta apoyar en lo de debajo. Es
+# el hueco MINIMO medido en el kit entre sus caras de abajo y lo que tienen debajo (asi apoyan sin atravesar): tub1a sobre
+# tub1, 7,4 cm; tub7b sobre tub7 y tub1, 2,0 cm (y tub7c, que va encima de tub7b, con el)
+ASIENTA = {'tub1a': .074, 'tub7b': .020, 'tub7c': .020}
 ALUMINIO, OSCURO, NEGRO = (150, 153, 156), (62, 64, 68), (30, 31, 33)
 SUELTAS = {
     # baca y equipo del techo

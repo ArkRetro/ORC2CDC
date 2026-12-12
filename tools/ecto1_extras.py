@@ -36,6 +36,12 @@ def _caja(model, x0, x1, y0, y1, z0, z1, color, caras='xXyYzZ', **kw):
     q = {'x': [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)], 'X': [(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)],
          'y': [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], 'Y': [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
          'z': [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], 'Z': [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]}
+    if max(color) <= 40 and set('xXzZ') <= set(caras):
+        # (ronda 3) lo oscuro (almas y zocalos: el tono por cara no se ve) con los cuatro costados en una sola tira de
+        # anillo: 10 vertices y una malla en vez de 16 y cuatro (cada malla de mas cuesta 2 vertices en junta_tiras)
+        anillo = [(x0, z1), (x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+        model.malla(0, -1, [(x, y, z) for x, z in anillo for y in (y0, y1)], native._rgb(color, .78), **kw)
+        caras = caras.replace('x', '').replace('X', '').replace('z', '').replace('Z', '')
     for c in caras:
         native._cuad(model, 0, -1, q[c], native._rgb(color, tonos[c]), **kw)
 

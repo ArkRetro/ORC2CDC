@@ -25,7 +25,6 @@ import ecto1_piezas as ep
 MAX_TIRA = 256
 KIT_ECTO = 128                      # demo/main.c: la caza (comun/ecto.c)
 MIN_CAMARAS = 8
-CAPO_AJUSTADO = True                # el capo, con la normal de una superficie lisa ajustada (False: la del campo de toda la pintura)
 E = ep.ESCALA
 BLANCO = 0xfff4f4f0                 # la pintura (ranura 0 de CEX2, los 8 colores de los dos juegos)
 ROJO = 0xffc8101c                   # aletas y molduras
@@ -121,13 +120,19 @@ def _visibles(piezas, tapas):
     return res
 
 
+GIRO = {'P': .5, 'R': .5}              # (ronda 3) coseno minimo del giro de una cara al reducir: la pintura sin pliegues
+# GUIA_RENDER 1: normales de la referencia unida (radio, angulo maximo a la cara de salida), cosido de bordes y vueltas
+# del reparto por la malla de salida
+RADIO_N, ANGULO_N, COSIDO, VUELTAS_N = .035, 40.0, .03, 2
+CAPO_LISO = 'hood'                     # la pieza con la normal de una superficie lisa ajustada (None: ninguna)
+
+
 def _reducida(nombre, clase, V, F, Fv, objetivo, plano_x, dice):
     origen = ep.muestras(V, F)
     Vr, Fr = sm.compacta(V, Fv)
-    Vr, Fr = ep.reduce(Vr, Fr, objetivo, plano_x=plano_x)
+    Vr, Fr = ep.reduce(Vr, Fr, objetivo, plano_x=plano_x, giro=GIRO.get(clase, .2) if isinstance(clase, str) else .2)
     Fn, pos, N0 = sm.normales(Vr, Fr, np.zeros(len(Fr), int), angulo=45.0)
     P = Vr[pos]
-    # la pintura, con un radio mayor (7 cm): el reflejo corre liso por los paneles (con 3 cm salia arrugado)
     N = ep.normales_transferidas(P, N0, origen, radio=.07 if clase == 'P' else .03)
     dice('  %-16s %-4s vistos %5d de %5d -> %4d (objetivo %d)' % (nombre, clase if isinstance(clase, str) else 'col', len(Fv), len(F), len(Fr), objetivo))
     return (nombre, clase, P, N, Fn), (Vr, Fr), origen
@@ -158,6 +163,16 @@ def carroceria(carpeta, ligero, dice=print):
     # la piel de dentro de cada pieza (el kit es de piezas macizas con dos caras) solo se ve por rendijas, desde
     # pocas camaras; la de fuera, desde decenas: cuenta lo que se ve desde MIN_CAMARAS o mas (2 en el equipo del techo)
     vis = [np.maximum(vis[k], vis[n + k]) >= MIN_CAMARAS for k in range(n)] + [c >= 2 for c in vis[2 * n:]]
+    # GUIA_RENDER 1: la superficie de referencia, TODAS las caras de pintura (y del rojo) del kit sin reducir, con las dos
+    # mitades; y la de cada cromado (la suya, mas la de la chapa de debajo)
+    def _dos(V, F, lado):
+        o = ep.muestras(V, F, paso=.010)
+        if lado in ('I', 'D'):
+            o = tuple(np.concatenate((a, a * m)) for a, m in zip(o, ([-1.0, 1, 1], [-1.0, 1, 1], 1.0)))
+        return o
+    ref = [_dos(V, F, lado) for nombre, clase, lado, peso, V, F in sim if clase in ('P', 'R')]
+    ref = tuple(np.concatenate([r[k] for r in ref]) for k in range(3))
+    ref_c = {nombre: _dos(V, F, lado) for nombre, clase, lado, peso, V, F in sim + sue if clase == 'C'}
     pesos, datos = {}, []
     for (nombre, clase, lado, peso, V, F), m in zip(sim + sue, vis):
         Fv = F[m]
@@ -168,50 +183,180 @@ def carroceria(carpeta, ligero, dice=print):
         grupo = clase if lado is not None else 'S'
         pesos[grupo] = pesos.get(grupo, 0.0) + s
         datos.append((nombre, clase, lado, grupo, s, V, F, Fv))
-    mitad, sueltas, todo, origenes = [], [], [], []
+    mitad, sueltas, todo = [], [], []
     for nombre, clase, lado, grupo, s, V, F, Fv in datos:
         objetivo = max(6, int(round(PRESUPUESTO[grupo][ligero] * s / pesos[grupo])))
-        r, vf, org = _reducida(nombre, clase, V, F, Fv, objetivo, lado == 'M', dice)
-        if clase == 'P' and lado is not None:
-            origenes.append(org)
+        r, vf, _ = _reducida(nombre, clase, V, F, Fv, objetivo, lado == 'M', dice)
         (mitad if lado is not None else sueltas).append(r)
         todo.append(vf)
         if lado is not None:
             todo.append(ep.espejo_x(*vf))
-    _suelda_pintura(mitad, origenes)
+    cose(mitad, dice=dice)
+    normales_continuas(mitad, ref, ref_c)
+    normales_continuas(sueltas, ref, ref_c)
     return mitad, sueltas, native.junta(todo), tapas
 
 
-def _suelda_pintura(piezas, origenes=(), radio=.012, angulo=45.0, vueltas=8):
-    """(ronda 2: "el capo parece abollado") las piezas de pintura se reducen por separado y cada una calcula sus
-    normales sola: en la junta de dos piezas contiguas (capo y aletas, techo y montantes) los vertices casi iguales
-    llevaban normales distintas y el reflejo se partia a facetas. Aqui se sueldan: los vertices de pintura a menos de
-    `radio` y con normales a menos de `angulo` comparten posicion (la media) y normal; y despues cada normal se promedia
-    con las de sus vecinas de malla y de junta (dos vueltas) para que el reflejo corra liso por los paneles. Las
-    aristas vivas (mas de `angulo`) no se tocan."""
+def _soldados(P, tol=1e-5):
+    """indice de posicion unica de cada esquina (las esquinas partidas por aristas vivas comparten posicion)"""
+    _, u = np.unique(np.round(P / tol).astype(np.int64), axis=0, return_inverse=True)
+    return u.ravel()
+
+
+def _bordes(P, Fn):
+    """las aristas de borde (de una sola cara) de una pieza, en indices de esquina (una esquina representante por
+    posicion)"""
+    u = _soldados(P)
+    rep = np.zeros(u.max() + 1, int); rep[u] = np.arange(len(u))
+    E = np.concatenate([Fn[:, [0, 1]], Fn[:, [1, 2]], Fn[:, [2, 0]]])
+    E = np.sort(u[E], axis=1)
+    E, n = np.unique(E, axis=0, return_counts=True)
+    return rep[E[n == 1]], u
+
+
+def cose(piezas, radio=COSIDO, dice=print):
+    """(GUIA_RENDER 1, punto 4) cada pieza de pintura (y del rojo) se reduce por separado con los bordes sujetos, asi
+    que dos piezas contiguas no comparten vertices y por la junta se veia el casco. Aqui se cosen: los vertices de
+    borde de una pieza a menos de `radio` de un borde de otra se llevan a ese borde (primero los pares de vertices
+    mas cercanos el uno del otro, a su punto medio; luego cada vertice suelto, a su proyeccion en la arista de borde
+    mas cercana de la otra pieza). Los del plano de simetria siguen en x = 0."""
     from scipy.spatial import cKDTree
-    idx = [k for k, p in enumerate(piezas) if p[1] == 'P']
-    P = np.concatenate([piezas[k][2] for k in idx]); N = np.concatenate([piezas[k][3] for k in idx])
-    cortes = np.cumsum([0] + [len(piezas[k][2]) for k in idx])
+    idx = [k for k, p in enumerate(piezas) if p[1] in ('P', 'R')]
+    datos = []
+    for k in idx:
+        _, _, P, _, Fn = piezas[k]
+        E, u = _bordes(P, Fn)
+        datos.append((k, P.copy(), E, u))
+    # vertices de borde: (pieza, esquina representante)
+    vb = [(j, c) for j, (k, P, E, u) in enumerate(datos) for c in np.unique(E)]
+    pid = np.array([j for j, _ in vb]); cid = np.array([c for _, c in vb])
+    X = np.array([datos[j][1][c] for j, c in vb])
+    en0 = np.abs(X[:, 0]) < 1e-6
+    hecho = np.zeros(len(X), bool)
+    # 1) pares mutuos a menos de la mitad del radio: al punto medio
+    t = cKDTree(X)
+    vecinos = t.query_ball_point(X, radio * .5)
+    mejor = np.full(len(X), -1)
+    for i, g in enumerate(vecinos):
+        g = [j for j in g if pid[j] != pid[i]]
+        if g:
+            mejor[i] = min(g, key=lambda j: np.sum((X[j] - X[i]) ** 2))
+    n_par = 0
+    for i in range(len(X)):
+        j = mejor[i]
+        if j > i and mejor[j] == i:
+            m = (X[i] + X[j]) / 2
+            if en0[i] or en0[j]:
+                m[0] = 0.0
+            X[i] = X[j] = m; hecho[i] = hecho[j] = True; n_par += 1
+    # 2) los sueltos: a la arista de borde mas cercana de otra pieza (dos vueltas)
+    pos = {(j, c): i for i, (j, c) in enumerate(vb)}
+    segs = []
+    for j, (k, P, E, u) in enumerate(datos):
+        for a, b in E:
+            ia, ib = pos[(j, a)], pos[(j, b)]
+            if en0[ia] and en0[ib]:
+                continue                                # (el corte del plano de simetria no es una junta)
+            segs.append((j, ia, ib))
+    segs = np.array(segs)
+    n_proy = 0
+    for vuelta in range(2):
+        A, B = X[segs[:, 1]], X[segs[:, 2]]
+        M = (A + B) / 2
+        L = np.linalg.norm(B - A, axis=1)
+        ts = cKDTree(M)
+        for i in np.flatnonzero(~hecho):
+            cand = ts.query_ball_point(X[i], radio + L.max() / 2)
+            best, bq = radio, None
+            for s in cand:
+                if segs[s, 0] == pid[i]:
+                    continue
+                a, b = X[segs[s, 1]], X[segs[s, 2]]
+                d = b - a; l2 = d @ d
+                f = 0.0 if l2 < 1e-12 else np.clip((X[i] - a) @ d / l2, 0, 1)
+                q = a + d * f
+                dist = np.linalg.norm(q - X[i])
+                if dist < best:
+                    best, bq = dist, q
+            if bq is not None:
+                X[i] = bq
+                if en0[i]:
+                    X[i, 0] = 0.0
+                if vuelta == 1:
+                    hecho[i] = True
+                n_proy += vuelta == 0
+    # a las piezas: todas las esquinas de cada posicion movida
+    mov = []
+    for j, (k, P, E, u) in enumerate(datos):
+        sel = pid == j
+        d = np.zeros((u.max() + 1, 3))
+        d[u[cid[sel]]] = X[sel] - P[cid[sel]]
+        mov.append(np.linalg.norm(d, axis=1).max() if len(d) else 0)
+        n_, c_, _, N_, Fn_ = piezas[k]
+        piezas[k] = (n_, c_, P + d[u], N_, Fn_)
+    dice('cosido: %d vertices de borde, %d pares al punto medio, %d proyectados; movimiento maximo %.1f cm' % (
+        len(X), n_par, n_proy, 100 * max(mov)))
+
+
+def normales_continuas(piezas, ref, ref_c, radio=RADIO_N, angulo=ANGULO_N, vueltas=VUELTAS_N):
+    """(GUIA_RENDER 1, puntos 2 y 3; 2: cromados) normales independientes de la topologia: la de cada vertice de salida
+    es la media, ponderada por area, de las normales de la superficie de referencia (todas las caras de pintura y del
+    rojo del kit sin reducir, las dos mitades: `ref`, muestras de ep.muestras) a menos de `radio`, contando solo las que
+    estan a menos de `angulo` grados de la normal de las caras de salida del vertice (asi se conservan las aristas de
+    verdad: nervios, hombro, aletas). Las caras de la pieza de al lado cuentan igual: las bandas del reflejo cruzan la
+    junta. Los cromados, igual, con su propia malla del kit mas la chapa de debajo: las molduras pequenas reflejan como
+    el panel que pisan. Los vertices del mismo sitio acaban con la misma normal; los del plano de simetria, sin x."""
+    from scipy.spatial import cKDTree
+    arbol = cKDTree(ref[0])
     cu = np.cos(np.radians(angulo))
-    # el plano de simetria: los vertices de x = 0 llevan la normal sin componente x (su espejo es el mismo)
-    grupos = cKDTree(P).query_ball_point(P, radio)
-    Pn, Nn = P.copy(), N.copy()
-    for i, g in enumerate(grupos):
-        g = [j for j in g if N[j] @ N[i] >= cu]
-        Pn[i] = P[g].mean(0); n = N[g].sum(0); Nn[i] = n / max(np.linalg.norm(n), 1e-9)
-    P, N = Pn, Nn
-    # (ronda 3: "los elementos del chasis parecen poco integrados") cada pieza transferia las normales solo de SU malla
-    # del kit: a los dos lados de una junta (capo y aletas, aletas y puertas, techo y montantes, porton y aletas de
-    # detras) salian normales distintas y cada pieza reflejaba con su tono. Ahora toda la pintura las toma del mismo
-    # campo: las muestras de TODAS las piezas de pintura del kit (las dos mitades), a 10 cm y a menos de 50 grados.
-    if origenes:
-        Po = np.concatenate([o[0] for o in origenes]); No = np.concatenate([o[1] for o in origenes]); Wo = np.concatenate([o[2] for o in origenes])
-        esp = [-1.0, 1.0, 1.0]
-        N = ep.normales_transferidas(P, N, (np.vstack((Po, Po * esp)), np.vstack((No, No * esp)), np.concatenate((Wo, Wo))), radio=.10, angulo=50.0)
-    # vecinos por arista dentro de cada pieza, mas los soldados
-    vec = [set(g) for g in cKDTree(P).query_ball_point(P, 1e-4)]
-    for k, a in zip(idx, cortes):
+    for k, (nombre, clase, P, Nv, Fn) in enumerate(piezas):
+        if clase not in ('P', 'R', 'C'):
+            continue
+        if clase == 'C':
+            rc = ref_c[nombre]
+            Po, No, Wo = (np.concatenate((rc[i], ref[i])) for i in range(3))
+            t = cKDTree(Po)
+        else:
+            (Po, No, Wo), t = ref, arbol
+        # la normal propia: la de las caras de salida de cada esquina (media por area)
+        Nc = np.cross(P[Fn[:, 1]] - P[Fn[:, 0]], P[Fn[:, 2]] - P[Fn[:, 0]])
+        N0 = np.zeros_like(P)
+        for c in range(3):
+            np.add.at(N0, Fn[:, c], Nc)
+        l = np.linalg.norm(N0, axis=1)
+        N0 = np.where(l[:, None] > 1e-12, N0 / np.maximum(l, 1e-12)[:, None], Nv)
+        if np.einsum('ij,ij->', N0, Nv) < 0:
+            N0 = -N0
+        N = N0.copy(); asignada = np.zeros(len(P), bool)
+        for r in (radio, radio * 2):           # (sin muestras a `radio`: al doble)
+            falta = np.flatnonzero(~asignada)
+            if not len(falta):
+                break
+            for i, vec in zip(falta, t.query_ball_point(P[falta], r)):
+                if not vec:
+                    continue
+                vec = np.asarray(vec)
+                ok = No[vec] @ N0[i] >= cu
+                if not ok.any():
+                    continue
+                v = vec[ok]
+                dist = np.linalg.norm(Po[v] - P[i], axis=1)
+                n = (No[v] * (Wo[v] * np.clip(1 - dist / r, .05, 1))[:, None]).sum(0)
+                ln = np.linalg.norm(n)
+                if ln > 1e-9:
+                    N[i] = n / ln; asignada[i] = True
+        piezas[k] = (nombre, clase, P, N, Fn)
+    # los vertices del mismo sitio (de piezas distintas, tras el cosido), con la misma normal si no es una arista viva
+    sel = [k for k, p in enumerate(piezas) if p[1] in ('P', 'R', 'C')]
+    if not sel:
+        return
+    P = np.concatenate([piezas[k][2] for k in sel]); N = np.concatenate([piezas[k][3] for k in sel])
+    cortes = np.cumsum([0] + [len(piezas[k][2]) for k in sel])
+    # el reparto en la malla de salida: cada normal con las de sus vecinas por arista (de su pieza) y las del mismo sitio
+    # (de la pieza de al lado, tras el cosido), a menos de `angulo`. Los triangulos de la pintura miden 20-40 cm: la
+    # muestra de 3,5 cm de un vertice recoge el detalle local del kit y no la curva del panel que cubre
+    vec = [set(g) for g in cKDTree(P).query_ball_point(P, 2e-3)]
+    for k, a in zip(sel, cortes):
         for t in piezas[k][4]:
             for u, w in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
                 vec[a + u].add(a + w); vec[a + w].add(a + u)
@@ -221,35 +366,66 @@ def _suelda_pintura(piezas, origenes=(), radio=.012, angulo=45.0, vueltas=8):
             g = [j for j in g if N[j] @ N[i] >= cu]
             n = N[i] * 2.0 + N[g].sum(0); Nn[i] = n / max(np.linalg.norm(n), 1e-9)
         N = Nn
-    # el capo: lo que mira arriba lleva la normal de una superficie lisa ajustada a sus vertices (cuadratica en x y z):
-    # un degradado continuo, sin facetas (como el capo_liso del DeLorean)
-    for k, a_, b_ in zip(idx, cortes, cortes[1:]):
-        if piezas[k][0] != 'hood' or not CAPO_AJUSTADO:
+    # el capo (ronda 3, "el capo parece abollado"): 60-90 triangulos para 3 m2 no siguen sus ondas; lo que mira arriba
+    # lleva la normal de una superficie lisa ajustada (cuadratica en x y z, simetrica). En la junta, la soldadura de
+    # abajo la promedia con la de la aleta o la rejilla del mismo sitio: sigue continua
+    for k, a_, b_ in zip(sel, cortes, cortes[1:]):
+        if piezas[k][0] != CAPO_LISO:
             continue
         aj = np.arange(a_, b_)[N[a_:b_, 1] > .80]
         if len(aj) < 12:
             continue
         x, y, z = P[aj].T
-        A = np.column_stack((np.ones(len(aj)), x * x, z, z * z, x * x * z))         # (simetrica en x)
+        A = np.column_stack((np.ones(len(aj)), x * x, z, z * z, x * x * z))
         c, *_ = np.linalg.lstsq(A, y, rcond=None)
-        # (ronda 3) la llevan TODOS los vertices del capo que miran arriba (antes solo los de normal casi vertical: el
-        # nervio central y el borde de delante quedaban con la suya y el reflejo salia a dientes y a planos sueltos)
-        sel = np.arange(a_, b_)[N[a_:b_, 1] > .35]
-        x, y, z = P[sel].T
+        sel_ = np.arange(a_, b_)[N[a_:b_, 1] > .35]
+        x, y, z = P[sel_].T
         gx = 2 * c[1] * x + 2 * c[4] * x * z; gz = c[2] + 2 * c[3] * z + c[4] * x * x
-        n = np.column_stack((-gx, np.ones(len(sel)), -gz)); N[sel] = n / np.linalg.norm(n, axis=1, keepdims=True)
-    # y al final los vertices del mismo sitio (los de una junta) llevan la misma normal
+        n = np.column_stack((-gx, np.ones(len(sel_)), -gz)); N[sel_] = n / np.linalg.norm(n, axis=1, keepdims=True)
     Nn = N.copy()
-    for i, g in enumerate(cKDTree(P).query_ball_point(P, 1e-4)):
+    for i, g in enumerate(cKDTree(P).query_ball_point(P, 2e-3)):
         if len(g) > 1:
             g = [j for j in g if N[j] @ N[i] >= cu]
             n = N[g].sum(0); Nn[i] = n / max(np.linalg.norm(n), 1e-9)
-    N = Nn
     en0 = np.abs(P[:, 0]) < 1e-6
-    N[en0, 0] = 0.0; N[en0] /= np.maximum(np.linalg.norm(N[en0], axis=1, keepdims=True), 1e-9)
-    for k, a, b_ in zip(idx, cortes, cortes[1:]):
-        n_, c_, _, _, Fn = piezas[k]
-        piezas[k] = (n_, c_, P[a:b_], N[a:b_], Fn)
+    Nn[en0, 0] = 0.0; Nn[en0] /= np.maximum(np.linalg.norm(Nn[en0], axis=1, keepdims=True), 1e-9)
+    for k, a, b in zip(sel, cortes, cortes[1:]):
+        n_, c_, P_, _, Fn_ = piezas[k]
+        piezas[k] = (n_, c_, P_, Nn[a:b], Fn_)
+
+
+def iguala_luz(model, pz, radio=2e-3, angulo=ANGULO_N):
+    """(GUIA_RENDER 1, punto 3) tras la oclusion horneada (delorean_luz.hornea), los vertices de chapa del mismo sitio
+    (los de una junta cosida: piezas distintas) llevan la misma luz y el mismo especular: la luz no salta en la junta"""
+    from scipy.spatial import cKDTree
+    sel = [m for m in model.mallas if m['esp'] is not None and m['vd'] is not None and m['lista'] == 0 and m['kit'] is None
+           and (m['esp'][1] == 0 or m['esp'][2] == ROJO) and (m['nodo'] >> 8) in (0, P_PUERTA)]
+    if not sel:
+        return
+    P, N, L, C = [], [], [], []
+    for m in sel:
+        v = m['v']; Q = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
+        if (m['nodo'] >> 8):
+            Q = Q + pz[m['nodo'] >> 8, :3]
+        vd = np.asarray(m['vd'], np.uint32)
+        n = -np.column_stack([((vd >> s_) & 255).astype(np.uint8).view(np.int8) for s_ in (0, 8, 16)]) / 127.
+        P.append(Q); N.append(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9))
+        L.append(((vd >> 24) & 255).astype(float)); C.append(v['c'].astype(np.uint32))
+    cortes = np.cumsum([0] + [len(p) for p in P])
+    P, N, L, C = (np.concatenate(x) for x in (P, N, L, C))
+    cu = np.cos(np.radians(angulo))
+    Ln, Cn = L.copy(), C.copy()
+    rgb = np.column_stack([(C >> s_) & 255 for s_ in (16, 8, 0)]).astype(float)
+    for i, g in enumerate(cKDTree(P).query_ball_point(P, radio)):
+        if len(g) > 1:
+            g = [j for j in g if N[j] @ N[i] >= cu]
+            Ln[i] = L[g].mean()
+            c = np.rint(rgb[g].mean(0)).astype(np.uint32)
+            Cn[i] = (C[i] & 0xff000000) | (c[0] << 16) | (c[1] << 8) | c[2]
+    for m, a, b in zip(sel, cortes, cortes[1:]):
+        vd = np.asarray(m['vd'], np.uint32)
+        m['vd'] = (vd & 0xffffff) | (np.clip(np.rint(Ln[a:b]), 0, 255).astype(np.uint32) << 24)
+        m['v']['c'] = Cn[a:b]
 
 
 def _liso(Ns, rgb):
@@ -371,7 +547,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     ex.alma_equipo(model)
     ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .42 if not ligero else .55)
     ex.bandejas(model)
-    ex.pedestales(model, carpeta, ('tub6', 'tub1a', 'baggage7', 'baggage8'), ex.yk(240.5))
+    ex.pedestales(model, carpeta, ('tub6', 'baggage7', 'baggage8'), ex.yk(240.5))     # (tub1a ya apoya: ep.ASIENTA)
     cab.fuera(model, carpeta, ligero)
     if caza:
         ex.sirena(model, luz)
@@ -401,6 +577,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
             native._cuad(model, 0, -1, q, 0xff0b0b0c)
     aditivas = {k for k, t in enumerate(model.tex) if t[2] & 0x400}
     delorean_luz.hornea(model, pivots, aditivas, dentro=tuple(v * e_ for v in (.86, .20, 1.36, cab.Z_MAMP - .05, 3.40)))
+    iguala_luz(model, pivots)
     cd.quita_texturas(model)
     dice('antes de juntar: %d mallas, %d vertices' % (len(model.mallas), sum(len(m['v']) for m in model.mallas)))
     cd.junta_tiras(model, MALLAS[ligero])

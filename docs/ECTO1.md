@@ -254,6 +254,37 @@ los faros; en carrera 726K libres como poco. No visto: la canción entera elegid
 el DeLorean en el selector con este MENU.DAT, vuelta de una carrera al selector, Salón y pausa con esta revisión, la
 sirena encendida de cerca, la consola real.
 
+### Ronda 3: chasis integrado (GUIA_RENDER 1 y 2)
+
+Las piezas de pintura del kit se siguen reduciendo por separado, pero ya no se tratan como islas:
+
+- **Cosido de bordes** (`conv_ecto1.cose`): los vértices de borde de cada pieza de pintura o del rojo a menos de 3 cm
+  de un borde de otra pieza van a ese borde (los pares mutuos, al punto medio; los sueltos, a su proyección). Los del
+  plano de simetría siguen en x = 0. Las rendijas que quedan se tapan como antes (casco, costillas, parches).
+- **Normales independientes de la topología** (`conv_ecto1.normales_continuas`): referencia = TODAS las caras de pintura
+  y del rojo del kit sin reducir, las dos mitades (muestras de 1 cm, KD-tree). La normal de cada vértice es la media
+  por área de la referencia a menos de 3,5 cm, contando solo lo que está a menos de 40° de la normal de sus caras de
+  salida (las aristas de verdad se conservan). Después, dos vueltas de reparto por la malla de salida y por los vértices
+  del mismo sitio (con triángulos de 20-40 cm, la muestra de 3,5 cm recoge detalle del kit que la malla no sigue). El
+  capó (`CAPO_LISO`), con la superficie lisa ajustada de la ronda 3; en la junta se promedia con la aleta.
+- **Cromados**: el mismo material de siempre (tipo 2, gris 0xff6c7076, especular 0xfff0f0f0) y la misma técnica, con su
+  malla del kit más la chapa de debajo: las molduras pequeñas reflejan como el panel que pisan.
+- **Luz horneada**: tras `delorean_luz.hornea`, los vértices de chapa del mismo sitio llevan la misma luz y el mismo
+  especular (`iguala_luz`).
+- **Pliegues**: la pintura se reduce con `giro` 0,5 (antes 0,2, hasta 78°). Con 0,75 el capó salía roto.
+- **Techo**: `ecto1_piezas.ASIENTA` baja tub1a 7,4 cm (sobre tub1) y tub7b y tub7c 2,0 cm: es el hueco mínimo medido
+  en el kit, así apoyan sin atravesar. tub1a ya no lleva zócalo.
+- **Presupuesto**: las cajas oscuras de `_caja` (almas y zócalos) van en una tira de anillo de 10 vértices.
+
+Medidas (ligero; normal entre paréntesis): 7905 vértices / 995 mallas (10234 / 1095); huecos 0 / 0; cabina 0 rayos.
+Ángulo medio entre normales de piezas de pintura distintas a menos de 4 cm, sin aristas de diseño (las que en el kit
+se separan más de 20°): 6,0° → 4,9° (4,5° → 7,0°: el normal sube porque antes lo alisaba un campo de 10 cm con 8
+vueltas). Sin quitar aristas de diseño, p90 entre piezas de 25,9° a 17,2° en el ligero. Pliegues del ligero (área con
+la cara a más de 25° de sus vértices): aletas 12,7 % → 7,9 %, puertas 25,3 % → 13,9 %, zaga 15,4 % → 8,0 %, capó
+9,9 % → 8,0 %, techo 2,9 % → 6,2 %. Solo Flycast: binario de entrega por el menú real con el Ecto-1, 457K libres al
+arrancar, "VOZ: VOCES.DAT, 35 muestras", 0 "Out of memory", 721K como poco en carrera. Cebra y capturas en el informe.
+No visto: de noche con esta revisión del chasis, Salón, consola real.
+
 ## Otra ficha
 
 `conv_ecto1.py --ficha N` (donante: el COCHEnn.DAT de esa ficha; nunca la 7), `menu_coche.py --ficha N`,
