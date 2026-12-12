@@ -106,6 +106,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.27 | DeLorean, vista interior: sin manos, ojo mas cerca del salpicadero, montantes, marco del parabrisas, techo y cristal (464K) |
 | 2.15.28 | DeLorean: exterior (puertas enrasadas, sin astillas), acero mas metalico, pilotos de freno por celdas, vuelo pilotable con derrapes y despegue en curva, efectos de ruedas y turbinas, sonidos propios (DLSFX.DAT) y cancion en el selector (tarjeta 16) (463K) |
 | 2.15.29 | DeLorean rehecho: chapa de planos limpia sin huecos, gris metalizado de los Ferrari (0x676D73) con reflejo difuminado, faros a la vista, freno por celdas independientes, interior visible desde fuera (asientos, consola, condensador), llamas de las turbinas y cabina de la vista interior cerrada con el ojo mas cerca de la luna (463K) |
+| 2.15.30 | DeLorean: vuelo fuera de la calzada sin frenar (VUELO.DAT con dos perfiles), plata del 365 GTS/4 Daytona (0xEBEBEB) con su reflejo nitido; rotulo PORT BY ARKRETRO en el titulo (453K) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
