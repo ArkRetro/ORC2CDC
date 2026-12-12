@@ -14388,6 +14388,8 @@ static int turbo_taxi_es(void)
    que se cierran tras un choque (+B62) y va de su sitio a 5,5 m por delante del jugador, a su velocidad (sin tocarlo);
    al llegar, la plaza queda libre (traf_aparca: ni choque ni adelantamiento) y arranca el aceleron. */
 static float ecto_ds0, ecto_x0;
+#define ECTO_ASIENTO_M 0.70f                                    /* m que sale el asiento del copiloto por el hueco de la puerta */
+#define ECTO_ASIENTO_X (0.42f + ECTO_ASIENTO_M)                 /* x del lanzador con el asiento fuera (tools/ecto1_extras.py asiento_caza) */
 /* el sonido del rayo: ECSFX.DAT (tools/ecto1_sonido.py: 0 arranque, 1 zumbido en bucle, 2 corte), al AICA la primera
    carrera con el Ecto-1, como DLSFX.DAT (nada al arrancar ni en la RAM principal salvo el rato de la lectura) */
 static struct { uint32_t a[4], n[4], hz[4]; int ok, c[3], zumba, sirena; } ecs;   /* (3: la sirena del premio, en bucle) */
@@ -14440,26 +14442,31 @@ static void ecto_carrera(int boton)
 #ifdef PRUEBA_ECTO
     else if (boton && ecto_listo(&ecto)) dbglog(DBG_INFO, "ECTO: sin objetivo\n");
 #endif
-    if (ecto.objetivo >= 0 && (ecto.fase == 1 || ecto.fase == 2 || ecto.cazado)) {
+    if (ecto.objetivo >= 0 && ((ecto.fase >= 1 && ecto.fase <= 3) || ecto.cazado)) {
         trafico_t *t = traf + ecto.objetivo;
         if (t->carril < 0 || t->c5c1 || t->b6c) { ecto_pierde(&ecto); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2); dbglog(DBG_INFO, "ECTO: objetivo perdido\n"); }
         else if (ecto.cazado) {
             traf_aparca(t); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2);
-            if (turbo_taxi_ok) turbo_taxi_dispara(&turbo_taxi, fis.velocidad);
-            dbglog(DBG_INFO, "ECTO: cazado (%d), aceleron desde %.0f km/h, premio %.0f s\n", ecto.cazas, (double)(fis.velocidad * fpar.hud * 3.6f), (double)ecto.premio);
+            dbglog(DBG_INFO, "ECTO: cazado (%d)\n", ecto.cazas);
         } else {
             const float a = ecto.arrastre, so = yo.s + ecto_ds0 + (5.5f - ecto_ds0) * a, xo = ecto_x0 + (yo.x - ecto_x0) * a;
             t->b62 = 2;                                         /* parpadea (traf_parpadea) mientras dura */
-            if (ecto.fase == 2) {
+            if (ecto.fase == 3) {
                 if (!ecs.zumba) ecs_toca(1);                    /* el zumbido (tambien al volver de la pausa) */
                 t->c.s = so; t->b08 = xo - carril_x(so, t->carril); t->c.x = xo; t->c.v = yo.v; t->c.y_ok = 0;
                 coche_coloca(&t->c); traf_pose_ant(t);
             }
         }
     }
-    /* la sirena: mientras dura el premio (vuelve sola tras la pausa); al acabar, callada */
-    if (ecto.premio > 0.0f) { if (!ecs.sirena) ecs_toca(3); }
-    else if (ecs.sirena) { sfx_canal_calla(ecs.c[2]); ecs.sirena = 0; }
+    if (ecto.acelera) {                                         /* (ronda 3) la puerta ya cerrada: el aceleron y el premio */
+        if (turbo_taxi_ok) turbo_taxi_dispara(&turbo_taxi, fis.velocidad);
+        dbglog(DBG_INFO, "ECTO: puerta cerrada, aceleron desde %.0f km/h, premio %.0f s\n", (double)(fis.velocidad * fpar.hud * 3.6f), (double)ecto.premio);
+    }
+    /* la sirena: mientras dura el premio (vuelve sola tras la pausa), con fundido en el ultimo segundo; al acabar, callada */
+    if (ecto.premio > 0.0f) {
+        if (!ecs.sirena) ecs_toca(3);
+        if (ecto.premio < 1.0f && ecs.sirena) sfx_canal_volumen(ecs.c[2], (int)(0x2000 * ecto.premio));
+    } else if (ecs.sirena) { sfx_canal_calla(ecs.c[2]); ecs.sirena = 0; }
 #ifdef PRUEBA_ECTO
     {   static int f_ = -1; if (ecto.fase != f_) { f_ = ecto.fase; dbglog(DBG_INFO, "ECTO: fase %d (puerta %.2f, premio %.1f s)\n", ecto.fase, (double)ecto.puerta, (double)ecto.premio); } }
 #endif
@@ -14473,13 +14480,13 @@ static void ecto_rayo_dibuja(void)
     /* (video del usuario) resplandor violeta ancho, nucleo fino blanco rosado, un hilo rojo anaranjado que serpentea
        y uno azul electrico que se separa en lazos; destello blanco en la punta del lanzador */
     static const uint32_t col[4] = { 0x48a048ffu, 0xffffe8f4u, 0xffff5020u, 0xff3080ffu };
-    static const float ancho[4] = { 0.26f, 0.06f, 0.04f, 0.04f }, amp[4] = { 0.05f, 0.05f, 0.24f, 0.42f }, frec[4] = { 5.0f, 7.0f, 11.0f, 15.0f };
+    static const float ancho[4] = { 0.11f, 0.035f, 0.025f, 0.025f }, amp[4] = { 0.03f, 0.03f, 0.16f, 0.26f }, frec[4] = { 5.0f, 7.0f, 11.0f, 15.0f };
     const trafico_t *t; float a[3], b[3], d[3], rr[3], L, fase; int k, i, j;
-    if (ecto.fase != 2 || ecto.objetivo < 0 || !ta_cabe(76)) return;
+    if (ecto.fase != 3 || ecto.objetivo < 0 || !ta_cabe(76)) return;
     t = traf + ecto.objetivo;
     rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];             /* la derecha del coche */
     for (j = 0; j < 3; j++) {
-        a[j] = yo.pos[j] + rr[j] * 1.20f + yo.up[j] * 1.04f + yo.fw[j] * 1.12f;
+        a[j] = yo.pos[j] + rr[j] * (ECTO_ASIENTO_X + 0.02f) + yo.up[j] * 1.02f + yo.fw[j] * 0.85f;   /* la punta del lanzador, con el asiento fuera */
         b[j] = t->c.pos[j] + t->c.up[j] * 0.6f; d[j] = b[j] - a[j];
     }
     L = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (L < 0.5f) return;
@@ -14499,7 +14506,11 @@ static void ecto_rayo_dibuja(void)
             for (j = 0; j < 3; j++) p[j] = a[j] + d[j] * u + rr[j] * w1 + yo.up[j] * w2;
             for (j = 0; j < 3; j++) q[j] = p[j] - ojo[j];
             n[0] = d[1] * q[2] - d[2] * q[1]; n[1] = d[2] * q[0] - d[0] * q[2]; n[2] = d[0] * q[1] - d[1] * q[0];
-            l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); l = l > 1e-6f ? ancho[k] / l : 0.0f;
+            l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            {   /* de cerca la cinta no pasa de ~1,5 % del ancho de la pantalla (antes, de frente, salia enorme) */
+                const float dq = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]), tope = dq * 0.012f, an = ancho[k] < tope || k == 0 ? (k == 0 && ancho[k] > tope * 3.0f ? tope * 3.0f : ancho[k]) : tope;
+                l = l > 1e-6f ? an / l : 0.0f;
+            }
             for (j = 0; j < 2; j++) {
                 float X = p[0] + (j ? -n[0] : n[0]) * l, Y = p[1] + (j ? -n[1] : n[1]) * l, Z = p[2] + (j ? -n[2] : n[2]) * l, w; pvr_vertex_t v;
                 mat_trans_single3_nodivw(X, Y, Z, w);
@@ -14510,7 +14521,7 @@ static void ecto_rayo_dibuja(void)
             }
         }
     {   /* el destello de la punta: un cuadrado de cara a la camara que late */
-        const float r_ = 0.13f + 0.05f * sinf(fase * 1.7f);
+        const float r_ = 0.09f + 0.035f * sinf(fase * 1.7f);
         for (i = 0; i < 4; i++) {
             float X = a[0] + (i & 1 ? r_ : -r_) * der[0] + (i & 2 ? r_ : -r_) * arr[0], Y = a[1] + (i & 1 ? r_ : -r_) * der[1] + (i & 2 ? r_ : -r_) * arr[1],
                   Z = a[2] + (i & 1 ? r_ : -r_) * der[2] + (i & 2 ? r_ : -r_) * arr[2], w; pvr_vertex_t v;
@@ -16973,14 +16984,14 @@ static void coche_anima_matrices(int titulo)
         m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0], ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
         m_rx(ani_m[PZ_FAROS], ani.roof);
     }
-    if (kit.ban & KIT_ECTO) {   /* la puerta delantera derecha gira en su bisagra (pieza 2) y el lanzador (pieza 3) asoma por
-           el hueco mientras dura la caza; recogido, encogido a un punto dentro del coche (no se dibuja nada) */
+    if (kit.ban & KIT_ECTO) {   /* la puerta delantera derecha gira en su bisagra (pieza 2) y el asiento del copiloto con su rail
+           y el lanzador (pieza 3) sale por el hueco (ronda 3); con la puerta cerrada, encogido a un punto (no se dibuja) */
         const float ab_ = titulo ? 0.0f : ecto.puerta; int j_;
         memcpy(ani_m[PZ_ALERON], ani_m[0], sizeof(matrix_t));
         m_tras(ani_m[PZ_ALERON], ani.pz[PZ_ALERON][0], ani.pz[PZ_ALERON][1], ani.pz[PZ_ALERON][2]);
         m_ry(ani_m[PZ_ALERON], ab_ * 1.05f);
         memcpy(ani_m[PZ_FAROS], ani_m[0], sizeof(matrix_t));
-        m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0] + (ab_ - 1.0f) * 0.30f, ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
+        m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0] + (titulo ? 0.0f : ecto.asiento) * ECTO_ASIENTO_M, ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
         if (ab_ <= 0.0f) for (j_ = 0; j_ < 4; j_++) { ani_m[PZ_FAROS][0][j_] *= 1e-4f; ani_m[PZ_FAROS][1][j_] *= 1e-4f; ani_m[PZ_FAROS][2][j_] *= 1e-4f; }
     }
     for (k = 0; k < 4; k++) {                                   /* ruedas: fuera de car+F0 */
@@ -17353,7 +17364,7 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
         rx->per[p] = 1;
         const float *s = robot_asiento(modelo_jug, p); matrix_t W;
         if (ani.ok) memcpy(W, ani_m[0], sizeof W); else m_id(W);
-        m_tras(W, s[0] + (p ? -kit.as[0] : kit.as[0]), s[1] + kit.as[1], s[2] + kit.as[2]);   /* (kit.as: 0 sin la cola KT2 de KIT1) */
+        m_tras(W, s[0] + (p ? -kit.as[0] : kit.as[0]) + (p && (kit.ban & KIT_ECTO) ? ecto.asiento * ECTO_ASIENTO_M : 0.0f), s[1] + kit.as[1], s[2] + kit.as[2]);   /* (kit.as: 0 sin la cola KT2 de KIT1; Ecto-1: la copiloto sale con su asiento en la caza) */
         m_por(base[p], (const float (*)[4])W, (const float (*)[4])*mc);
         for (a = 0; a < 3; a++) for (b = 0; b < 3; b++) R[p][a][b] = base[p][a][b];
     }

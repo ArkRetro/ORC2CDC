@@ -18,18 +18,24 @@ extern "C" {
 #define ECTO_CONO    0.43633f   /* rad (25 grados) a cada lado del morro */
 #define ECTO_MINIMO  3.0f       /* m por delante, como poco (el que ya esta encima no vale) */
 #define ECTO_T_ABRE  0.25f      /* s: la puerta se abre */
+#define ECTO_T_SALE  0.30f      /* s: el asiento del copiloto sale por el hueco */
 #define ECTO_T_RAYO  1.00f      /* s: el rayo arrastra al coche */
-#define ECTO_T_CIERRA 0.50f     /* s: se recoge el copiloto y se cierra la puerta */
+#define ECTO_T_ENTRA 0.30f      /* s: el asiento vuelve a entrar */
+#define ECTO_T_CIERRA 0.25f     /* s: la puerta se cierra */
 #define ECTO_T_PREMIO 10.0f     /* s: luces a pleno y sin poder cazar */
 
 typedef struct {
-    int   fase;         /* 0 listo o en el premio, 1 abre la puerta, 2 rayo y arrastre, 3 cierra */
+    int   fase;         /* 0 listo o en el premio, 1 abre la puerta, 2 sale el asiento, 3 rayo y arrastre, 4 entra
+                           el asiento, 5 cierra la puerta (ronda 3: en este orden estricto) */
     float t;            /* tiempo de la fase (s) */
     float puerta;       /* 0 cerrada .. 1 abierta del todo */
+    float asiento;      /* 0 dentro .. 1 fuera del todo */
+    int   hecho;        /* la caza de esta secuencia llego a su fin (el premio se da al cerrar la puerta) */
+    int   acelera;      /* 1 solo en el paso en que la puerta se cierra tras cazar: el aceleron y el premio */
     float arrastre;     /* 0 .. 1: lo que el objetivo lleva recorrido hacia el coche (suavizado) */
     float premio;       /* s que quedan de premio (0: se puede cazar) */
     int   objetivo;     /* plaza del coche objetivo (-1: ninguno) */
-    int   cazado;       /* 1 solo en el paso en que el coche llega: quitarlo y dar el aceleron */
+    int   cazado;       /* 1 solo en el paso en que el coche llega: quitarlo de la carretera */
     int   cazas;        /* cuenta (diagnostico) */
 } ecto_t;
 

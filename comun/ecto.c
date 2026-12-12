@@ -4,7 +4,8 @@
 
 void ecto_inicia(ecto_t *e)
 {
-    e->fase = 0; e->t = 0.0f; e->puerta = 0.0f; e->arrastre = 0.0f; e->premio = 0.0f; e->objetivo = -1; e->cazado = 0; e->cazas = 0;
+    e->fase = 0; e->t = 0.0f; e->puerta = 0.0f; e->asiento = 0.0f; e->arrastre = 0.0f; e->premio = 0.0f; e->objetivo = -1;
+    e->cazado = 0; e->cazas = 0; e->hecho = 0; e->acelera = 0;
 }
 
 int ecto_elige(const float (*rel)[2], const unsigned char *vale, int n)
@@ -23,7 +24,10 @@ int ecto_listo(const ecto_t *e) { return e->fase == 0 && e->premio <= 0.0f; }
 
 void ecto_pierde(ecto_t *e)
 {
-    if (e->fase == 1 || e->fase == 2) { e->fase = 3; e->t = (1.0f - e->puerta) * ECTO_T_CIERRA; }
+    if (e->fase >= 1 && e->fase <= 3) {     /* sin premio: el asiento vuelve (si habia salido) y la puerta se cierra */
+        if (e->asiento > 0.0f) { e->fase = 4; e->t = (1.0f - e->asiento) * ECTO_T_ENTRA; }
+        else { e->fase = 5; e->t = (1.0f - e->puerta) * ECTO_T_CIERRA; }
+    }
     e->objetivo = -1; e->arrastre = 0.0f;
 }
 
@@ -32,29 +36,39 @@ int ecto_paso(ecto_t *e, int boton, int objetivo, float dt)
     int empieza = 0;
     if (!(dt > 0.0f)) dt = 0.0f;
     if (dt > 0.25f) dt = 0.25f;
-    e->cazado = 0;
+    e->cazado = 0; e->acelera = 0;
     if (e->premio > 0.0f) { e->premio -= dt; if (e->premio < 0.0f) e->premio = 0.0f; }
     switch (e->fase) {
     case 0:
         if (boton && e->premio <= 0.0f && objetivo >= 0) {
-            e->fase = 1; e->t = 0.0f; e->objetivo = objetivo; e->arrastre = 0.0f; empieza = 1;
+            e->fase = 1; e->t = 0.0f; e->objetivo = objetivo; e->arrastre = 0.0f; e->hecho = 0; empieza = 1;
         }
         break;
-    case 1:
+    case 1:                                 /* la puerta se abre */
         e->t += dt; e->puerta = e->t / ECTO_T_ABRE;
         if (e->puerta >= 1.0f) { e->puerta = 1.0f; e->fase = 2; e->t = 0.0f; }
         break;
-    case 2: {
+    case 2:                                 /* el asiento sale */
+        e->t += dt; e->asiento = e->t / ECTO_T_SALE;
+        if (e->asiento >= 1.0f) { e->asiento = 1.0f; e->fase = 3; e->t = 0.0f; }
+        break;
+    case 3: {                               /* el rayo: el coche llega */
         float u;
         e->t += dt; u = e->t / ECTO_T_RAYO;
-        if (u >= 1.0f) {                    /* llega: cazado, premio y a recoger */
-            e->arrastre = 1.0f; e->cazado = 1; e->cazas++; e->premio = ECTO_T_PREMIO; e->fase = 3; e->t = 0.0f;
-        } else e->arrastre = u * u * (3.0f - 2.0f * u);
+        if (u >= 1.0f) { e->arrastre = 1.0f; e->cazado = 1; e->hecho = 1; e->cazas++; e->fase = 4; e->t = 0.0f; }
+        else e->arrastre = u * u * (3.0f - 2.0f * u);
         break;
     }
-    default:
+    case 4:                                 /* el asiento entra */
+        e->t += dt; e->asiento = 1.0f - e->t / ECTO_T_ENTRA;
+        if (e->asiento <= 0.0f) { e->asiento = 0.0f; e->fase = 5; e->t = 0.0f; }
+        break;
+    default:                                /* la puerta se cierra; cerrada, el premio (si se cazo) */
         e->t += dt; e->puerta = 1.0f - e->t / ECTO_T_CIERRA;
-        if (e->puerta <= 0.0f) { e->puerta = 0.0f; e->fase = 0; e->t = 0.0f; e->objetivo = -1; e->arrastre = 0.0f; }
+        if (e->puerta <= 0.0f) {
+            e->puerta = 0.0f; e->fase = 0; e->t = 0.0f; e->objetivo = -1; e->arrastre = 0.0f;
+            if (e->hecho) { e->acelera = 1; e->premio = ECTO_T_PREMIO; e->hecho = 0; }
+        }
         break;
     }
     return empieza;

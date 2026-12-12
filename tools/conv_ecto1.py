@@ -354,8 +354,8 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     cab.fuera(model, carpeta, ligero)
     if caza:
         ex.sirena(model, luz)
-        if ligero:                          # el lanzador de la caza (pieza 3): solo en carrera
-            ex.lanzador(model, pivots, P_COPILOTO)
+        if ligero:                          # el asiento de la caza con su lanzador (pieza 3): solo en carrera
+            ex.asiento_caza(model, pivots, P_COPILOTO, cab.ASIENTO)
     if ligero:                              # la cabina de la vista 1 y el volante movil: solo en el de carrera
         cab.cabina(model, pivots, laminas[4], tex_cristal, CRISTAL_ESP, CRISTAL_FIJO)
     e_ = 1.0 if ligero else escala_menu

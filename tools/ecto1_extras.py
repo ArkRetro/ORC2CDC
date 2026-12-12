@@ -542,13 +542,19 @@ def sirena(model, luz):
     _tambor(model, luz, xk(9827.5), zk(632.2), yk(318.6), yk(327.0), .075, CAN_SIRENA, 6, 0xffff4028, 0xff500a08, 0xffff3010)
 
 
-def lanzador(model, pivots, pieza):
-    """el lanzador de la caza (pieza 3; la demo lo saca por el hueco de la puerta delantera derecha solo mientras
-    dura): culata, canon y punta, apuntando adelante; de su punta nace el rayo (demo/main.c ecto_rayo_dibuja)."""
-    c = np.array([1.20, 1.04, -.80])
+def asiento_caza(model, pivots, pieza, asiento):
+    """(ronda 3) el asiento del copiloto que sale por el hueco de la puerta delantera derecha en la caza (pieza 3; la
+    demo lo desliza 0,70 m a la derecha con la copiloto del juego sentada encima, y lo encoge a un punto con la puerta
+    cerrada): cojin, respaldo, el rail que lo saca y el lanzador, anclado delante de ella. El pivote es el sitio de la
+    copiloto (su asiento de la tabla ASNT del modelo mas el de la cola KT2); de la punta del lanzador nace el rayo
+    (demo/main.c ecto_rayo_dibuja: ECTO_ASIENTO_X)."""
+    c = np.array([.33 - asiento[0], .51 + asiento[1], .33 + asiento[2]])
     pivots[pieza, :3] = c
-    negro, gris = (30, 30, 33), (120, 122, 126)
+    tapiz, metal, negro, gris = (126, 118, 104), (96, 98, 102), (30, 30, 33), (120, 122, 126)
     kw = dict(pieza=pieza)
-    _caja(model, -.05, .05, -.05, .05, -.22, .30, negro, 'xXYyZ', **kw)           # el cuerpo
-    _caja(model, -.03, .03, -.03, .03, -.34, -.22, gris, 'xXYyz', **kw)           # el canon y su punta
-    _caja(model, -.02, .02, -.16, -.05, .10, .16, negro, 'xXzZ', **kw)            # la empunadura
+    _caja(model, -.24, .24, -.26, -.16, -.30, .14, tapiz, 'xXYzZ', **kw)          # el cojin
+    _caja(model, -.24, .24, -.16, .34, .12, .20, tapiz, 'xXYzZ', **kw)            # el respaldo
+    _caja(model, -.95, .10, -.31, -.26, -.05, .05, metal, 'XYyzZ', **kw)          # el rail (queda dentro del coche)
+    _caja(model, .02, .12, .22, .32, -.50, -.18, negro, 'xXYyZ', **kw)            # el lanzador, delante de ella
+    _caja(model, .04, .10, .24, .30, -.68, -.50, gris, 'xXYyz', **kw)             # su canon y la punta
+    _caja(model, .05, .09, .00, .22, -.24, -.20, metal, 'xXzZ', **kw)             # el pie que lo ancla al asiento

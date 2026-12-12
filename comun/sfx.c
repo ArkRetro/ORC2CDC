@@ -563,6 +563,14 @@ void sfx_muestra_baja(uint32_t a) { if (a) { if (canal_voz_se >= 0) snd_sfx_stop
 void sfx_muestra_toca(uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx) { sfx_muestra_toca_en(canal_voz_se, a, muestras, hz, vol_irx); }
 int  sfx_canal_nuevo(void) { return listo ? snd_sfx_chn_alloc() : -1; }
 void sfx_canal_calla(int canal) { if (canal >= 0) snd_sfx_stop(canal); }
+/* el volumen de un canal que ya suena (el fundido de la sirena del Ecto-1): vol_irx como en sfx_muestra_bucle_en */
+void sfx_canal_volumen(int canal, int vol_irx)
+{
+    int vol;
+    if (!listo || canal < 0) return;
+    vol = (int)(vol_se(vol_irx) * vol_general + 0.5f);
+    manda(canal, AICA_CH_CMD_UPDATE | AICA_CH_UPDATE_SET_VOL, NULL, 0, 0, vol > 255 ? 255 : vol < 0 ? 0 : vol, 128);
+}
 void sfx_muestra_toca_en(int canal_voz_se, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx)
 {
     muestra_dat_t m; int vol;

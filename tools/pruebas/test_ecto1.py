@@ -57,37 +57,51 @@ class Caza(unittest.TestCase):
         self.assertEqual(elige([(0, 2, 1)]), -1)                                 # encima (menos de 3 m)
         self.assertEqual(elige([]), -1)
 
-    def test_tiempos_y_enfriamiento(self):
+    def test_secuencia(self):
+        """(ronda 3) orden estricto: puerta (0,25 s), asiento fuera (0,3), rayo (1), asiento dentro (0,3), puerta (0,25) y
+        solo entonces el aceleron y el premio de 10 s"""
         dt = 1 / 60
-        f = corre('caza', dt, 16, 1.0, 99, 99)       # claxon cada segundo: la primera caza al segundo 1
-        t_abre = next(l[0] for l in f if l[1] == 2); t_caza = next(l[0] for l in f if l[5] == 1)
-        self.assertAlmostEqual(t_abre - 1.0, 0.25, delta=2 * dt)                # la puerta, 0,25 s
-        self.assertAlmostEqual(t_caza - t_abre, 1.0, delta=2 * dt)               # el arrastre, 1 s
-        self.assertTrue(all(0 <= l[2] <= 1 and 0 <= l[3] <= 1 for l in f))
-        arr = [l[3] for l in f if l[1] == 2 and l[0] < t_caza]
+        f = corre('caza', dt, 18, 1.0, 99, 99)       # claxon cada segundo: la primera caza al segundo 1
+        fases = [int(l[1]) for l in f]
+        orden = [a for a, b in zip(fases, fases[1:] + [None]) if a != b]
+        self.assertEqual(orden[:7], [0, 1, 2, 3, 4, 5, 0])
+        t = {k: next(l[0] for l in f if l[1] == k) for k in (1, 2, 3, 4, 5)}
+        t_caza = next(l[0] for l in f if l[5] == 1); t_ac = next(l[0] for l in f if l[8] == 1)
+        for a, b, d in ((1, 2, .25), (2, 3, .30), (3, 4, 1.0), (4, 5, .30)):
+            self.assertAlmostEqual(t[b] - t[a], d, delta=2 * dt)
+        self.assertAlmostEqual(t_ac - t[5], .25, delta=2 * dt)
+        self.assertAlmostEqual(t_ac - t_caza, .55, delta=3 * dt)                 # el aceleron, al cerrar la puerta: no al cazar
+        self.assertTrue(all(l[4] == 0 for l in f if l[0] < t_ac))                # sin premio hasta entonces
+        self.assertTrue(all(0 <= l[2] <= 1 and 0 <= l[3] <= 1 and 0 <= l[7] <= 1 for l in f))
+        for l in f:                                                              # el asiento solo sale con la puerta abierta del todo
+            if l[7] > 0: self.assertEqual(l[2], 1.0)
+            if l[1] == 3: self.assertEqual(l[7], 1.0)                            # y el rayo, con el asiento fuera del todo
+        arr = [l[3] for l in f if l[1] == 3 and l[0] < t_caza]
         self.assertTrue(all(b >= a for a, b in zip(arr, arr[1:])))               # el arrastre no retrocede
-        t_cierra = next(l[0] for l in f if l[0] > t_caza and l[1] == 0)
-        self.assertAlmostEqual(t_cierra - t_caza, 0.5, delta=2 * dt)
-        cazas = [l[0] for l in f if l[5] == 1]
-        self.assertEqual(len(cazas), 2)                                          # la segunda, pasado el premio de 10 s
-        self.assertGreaterEqual(cazas[1] - cazas[0], 10.0)
-        self.assertLess(cazas[1] - cazas[0], 10.0 + 1.0 + 1.25 + 0.1)
-        premio = [l[4] for l in f if cazas[0] < l[0] < cazas[0] + 9.9]
-        self.assertTrue(all(p > 0 for p in premio))
+        acs = [l[0] for l in f if l[8] == 1]
+        self.assertEqual(len(acs), 2)                                            # la segunda, pasado el premio de 10 s
+        self.assertGreaterEqual(acs[1] - acs[0], 10.0 + 2.05)
+        self.assertLess(acs[1] - acs[0], 10.0 + 1.0 + 2.1 + 0.1)
+        self.assertTrue(all(l[4] > 0 for l in f if acs[0] < l[0] < acs[0] + 9.9))
 
     def test_pausa(self):
         dt = 1 / 60
-        a = corre('caza', dt, 6, 1.0, 99, 99); b = corre('caza', dt, 9, 1.0, 1.5, 4.5)   # 3 s de pausa en pleno arrastre
+        a = corre('caza', dt, 6, 1.0, 99, 99); b = corre('caza', dt, 9, 1.0, 1.9, 4.9)   # 3 s de pausa en pleno rayo
         ca = next(l[0] for l in a if l[5] == 1); cb = next(l[0] for l in b if l[5] == 1)
         self.assertAlmostEqual(cb - ca, 3.0, delta=3 * dt)
-        en_pausa = [l for l in b if 1.5 <= l[0] < 4.5]
-        self.assertEqual(len({(l[1], l[2], l[3], l[4]) for l in en_pausa}), 1)   # todo quieto
+        en_pausa = [l for l in b if 1.9 <= l[0] < 4.9]
+        self.assertEqual(len({(l[1], l[2], l[3], l[4], l[7]) for l in en_pausa}), 1)   # todo quieto
 
     def test_objetivo_perdido(self):
-        f = corre('caza', 1 / 60, 2.9, 1.0, 99, 99, 1.6)     # (el claxon vuelve a sonar al segundo 2: aun se esta recogiendo)
-        self.assertEqual(sum(l[5] for l in f), 0)                                # sin premio
-        self.assertTrue(all(l[4] == 0 for l in f if l[0] < 2.9))
-        self.assertTrue(any(l[1] == 0 and l[0] > 1.7 for l in f))                # se recoge y queda listo
+        for t_pierde, dura in ((1.1, 1.95), (1.4, 1.95), (1.9, 2.95)):   # con la puerta abriendose, el asiento saliendo y en pleno rayo
+            f = corre('caza', 1 / 60, dura, 1.0, 99, 99, t_pierde)       # (el claxon vuelve a sonar cada segundo)
+            self.assertEqual(sum(l[5] for l in f), 0); self.assertEqual(sum(l[8] for l in f), 0)   # ni cazado ni aceleron
+            self.assertTrue(all(l[4] == 0 for l in f))                           # sin premio
+            fin = f[-1]
+            self.assertEqual((fin[1], fin[2], fin[7]), (0, 0, 0))                # asiento dentro y puerta cerrada
+            vuelta = [l for l in f if l[0] > t_pierde + .05 and l[1] != 0]
+            self.assertTrue(all(l[1] in (4, 5) for l in vuelta))                 # primero el asiento, luego la puerta
+            self.assertTrue(all(l[7] == 0 for l in vuelta if l[1] == 5))
 
     def test_aceleron(self):
         punta, objetivo = 83.0, 111.0

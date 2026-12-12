@@ -5,7 +5,7 @@
  *   prueba_ecto elige              de la entrada "x z vale" por linea: la plaza elegida (-1: ninguna)
  *   prueba_ecto caza <dt> <s> <pulsa cada s> <pausa t0> <pausa t1> [pierde t]
  *                                  s segundos de pasos con el claxon cada tanto y un objetivo siempre a mano; entre t0 y
- *                                  t1 no hay pasos (la pausa); por paso: t fase puerta arrastre premio cazado cazas
+ *                                  t1 no hay pasos (la pausa); por paso: t fase puerta arrastre premio cazado cazas asiento acelera
  *   prueba_ecto aceleron <punta> <objetivo> <v> <dt>   el aceleron disparado a v m/s: t estado tope acel activo v
  * La usa tools/pruebas/test_ecto1.py. Sin datos del juego.
  */
@@ -30,11 +30,11 @@ int main(int argc, char **argv)
         ecto_inicia(&e);
         for (t = 0; t < s; t += dt) {
             int boton = 0;
-            if (t >= p0 && t < p1) { printf("%.4f %d %.4f %.4f %.4f %d %d\n", t, e.fase, e.puerta, e.arrastre, e.premio, 0, e.cazas); continue; }
+            if (t >= p0 && t < p1) { printf("%.4f %d %.4f %.4f %.4f %d %d %.4f %d\n", t, e.fase, e.puerta, e.arrastre, e.premio, 0, e.cazas, e.asiento, 0); continue; }
             if (t >= sig) { boton = 1; sig += cada; }
             ecto_paso(&e, boton, 7, dt);
-            if (pierde >= 0 && !perdido && t >= pierde && (e.fase == 1 || e.fase == 2)) { ecto_pierde(&e); perdido = 1; }
-            printf("%.4f %d %.4f %.4f %.4f %d %d\n", t, e.fase, e.puerta, e.arrastre, e.premio, e.cazado, e.cazas);
+            if (pierde >= 0 && !perdido && t >= pierde && e.fase >= 1 && e.fase <= 3) { ecto_pierde(&e); perdido = 1; }
+            printf("%.4f %d %.4f %.4f %.4f %d %d %.4f %d\n", t, e.fase, e.puerta, e.arrastre, e.premio, e.cazado, e.cazas, e.asiento, e.acelera);
         }
         return 0;
     }
