@@ -194,6 +194,19 @@ Regenerar (además de lo de arriba; `<m17>` es la carpeta con el Ecto-1 de la ro
 - **RAM**: los vértices del coche no cuentan (va en su bloque fijo de 507904 B): se probó a quitar 580 y la RAM libre
   no cambió; se han vuelto a poner. Lo que baja la RAM es el código nuevo: ver el informe de la entrega.
 
+Medido en la ronda 2 (Flycast, binario de entrega por el menú real, PALM a ALPI): RAM libre al arrancar **458K**
+(468K en la ronda 1: el código nuevo cruza un paso de la RAM), "VOZ: VOCES.DAT, 35 muestras", ningún "Out of memory",
+"lista 2 de la musica con 17 temas", "ECSFX: bien (56896 bytes)" al empezar la carrera; **755K** al empezar la carrera
+y **722K** como poco (un instante, en la lectura de la unión). Normal 10423 vértices / 1095 mallas / 73600 B de
+texturas; ligero 7834 / 995 / 81792 B; huecos 0 / 0; cabina 0 rayos. La caza se ha visto con binarios de prueba
+(-DPRUEBA_ECTO=2: el claxon solo cada 2 s) de día, de noche, de frente y en la vista 1; con el binario de entrega y
+teclas no llegó a cazar (no hubo objetivo a tiro en esa pasada) y la tarjeta de la canción no se llegó a ver en el
+selector ni a oír (solo el recuento de 17 temas y la maqueta de la herramienta).
+
+**El disco**: track03 mide 522.712 sectores; con la constante de tools/gdi.py (FIN_GD: 504.118 sectores desde el LBA
+45000) son 18.594 de más (36 MB). Ya pasaba antes de esta ronda (los datos del Mod 2.15.31 suman 518.274 sectores):
+gdi.py no avisa, solo deja de poner el relleno. La canción añade 4.222 sectores (8,6 MB) y ECSFX.DAT 28.
+
 ## Otra ficha
 
 `conv_ecto1.py --ficha N` (donante: el COCHEnn.DAT de esa ficha; nunca la 7), `menu_coche.py --ficha N`,
