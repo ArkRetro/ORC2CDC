@@ -17,8 +17,23 @@ def con_area(T, minimo=1e-9):
     return T[a > minimo]
 
 
+P_COPILOTO = 3          # el copiloto de la caza: la demo solo lo dibuja mientras dura (recogido no cuenta)
+
+
 def triangulos(modelo):
-    return con_area(dh.triangulos(modelo))
+    """como delorean_huecos.triangulos, sin el copiloto (pieza 3) y sin los triangulos sin area"""
+    T = []
+    v = modelo['v']
+    for m in modelo['mall']:
+        a, n, tex, nodo = m[4], m[5], m[6], m[7]
+        p = (nodo >> 8) & 255
+        if p in (13, P_COPILOTO) or n < 3 or (tex >= 0 and modelo['tex'][tex][2] & 0x400):
+            continue
+        P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
+        if 0 < p < 12:
+            P = P + modelo['pz'][p, :3]
+        T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
+    return con_area(np.concatenate(T))
 
 
 def revisa(modelo, n=32):

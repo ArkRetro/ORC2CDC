@@ -19,6 +19,85 @@ from stl_interior import CAM_BYTES
 from test_delorean import caja
 
 
+RAIZ = comun.TOOLS.parent
+BIN = None
+
+
+def setUpModule():
+    global BIN, _tmp
+    import shutil, subprocess
+    if not shutil.which('gcc'): return
+    _tmp = tempfile.mkdtemp(); BIN = os.path.join(_tmp, 'prueba_ecto')
+    subprocess.run(['gcc', '-O2', '-std=gnu99', '-Wall', '-Werror', '-I' + str(RAIZ / 'comun'), str(RAIZ / 'tools' / 'c' / 'prueba_ecto.c'),
+                    str(RAIZ / 'comun' / 'ecto.c'), str(RAIZ / 'comun' / 'turbo_taxi.c'), '-lm', '-o', BIN], check=True)
+
+
+def tearDownModule():
+    import shutil
+    if BIN: shutil.rmtree(os.path.dirname(BIN), ignore_errors=True)
+
+
+def corre(*a, entrada=None):
+    import subprocess
+    r = subprocess.run([BIN] + [str(x) for x in a], input=entrada, capture_output=True, text=True, check=True)
+    return [[float(x) for x in l.split()] for l in r.stdout.strip().split('\n') if l.strip()]
+
+
+class Caza(unittest.TestCase):
+    """comun/ecto.c (la ley de la caza) y turbo_taxi_dispara, compilados en el anfitrion (tools/c/prueba_ecto.c)"""
+    def setUp(self):
+        if not BIN: self.skipTest('sin gcc')
+
+    def test_objetivo(self):
+        def elige(cands): return int(corre('elige', entrada=''.join('%f %f %d\n' % c for c in cands))[0][0])
+        self.assertEqual(elige([(0, 40, 1), (1, 20, 1), (0, 10, 0)]), 1)        # el mas cercano que vale
+        self.assertEqual(elige([(0, -10, 1), (0, 70, 1)]), -1)                   # detras o fuera de alcance
+        self.assertEqual(elige([(12, 20, 1)]), -1)                               # fuera del cono de 25 grados (31)
+        self.assertEqual(elige([(8, 20, 1)]), 0)                                 # dentro (21,8 grados)
+        self.assertEqual(elige([(0, 2, 1)]), -1)                                 # encima (menos de 3 m)
+        self.assertEqual(elige([]), -1)
+
+    def test_tiempos_y_enfriamiento(self):
+        dt = 1 / 60
+        f = corre('caza', dt, 16, 1.0, 99, 99)       # claxon cada segundo: la primera caza al segundo 1
+        t_abre = next(l[0] for l in f if l[1] == 2); t_caza = next(l[0] for l in f if l[5] == 1)
+        self.assertAlmostEqual(t_abre - 1.0, 0.25, delta=2 * dt)                # la puerta, 0,25 s
+        self.assertAlmostEqual(t_caza - t_abre, 1.0, delta=2 * dt)               # el arrastre, 1 s
+        self.assertTrue(all(0 <= l[2] <= 1 and 0 <= l[3] <= 1 for l in f))
+        arr = [l[3] for l in f if l[1] == 2 and l[0] < t_caza]
+        self.assertTrue(all(b >= a for a, b in zip(arr, arr[1:])))               # el arrastre no retrocede
+        t_cierra = next(l[0] for l in f if l[0] > t_caza and l[1] == 0)
+        self.assertAlmostEqual(t_cierra - t_caza, 0.5, delta=2 * dt)
+        cazas = [l[0] for l in f if l[5] == 1]
+        self.assertEqual(len(cazas), 2)                                          # la segunda, pasado el premio de 10 s
+        self.assertGreaterEqual(cazas[1] - cazas[0], 10.0)
+        self.assertLess(cazas[1] - cazas[0], 10.0 + 1.0 + 1.25 + 0.1)
+        premio = [l[4] for l in f if cazas[0] < l[0] < cazas[0] + 9.9]
+        self.assertTrue(all(p > 0 for p in premio))
+
+    def test_pausa(self):
+        dt = 1 / 60
+        a = corre('caza', dt, 6, 1.0, 99, 99); b = corre('caza', dt, 9, 1.0, 1.5, 4.5)   # 3 s de pausa en pleno arrastre
+        ca = next(l[0] for l in a if l[5] == 1); cb = next(l[0] for l in b if l[5] == 1)
+        self.assertAlmostEqual(cb - ca, 3.0, delta=3 * dt)
+        en_pausa = [l for l in b if 1.5 <= l[0] < 4.5]
+        self.assertEqual(len({(l[1], l[2], l[3], l[4]) for l in en_pausa}), 1)   # todo quieto
+
+    def test_objetivo_perdido(self):
+        f = corre('caza', 1 / 60, 2.9, 1.0, 99, 99, 1.6)     # (el claxon vuelve a sonar al segundo 2: aun se esta recogiendo)
+        self.assertEqual(sum(l[5] for l in f), 0)                                # sin premio
+        self.assertTrue(all(l[4] == 0 for l in f if l[0] < 2.9))
+        self.assertTrue(any(l[1] == 0 and l[0] > 1.7 for l in f))                # se recoge y queda listo
+
+    def test_aceleron(self):
+        punta, objetivo = 83.0, 111.0
+        f = corre('aceleron', punta, objetivo, 50.0, 1 / 60)
+        self.assertEqual(f[0][1], 2); self.assertEqual(f[0][4], 1)               # empuja desde el primer paso
+        self.assertGreater(max(l[5] for l in f), objetivo * 0.97)                # llega al tope del aceleron
+        self.assertLess(f[-1][5], punta + 0.5)                                   # y vuelve a la punta normal
+        self.assertEqual(f[-1][4], 0)
+
+
 class Ecto1(unittest.TestCase):
     def test_emblema_generico(self):
         a = ex.emblema_rgba('generico', 64)
@@ -137,7 +216,8 @@ class Ecto1(unittest.TestCase):
             self.assertEqual(malas, 0, r)
             with open(r, 'rb') as f: b = f.read()
             i = b.index(b'KIT1'); ban, nm, nv, per, col = struct.unpack_from('<3IfI', b, i + 8)
-            self.assertEqual(ban & (native.KIT_SALTO | native.KIT_TURBO | native.KIT_DELOREAN | native.KIT_OCULTA), 0)   # sin mecanicas
+            self.assertEqual(ban & (native.KIT_SALTO | native.KIT_TURBO | native.KIT_DELOREAN | native.KIT_OCULTA), 0)   # ni salto ni aceleron del taxi
+            self.assertTrue(ban & 128)                                          # la caza (KIT_ECTO)
             self.assertTrue(ban & native.KIT_COLOR_FIJO)
             self.assertEqual(col, ex.KIT_COLUMNAS)
         fuera = eh.cabina(native.lee_ord7(ruta[:-4] + 'L.DAT'))

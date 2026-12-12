@@ -124,7 +124,7 @@ def equipo(model, carpeta, ligero):
     piezas = [('rtvcase', (72, 74, 80)), ('righttable3', (58, 60, 66)), ('lefttable1', (96, 98, 92)), ('swingch4', (110, 104, 92)),
               ('righttable1', (120, 60, 40)), ('lefttable2', (64, 80, 110)), ('righttable2', (84, 86, 90)),
               ('lefttable3a', (150, 130, 60)), ('pp', (140, 142, 146)), ('backseats1', (150, 70, 40))]
-    for nombre, color in piezas[:5 if ligero else len(piezas)]:
+    for nombre, color in piezas[:2 if ligero else len(piezas)]:
         T = ep.lee(carpeta, nombre).reshape(-1, 3)
         lo, hi = T.min(0), T.max(0)
         _caja(model, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], color, 'xXYzZ')

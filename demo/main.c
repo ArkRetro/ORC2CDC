@@ -33,6 +33,7 @@ KOS_INIT_FLAGS(INIT_IRQ | INIT_FS_NULL | INIT_FS_PTY | INIT_CDROM | INIT_CONTROL
 #include "../comun/musica.h"
 #include "../comun/or2_fisica.h"
 #include "../comun/turbo_taxi.h"
+#include "../comun/ecto.h"
 #include "../comun/boost.h"
 #include "../comun/hud.h"
 #include "../comun/sfx.h"
@@ -3853,6 +3854,7 @@ static or2_param_t fpar; static or2_coche_t fis; static int fis_ok, columna = -1
 #define TURBO_TAXI_FICHA  7
 #define TURBO_TAXI_MODELO 0
 static turbo_taxi_t turbo_taxi; static int turbo_taxi_ok, turbo_taxi_modelo = -1;
+static ecto_t ecto;                                            /* la caza del Ecto-1 (KIT_ECTO; comun/ecto.c, ecto_carrera) */
 #ifdef PRUEBA_TURBO_AUTO
 static int turbo_auto_armado;                                   /* prueba: solo el disparo del guion */
 #endif
@@ -6647,12 +6649,13 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         /* turbo del taxi (ficha 7 / modelo 0): la maquina de estados mira los pedales y la
            velocidad; la fisica recibe la aceleracion y el tope de esta capa arcade. */
         if (turbo_taxi_es()) {
+            const int te_ = turbo_taxi_es();                    /* (2: el Ecto-1, que no lo arma con el freno: lo dispara la caza) */
             if (!turbo_taxi_ok || turbo_taxi_modelo != modelo_jug) turbo_taxi_prepara();
 #ifdef PRUEBA_TURBO_AUTO
             if (!turbo_auto_armado) turbo_taxi_corta(&turbo_taxi);   /* la prueba no deja que el piloto lo encienda solo */
             else
 #endif
-            turbo_taxi_paso(&turbo_taxi, gas, freno, fis.velocidad, dt);
+            turbo_taxi_paso(&turbo_taxi, gas, te_ == 2 ? 0.0f : freno, fis.velocidad, dt);
             if (fis.t_choque > 0.0f || fis.grua > 0) turbo_taxi_corta(&turbo_taxi);   /* un golpe lo corta */
             e.turbo_acel = turbo_taxi.activo ? turbo_taxi.acel : 0.0f;
             e.turbo_tope = turbo_taxi.activo ? turbo_taxi.tope : 0.0f;
@@ -14354,6 +14357,7 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
 #define KIT_SALTO 16                                            /* el turbo boost (bst): barra de carga y salto en el modo OutRun */
 #define KIT_TURBO 32                                            /* el aceleron del taxi (comun/turbo_taxi.c) tambien en este coche */
 #define KIT_DELOREAN 64
+#define KIT_ECTO 128                                            /* la caza del Ecto-1 (comun/ecto.c): puerta (pieza 2), copiloto (pieza 3), rayo y premio */
 #define KIT_CAN 128
 typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
 static struct {
@@ -14375,7 +14379,99 @@ static int color_jug(void) { return kit.ok && (kit.ban & KIT_COLOR_FIJO) ? 1 : m
    ley y los tiempos son los mismos; la punta y el objetivo salen de la fisica del coche (turbo_taxi_prepara) */
 static int turbo_taxi_es(void)
 {
+    if (kit.ok && (kit.ban & KIT_ECTO)) return 2;
     return (coche_ficha == TURBO_TAXI_FICHA && modelo_jug == TURBO_TAXI_MODELO) || (kit.ok && (kit.ban & KIT_TURBO));
+}
+/* ---- la caza del Ecto-1 (KIT_ECTO; la ley, en comun/ecto.c) ----
+   Un paso de carrera: con el claxon recien pulsado elige el coche de trafico mas cercano por delante (ni coches de
+   carreras, ni de mision, ni los que ya se cierran o estan golpeados); mientras dura, el objetivo parpadea como los
+   que se cierran tras un choque (+B62) y va de su sitio a 5,5 m por delante del jugador, a su velocidad (sin tocarlo);
+   al llegar, la plaza queda libre (traf_aparca: ni choque ni adelantamiento) y arranca el aceleron. */
+static float ecto_ds0, ecto_x0;
+static void ecto_carrera(int boton)
+{
+    float rel[NTRAF][2]; unsigned char vale[NTRAF]; int i, obj = -1;
+    if (boton && ecto_listo(&ecto)) {
+        const float rx = yo.fw[2], rz = -yo.fw[0];              /* la derecha del coche en el plano */
+        for (i = 0; i < NTRAF; i++) {
+            const trafico_t *t = traf + i; const float dx = t->c.pos[0] - yo.pos[0], dz = t->c.pos[2] - yo.pos[2];
+            vale[i] = t->carril >= 0 && !t->rc && !t->ha && !t->c5c1 && !t->b6c && t->golpe < 0;
+            rel[i][0] = dx * rx + dz * rz; rel[i][1] = dx * yo.fw[0] + dz * yo.fw[2];
+        }
+        obj = ecto_elige((const float (*)[2])rel, vale, NTRAF);
+    }
+    if (ecto_paso(&ecto, boton, obj, 1.0f / 60)) {
+        ecto_ds0 = traf[ecto.objetivo].c.s - yo.s; ecto_x0 = traf[ecto.objetivo].c.x;
+        dbglog(DBG_INFO, "ECTO: caza %d, plaza %d (modelo %d) a %.1f m, x %.1f (el jugador %.1f)\n", ecto.cazas + 1, ecto.objetivo,
+               trc[traf[ecto.objetivo].modelo].modelo, (double)ecto_ds0, (double)ecto_x0, (double)yo.x);
+    }
+#ifdef PRUEBA_ECTO
+    else if (boton && ecto_listo(&ecto)) dbglog(DBG_INFO, "ECTO: sin objetivo\n");
+#endif
+    if (ecto.objetivo >= 0 && (ecto.fase == 1 || ecto.fase == 2 || ecto.cazado)) {
+        trafico_t *t = traf + ecto.objetivo;
+        if (t->carril < 0 || t->c5c1 || t->b6c) { ecto_pierde(&ecto); dbglog(DBG_INFO, "ECTO: objetivo perdido\n"); }
+        else if (ecto.cazado) {
+            traf_aparca(t);
+            if (turbo_taxi_ok) turbo_taxi_dispara(&turbo_taxi, fis.velocidad);
+            if (sfx_ok && sfx_hay(0x4b)) sfx_menu(0x4b);
+            dbglog(DBG_INFO, "ECTO: cazado (%d), aceleron desde %.0f km/h, premio %.0f s\n", ecto.cazas, (double)(fis.velocidad * fpar.hud * 3.6f), (double)ecto.premio);
+        } else {
+            const float a = ecto.arrastre, so = yo.s + ecto_ds0 + (5.5f - ecto_ds0) * a, xo = ecto_x0 + (yo.x - ecto_x0) * a;
+            t->b62 = 2;                                         /* parpadea (traf_parpadea) mientras dura */
+            if (ecto.fase == 2) {
+                t->c.s = so; t->b08 = xo - carril_x(so, t->carril); t->c.x = xo; t->c.v = yo.v; t->c.y_ok = 0;
+                coche_coloca(&t->c); traf_pose_ant(t);
+            }
+        }
+    }
+#ifdef PRUEBA_ECTO
+    {   static int f_ = -1; if (ecto.fase != f_) { f_ = ecto.fase; dbglog(DBG_INFO, "ECTO: fase %d (puerta %.2f, premio %.1f s)\n", ecto.fase, (double)ecto.puerta, (double)ecto.premio); } }
+#endif
+}
+/* el rayo: de la punta del lanzador (a la derecha del coche) al objetivo; tres cintas aditivas de cara a la camara
+   que ondulan: nucleo blanco amarillento, cuerpo naranja y un hilo azul violeta enroscado. Sin textura (color por
+   vertice). En la lista translucida, 54 vertices mientras dura la fase del rayo */
+static void ecto_rayo_dibuja(void)
+{
+    static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
+    static const uint32_t col[3] = { 0xfffff0a0u, 0xc0ff7818u, 0xff7058ffu };
+    static const float ancho[3] = { 0.07f, 0.20f, 0.05f }, amp[3] = { 0.10f, 0.22f, 0.38f }, frec[3] = { 9.0f, 6.0f, 14.0f };
+    const trafico_t *t; float a[3], b[3], d[3], rr[3], L, fase; int k, i, j;
+    if (ecto.fase != 2 || ecto.objetivo < 0 || !ta_cabe(54)) return;
+    t = traf + ecto.objetivo;
+    rr[0] = yo.fw[2]; rr[1] = 0; rr[2] = -yo.fw[0];
+    for (j = 0; j < 3; j++) {
+        a[j] = yo.pos[j] + rr[j] * 1.20f + yo.up[j] * 1.04f + yo.fw[j] * 1.12f;
+        b[j] = t->c.pos[j] + t->c.up[j] * 0.6f; d[j] = b[j] - a[j];
+    }
+    L = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (L < 0.5f) return;
+    fase = ecto.t * 22.0f;
+    if (!cab_ok) {
+        pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
+        cx.gen.culling = PVR_CULLING_NONE; cx.gen.alpha = PVR_ALPHA_ENABLE;
+        cx.blend.src = PVR_BLEND_SRCALPHA; cx.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&cab, &cx); cab_ok = 1;
+    }
+    mat_load(&vista); pvr_prim(&cab, sizeof cab);
+    for (k = 0; k < 3; k++)
+        for (i = 0; i < 9; i++) {
+            const float u = (float)i * 0.125f, env = sinf(u * 3.14159265f), w1 = amp[k] * env * sinf(u * frec[k] + fase + (float)k * 2.1f),
+                        w2 = amp[k] * env * cosf(u * frec[k] * 0.8f + fase * 1.3f + (float)k);
+            float p[3], q[3], n[3], l;
+            for (j = 0; j < 3; j++) p[j] = a[j] + d[j] * u + rr[j] * w1 + yo.up[j] * w2;
+            for (j = 0; j < 3; j++) q[j] = p[j] - ojo[j];
+            n[0] = d[1] * q[2] - d[2] * q[1]; n[1] = d[2] * q[0] - d[0] * q[2]; n[2] = d[0] * q[1] - d[1] * q[0];
+            l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); l = l > 1e-6f ? ancho[k] / l : 0.0f;
+            for (j = 0; j < 2; j++) {
+                float X = p[0] + (j ? -n[0] : n[0]) * l, Y = p[1] + (j ? -n[1] : n[1]) * l, Z = p[2] + (j ? -n[2] : n[2]) * l, w; pvr_vertex_t v;
+                mat_trans_single3_nodivw(X, Y, Z, w);
+                if (!(w > cerca)) w = cerca;
+                v.flags = i == 8 && j ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX; v.x = X / w; v.y = Y / w; v.z = 1.0f / w;
+                v.u = v.v = 0; v.argb = col[k]; v.oargb = 0; pvr_prim(&v, sizeof v);
+            }
+        }
+    vtx_env += 54;
 }
 /* ---- turbo boost (ver bst): carga de la tabla, la carrera, las condiciones del despegue y el HUD ---- */
 /* SALTO.DAT (tools/salto_zonas.py, < 2 KB): entero en la RAM de arranque, como LAMPARAS.DAT. Sin el no hay salto */
@@ -16827,6 +16923,16 @@ static void coche_anima_matrices(int titulo)
         m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0], ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
         m_rx(ani_m[PZ_FAROS], ani.roof);
     }
+    if (kit.ban & KIT_ECTO) {   /* la puerta delantera derecha gira en su bisagra (pieza 2) y el lanzador (pieza 3) asoma por
+           el hueco mientras dura la caza; recogido, encogido a un punto dentro del coche (no se dibuja nada) */
+        const float ab_ = titulo ? 0.0f : ecto.puerta; int j_;
+        memcpy(ani_m[PZ_ALERON], ani_m[0], sizeof(matrix_t));
+        m_tras(ani_m[PZ_ALERON], ani.pz[PZ_ALERON][0], ani.pz[PZ_ALERON][1], ani.pz[PZ_ALERON][2]);
+        m_ry(ani_m[PZ_ALERON], ab_ * 1.05f);
+        memcpy(ani_m[PZ_FAROS], ani_m[0], sizeof(matrix_t));
+        m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0] + (ab_ - 1.0f) * 0.30f, ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
+        if (ab_ <= 0.0f) for (j_ = 0; j_ < 4; j_++) { ani_m[PZ_FAROS][0][j_] *= 1e-4f; ani_m[PZ_FAROS][1][j_] *= 1e-4f; ani_m[PZ_FAROS][2][j_] *= 1e-4f; }
+    }
     for (k = 0; k < 4; k++) {                                   /* ruedas: fuera de car+F0 */
         const float *p = ani.pz[PZ_RUEDA + k];
         float y = meta_pas && !titulo ? meta_rueda_y[k] : fis_ok && !titulo ? fis.rueda_y[k] : p[1];   /* car+134 */
@@ -16891,6 +16997,12 @@ static void kit_paso(int vel, float rev, int interior)
     for (i = 0; i < 16; i++) kit.can[64 + i] = (float)i < rev * 16.0f ? 255 : 0;
     {   uint32_t h = (uint32_t)(ahora / 280u) * 2654435761u;    /* parpadeo: cambia cada 0,28 s */
         for (i = 0; i < 16; i++) kit.can[96 + i] = ((h >> i) & 1) ? 255 : 40;
+    }
+    if (kit.ban & KIT_ECTO) {   /* las luces del techo: en el premio de la caza, a pleno y deprisa, con la sirena de arriba
+           (canal 5); fuera de el, de dia apagadas y de noche o en tunel con su destello alterno (los canales del escaner) */
+        const uint32_t q_ = (uint32_t)(ahora / 90u);
+        if (ecto.premio > 0.0f) { for (i = 0; i < 4; i++) kit.can[i] = ((q_ + i) & 1) ? 255 : 90; kit.can[5] = (q_ & 1) ? 255 : 60; }
+        else { kit.can[5] = 0; if (!(cex_luces > 0 && (cex_luces & 32))) kit.can[0] = kit.can[1] = kit.can[2] = kit.can[3] = 0; }
     }
     if (kit.ban & KIT_DELOREAN) {
         for (i = 0; i < 6; i++) kit.can[120+i] = bst.on && bst.carga*6.0f >= i+1 ? 255 : 0;
@@ -17046,6 +17158,42 @@ static void robot_suelta(void)                                  /* la pareja fue
     memset(&chr, 0, sizeof chr); rc_chr.ok = 0; chr_par = -1;
     if (chr_ok) chr_ok = -1;
 }
+/* (Ecto-1, KIT_ECTO; pedido: "ponle a la copiloto el traje de Cazafantasmas ... cuando se seleccione ese vehiculo")
+   La acompanante lleva casi toda su piel y su ropa en una sola textura (128 x 128); el piloto, en otras. Al cargar la
+   pareja con el Ecto-1 se retine esa textura en la RAM, antes de subirla: lo que no es piel, pelo ni labios (tonos
+   calidos: rojo claramente por encima del verde y del azul) pasa a un mono beige con su sombreado (lo oscuro sigue
+   oscuro: cuello, cinturon, botas). Sin texturas nuevas ni RAM: solo cambian los texeles (el libro, si va en VQ). */
+FRIO static void chr_traje(void)
+{
+    const uint32_t *w = (const uint32_t *)chr.ruta; const uint8_t *B_ = (const uint8_t *)w;
+    uint32_t cuenta[CHR_TEX], k, n, mejor = 0; uint8_t pil[CHR_TEX]; tex_t *x; uint16_t *q; int f;
+    if (!w || memcmp(w, "RBT1", 4) || chr.ntex > CHR_TEX) return;
+    memset(cuenta, 0, sizeof cuenta); memset(pil, 0, sizeof pil);
+    for (k = 0; k < chr.nmallas; k++) {
+        const malla_t *m = chr.mallas + k; uint32_t pza;
+        if (m->nodo < 0 || m->tex < 0 || (uint32_t)m->nodo >= w[4]) continue;
+        pza = ((const uint16_t *)(B_ + w[6]))[2 * m->nodo];
+        if (B_[w[5] + 20 * pza] == 1) cuenta[m->tex] += m->n; else pil[m->tex] = 1;
+    }
+    for (k = 1; k < chr.ntex; k++) if (cuenta[k] > cuenta[mejor]) mejor = k;
+    if (!cuenta[mejor] || pil[mejor]) { dbglog(DBG_INFO, "ECTO: traje no (la textura de la acompanante es tambien del piloto)\n"); return; }
+    x = chr.texs + mejor; f = (int)(x->fmt & 0xff); q = (uint16_t *)(chr.blob + x->off);
+    n = (x->fmt & 0x100) ? (((x->fmt >> 16) & 255) + 1) * 4 : x->tam / 2;
+    for (k = 0; k < n; k++) {
+        const uint32_t c = q[k]; int r, g, b, l;
+        if (f == 1) { r = (int)(c >> 11) << 3; g = (int)((c >> 5) & 63) << 2; b = (int)(c & 31) << 3; }
+        else if (f == 0) { r = (int)((c >> 10) & 31) << 3; g = (int)((c >> 5) & 31) << 3; b = (int)(c & 31) << 3; }
+        else { r = (int)((c >> 8) & 15) << 4; g = (int)((c >> 4) & 15) << 4; b = (int)(c & 15) << 4; }
+        if (r > g + 24 && r > b + 24) continue;                 /* piel, pelo, labios */
+        l = 115 + ((r * 77 + g * 150 + b * 29) >> 9);           /* 115..242 de 256 */
+        if (r + g + b < 150) l = 60 + (r + g + b) / 3;          /* lo oscuro, oscuro */
+        r = (206 * l) >> 8; g = (190 * l) >> 8; b = (152 * l) >> 8;
+        q[k] = f == 1 ? (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3))
+             : f == 0 ? (uint16_t)((c & 0x8000u) | (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3))
+                      : (uint16_t)((c & 0xf000u) | (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4));
+    }
+    dbglog(DBG_INFO, "ECTO: traje de la copiloto en la textura %u (%ux%u, formato %x, %u texeles)\n", (unsigned)mejor, (unsigned)x->w, (unsigned)x->h, (unsigned)x->fmt, (unsigned)n);
+}
 FRIO static int robot_carga(int pil, int aco)
 {
     char nom[16]; int k, n = 0, r; uint32_t i, t;
@@ -17064,6 +17212,7 @@ FRIO static int robot_carga(int pil, int aco)
         memset(&chr, 0, sizeof chr); return -4;
     }
     chr.cabs[0] = chr_cab[0]; chr.cabs[1] = chr_cab[1]; chr.tv = chr_tv;
+    if (kit.ok && (kit.ban & KIT_ECTO)) chr_traje();
     for (i = 0; i < chr.ntex; i++) {
         tex_t *x = chr.texs + i;
         if ((x->fmt & 0xff) > 2 || (x->tam & 31) || !(chr_tv[i] = pvr_mem_malloc(x->tam))) {
@@ -19373,6 +19522,7 @@ int main(int argc, char **argv)
                 }
                 fisica_modelo(modelo_jug);                      /* peso, agarre, motor y marchas de ese coche */
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
+                ecto_inicia(&ecto);
                 if (hud_ok) hud_pon_modelo(modelo_jug);         /* y su tacometro */
                 if (union_prestable()) vram_ordena(hueco_union, cap_union - union_fsp);   /* la pareja y el coche, abajo */
                 /* (si no caben, el HUD sigue: las que falten se suben solas al querer dibujarlas, hudd_fin_cuadro;
@@ -19678,6 +19828,13 @@ int main(int argc, char **argv)
 #ifdef PRUEBA_BOOST
                 boost_prueba(&giro, &gas, &freno, &nuevo);     /* prueba: el guion del turbo boost (con el piloto) */
 #endif
+                if (kit.ok && (kit.ban & KIT_ECTO)) {            /* la caza del Ecto-1: el claxon (X) recien pulsado */
+                    static int x_ant_; int b_ = !auto_ && bocina_x && !x_ant_;
+#ifdef PRUEBA_ECTO
+                    {   static int c_; if (++c_ % (60 * (PRUEBA_ECTO)) == 0) b_ = 1; }   /* prueba: lo pulsa solo cada PRUEBA_ECTO s */
+#endif
+                    x_ant_ = bocina_x; ecto_carrera(b_);
+                }
                 BMS(0, boost_paso(!auto_ && bst.boton && (nuevo & bst.boton) != 0
 #ifdef PRUEBA_BOOST
                            || (nuevo & 0x80000000u) != 0        /* (el boton del guion) */
@@ -20353,7 +20510,8 @@ int main(int argc, char **argv)
                 if (gh_nrep && !menu_fantasmas() && !gh_av) { gh_av = 1; dbglog(DBG_INFO, "FANTASMA: oculto (CONFIGURACION: coches fantasma No)\n"); }
             }   /* el fantasma (Contrarreloj) */
             if (gh_ve) gh_dibuja(l);
-            if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }   /* (C2C) la zona del 5, las lineas del 20 */
+            if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }
+            if (l == 2 && estado == CARRERA && (kit.ban & KIT_ECTO)) ecto_rayo_dibuja();   /* el rayo de la caza */   /* (C2C) la zona del 5, las lineas del 20 */
             POP_CAT(2);
             PRF(5);
             if (fin24) robot_dibuja(&rc_chr, l);              /* 514E60 de la pareja del final */

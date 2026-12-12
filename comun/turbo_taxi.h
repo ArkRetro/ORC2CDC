@@ -43,6 +43,10 @@ void turbo_taxi_inicia(turbo_taxi_t *t, float punta, float objetivo);
 /* Un paso de la mecanica (dt en segundos, gas/freno 0..1, velocidad en m/s). */
 void turbo_taxi_paso(turbo_taxi_t *t, float gas, float freno, float velocidad, float dt);
 
+/* Dispara el turbo sin la secuencia de freno y gas (la caza del Ecto-1, comun/ecto.c; el taxi y el Firebird no lo
+   llaman nunca): el mismo empuje, la misma caida y las mismas chispas desde la velocidad de ahora. */
+void turbo_taxi_dispara(turbo_taxi_t *t, float velocidad);
+
 /* Corta el turbo y vuelve al reposo (choque, grua, cambio de coche, etc.). */
 void turbo_taxi_corta(turbo_taxi_t *t);
 

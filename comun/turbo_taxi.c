@@ -89,6 +89,21 @@ void turbo_taxi_suelta(turbo_taxi_t *t)
     }
 }
 
+void turbo_taxi_dispara(turbo_taxi_t *t, float velocidad)
+{
+    if (!t) return;
+    t->estado = 2;                          /* el mismo arranque que tras el freno y el gas */
+    t->paso = 3;
+    t->t = 0.0f;
+    t->v0 = limita(velocidad, 0.0f, t->objetivo);
+    t->activo = 1;
+    t->disparos++;
+    t->tope = t->objetivo;
+    t->acel = TT_ACEL_MAX;
+    t->chispa_t = TT_CHISPA;
+    t->t_freno = 0.0f;
+}
+
 void turbo_taxi_paso(turbo_taxi_t *t, float gas, float freno, float velocidad, float dt)
 {
     if (!t) return;

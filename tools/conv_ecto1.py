@@ -23,6 +23,7 @@ import stl_malla as sm
 import ecto1_piezas as ep
 
 MAX_TIRA = 256
+KIT_ECTO = 128                      # demo/main.c: la caza (comun/ecto.c)
 MIN_CAMARAS = 8
 E = ep.ESCALA
 BLANCO = 0xfff4f4f0                 # la pintura (ranura 0 de CEX2, los 8 colores de los dos juegos)
@@ -31,7 +32,7 @@ CROMO_FIJO = 0xff3a3c40             # el cromo: tipo 2 sin ranura, casi todo ref
 CROMO_ESP = 0xfff0f0f0
 ROJO_ESP = 0xff909090
 # triangulos de la mitad simetrica (pintura, rojo, cromo, lentes) y de las piezas sueltas (S): normal y ligero
-PRESUPUESTO = {'P': (865, 618), 'R': (40, 30), 'C': (285, 198), 'L': (30, 20), 'S': (590, 380)}
+PRESUPUESTO = {'P': (865, 560), 'R': (40, 28), 'C': (285, 170), 'L': (30, 18), 'S': (590, 290)}
 LENTE = (150, 14, 18)
 CRISTAL_ESP = 0x56ffffff            # alfa 86: que se vea el interior (como el DeLorean de la ronda 12)
 CRISTAL_FIJO = 0xff262626
@@ -174,7 +175,60 @@ def carroceria(carpeta, ligero, dice=print):
         todo.append(vf)
         if lado is not None:
             todo.append(ep.espejo_x(*vf))
+    _suelda_pintura(mitad)
     return mitad, sueltas, native.junta(todo), tapas
+
+
+def _suelda_pintura(piezas, radio=.012, angulo=45.0, vueltas=4):
+    """(ronda 2: "el capo parece abollado") las piezas de pintura se reducen por separado y cada una calcula sus
+    normales sola: en la junta de dos piezas contiguas (capo y aletas, techo y montantes) los vertices casi iguales
+    llevaban normales distintas y el reflejo se partia a facetas. Aqui se sueldan: los vertices de pintura a menos de
+    `radio` y con normales a menos de `angulo` comparten posicion (la media) y normal; y despues cada normal se promedia
+    con las de sus vecinas de malla y de junta (dos vueltas) para que el reflejo corra liso por los paneles. Las
+    aristas vivas (mas de `angulo`) no se tocan."""
+    from scipy.spatial import cKDTree
+    idx = [k for k, p in enumerate(piezas) if p[1] == 'P']
+    P = np.concatenate([piezas[k][2] for k in idx]); N = np.concatenate([piezas[k][3] for k in idx])
+    cortes = np.cumsum([0] + [len(piezas[k][2]) for k in idx])
+    cu = np.cos(np.radians(angulo))
+    # el plano de simetria: los vertices de x = 0 llevan la normal sin componente x (su espejo es el mismo)
+    grupos = cKDTree(P).query_ball_point(P, radio)
+    Pn, Nn = P.copy(), N.copy()
+    for i, g in enumerate(grupos):
+        g = [j for j in g if N[j] @ N[i] >= cu]
+        Pn[i] = P[g].mean(0); n = N[g].sum(0); Nn[i] = n / max(np.linalg.norm(n), 1e-9)
+    P, N = Pn, Nn
+    # vecinos por arista dentro de cada pieza, mas los soldados
+    vec = [set(g) for g in cKDTree(P).query_ball_point(P, 1e-4)]
+    for k, a in zip(idx, cortes):
+        for t in piezas[k][4]:
+            for u, w in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                vec[a + u].add(a + w); vec[a + w].add(a + u)
+    for _ in range(vueltas):
+        Nn = N.copy()
+        for i, g in enumerate(vec):
+            g = [j for j in g if N[j] @ N[i] >= cu]
+            n = N[i] * 2.0 + N[g].sum(0); Nn[i] = n / max(np.linalg.norm(n), 1e-9)
+        N = Nn
+    # el capo: lo que mira arriba lleva la normal de una superficie lisa ajustada a sus vertices (cuadratica en x y z):
+    # un degradado continuo, sin facetas (como el capo_liso del DeLorean)
+    for k, a_, b_ in zip(idx, cortes, cortes[1:]):
+        if piezas[k][0] != 'hood':
+            continue
+        sel = np.arange(a_, b_)[N[a_:b_, 1] > .80]
+        if len(sel) < 12:
+            continue
+        x, y, z = P[sel].T
+        A = np.column_stack((np.ones(len(sel)), x * x, z, z * z, x * x * z))        # (simetrica en x)
+        c, *_ = np.linalg.lstsq(A, y, rcond=None)
+        gx = 2 * c[1] * x + 2 * c[4] * x * z; gz = c[2] + 2 * c[3] * z + c[4] * x * x
+        n = np.column_stack((-gx, np.ones(len(sel)), -gz)); n /= np.linalg.norm(n, axis=1, keepdims=True)
+        N[sel] = n
+    en0 = np.abs(P[:, 0]) < 1e-6
+    N[en0, 0] = 0.0; N[en0] /= np.maximum(np.linalg.norm(N[en0], axis=1, keepdims=True), 1e-9)
+    for k, a, b_ in zip(idx, cortes, cortes[1:]):
+        n_, c_, _, _, Fn = piezas[k]
+        piezas[k] = (n_, c_, P[a:b_], N[a:b_], Fn)
 
 
 def _liso(Ns, rgb):
@@ -183,27 +237,42 @@ def _liso(Ns, rgb):
     return 0xff000000 | (c[:, 0] << 16) | (c[:, 1] << 8) | c[:, 2]
 
 
-def emite(model, piezas, env, lados=(1.0,)):
-    """las piezas reducidas en el modelo (lados = (1, -1): las dos mitades de lo simetrico)"""
+# la puerta delantera derecha (la que abre la caza): sus piezas del kit van en la pieza 2 de ANI1, alrededor de su bisagra
+PUERTA = ('frontdoorleft', 'frontdoorred', 'frontdoortrim', 'frontwidiw', 'handle')
+P_PUERTA, P_COPILOTO = 2, 3
+
+
+def bisagra():
+    """el pivote de la puerta delantera derecha: su canto de delante, por fuera, a media altura"""
+    return np.array([(9932.8 - ep.CX) * E, (165.0 - ep.SUELO) * E, -(865.7 - ep.YC) * E])
+
+
+def emite(model, piezas, env, lados=(1.0,), puerta=None):
+    """las piezas reducidas en el modelo (lados = (1, -1): las dos mitades de lo simetrico). puerta: el pivote de la
+    puerta delantera derecha; sus piezas, en el lado derecho, van en la pieza 2 (relativas al pivote)"""
     for nombre, clase, P, N, Fn in piezas:
         for strip in sm.tiras(Fn, maximo=MAX_TIRA):
             for s in lados:
                 Ps, Ns = P[strip] * [s, 1, 1], N[strip] * [s, 1, 1]
+                kw = {}
+                if puerta is not None and s > 0 and nombre in PUERTA:
+                    Ps = Ps - puerta; kw = dict(pieza=P_PUERTA)
                 if clase == 'P':
-                    model.malla(0, env, Ps, 0xffffffff, esp=(2, 0, 0), N=Ns)
+                    model.malla(0, env, Ps, 0xffffffff, esp=(2, 0, 0), N=Ns, **kw)
                 elif clase == 'R':
-                    model.malla(0, env, Ps, ROJO_ESP, esp=(2, -1, ROJO), N=Ns)
+                    model.malla(0, env, Ps, ROJO_ESP, esp=(2, -1, ROJO), N=Ns, **kw)
                 elif clase == 'C':
-                    model.malla(0, env, Ps, CROMO_ESP, esp=(2, -1, CROMO_FIJO), N=Ns)
+                    model.malla(0, env, Ps, CROMO_ESP, esp=(2, -1, CROMO_FIJO), N=Ns, **kw)
                 elif clase == 'L':
-                    model.malla(0, -1, Ps, _liso(Ns, LENTE))
+                    model.malla(0, -1, Ps, _liso(Ns, LENTE), **kw)
                 else:
-                    model.malla(0, -1, Ps, _liso(Ns, clase))
+                    model.malla(0, -1, Ps, _liso(Ns, clase), **kw)
 
 
-def emite_cristales(model, tex, laminas):
-    """los cristales translucidos con reflejo (CEX2 tipo 2 sin ranura, lista translucida), las dos mitades"""
-    for G in laminas:
+def emite_cristales(model, tex, laminas, puerta=None):
+    """los cristales translucidos con reflejo (CEX2 tipo 2 sin ranura, lista translucida), las dos mitades; el de la
+    puerta delantera derecha (la primera lamina), con ella"""
+    for k, G in enumerate(laminas):
         n1, n2 = G.shape[:2]
         d1 = np.gradient(G, axis=0) if n1 > 1 else np.zeros_like(G)
         d2 = np.gradient(G, axis=1) if n2 > 1 else np.zeros_like(G)
@@ -215,7 +284,10 @@ def emite_cristales(model, tex, laminas):
             P = np.stack((G[i], G[i + 1]), 1).reshape(-1, 3)
             Nn = np.stack((N[i], N[i + 1]), 1).reshape(-1, 3)
             for s in (1.0, -1.0):
-                model.malla(2, tex, P * [s, 1, 1], CRISTAL_ESP, esp=(2, -1, CRISTAL_FIJO), N=Nn * [s, 1, 1])
+                if puerta is not None and k == 0 and s > 0:
+                    model.malla(2, tex, P - puerta, CRISTAL_ESP, esp=(2, -1, CRISTAL_FIJO), N=Nn, pieza=P_PUERTA)
+                else:
+                    model.malla(2, tex, P * [s, 1, 1], CRISTAL_ESP, esp=(2, -1, CRISTAL_FIJO), N=Nn * [s, 1, 1])
 
 
 def _triangulos_modelo(model, pz):
@@ -223,7 +295,7 @@ def _triangulos_modelo(model, pz):
     T = []
     for m in model.mallas:
         p = m['nodo'] >> 8
-        if p == 13 or len(m['v']) < 3 or (m['tex'] >= 0 and model.tex[m['tex']][2] & 0x400):
+        if p in (13, P_COPILOTO) or len(m['v']) < 3 or (m['tex'] >= 0 and model.tex[m['tex']][2] & 0x400):
             continue
         v = m['v']
         P = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
@@ -233,7 +305,7 @@ def _triangulos_modelo(model, pz):
     return np.concatenate(T)
 
 
-def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, escala_menu=1.0, dice=print):
+def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, escala_menu=1.0, caza=True, brillo=1.0, dice=print):
     import delorean_carroceria as carroceria_d
     import delorean_luz
     import delorean_luces
@@ -246,12 +318,15 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     tex_cristal = carroceria_d.mapa_cristal(model, nitido)
     luz = delorean_luces.textura(model)
     mitad, sueltas, (bv, bf), tapas = carroceria(carpeta, ligero, dice)
-    emite(model, mitad, env, (1.0, -1.0))
+    piv_puerta = bisagra() if caza else None
+    emite(model, mitad, env, (1.0, -1.0), piv_puerta)
     emite(model, sueltas, env)
     laminas = cristales(carpeta)
-    emite_cristales(model, tex_cristal, laminas)
+    emite_cristales(model, tex_cristal, laminas, piv_puerta)
     # ruedas: una sola rueda en el kit, en los cuatro ejes (ANI1: 8 y 9 delante, 10 y 11 detras; 4..7 sus bujes)
     pivots = np.zeros_like(donor['pz'])
+    if caza:
+        pivots[P_PUERTA, :3] = piv_puerta
     radio, ancho, xr = ep.RADIO_RUEDA * E, .202, .800
     ejes, ruedas = [], []
     tex_rueda = ex.textura_rueda(model)
@@ -267,16 +342,20 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     ex.pilotos(model, luz)
     ex.barras(model, luz, ligero)
     ex.balizas(model, luz, 5 if ligero else 6)
-    ex.emblemas(model, emblema)
+    ex.emblemas(model, emblema, piv_puerta)
     ex.matriculas(model, matricula)
     ex.escalera(model, ligero)
     ex.mangueras(model, ligero)
     ex.alma_baca(model)
     ex.alma_equipo(model)
-    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .42)
+    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .42 if not ligero else .55)
     ex.bandejas(model)
     ex.pedestales(model, carpeta, ('tub6', 'tub1a', 'baggage7', 'baggage8'), ex.yk(240.5))
     cab.fuera(model, carpeta, ligero)
+    if caza:
+        ex.sirena(model, luz)
+        if ligero:                          # el lanzador de la caza (pieza 3): solo en carrera
+            ex.lanzador(model, pivots, P_COPILOTO)
     if ligero:                              # la cabina de la vista 1 y el volante movil: solo en el de carrera
         cab.cabina(model, pivots, laminas[4], tex_cristal, CRISTAL_ESP, CRISTAL_FIJO)
     e_ = 1.0 if ligero else escala_menu
@@ -309,10 +388,10 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     head = struct.pack('<I6f', *donor['ani'])
     ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
     # sin salto ni aceleron: solo el volante de la vista 1, el color fijo y los ocupantes sentados en la meta
-    banderas = native.KIT_VOLANTE | native.KIT_COLOR_FIJO | native.KIT_META_SENTADOS
+    banderas = native.KIT_VOLANTE | native.KIT_COLOR_FIJO | native.KIT_META_SENTADOS | (KIT_ECTO if caza else 0)
     data, stats = model.bytes([[BLANCO] * 8, [BLANCO] * 8], conv_coche.bloque_svl(shadows), ani,
                               conv_coche.fantasma(ghosts)[0], kit_ban=banderas, kit_periodo=ex.KIT_PERIODO,
-                              kit_col=ex.KIT_COLUMNAS, brillo=.75, f0=.60,
+                              kit_col=ex.KIT_COLUMNAS, brillo=brillo, f0=.60,
                               cola={"asiento": cab.ASIENTO, "animacion": donor['ani'][0] if False else None, "brillo": .75,
                                     "alto": cd.alto(model)})
     return data, stats
@@ -334,6 +413,10 @@ def main():
     parser.add_argument('--escala-menu', type=float, default=0.76,
                         help='escala del modelo normal (seleccion y Salon), que estan encuadrados para un coche de 4,5 m; '
                              'el de carrera va siempre a tamano real. 1: sin escalar')
+    parser.add_argument('--sin-caza', action='store_true',
+                        help='sin la mecanica de la caza (bandera 128 de KIT1, puerta en la pieza 2, copiloto y sirena)')
+    parser.add_argument('--brillo', type=float, default=1.0,
+                        help='el brillo del reflejo de la pintura en KIT1 (0,75 en los Ferrari; 1,0: el blanco no baja a gris a la sombra)')
     parser.add_argument('--solo', choices=('normal', 'ligero'))
     args = parser.parse_args()
     args.salida.mkdir(parents=True, exist_ok=True)
@@ -350,7 +433,7 @@ def main():
     for name, ligero in (('COCHE%02d.DAT' % args.ficha, 0), ('COCHE%02dL.DAT' % args.ficha, 1)):
         if args.solo and (args.solo == 'ligero') != bool(ligero):
             continue
-        data, stats = export(args.stl, donor, ligero, args.ferrari, args.matricula, emblema, args.escala_menu)
+        data, stats = export(args.stl, donor, ligero, args.ferrari, args.matricula, emblema, args.escala_menu, not args.sin_caza, args.brillo)
         (args.salida / name).write_bytes(data)
         print(name, len(data), stats)
 

@@ -327,7 +327,7 @@ def emblema_png(ruta, n=128):
     return np.dstack((np.clip(rgb, 0, 255), al)).round().astype(np.uint8)
 
 
-def emblemas(model, rgba):
+def emblemas(model, rgba, puerta=None):
     """el emblema (RGBA con alfa; None: ninguno) en las dos puertas delanteras (donde el kit trae el relieve 'sign') y,
     mas grande, en el porton trasero, a la izquierda (fotos del usuario). Una sola textura con alfa para los tres; en
     cada lado se lee al derecho (no en espejo), con lo de arriba arriba."""
@@ -340,7 +340,10 @@ def emblemas(model, rgba):
     for s in (-1, 1):
         x = s * (abs(xk(9775.1)) + .012)
         q = [(x, cy + d, cz + s * d), (x, cy + d, cz - s * d), (x, cy - d, cz - s * d), (x, cy - d, cz + s * d)]
-        native._cuad(model, 2, tex, q, 0xffffffff, uv)
+        if puerta is not None and s > 0:                        # el de la puerta derecha, con ella (pieza 2)
+            native._cuad(model, 2, tex, [np.array(p) - puerta for p in q], 0xffffffff, uv, pieza=2)
+        else:
+            native._cuad(model, 2, tex, q, 0xffffffff, uv)
     d = 20.0 * E
     cy, z = yk(170.0), zk(519.6) + .012
     q = [(-.27 - d, cy + d, z), (-.27 + d, cy + d, z), (-.27 + d, cy - d, z), (-.27 - d, cy - d, z)]
@@ -529,3 +532,23 @@ def bandejas(model):
     el suelo por la rendija"""
     for ya, yb in ((987.0, 958.0), (546.0, 501.0)):
         native._cuad(model, 0, -1, [(-.99, yk(147.0), zk(ya)), (.99, yk(147.0), zk(ya)), (.99, yk(147.0), zk(yb)), (-.99, yk(147.0), zk(yb))], NEGRO)
+
+
+CAN_SIRENA = 5          # canal KIT1 de la sirena de arriba: lo enciende demo/main.c solo en el premio de la caza
+
+
+def sirena(model, luz):
+    """la luz de la sirena superior, sobre la antena del mastil: apagada salvo en el premio de la caza (canal 5)"""
+    _tambor(model, luz, xk(9827.5), zk(632.2), yk(318.6), yk(327.0), .075, CAN_SIRENA, 6, 0xffff4028, 0xff500a08, 0xffff3010)
+
+
+def lanzador(model, pivots, pieza):
+    """el lanzador de la caza (pieza 3; la demo lo saca por el hueco de la puerta delantera derecha solo mientras
+    dura): culata, canon y punta, apuntando adelante; de su punta nace el rayo (demo/main.c ecto_rayo_dibuja)."""
+    c = np.array([1.20, 1.04, -.80])
+    pivots[pieza, :3] = c
+    negro, gris = (30, 30, 33), (120, 122, 126)
+    kw = dict(pieza=pieza)
+    _caja(model, -.05, .05, -.05, .05, -.22, .30, negro, 'xXYyZ', **kw)           # el cuerpo
+    _caja(model, -.03, .03, -.03, .03, -.34, -.22, gris, 'xXYyz', **kw)           # el canon y su punta
+    _caja(model, -.02, .02, -.16, -.05, .10, .16, negro, 'xXzZ', **kw)            # la empunadura
