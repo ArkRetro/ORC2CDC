@@ -14390,28 +14390,33 @@ static int turbo_taxi_es(void)
 static float ecto_ds0, ecto_x0;
 /* el sonido del rayo: ECSFX.DAT (tools/ecto1_sonido.py: 0 arranque, 1 zumbido en bucle, 2 corte), al AICA la primera
    carrera con el Ecto-1, como DLSFX.DAT (nada al arrancar ni en la RAM principal salvo el rato de la lectura) */
-static struct { uint32_t a[3], n[3], hz[3]; int ok, c[2], zumba; } ecs;
+static struct { uint32_t a[4], n[4], hz[4]; int ok, c[3], zumba, sirena; } ecs;   /* (3: la sirena del premio, en bucle) */
 FRIO static void ecs_carga(void)
 {
     uint32_t sz, k; uint8_t *b;
     if (ecs.ok) return;
     ecs.ok = -1;
     if (!sfx_ok || !(b = gd_carga("ECSFX.DAT", &sz))) { dbglog(DBG_INFO, "ECSFX: no\n"); return; }
-    if (sz >= 56 && !memcmp(b, "DLS1", 4) && ((uint32_t *)b)[1] == 3)
-        for (k = 0; k < 3; k++) {
+    if (sz >= 56 && !memcmp(b, "DLS1", 4) && (((uint32_t *)b)[1] == 3 || ((uint32_t *)b)[1] == 4))
+        for (k = 0; k < ((uint32_t *)b)[1]; k++) {
             const uint32_t *e = (const uint32_t *)(b + 8) + 4 * k;
             if (e[0] + e[1] <= sz) { ecs.a[k] = sfx_muestra_sube(b + e[0], e[1]); ecs.n[k] = e[2]; ecs.hz[k] = e[3]; }
         }
     free(b);
-    ecs.c[0] = sfx_canal_nuevo(); ecs.c[1] = sfx_canal_nuevo();
+    ecs.c[0] = sfx_canal_nuevo(); ecs.c[1] = sfx_canal_nuevo(); ecs.c[2] = sfx_canal_nuevo();
     ecs.ok = ecs.a[0] && ecs.a[1] && ecs.a[2] && ecs.c[1] >= 0 ? 1 : -1;
     dbglog(DBG_INFO, "ECSFX: %s (%u bytes)\n", ecs.ok > 0 ? "bien" : "no", (unsigned)sz);
 }
-static void ecs_calla(void) { if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } }
+static void ecs_calla(void)
+{
+    if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; }
+    if (ecs.ok > 0 && ecs.sirena) { sfx_canal_calla(ecs.c[2]); ecs.sirena = 0; }
+}
 static void ecs_toca(int k)
 {
     if (ecs.ok < 1) return;
     if (k == 1) { sfx_muestra_bucle_en(ecs.c[1], ecs.a[1], ecs.n[1], ecs.hz[1], 0x2c00); ecs.zumba = 1; }
+    else if (k == 3) { if (ecs.a[3] && ecs.c[2] >= 0) { sfx_muestra_bucle_en(ecs.c[2], ecs.a[3], ecs.n[3], ecs.hz[3], 0x2000); ecs.sirena = 1; } }
     else sfx_muestra_toca_en(ecs.c[0], ecs.a[k], ecs.n[k], ecs.hz[k], 0x3000);
 }
 static void ecto_carrera(int boton)
@@ -14437,9 +14442,9 @@ static void ecto_carrera(int boton)
 #endif
     if (ecto.objetivo >= 0 && (ecto.fase == 1 || ecto.fase == 2 || ecto.cazado)) {
         trafico_t *t = traf + ecto.objetivo;
-        if (t->carril < 0 || t->c5c1 || t->b6c) { ecto_pierde(&ecto); ecs_calla(); ecs_toca(2); dbglog(DBG_INFO, "ECTO: objetivo perdido\n"); }
+        if (t->carril < 0 || t->c5c1 || t->b6c) { ecto_pierde(&ecto); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2); dbglog(DBG_INFO, "ECTO: objetivo perdido\n"); }
         else if (ecto.cazado) {
-            traf_aparca(t); ecs_calla(); ecs_toca(2);
+            traf_aparca(t); if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; } ecs_toca(2);
             if (turbo_taxi_ok) turbo_taxi_dispara(&turbo_taxi, fis.velocidad);
             dbglog(DBG_INFO, "ECTO: cazado (%d), aceleron desde %.0f km/h, premio %.0f s\n", ecto.cazas, (double)(fis.velocidad * fpar.hud * 3.6f), (double)ecto.premio);
         } else {
@@ -14452,6 +14457,9 @@ static void ecto_carrera(int boton)
             }
         }
     }
+    /* la sirena: mientras dura el premio (vuelve sola tras la pausa); al acabar, callada */
+    if (ecto.premio > 0.0f) { if (!ecs.sirena) ecs_toca(3); }
+    else if (ecs.sirena) { sfx_canal_calla(ecs.c[2]); ecs.sirena = 0; }
 #ifdef PRUEBA_ECTO
     {   static int f_ = -1; if (ecto.fase != f_) { f_ = ecto.fase; dbglog(DBG_INFO, "ECTO: fase %d (puerta %.2f, premio %.1f s)\n", ecto.fase, (double)ecto.puerta, (double)ecto.premio); } }
 #endif
