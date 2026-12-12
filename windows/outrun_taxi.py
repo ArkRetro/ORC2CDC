@@ -42,7 +42,10 @@ MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT'
                # (Mod 2.15.31) el DeLorean (ficha 10) y el Pontiac Firebird (ficha 12): no salen de la ISO (alli son el
                # 328 GTS y otro Ferrari). SALTO.DAT, VUELO.DAT, DLSFX.DAT y MUS72..75 tampoco: ningun paso los hace y
                # se quedan los de tu disco.
-               'COCHE10.DAT', 'COCHE10L.DAT', 'COCHE12.DAT', 'COCHE12L.DAT']
+               'COCHE10.DAT', 'COCHE10L.DAT', 'COCHE12.DAT', 'COCHE12L.DAT',
+               # el Ecto-1 (ficha 11; alli es el 512 BB) y su caja de choque. ECSFX.DAT (el sonido del rayo) tampoco
+               # sale de ningun paso: se queda el de tu disco.
+               'COCHE11.DAT', 'COCHE11L.DAT', 'TRAFC.DAT']
 
 def elige_gdi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog

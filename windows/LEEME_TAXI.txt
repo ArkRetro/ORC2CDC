@@ -58,7 +58,8 @@ La carpeta de salida no puede ser la del GD-ROM de entrada (no se sobrescribe tu
 Coches propios de RetroCars (Mod 2.15.31)
 -----------------------------------------
 El taxi (ficha 7), el DeLorean (ficha 10) y el Pontiac Firebird (ficha 12), con sus sonidos,
-canciones y datos de salto y de vuelo (SALTO.DAT, VUELO.DAT, DLSFX.DAT, MUS72..MUS75), no
+canciones y datos de salto y de vuelo (SALTO.DAT, VUELO.DAT, DLSFX.DAT, MUS72..MUS75), y el
+Ecto-1 (ficha 11) con el sonido de su rayo (ECSFX.DAT), no
 estan en la ISO de PS2: el programa deja los de TU GD-ROM de RetroCars tal cual. Parte
 siempre de un GD-ROM de RetroCars de la Rev 2.15.31 o posterior para tenerlos todos.
 
