@@ -38,7 +38,11 @@ NO_COPIA = {'1ST_READ.BIN', '0.0'}                              # el programa (v
 # su paso (COCHE07 el taxi de la ficha 7: nunca desde la ISO, el F50 de Mod 2.5.1..2.5.9; COCHE15 el taxi en esos
 # discos; MUS67 ALL I WANT; MENU / SPFE con sus tarjetas, C2C / PARAM / SALON con el taxi)
 MOD_SIN = ['COCHE07L.DAT']                                     # (el ligero de la ficha 7 seria el del F50: fuera)
-MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT', 'C2C.DAT', 'PARAM.DAT', 'SALON.DAT']
+MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT', 'C2C.DAT', 'PARAM.DAT', 'SALON.DAT',
+               # (Mod 2.15.31) el DeLorean (ficha 10) y el Pontiac Firebird (ficha 12): no salen de la ISO (alli son el
+               # 328 GTS y otro Ferrari). SALTO.DAT, VUELO.DAT, DLSFX.DAT y MUS72..75 tampoco: ningun paso los hace y
+               # se quedan los de tu disco.
+               'COCHE10.DAT', 'COCHE10L.DAT', 'COCHE12.DAT', 'COCHE12L.DAT']
 
 def elige_gdi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog

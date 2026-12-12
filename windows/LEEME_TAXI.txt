@@ -1,4 +1,4 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.7, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.31, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Que hace
@@ -54,6 +54,13 @@ Si antes de lanzarlo creas la carpeta <carpeta>\OutRunMod_Taxi\extras y pones en
 ALL I WANT, y la lista "Elige la musica" de OUTRUN2SP una fila mas con ella.
 
 La carpeta de salida no puede ser la del GD-ROM de entrada (no se sobrescribe tu disco).
+
+Coches propios de RetroCars (Mod 2.15.31)
+-----------------------------------------
+El taxi (ficha 7), el DeLorean (ficha 10) y el Pontiac Firebird (ficha 12), con sus sonidos,
+canciones y datos de salto y de vuelo (SALTO.DAT, VUELO.DAT, DLSFX.DAT, MUS72..MUS75), no
+estan en la ISO de PS2: el programa deja los de TU GD-ROM de RetroCars tal cual. Parte
+siempre de un GD-ROM de RetroCars de la Rev 2.15.31 o posterior para tenerlos todos.
 
 Antes de empezar, reanudar y si algo falla (Mod 2.15.14)
 --------------------------------------------------------
