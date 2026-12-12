@@ -1,0 +1,174 @@
+# Ecto-1 (Cadillac Miller-Meteor de 1959, Cazafantasmas, 1984) en la ficha 11 del Mod
+
+DESVIACION pedida por el usuario (OutRun RetroCars): añadir el Ecto-1 sustituyendo a un Ferrari, como el Pontiac
+Firebird (ficha 12) y el DeLorean (ficha 10). Solo el Mod; la Clásica no cambia. Todo va guiado por datos:
+COCHE11.DAT / COCHE11L.DAT (bloque KIT1), MENU.DAT, SALON.DAT y PARAM.DAT. **Sin código nuevo** en demo/ ni en comun/
+(el .text no cambia). Visto SOLO en Flycast (no emula el coste de relleno de la PVR); en consola real, nada.
+
+El modelo de partida es un kit de impresión del usuario (191 STL binarios ya montados, 392.000 triángulos, con su PDF;
+licencia según el PDF: Creative Commons, dominio público), las fotos de referencia y el logotipo del emblema son
+material del usuario: **no van al repositorio** ni a los datos como textura (las fotos solo se han mirado). De ellos
+solo sale lo que escriben las herramientas.
+
+## Qué ficha se quita
+
+La **ficha 11**, el 512 BB (modelo 3 de COCHES.DAT, sitio 10 del carrusel). El Ecto-1 hereda su clase, sus
+prestaciones, su física, el sonido del motor, el tacómetro y la caja de choque. Sin mecánicas especiales: ni salto, ni
+vuelo, ni acelerón (KIT1 sin las banderas 16, 32 ni 64). Como el 512 BB, con una licencia nueva hay que comprarlo en el
+Salón. La ficha es un parámetro (`--ficha`, `--modelo`, `--viejo`): ver "Otra ficha". Taxi (7), DeLorean (10) y
+Firebird (12) no se tocan.
+
+## Regenerar (repetible byte a byte)
+
+Desde la raíz, con Python aislado (`-I`). `<stl>` es la carpeta de los 191 STL, `<antes>` la carpeta de datos del Mod
+2.15.31 (la de antes del Ecto-1: de ella salen el donante y el reflejo) y `<salida>` una carpeta nueva.
+
+    python3 -I tools/conv_ecto1.py <stl> <antes>/COCHE11.DAT <salida> --ferrari <antes>/COCHE05.DAT --emblema-png <logo.png>
+    python3 -I tools/menu_coche.py <antes>/MENU.DAT <salida> --ficha 11 --nombre "ECTO-1" --color-fijo
+    python3 -I tools/salon_coche.py <antes>/SALON.DAT <salida> --viejo "512 BB" --nombre "ECTO-1" --menu <salida>/MENU.DAT --sin-colores
+    python3 -I tools/ecto1_camara.py <antes>/PARAM.DAT <salida>/PARAM.DAT --modelo 3
+    ECTO1_DAT=<salida>/COCHE11.DAT python3 -I -m unittest discover -s tools/pruebas -p "test_ecto1.py"
+
+Los cinco ficheros de `<salida>` (COCHE11.DAT, COCHE11L.DAT, MENU.DAT, SALON.DAT, PARAM.DAT) sustituyen a los del Mod.
+`--ferrari` es el COCHE05.DAT (F430) de los datos del usuario: de él solo se lee el mapa de reflejo de la pintura.
+`--emblema-png` es el logotipo del usuario (su "piña fantasma"); sin él va el emblema genérico (aro rojo con barra;
+`--emblema aro|ninguno`). `--matricula` (por defecto BLOSTE-1). El conversor tarda unos 2 minutos.
+Diagnóstico sin emulador: `tools/visor_coche_ord7.py`, `tools/ecto1_huecos.py <dat>` y `--cabina <dat>`.
+
+## Qué se hace con el kit (tools/ecto1_piezas.py, tools/conv_ecto1.py)
+
+- **Ejes y escala**: el kit trae x ancho (derecha en +x), y largo (morro en +y), z alto; al juego (x, y arriba, z atrás)
+  por un giro, sin espejo. Escala 0,0131 m por unidad: el ancho de las aletas delanteras (154,8) a los 2,03 m del
+  Cadillac de 1959. Salen 6,29 m de largo, batalla 3,82 m, ruedas de 0,66 m, techo a 1,50 m y lo más alto del equipo a
+  2,62 m. El punto medio entre ejes va en z 0,184, como el del 512 BB. **No se deforma** el kit: su carrocería es más
+  baja que la del coche de las fotos (ver "Lo que no casa").
+- **Por piezas**: cada STL es un sólido cerrado con las normales hacia fuera (se comprueba el volumen con signo). Tabla
+  de piezas con su material y su peso en el presupuesto. Lo simétrico (carrocería, rojo de las aletas, cromados, lentes)
+  se toma de la mitad izquierda del kit (la que está completa: en la derecha faltan la aleta roja, los marcos de las
+  ventanillas, el faldón y las molduras), las piezas de lado a lado se cortan por el plano de simetría, y todo se
+  refleja.
+- **La puerta derecha, cerrada**: la puerta central derecha del kit (`middoorright`) viene 114,2 unidades por debajo de
+  su hueco (misma x, misma y), y su piel exterior ocupa lo mismo que el espejo de la izquierda (x 9910,5-9933,8, z
+  138-228 una vez subida). El costado derecho que se entrega es el espejo del izquierdo: sin hueco por construcción.
+- **Fuera de sitio, descartadas**: nameplate*, logo, dash1, dash3, hinge, untitled, hdlx2, sadasd (otras coordenadas o
+  tumbadas), las repetidas (frontdoor, topfrontv1, ecto1, leftcable2), el motor de bajo el capó (underhood*), el
+  relieve del logotipo de la puerta (sign) y hoodsidetrim (una moldura fina que al reducir quedaba flotando).
+- **Solo lo que se ve**: de cada pieza quedan los triángulos que ganan algún píxel desde 8 o más de las 245 cámaras
+  del juego (tools/c/visible.c; cristales y ruedas tapan). Con "desde alguna" se colaba la piel de dentro de las
+  piezas por las rendijas (el techo salía con la mitad de las normales hacia abajo y la pintura, arrugada).
+- **Reducción por pieza** (nunca el coche entero de golpe): colapso de aristas con los bordes sujetos
+  (stl_malla.simplifica) hasta su parte del presupuesto (peso x raíz de triángulos vistos x área ^ 0,3). **Normales**
+  partidas por aristas de 45 grados y transferidas del kit sin reducir: media por área de las del original a menos de
+  7 cm (pintura) o 3 cm (lo demás) y a menos de 45 grados. Ningún vértice se ajusta a nubes de puntos.
+- **Material**: pintura CEX2 de tipo 2, ranura 0, blanco 0xF4F4F0 fijo en los dos juegos de colores, con el mapa de
+  reflejo del F430 tal cual, CARRO_BRILLO 0,75 y f0 0,6 (los de los Ferrari). Luz horneada (tools/delorean_luz.py, con
+  la caja del habitáculo de este coche): en la pintura la luz queda de 162 a 240 (mediana 197) y el especular blanco
+  salvo en huecos (5 % por debajo de 56). Rojo de las aletas y cromo: tipo 2 sin ranura con su color fijo (0xC8101C y
+  0x3A3C40, casi todo reflejo). Cristales translúcidos con reflejo (alfa 86, tinte 0x262626), en la superficie media de
+  cada marco; la luna, por secciones medidas en el kit (envolvente de 1959). Texturas de detalle solo en lo que no es
+  pintura: rueda, rejilla de joyas, faro, matrícula, emblema, cuadro.
+
+## Lo que se hace aquí (tools/ecto1_extras.py, tools/ecto1_cabina.py)
+
+- **Ruedas**: el kit trae una sola; se hace de revolución (14 lados en el normal, 10 y 8 en el ligero) y va en los
+  cuatro ejes con pivotes ANI1 propios (giro, dirección, suspensión). Banda blanca ancha y tapacubos cromado dibujados
+  (64 x 64 VQ). Pasos de rueda cerrados con forro negro; bajos cerrados.
+- **Escalera** en el lado **derecho**, tras la puerta central, del estribo a la baca, negra (fotos). El kit la trae en
+  el izquierdo y separada del costado; aquí va pegada a la chapa. **Mangueras**: dos azules por el costado izquierdo y
+  una gris junto a la escalera, pegadas (el kit las trae colgando en arco).
+- **Equipo del techo** del kit, reducido por pieza: baca negra, plataforma, depósito largo verde claro a la derecha,
+  depósito amarillo a la izquierda, tubo rojo, antena blanca en su mástil, sirenas, cajas.
+- **Luces por grupos** (como los Ferrari): cuatro faros con lente y su luz de noche (G_FARO), lentes rojas de las balas
+  de las aletas y del paragolpes con posición (G_NOCHE) y freno (G_FRENO), intermitentes ámbar del paragolpes
+  (encendidos de noche, grupo 8; el juego no tiene intermitentes).
+- **Luces del techo animadas con KIT1, sin código nuevo**: usan los canales del "escáner" del Firebird (una lámpara que
+  va y viene por `kit_col` columnas en `kit_periodo` s). Con 4 columnas y 0,72 s, el canal 0 y el 3 se encienden
+  alternos: mitad izquierda y derecha de la barra azul de delante, al revés en la de detrás, y los focos azules de sus
+  extremos y de las aletas delanteras. Las dos rojas giratorias van con los canales 1 y 2 (alternan entre los
+  destellos azules). Lente opaca que cambia de color y halo aditivo. En pausa se paran (kit_paso, Rev 2.15.31).
+- **Emblema** en las dos puertas delanteras y, más grande, en el portón: el PNG del usuario preparado al convertir
+  (fuera el fondo blanco de alrededor, por relleno desde los bordes; recorte; 128 x 128 con alfa, 32 KB). Se lee al
+  derecho en los dos lados. Ningún logotipo de la película va en el repositorio ni lo dibuja el código.
+- **Matrícula** BLOSTE-1, naranja con letras oscuras, delante y detrás (128 x 32).
+- **Interior visto desde fuera** (pieza 0): banqueta, salpicadero, volante, suelo, forro oscuro y el equipo de la zona
+  de carga (las cajas y mesas del kit, como cajas). Ocupantes del 512 BB llevados a la banqueta (cola KT2).
+- **Cabina de la vista interior** (pieza 13 y volante móvil en la pieza 1; solo en el modelo de carrera): salpicadero
+  con su cuadro, columna y volante, montantes, cabecero, forro del techo, puertas cerradas hasta las ventanillas,
+  cristales, suelo y el capó que se ve por la luna.
+- **Cámaras** (PARAM.DAT, solo el modelo 3): ojo de la vista interior en -0,385 / 1,17 / -0,20 y cámaras de
+  persecución 2,3 m más atrás y 0,85 más altas, mirando 0,45 más arriba (con las del 512 BB, a 5,5-6,4 m del centro,
+  el coche de 6,3 m con el equipo a 2,3 m llenaba la pantalla).
+- Sombras (SVL1), fantasma de la contrarreloj (GHO1) y alto del coche en la cola KT2, como en los otros dos.
+
+## Cero huecos
+
+`tools/ecto1_huecos.py` (las 32 vistas de tools/delorean_huecos.py): 0 en el normal y en el ligero. Cómo:
+casco interior oscuro por estaciones (3 cm por dentro de la envolvente, del estribo al alféizar; es el forro que se ve
+por los cristales), costillas en las juntas de las puertas, alma bajo la baca y dentro del equipo, bandejas tras los
+paragolpes, escalera y mangueras pegadas con su alma, y, para las rendijas de pocos centímetros que quedan entre
+piezas reducidas por separado, **parches**: el conversor busca los huecos y pone un cuadrilátero oscuro 3 cm por detrás
+de la superficie que los rodea, hasta que no queda ninguno (unos 20-27 por modelo).
+
+La prueba de este coche no cuenta los triángulos sin área de las uniones de tiras (conv_delorean.junta_tiras): la
+consola no los dibuja, y su contorno tapaba huecos de verdad y encerraba trozos de fondo que no lo eran. La del
+DeLorean no se ha tocado.
+
+Cabina: `ecto1_huecos.py --cabina`: desde el ojo, 15.552 rayos (fov de 70 grados, giros de +-10): 0 salen sin
+atravesar un cristal.
+
+## Medidas
+
+| | bytes | mallas | vértices | texturas | bloque fijo |
+|---|---:|---:|---:|---:|---:|
+| Ecto-1 normal (COCHE11.DAT) | 412832 | 1095 | 10379 | 73600 (8) | 380748 (75 %) |
+| Ecto-1 ligero (COCHE11L.DAT) | 354976 | 995 | 7941 | 81792 (9) | 304948 (60 %) |
+| 512 BB de antes, normal / ligero | 552960 / 466624 | 1610 / 1660 | 11634 / 8283 | 184576 / 179712 | |
+| límites | | 1100 / 1000 | 10500 / 8000 | 102400 | 507904 |
+
+Flycast, binario de entrega por el menú real (licencia nueva, truco ENTIRETY, Salón, selección, OUTRUN con el Ecto-1
+de PALM a ALPI): RAM libre al arrancar **468K** (la de la 2.15.31: el código no cambia), "VOZ: VOCES.DAT, 35 muestras",
+ningún "Out of memory"; **763K** libres al empezar la carrera y **730K como poco** (un instante, en la lectura de la
+unión BK00). Ese mínimo queda por debajo de los 750K que se piden: el bloque del coche de carrera ocupa 305 KB (el
+DeLorean, 278 KB; el 512 BB al que sustituye, 320 KB), casi todo por la pintura con reflejo (4404 vértices de entorno a
+11 bytes entre el fichero y las tablas de luz). Binarios de prueba (PRUEBA_AUTO): 486K al arrancar, 792K en carrera,
+758K como poco en PALM y 767K en LASV.
+
+**Selección y Salón a escala**: el modelo normal (el del menú) va a 0,76 (`--escala-menu`): esas pantallas están
+encuadradas para un coche de 4,5 m y el Ecto-1, de 6,3 m, se salía del cuadro y tapaba los rótulos. El de carrera va a
+tamaño real.
+
+**Blanco a la sombra**: con el sol detrás, visto de frente, la pintura sale gris medio (capó 129 de 255 en PALM; el
+F430 rojo en la misma toma, 147 / 116 / 112): es la luz del juego (pintura x luz de la etapa x 0,75 más el reflejo),
+no las normales (comprobadas: techo -0,79 y capó -0,69 en y, como las del F430). Con `brillo` 1,0 en KIT1 (como el
+Firebird) subiría el reflejo un tercio; se deja en 0,75 / 0,6, lo pedido.
+
+Las tiras salen cortas (unos 2 vértices por triángulo): la malla reducida, partida por aristas vivas, da grupos
+lisos pequeños.
+
+## Otra ficha
+
+`conv_ecto1.py --ficha N` (donante: el COCHEnn.DAT de esa ficha; nunca la 7), `menu_coche.py --ficha N`,
+`salon_coche.py --viejo "<nombre>"` (hace falta su entrada en `salon_coche.TABLA` y `SIN_COLOR`: las hay para el 550
+Barchetta, el 328 GTS y el 512 BB) y `ecto1_camara.py --modelo M` (el modelo de la ficha en COCHES.DAT). El asiento
+de los ocupantes (`ecto1_cabina.ASIENTO`) está medido para el modelo 3: con otro modelo hay que rehacerlo con su fila
+de la tabla ASNT.
+
+## Lo que no casa con la película o con las fotos
+
+- La carrocería del kit es más baja y esbelta que la del coche real (techo a 1,50 m con 2,03 de ancho; el Miller-Meteor
+  de las fotos es más alto de cintura para arriba). No se ha deformado.
+- El equipo del techo es el del kit reducido: se reconocen los depósitos, el tubo rojo, la antena y las barras, pero
+  los aparatos pequeños son bloques oscuros; la antena blanca no lleva las bandas rojas; no hay antena de varilla.
+- Las rojas giratorias y los focos azules no giran: destellan alternos (los canales de KIT1 que hay).
+- La escalera y las mangueras van pegadas a la chapa, no separadas como en las fotos (así no se ve el fondo entre
+  ellas y el coche). La manguera gris es recta.
+- Las toberas de los paragolpes, el emblema en V del capó y los adornos de los nervios quedan en el cromo reducido,
+  sin detalle propio; la rejilla de lamas y el tapón del portón no están.
+- El emblema es el logotipo del usuario, no el de la película.
+
+## No verificado
+
+Ver el informe de la entrega y docs/RETROCARS.md. En particular: consola real; escenas de meta y del final; choque con
+vuelco; fantasma de la Contrarreloj en carrera; INFARTO, COAST 2 COAST y OUTRUN2SP; la compra en el Salón con una
+licencia sin el truco; la caja de choque es la del 512 BB (4,4 m): el Ecto-1 sobresale unos 0,4 m por delante y 1,5 m
+por detrás.

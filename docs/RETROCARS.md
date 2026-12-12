@@ -58,6 +58,15 @@ Modelo de carrera 7972 vertices / 900 mallas, menu 10329 / 1000; 88 KB de textur
 
 Detalle: `docs/DELOREAN.md` y los demas `docs/DELOREAN_*.md`.
 
+## Ecto-1 (ficha 11)
+
+Nombre en los menus: ECTO-1. Sustituye al 512 BB (modelo 3) y hereda su clase, prestaciones, fisica y sonido; blanco
+fijo, sin mecanicas especiales. Cadillac Miller-Meteor de 1959 del kit de impresion del usuario: aletas rojas, cromados,
+banda blanca, equipo del techo con la escalera a la derecha, barras azules y rojas que destellan (KIT1, sin codigo
+nuevo), emblema del usuario en las puertas y el porton, matricula BLOSTE-1, vista interior propia. Carrera 7941
+vertices / 995 mallas, menu 10379 / 1095; 82 KB de texturas; RAM al arrancar 468K. Regenerar, medidas y lo no
+verificado: `docs/ECTO1.md`.
+
 ## Regenerar los datos del Firebird
 
 Desde `tools/`, con Python en modo aislado (`-I`) porque leen datos extraidos. `<stl>` es el modelo 3D de partida (no

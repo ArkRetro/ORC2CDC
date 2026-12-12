@@ -23,6 +23,7 @@ import stl_malla as sm
 import ecto1_piezas as ep
 
 MAX_TIRA = 256
+MIN_CAMARAS = 8
 E = ep.ESCALA
 BLANCO = 0xfff4f4f0                 # la pintura (ranura 0 de CEX2, los 8 colores de los dos juegos)
 ROJO = 0xffc8101c                   # aletas y molduras
@@ -30,7 +31,7 @@ CROMO_FIJO = 0xff3a3c40             # el cromo: tipo 2 sin ranura, casi todo ref
 CROMO_ESP = 0xfff0f0f0
 ROJO_ESP = 0xff909090
 # triangulos de la mitad simetrica (pintura, rojo, cromo, lentes) y de las piezas sueltas (S): normal y ligero
-PRESUPUESTO = {'P': (815, 565), 'R': (40, 30), 'C': (275, 192), 'L': (30, 20), 'S': (570, 356)}
+PRESUPUESTO = {'P': (865, 618), 'R': (40, 30), 'C': (285, 198), 'L': (30, 20), 'S': (590, 380)}
 LENTE = (150, 14, 18)
 CRISTAL_ESP = 0x56ffffff            # alfa 86: que se vea el interior (como el DeLorean de la ronda 12)
 CRISTAL_FIJO = 0xff262626
@@ -99,14 +100,22 @@ def _malla_rejilla(G):
 
 # ------------------------------------------------------------------ lo que se ve y reduccion por pieza
 def _visibles(piezas, tapas):
-    """mascara por pieza de los triangulos que se ven desde las camaras del juego (tools/c/visible.c), con todas las
-    piezas y lo que ademas tapa (cristales, ruedas). Las camaras son las de un coche de 4,5 m: se encoge a 0,72."""
+    """por pieza, en cuantas camaras del juego (tools/c/visible.c, las 245 de conv_stl_coche.camaras) gana algun pixel
+    cada triangulo, con todas las piezas y lo que ademas tapa (cristales, ruedas). Las camaras son las de un coche de
+    4,5 m: se encoge a 0,72."""
+    import ctypes
+    import nativo
     V, F = native.junta(piezas)
     Vt, Ft = native.junta(tapas)
-    vis = native.visibles(V * 0.72 + (0, 0, -0.35), F, Vt * 0.72 + (0, 0, -0.35), Ft)
+    T = np.vstack([(V * 0.72 + (0, 0, -0.35))[F].reshape(-1, 9), (Vt * 0.72 + (0, 0, -0.35))[Ft].reshape(-1, 9)])
+    T = np.ascontiguousarray(T, np.float32)
+    op = np.ones(len(T), np.uint8); C = native.camaras()
+    cuenta = np.zeros(len(T), np.int32); f = ctypes.POINTER(ctypes.c_float)
+    nativo.lib('visible').visibles(T.ctypes.data_as(f), len(T), op.ctypes.data_as(ctypes.POINTER(ctypes.c_ubyte)),
+                                   C.ctypes.data_as(f), len(C), 1600, 1200, cuenta.ctypes.data_as(ctypes.POINTER(ctypes.c_int)))
     res, i = [], 0
     for _, Fp in piezas:
-        res.append(vis[i:i + len(Fp)]); i += len(Fp)
+        res.append(cuenta[i:i + len(Fp)]); i += len(Fp)
     return res
 
 
@@ -144,7 +153,9 @@ def carroceria(carpeta, ligero, dice=print):
     piezas = [(V, F) for *_, V, F in sim] + [ep.espejo_x(V, F) for *_, V, F in sim] + [(V, F) for *_, V, F in sue]
     vis = _visibles(piezas, tapas)
     n = len(sim)
-    vis = [vis[k] | vis[n + k] for k in range(n)] + vis[2 * n:]
+    # la piel de dentro de cada pieza (el kit es de piezas macizas con dos caras) solo se ve por rendijas, desde
+    # pocas camaras; la de fuera, desde decenas: cuenta lo que se ve desde MIN_CAMARAS o mas (2 en el equipo del techo)
+    vis = [np.maximum(vis[k], vis[n + k]) >= MIN_CAMARAS for k in range(n)] + [c >= 2 for c in vis[2 * n:]]
     pesos, datos = {}, []
     for (nombre, clase, lado, peso, V, F), m in zip(sim + sue, vis):
         Fv = F[m]
@@ -222,7 +233,7 @@ def _triangulos_modelo(model, pz):
     return np.concatenate(T)
 
 
-def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, dice=print):
+def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, escala_menu=1.0, dice=print):
     import delorean_carroceria as carroceria_d
     import delorean_luz
     import delorean_luces
@@ -268,6 +279,16 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     cab.fuera(model, carpeta, ligero)
     if ligero:                              # la cabina de la vista 1 y el volante movil: solo en el de carrera
         cab.cabina(model, pivots, laminas[4], tex_cristal, CRISTAL_ESP, CRISTAL_FIJO)
+    e_ = 1.0 if ligero else escala_menu
+    if e_ != 1.0:
+        # el modelo normal solo se ve en la seleccion y en el Salon, encuadrados para un Ferrari de 4,5 m: el coche, de
+        # 6,3 m, se salia del cuadro y tapaba los rotulos. Se ensena a escala (el de carrera, a tamano real).
+        for m in model.mallas:
+            for k in 'xyz':
+                m['v'][k] *= e_
+        pivots[:, :3] *= e_
+        bv = bv * e_
+        ruedas = [tuple(v * e_ for v in r) for r in ruedas]
     # los huecos que quedan (rendijas entre piezas reducidas por separado): parches oscuros por dentro, hasta cero
     import ecto1_huecos
     for vuelta in range(6):
@@ -279,7 +300,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
         for q in Q:
             native._cuad(model, 0, -1, q, 0xff0b0b0c)
     aditivas = {k for k, t in enumerate(model.tex) if t[2] & 0x400}
-    delorean_luz.hornea(model, pivots, aditivas, dentro=(.86, .20, 1.36, cab.Z_MAMP - .05, 3.40))
+    delorean_luz.hornea(model, pivots, aditivas, dentro=tuple(v * e_ for v in (.86, .20, 1.36, cab.Z_MAMP - .05, 3.40)))
     cd.quita_texturas(model)
     dice('antes de juntar: %d mallas, %d vertices' % (len(model.mallas), sum(len(m['v']) for m in model.mallas)))
     cd.junta_tiras(model, MALLAS[ligero])
@@ -310,6 +331,9 @@ def main():
                              'se le quita el fondo blanco de fuera y se reduce a 128 x 128). Sin el, el generico')
     parser.add_argument('--emblema', default='generico', choices=('generico', 'aro', 'ninguno'),
                         help='sin --emblema-png: el emblema dibujado (aro rojo con barra, solo el aro o ninguno)')
+    parser.add_argument('--escala-menu', type=float, default=0.76,
+                        help='escala del modelo normal (seleccion y Salon), que estan encuadrados para un coche de 4,5 m; '
+                             'el de carrera va siempre a tamano real. 1: sin escalar')
     parser.add_argument('--solo', choices=('normal', 'ligero'))
     args = parser.parse_args()
     args.salida.mkdir(parents=True, exist_ok=True)
@@ -326,7 +350,7 @@ def main():
     for name, ligero in (('COCHE%02d.DAT' % args.ficha, 0), ('COCHE%02dL.DAT' % args.ficha, 1)):
         if args.solo and (args.solo == 'ligero') != bool(ligero):
             continue
-        data, stats = export(args.stl, donor, ligero, args.ferrari, args.matricula, emblema)
+        data, stats = export(args.stl, donor, ligero, args.ferrari, args.matricula, emblema, args.escala_menu)
         (args.salida / name).write_bytes(data)
         print(name, len(data), stats)
 
