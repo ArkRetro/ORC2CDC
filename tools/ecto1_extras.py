@@ -183,6 +183,24 @@ def _halo(model, luz, c, eu, ev, color, **kw):
     native._cuad(model, 2, luz, [c - eu + ev, c + eu + ev, c + eu - ev, c - eu - ev], color, UVQ, **kw)
 
 
+def _forma(model, luz, c, a, b, color, p=2.0, n=12, k=.5, **kw):
+    """(Rev 2.15.33) la luz DENTRO de una lente, con su forma: la superelipse |x/a|^p + |y/b|^p = 1 (p = 2 elipse,
+    p grande rectangulo redondeado) en el plano xy, centrada en c, como una tira aditiva de n vertices con la textura
+    radial: el borde de la lente cae en el radio k de la textura (k = .5: el centro lleno y el borde a ~1/4), asi que
+    se ve la lente encendida entera con el borde suave y nada fuera de ella"""
+    t = np.linspace(0, 2 * np.pi, n, endpoint=False) + np.pi / n
+    cx, sy = np.cos(t), np.sin(t)
+    ex = np.sign(cx) * np.abs(cx) ** (2 / p); ey = np.sign(sy) * np.abs(sy) ** (2 / p)
+    o = [0, 1]; i, j = 2, n - 1                                 # orden de tira de un poligono convexo: 0 1 n-1 2 n-2 ...
+    while i <= j:
+        o.append(j); j -= 1
+        if i <= j: o.append(i); i += 1
+    c = np.asarray(c, float)
+    P = np.stack([c[0] + a * ex, c[1] + b * ey, np.full(n, c[2])], -1)[o]
+    uv = np.stack([.5 + .5 * k * ex, .5 - .5 * k * ey], -1)[o]
+    model.malla(2, luz, P, color, uv=uv, **kw)
+
+
 def faros(model, tex, luz, lados=8):
     """los cuatro faros: lente con textura y, de noche con los faros puestos (G_FARO), su luz aditiva"""
     ang = np.linspace(0, 2 * np.pi, lados + 1)
@@ -194,50 +212,54 @@ def faros(model, tex, luz, lados=8):
                 P += [c, c + (R_FARO * np.cos(a), R_FARO * np.sin(a), 0)]
                 uv += [(.5, .5), (.5 + .47 * np.cos(a), .5 - .47 * np.sin(a))]
             model.malla(0, tex, P, 0xffffffff, uv=np.array(uv))
-            _halo(model, luz, c + (0, 0, -.012), (1.9 * R_FARO, 0, 0), (0, 1.9 * R_FARO, 0), 0xfffff4d8, grupo=native.G_FARO)
+            _halo(model, luz, c + (0, 0, -.012), (1.4 * R_FARO, 0, 0), (0, 1.4 * R_FARO, 0), 0xfffff4d8, grupo=native.G_FARO)
         # la luz de posicion / intermitente del paragolpes: lente ambar y, de noche, encendida (grupo 8)
         x0, x1, y0, y1, z = s * xk(9897.6), s * xk(9908.0), yk(140.6), yk(148.2), zk(979.0)
         q = [(x0, y1, z), (x1, y1, z), (x1, y0, z), (x0, y0, z)]
         native._cuad(model, 0, -1, q, 0xffc8842a)
-        _halo(model, luz, ((x0 + x1) / 2, (y0 + y1) / 2, z - .006), (abs(x1 - x0) * .85, 0, 0), (0, (y1 - y0) * 1.1, 0), 0xffd87818, grupo=native.G_NOCHE_SIEMPRE)
+        _forma(model, luz, ((x0 + x1) / 2, (y0 + y1) / 2, z - .004), abs(x1 - x0) / 2, (y1 - y0) / 2, 0xffd87818, p=4.0, n=8,
+               grupo=native.G_NOCHE_SIEMPRE)
 
 
 def pilotos(model, luz):
-    """posicion (G_NOCHE) y freno (G_FRENO) sobre las lentes rojas del kit: las dos balas de cada aleta y el piloto
-    del paragolpes; aditivos, vistos desde atras y de lado"""
+    """posicion (G_NOCHE) y freno (G_FRENO) en las lentes rojas del kit, vistos desde atras: la bala de cada aleta
+    (topfront1: capsula de 15 x 7,1 del kit) y el piloto del paragolpes (tailightbot1: rectangulo redondeado de
+    14,9 x 16,7). (Rev 2.15.33) La luz va DENTRO de cada lente, con su forma (_forma), y encima el resplandor del
+    freno: un disco de la textura radial centrado en la lente y poco mayor que ella. Antes, cuadros de 1,25 a 1,9
+    veces la lente y un plano lateral de 0,3 m que iluminaba la aleta: rectangulos y manchas fuera de las lentes"""
     for s in (-1, 1):
-        for (x0, x1, z0, z1, y, lateral) in ((9774.1, 9789.1, 188.2, 195.3, 509.6, True), (9773.7, 9788.7, 148.8, 165.5, 507.0, False)):
+        for (x0, x1, z0, z1, y, p) in ((9774.1, 9789.1, 188.2, 195.3, 510.0, 2.0), (9773.7, 9788.7, 148.8, 165.5, 501.6, 3.5)):
             xa, xb = s * xk(x0), s * xk(x1)
             ya, yb = yk(z0), yk(z1)
-            z = zk(y) + .006
+            z = zk(y) + .004                                    # (justo detras de la cara trasera: la de la bala; la del
+                                                                #  piloto, detras del aro cromado tailightbot, que la tapaba)
             cx, cy = (xa + xb) / 2, (ya + yb) / 2
             w, h = abs(xb - xa) / 2, (yb - ya) / 2
-            # dentro de la lente, con su forma (el disco cae a negro en el borde de la lente): posicion y freno
-            _halo(model, luz, (cx, cy, z), (w * 1.25, 0, 0), (0, h * 1.25, 0), 0xff780a08, grupo=native.G_NOCHE)
-            _halo(model, luz, (cx, cy, z), (w * 1.35, 0, 0), (0, h * 1.35, 0), 0xffff2414, grupo=native.G_FRENO)
-            # y el resplandor difuminado del freno, contenido y centrado en la lente
-            r = max(w, h) * 1.9
-            _halo(model, luz, (cx, cy, z + .004), (r, 0, 0), (0, r, 0), 0xff90100c, grupo=native.G_FRENO)
-            if lateral:                                         # las balas, tambien de lado (por fuera de la aleta)
-                xo = min(xa, xb) - .006 if s < 0 else max(xa, xb) + .006
-                _halo(model, luz, (xo, cy, z - .08), (0, 0, .11), (0, h * 1.3, 0), 0xff600806, grupo=native.G_NOCHE)
-                _halo(model, luz, (xo, cy, z - .08), (0, 0, .15), (0, h * 1.9, 0), 0xffe01408, grupo=native.G_FRENO)
+            if p == 2.0:                                        # la capsula: rectangulo de puntas redondas
+                _forma(model, luz, (cx, cy, z), w, h, 0xff780a08, p=3.0, n=10, grupo=native.G_NOCHE)
+                _forma(model, luz, (cx, cy, z), w, h, 0xffff2414, p=3.0, n=10, grupo=native.G_FRENO)
+            else:
+                _forma(model, luz, (cx, cy, z), w, h, 0xff780a08, p=p, n=12, grupo=native.G_NOCHE)
+                _forma(model, luz, (cx, cy, z), w, h, 0xffff2414, p=p, n=12, grupo=native.G_FRENO)
+            # el resplandor del freno: disco radial centrado, 1,6 veces la lente (cae a ~1/7 en el borde de ella)
+            _halo(model, luz, (cx, cy, z + .004), (w * 1.6, 0, 0), (0, h * 1.6, 0), 0xff600a08, grupo=native.G_FRENO)
 
 
 # ------------------------------------------------------------------ luces del techo (KIT1)
-def _lente(model, luz, x0, x1, y0, y1, z0, z1, canal, halo=True):
-    """un tramo de barra de luces: la lente (caja sin fondo) cuyo color pone la demo con el canal, y su halo aditivo"""
-    P = [(x0, y0, z0), (x1, y0, z0), (x0, y1, z0), (x1, y1, z0), (x0, y1, z1), (x1, y1, z1), (x0, y0, z1), (x1, y0, z1)]
-    g = [150, 150, 255, 255, 255, 255, 150, 150]
-    model.malla(0, -1, P, AZUL_OFF, kit=([canal] * 8, g, AZUL_ON, AZUL_OFF))
+def _lente(model, x0, x1, y0, y1, z0, z1, canal):
+    """un tramo de barra de luces: la lente (caja sin fondo) cuyo color pone la demo con el canal. (Rev 2.15.33) Con
+    una fila de vertices en medio de las caras de delante y de detras, mas encendida (ganancia 255) que el borde de
+    abajo (110) y el de arriba (215): una banda de luz dentro de la propia lente en vez de un bloque de color liso;
+    y sin halo (el de antes, 1,5 veces el alto de la lente por encima y por debajo, se salia de la barra: el halo
+    radial queda para los focos redondos, _tambor)"""
+    ym = y0 + (y1 - y0) * .45
+    P = [(x0, y0, z0), (x1, y0, z0), (x0, ym, z0), (x1, ym, z0), (x0, y1, z0), (x1, y1, z0),
+         (x0, y1, z1), (x1, y1, z1), (x0, ym, z1), (x1, ym, z1), (x0, y0, z1), (x1, y0, z1)]
+    g = [110, 110, 255, 255, 215, 215, 215, 215, 255, 255, 110, 110]
+    model.malla(0, -1, P, AZUL_OFF, kit=([canal] * 12, g, AZUL_ON, AZUL_OFF))
     for x in (x0, x1):
         q = [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
         native._cuad(model, 0, -1, q, AZUL_OFF, kit=([canal] * 4, [200] * 4, AZUL_ON, AZUL_OFF))
-    if halo:                                                # el foco: un disco difuminado delante y detras
-        c = ((x0 + x1) / 2, (y0 + y1) / 2)
-        for z in (z0 - .006, z1 + .006):
-            _halo(model, luz, c + (z,), ((x1 - x0) * .62, 0, 0), (0, (y1 - y0) * 1.5, 0), 0xff000000,
-                  kit=([canal] * 4, [255] * 4, HALO_AZUL, 0xff000000))
 
 
 def barras(model, luz, ligero):
@@ -254,7 +276,7 @@ def barras(model, luz, ligero):
             m = ancho * .52
             tramos = [(-ancho, -m, orden[0]), (-m, -.03, CAN_BALIZA_A), (.03, m, CAN_BALIZA_B), (m, ancho, orden[1])]
         for x0, x1, canal in tramos:
-            _lente(model, luz, x0, x1, ya, yb, za, zb, canal)
+            _lente(model, x0, x1, ya, yb, za, zb, canal)
 
 
 ROJO_ON, ROJO_OFF, HALO_ROJO = 0xffff5038, 0xff5a0a08, 0xffe02810
@@ -271,10 +293,14 @@ def _tambor(model, luz, cx, cz, y0, y1, r, canal, lados, on, off, halo):
     for a in ang:
         P += [(cx, y1 + .01, cz), (cx + r * .8 * np.cos(a), y1, cz + r * .8 * np.sin(a))]
     model.malla(0, -1, P, off, kit=([canal] * n, [255] * n, on, off))
-    for d in ((1, 0), (0, 1)):                                  # el halo, en cruz
-        w = r * 2.4
-        _halo(model, luz, (cx, (y0 + y1) / 2, cz), (w * d[0], 0, w * d[1]), (0, w, 0), 0xff000000,
-              kit=([canal] * 4, [255] * 4, halo, 0xff000000))
+    # (Rev 2.15.33) el halo radial del foco, poco mayor que el: uno vertical de cara atras (la camara de persecucion)
+    # y otro horizontal encima de la tapa (la camara alta y la de arriba); antes dos planos verticales en cruz de 2,4
+    # veces el radio, que sobresalian del foco y desde arriba no se veian
+    yc, w = (y0 + y1) / 2, r * 1.45
+    _halo(model, luz, (cx, yc, cz + r * 1.02), (w, 0, 0), (0, (y1 - y0) * .75, 0), 0xff000000,
+          kit=([canal] * 4, [255] * 4, halo, 0xff000000))
+    _halo(model, luz, (cx, y1 + .012, cz), (w, 0, 0), (0, 0, w), 0xff000000,
+          kit=([canal] * 4, [255] * 4, halo, 0xff000000))
 
 
 def balizas(model, luz, lados=6):

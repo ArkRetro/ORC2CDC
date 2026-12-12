@@ -207,6 +207,53 @@ selector ni a oír (solo el recuento de 17 temas y la maqueta de la herramienta)
 45000) son 18.594 de más (36 MB). Ya pasaba antes de esta ronda (los datos del Mod 2.15.31 suman 518.274 sectores):
 gdi.py no avisa, solo deja de poner el relleno. La canción añade 4.222 sectores (8,6 MB) y ECSFX.DAT 28.
 
+## Ronda 3 (Rev 2.15.33): selector de música y luces
+
+**Selector de música (lista 2 sin tarjetas y menú congelado con el Ecto-1).** Causa medida sobre MENU.DAT (python3 -I,
+bloques de pvr_mem = tam + 4 redondeado a 32): COMUN + MUSICA + MUSICA2 pedían 1.866.560 B (1822,8K) frente a 1824K
+libres en el menú sin el coche 3D: 1216 B de margen. Solo cabía con la VRAM sin trocear (con el Ferrari, por suerte;
+al salir de ELEGIR COCHE con el Ecto-1 no). La cabecera de MUSICA2 (pan[].vram) decía 1152K para 1314K reales (162K
+cortos ya en el original), y hudd_sube leía 1,3 MB del GD antes de ver que la VRAM no cabía, en cada intento.
+Arreglo:
+- tools/menu_tema.py: los textos de cada tarjeta 15-17 en un atlas 512x64 **VQ** (rótulo, etiqueta y tira; como el
+  atlas 0x102 de los textos del original, 10 KB) y los del visor en una tira 512x16 ARGB4444 sin comprimir (16 KB; la
+  VQ emborrona la fuente de 15 px). Antes un atlas de 64 KB por tarjeta. La lista 2 pasa a 1.749.920 B (1708,9K):
+  **115K de margen**. La cabecera de MUSICA2 es ahora la suma real (`vram_real`).
+- comun/hud.c (hudd_sube): reserva toda la VRAM antes de leer; si falla, suelta lo reservado sin leer nada.
+- comun/menu.c (asegura): con liberaciones pendientes no sube las pantallas menores en los huecos; aviso
+  MUSICA_VRAM_MAX = 1824K - 64K.
+- tools/pruebas/test_menu_vram.py (OR2_MENU=<MENU.DAT>): cabecera real, cada lista <= 1760K en bloques, tarjetas =
+  cuadros del carrusel y tramos TEMAk. Con el MENU.DAT de la 2.15.32 falla (cabecera y 1822,8K); con el nuevo pasa.
+
+Regenerar MENU.DAT (desde el de la 2.15.32; sin --cancion: MUS72-77.ADP no cambian):
+
+    python3 -I tools/menu_tema.py <m18>/MENU.DAT <a> --sitio 16 --quita
+    python3 -I tools/menu_tema.py <a>/MENU.DAT <b> --sitio 15 --quita
+    python3 -I tools/menu_tema.py <b>/MENU.DAT <c> --sitio 14 --quita
+    python3 -I tools/menu_tema.py <c>/MENU.DAT <d> --sitio 14
+    python3 -I tools/menu_tema.py <d>/MENU.DAT <e> --sitio 15
+    python3 -I tools/menu_tema.py <e>/MENU.DAT <salida> --sitio 16 --caratula <logo.png>
+
+**Luces** (solo tools/ecto1_extras.py, sin código): todas aditivas con la textura radial (`textura_halo`).
+- Pilotos: la luz de posición y la de freno van DENTRO de cada lente con su forma (`_forma`: superelipse con la
+  silueta de la lente vista desde atrás, la bala topfront1 15 x 7,1 y el piloto tailightbot1 14,9 x 16,7 del kit;
+  el borde de la lente cae en el radio 0,5 de la textura). Encima, el resplandor del freno: disco radial centrado de
+  1,6 veces la lente. Fuera el plano lateral de las balas (0,3 m que iluminaba la aleta).
+- Barras: la lente lleva una banda más encendida en medio (ganancias KIT1 110 / 255 / 215) y ya no tiene halo (se salía
+  1,5 veces el alto por arriba y por abajo).
+- Focos redondos, rojas giratorias y sirena (`_tambor`): halo radial de 1,45 veces el radio, uno vertical de cara atrás y
+  otro horizontal sobre la tapa (antes dos verticales en cruz de 2,4 veces el radio).
+- Faros: halo 1,4 veces la lente (antes 1,9); el ámbar del paragolpes, luz con la forma de su lente.
+
+Medidas: normal 10343 vértices / 1095 mallas / 75520 B de texturas; ligero 7892 / 995 / 83712 B; huecos 0 / 0;
+cabina 0 rayos. Solo Flycast: binario de entrega por el menú real con el Ecto-1, RAM libre al arrancar 457K, "VOZ:
+VOCES.DAT, 35 muestras", 0 "Out of memory", 0 "out of PVR memory", "pantalla 5 lista tras 3 cuadros", las tres
+listas y las 17 tarjetas (suena el avance MUS77 de la 17); de noche (binarios de prueba PRUEBA_NODO=11, PRUEBA_FRENO,
+PRUEBA_ECTO=2 y PRUEBA_FRENTE=4.4) los pilotos encendidos dentro de sus lentes, el freno, las barras en el premio y
+los faros; en carrera 726K libres como poco. No visto: la canción entera elegida (MUS76) en carrera, el Ferrari y
+el DeLorean en el selector con este MENU.DAT, vuelta de una carrera al selector, Salón y pausa con esta revisión, la
+sirena encendida de cerca, la consola real.
+
 ## Otra ficha
 
 `conv_ecto1.py --ficha N` (donante: el COCHEnn.DAT de esa ficha; nunca la 7), `menu_coche.py --ficha N`,

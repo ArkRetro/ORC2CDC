@@ -193,14 +193,28 @@ def quita(D):
     mm._reordena(D)
     for t in reversed(ts): mm._quita_tex(D, t)
     D.pan[pm][CAMPO] = 0
+    vram_real(D)
     return ts
 
 
-def _pon_tex(D, rgba, fmt=None):
-    """una textura mas al final de las de MUSICA2 (las de detras se corren); devuelve su indice"""
+def vram_real(D):
+    """(Rev 2.15.33) la VRAM de MUSICA2 en la cabecera (pan[][7]), la suma real de sus texturas: la del original ya
+    se quedaba 162 KB corta (1080 KB de cabecera para 1242 KB de texturas en la 2.15.31) y comun/menu.c (asegura,
+    HOLGURA) decide con ella si echa otra pantalla antes de subir esta"""
+    pm = D.p('MUSICA2'); t0, nt = D.pan[pm][5], D.pan[pm][6]
+    D.pan[pm][7] = sum(len(D.tex[i][4]) for i in range(t0, t0 + nt))
+
+
+def _pon_tex(D, rgba, fmt=None, comprime=False):
+    """una textura mas al final de las de MUSICA2 (las de detras se corren); devuelve su indice. comprime: en VQ
+    (formato | 0x100, libro de 256 entradas, tools/vq.py)"""
     from modelo import textura_dc, codifica16
     pm = D.p('MUSICA2'); ti = D.pan[pm][5] + D.pan[pm][6]
     if fmt is None: fmt, li, datos = textura_dc(rgba)
+    elif comprime:
+        import vq
+        li = {0: 1, 1: 0, 2: 2}[fmt]; datos, err = vq.codifica(rgba, fmt, 256); fmt |= 0x100
+        assert err < 9.0, 'VQ con error %.1f' % err
     else: li, datos = {0: 1, 1: 0, 2: 2}[fmt], codifica16(rgba, fmt)
     H, W = rgba.shape[:2]
     D.tex.insert(ti, (W, H, fmt, li, bytes(datos)))
@@ -225,19 +239,25 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
         raise SystemExit('lista 2 con %d / %d cuadros: se esperaban %d / %d (%d tarjetas)' % (
             D.grp[g_l2][1], D.grp[g_t2][1], CUADRO - 40 + 1, TITULO, TEMA))
     art = genera(D, nombre.encode('ascii'), etiqueta.encode('ascii'), artista.encode('ascii'))
-    # atlas de los textos (512 x 64, ARGB4444) y la caratula aparte (64 x 64 opaca, en ARGB1555 como las opacas del
-    # original de esta pantalla)
-    W, H = 512, 64
-    pos = {'logo': (0, 0), 'tag': (234, 0), 'tira': (0, 31), 'lcd': (271, 31), 'lcd2': (0, 49), 'lcd3': (134, 49)}
-    atlas = np.zeros((H, W, 4), np.uint8)
-    for k, (x, y) in pos.items():
-        w, h = art[k].size; assert x + w <= W and y + h <= H, k
-        atlas[y:y + h, x:x + w] = np.array(art[k])
-    ti = _pon_tex(D, atlas, 2)
+    # (Rev 2.15.33) los textos en dos texturas: el rotulo, la etiqueta y la tira (letras grandes) en un atlas de
+    # 512 x 64 ARGB4444 comprimido en VQ (10 KB, como el atlas 0x102 de los textos de las tarjetas del original), y los
+    # tres textos del visor (la fuente 14 de 15 px, que la VQ emborrona) en una tira de 512 x 16 ARGB4444 sin
+    # comprimir (16 KB). Antes un solo atlas de 512 x 64 en 16 bits (64 KB): con la tarjeta 17 la lista 2 del selector
+    # se quedaba a 1 KB de la VRAM libre del menu y no subia (docs/ECTO1.md "Selector de musica")
     spr = {}
-    for k, (x, y) in pos.items():
-        w, h = art[k].size; spr[k] = len(D.spr)
-        D.spr.append((ti, w, h, 0, x / W, y / H, (x + w) / W, (y + h) / H))
+    for W, H, pos, vq_ in ((512, 64, {'logo': (0, 0), 'tag': (234, 0), 'tira': (0, 31)}, True),
+                           (512, 16, None, False)):
+        if pos is None:
+            pos = {}; x = 0
+            for k in ('lcd', 'lcd2', 'lcd3'): pos[k] = (x, 0); x += art[k].size[0] + 2
+        atlas = np.zeros((H, W, 4), np.uint8)
+        for k, (x, y) in pos.items():
+            w, h = art[k].size; assert x + w <= W and y + h <= H, k
+            atlas[y:y + h, x:x + w] = np.array(art[k])
+        ti = _pon_tex(D, atlas, 2, vq_)
+        for k, (x, y) in pos.items():
+            w, h = art[k].size; spr[k] = len(D.spr)
+            D.spr.append((ti, w, h, 0, x / W, y / H, (x + w) / W, (y + h) / H))
     ta = _pon_tex(D, np.array(art['arte']), 0)
     x0, y0, x1, y1 = mm.PORTADA_DIBUJO; spr['arte'] = len(D.spr)   # (medio texel dentro: sin el borde del filtro)
     D.spr.append((ta, x1 - x0, y1 - y0, 0, 0.5 / ARTE, 0.5 / ARTE, 1 - 0.5 / ARTE, 1 - 0.5 / ARTE))
@@ -279,6 +299,7 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
                              ('MUEVE%d%d' % (TEMA - 1, TEMA), u_l2, C0, CUADRO, 0),
                              ('TEMA%d' % TEMA, u_t2, TITULO, TITULO + 3 * T_TEXTO - 1, 1)):
         D.tra.append([n.encode(), u, a, b, modo, 0, 0])
+    vram_real(D)
     return art, (vram0, D.pan[pm][7])
 
 
