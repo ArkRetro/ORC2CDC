@@ -22,10 +22,12 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # coche que se quita -> [(textura, (x0, y0, x1, y1), 'logo' | 'lista')] (SALON.DAT de tools/conv_salon.py, PAL espanol)
-SIN_COLOR = {'550 BARCHETTA': (13, 28), '328 GTS': (11, 26)}   # modelos del coche (normal y "_t") en la pagina COLORES
+SIN_COLOR = {'550 BARCHETTA': (13, 28), '328 GTS': (11, 26), '512 BB': (3, 18)}   # modelos del coche (normal y "_t") en la pagina COLORES
 TABLA = {'550 BARCHETTA': [(6, (0, 0, 282, 29), 'logo'), (6, (0, 171, 114, 186), 'lista'), (47, (0, 162, 214, 187), 'lista')],
          # la ficha 10 (el DeLorean, docs/DELOREAN.md): logotipo "328GTS", "328 GTS" de la lista y de la de colores
-         '328 GTS': [(6, (375, 71, 508, 98), 'logo'), (6, (68, 230, 127, 245), 'lista'), (47, (0, 61, 104, 86), 'lista')]}
+         '328 GTS': [(6, (375, 71, 508, 98), 'logo'), (6, (68, 230, 127, 245), 'lista'), (47, (0, 61, 104, 86), 'lista')],
+         # la ficha 11 (el Ecto-1, docs/ECTO1.md): logotipo "BB512", "512 BB" de la lista y de la de colores
+         '512 BB': [(6, (0, 132, 140, 169), 'logo'), (6, (0, 234, 51, 249), 'lista'), (47, (370, 135, 457, 160), 'lista')]}
 
 def vq_redibuja(tex, rect, nuevo):
     """tex = (W, H, fmt, lista, bytes) en VQ; nuevo: RGBA del rectangulo. Devuelve los bytes con los indices de los

@@ -90,7 +90,7 @@ def _normales_tira(P, centro):
     return np.where(l > 1e-9, N / np.maximum(l, 1e-9), [0, 1, 0])
 
 
-def hornea(model, pz, aditivas):
+def hornea(model, pz, aditivas, dentro=None):
     """multiplica por la oclusión los colores de vértice de la pieza 0 (pintura: el especular y la luz de CEX2; lo demás:
     el color). Fuera: las ruedas (giran), el habitáculo, lo translúcido, lo aditivo y lo animado (KIT1)."""
     occ, lo = _rejilla(model.mallas, pz)
@@ -116,8 +116,10 @@ def hornea(model, pz, aditivas):
             f = MINIMO_COLOR + (1 - MINIMO_COLOR) * ao
             # (ronda 12) El habitáculo es un hueco cerrado: la oclusión lo dejaba casi negro y desde fuera no se veía.
             # Dentro (asientos, salpicadero, consola, túnel), como mucho un 20 % más oscuro.
-            dentro = (np.abs(P[:, 0]) < .70) & (P[:, 1] > .20) & (P[:, 1] < .95) & (P[:, 2] > -.90) & (P[:, 2] < .72)
-            f = np.where(dentro, np.maximum(f, .80), f)
+            # (Ecto-1) `dentro`: la caja del habitáculo de otro coche (x, y0, y1, z0, z1); sin ella, la del DeLorean.
+            x_, y0_, y1_, z0_, z1_ = dentro or (.70, .20, .95, -.90, .72)
+            en = (np.abs(P[:, 0]) < x_) & (P[:, 1] > y0_) & (P[:, 1] < y1_) & (P[:, 2] > z0_) & (P[:, 2] < z1_)
+            f = np.where(en, np.maximum(f, .80), f)
         c = m['v']['c'].astype(np.uint32)
         rgb = np.column_stack([(c >> s) & 255 for s in (16, 8, 0)]) * f[:, None]
         rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint32)

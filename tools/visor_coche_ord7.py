@@ -43,6 +43,8 @@ def view(model, images, yaw, elevation, width=480, height=260, scale=94, center=
     for k, record in enumerate(model['mall']):
         first, count, texture, node = record[4:]
         piece = (node >> 8) & 255
+        if count < 3:
+            continue
         if model['grp'].get(k, 0) in (2, 3, 4, 6, 8):
             continue
         if texture >= 0 and model['tex'][texture][2] & 0x400:   # (las aditivas: luces que se encienden en el juego)
@@ -63,10 +65,11 @@ def view(model, images, yaw, elevation, width=480, height=260, scale=94, center=
             packed = model['vd'][spec[3]:spec[3]+count]
             normals = np.column_stack([(packed >> shift).astype('uint8').view('int8') for shift in (0,8,16)]) / -127.
             uv = np.column_stack([.5 + .5*(normals @ right), .5 - .5*(normals @ up)])
-            if spec[1] >= 0 and len(model['col']) > spec[1]:
+            if (spec[1] >= 0 and len(model['col']) > spec[1]) or (spec[1] < 0 and spec[2] & 0xffffff and (argb >> 24).min() == 255):
                 # Pintura de la ranura (color 1) por la luz del vértice más el reflejo (aproximación de luz_aplica).
+                # (Ecto-1) Sin ranura y opaca (cromo, rojo de las aletas): su color fijo.
                 light = ((packed >> 24) & 255) / 255.
-                c = int(model['col'][spec[1]][0])
+                c = int(model['col'][spec[1]][0]) if spec[1] >= 0 else int(spec[2])
                 paint = np.array([(c >> 16) & 255, (c >> 8) & 255, c & 255], float)[None, :] * light[:, None] * .85
                 rgba = rgba.astype(float); rgba[:, :3] *= .55 * light[:, None]
         for j in range(count - 2):
