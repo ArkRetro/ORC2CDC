@@ -51,7 +51,8 @@ class Caza(unittest.TestCase):
     def test_objetivo(self):
         def elige(cands): return int(corre('elige', entrada=''.join('%f %f %d\n' % c for c in cands))[0][0])
         self.assertEqual(elige([(0, 40, 1), (1, 20, 1), (0, 10, 0)]), 1)        # el mas cercano que vale
-        self.assertEqual(elige([(0, -10, 1), (0, 70, 1)]), -1)                   # detras o fuera de alcance
+        self.assertEqual(elige([(0, -10, 1), (0, 95, 1)]), -1)                   # detras o fuera de alcance (90 m)
+        self.assertEqual(elige([(0, 85, 1)]), 0)                                 # (ronda 3) a 85 m, si
         self.assertEqual(elige([(12, 20, 1)]), -1)                               # fuera del cono de 25 grados (31)
         self.assertEqual(elige([(8, 20, 1)]), 0)                                 # dentro (21,8 grados)
         self.assertEqual(elige([(0, 2, 1)]), -1)                                 # encima (menos de 3 m)

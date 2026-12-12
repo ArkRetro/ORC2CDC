@@ -285,6 +285,41 @@ la cara a más de 25° de sus vértices): aletas 12,7 % → 7,9 %, puertas 25,3 
 arrancar, "VOZ: VOCES.DAT, 35 muestras", 0 "Out of memory", 721K como poco en carrera. Cebra y capturas en el informe.
 No visto: de noche con esta revisión del chasis, Salón, consola real.
 
+### Ronda 3: la caza, terminada y vista en Flycast
+
+Orden (comun/ecto.c, sin cambios de ley respecto a d6dc6ed): X → la puerta se abre (0,25 s) → el asiento del copiloto
+sale 0,70 m con la copiloto y el lanzador (0,30 s) → rayo y arrastre (1 s) → el asiento entra (0,30 s) → la puerta se
+cierra (0,25 s) → solo entonces el acelerón, 10 s de luces a pleno y la sirena (fundido en el último segundo). Si el
+objetivo se pierde a mitad, el asiento vuelve, la puerta se cierra y no hay premio. Pruebas del anfitrión
+(tools/pruebas/test_ecto1.py, clase `Caza`): orden, acelerón al cerrar, aborto sin premio, 10 s de enfriamiento, pausa.
+
+Cambios de esta vuelta (demo/main.c, comun/ecto.h):
+
+- **Por qué no cazaba con el binario de entrega**: el objetivo se buscaba en línea recta desde el morro (cono de 25°,
+  60 m). En las curvas de PALM el coche de delante por la carretera quedaba fuera del cono (medido en Flycast: a 70 m
+  por la ruta y 61 m de lado en línea recta), y el tráfico de PALM rara vez se deja alcanzar a menos de 60 m. Ahora se
+  busca en el marco de la carretera (s por la ruta, x de lado) y el alcance es de 90 m. Con X sin objetivo, la consola
+  dice por qué (el más cercano por delante, a cuántos metros por la ruta y de lado, y si vale).
+- El arrastre parte de donde está el objetivo al salir el rayo (antes, del sitio de cuando se pulsó X: saltaba atrás
+  0,55 s de camino), y si en la puerta o el asiento el objetivo queda detrás o a más de 115 m, se pierde sin premio.
+- El cazado llega a 8,5 m por delante (`ECTO_LLEGA`; con 5,5 m se metía en el capó del Ecto-1).
+- El rayo: cuatro cintas de 13 puntos (resplandor violeta 14 cm, núcleo blanco violeta 4,5 cm, hilo rojo quebrado e
+  hilo azul ondulado de 3 cm; de cerca, como mucho el 1,5 % de la distancia al ojo) y el destello del origen. Las
+  cintas se cortan en el plano cercano (antes un vértice detrás de la cámara estiraba la cinta). 108 vértices, solo en
+  la fase del rayo.
+- `-DPRUEBA_VOLANTE` (solo pruebas): el piloto lleva el volante; gas, freno y X son del mando.
+
+Medidas (solo Flycast). Binario de entrega por el menú real (licencia nueva, truco, OUTRUN, Ecto-1, automático), X
+pulsado de verdad cada 0,7 s con el gas a fondo y sin volante: 4 cazas completas en 85 s (a 78, 45, 52 y 67 m), cada
+una con "puerta cerrada, acelerón" (de 231 a 398 km/h en 3 s tras la segunda); 457K libres al arrancar con "VOZ:
+VOCES.DAT, 35 muestras", 754K en carrera, 0 "Out of memory". Vista de frente con `PRUEBA_FRENTE`: puerta, asiento fuera
+con la copiloto y el rayo. .text: +852 B frente a 86e65fd (885580 B). Capturas en el informe (cap3/caza_*).
+
+No visto: la sirena y su fundido se oyen (Flycast corre con el audio nulo; solo el registro y el código); el traje de
+la copiloto sobre el asiento fuera se distingue poco en las capturas (a 640x480 se ve la figura en el hueco de la
+puerta, no el detalle del mono ni del lanzador); una pérdida del objetivo a mitad en carrera (solo en el anfitrión);
+consola real.
+
 ## Otra ficha
 
 `conv_ecto1.py --ficha N` (donante: el COCHEnn.DAT de esa ficha; nunca la 7), `menu_coche.py --ficha N`,

@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define ECTO_ALCANCE 60.0f      /* m, como mucho, del coche al objetivo */
+#define ECTO_ALCANCE 90.0f      /* m, como mucho, del coche al objetivo (ronda 3: 60 -> 90, se ve venir antes) */
 #define ECTO_CONO    0.43633f   /* rad (25 grados) a cada lado del morro */
 #define ECTO_MINIMO  3.0f       /* m por delante, como poco (el que ya esta encima no vale) */
 #define ECTO_T_ABRE  0.25f      /* s: la puerta se abre */
@@ -42,7 +42,8 @@ typedef struct {
 void ecto_inicia(ecto_t *e);
 
 /* el objetivo entre n candidatos: rel[i] = {x a la derecha, z por delante} en m, en el marco del coche; vale[i] != 0
-   si se puede cazar (trafico normal, entero). El mas cercano por delante dentro del cono y del alcance; -1 si no hay. */
+   si se puede cazar (trafico normal, entero); demo/main.c lo da en el marco de la carretera (x de lado, z por la ruta).
+   El mas cercano por delante dentro del cono y del alcance; -1 si no hay. */
 int ecto_elige(const float (*rel)[2], const unsigned char *vale, int n);
 
 /* un paso (dt en s; no se llama en pausa). boton: el claxon se acaba de pulsar; objetivo: el de ecto_elige en este
