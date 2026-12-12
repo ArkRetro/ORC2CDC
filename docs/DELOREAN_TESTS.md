@@ -122,3 +122,10 @@ y cambio de etapa en docs/DELOREAN_STATUS.md.
 - Flycast: titulo (titulo.sh), seleccion con el Daytona en sus colores (menu13.sh), las tres variantes del reflejo,
   PALM, LASV de noche y el vuelo fuera de la calzada (PRUEBA_BOOST=1027 PRUEBA_BOOST_MURO=1).
 
+## Ronda 14
+
+- Anfitrion: 75 pruebas, OK (5 saltadas); huecos 0 / 0; cabina cerrada.
+- Flycast: pausa.sh (START de verdad en carrera con el binario de entrega: fotos antes, durante y despues), PRUEBA_PAUSA
+  (PALM, cuadro 600; y PRUEBA_PAUSA=0 con PRUEBA_BOOST=3: en el aire, DeLorean y Firebird), seleccion, vuelo de lado
+  y por detras, capo de frente (PRUEBA_FRENTE=4) y noche de frente.
+

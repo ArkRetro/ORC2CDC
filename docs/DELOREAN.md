@@ -463,6 +463,22 @@ detras de un #if; el .text vuelve a 876448 B y la RAM libre al arrancar a 464K) 
   oscuro del logo. Codigo comun: vale igual para la clasica. No habia texto de creditos en el titulo.
 - .text 818564 -> 818628 B (+64: sin el pasillo del vuelo, con el segundo perfil de VUELO.DAT, boost_sup_vuelo y el rotulo).
 
+## Ronda 14 (2026-12-12): brazos de las ruedas, capo, morro y RAM
+
+- **Brazos de las ruedas plegadas** (referencia del usuario: "fijate en las ruedas"): por rueda, dos barras grises de la
+  carroceria del paso de rueda a la bisagra del pliegue (10 cm hacia dentro y 6 por debajo del centro de la rueda: el
+  eje de coche_anima_matrices), la bisagra cruzada y, en el normal, los dos tirantes del buje (piezas 4-7, giran con
+  la rueda). Rodando quedan dentro de la rueda y del paso; en vuelo, a la vista. El neumatico ya era negro de perfil
+  alto con la llanta de turbina del STL.
+- **Capo** ("fijate en el capo"): menos especular en sus vertices (0,74 frente a 0,96: el acero cepillado mas oscuro
+  que los costados), dos nervios finos a lo largo, la tapa de llenado y el canto delantero oscuro sobre la calandra.
+- **Morro**: cajas del equipo en las aletas, junto a los faros; faros de noche blancos frios (0xE4EEFF). El paragolpes
+  de dos labios con sus intermitentes y la zaga (bobinas, rotulo, pilotos) ya estaban.
+- **Ligero** (8000 vertices): sin visera, cuadro ni tunel vistos desde fuera, sin pedales en la cabina (no se ven desde
+  el ojo) y asientos de 50 caras; sin los tirantes del buje. 7970 vertices.
+- **RAM**: VUELO.DAT (15 KB) se lee la primera carrera con el DeLorean (vuelo_carga, desde boost_carrera, como
+  DLSFX.DAT) y alli se queda, no al arrancar. En pausa se calla el zumbido del vuelo (vuelve al seguir).
+
 ## Pendiente / no verificado
 
 Ver docs/DELOREAN_STATUS.md.

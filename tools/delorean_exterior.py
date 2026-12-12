@@ -276,6 +276,37 @@ def side_glass(model, side, tex=None):
     native._cuad(model,0,-1,q,0xff2e3134)
 
 
+def brazos(model, centros, ratio):
+    """(ronda 14, referencia del usuario: "fijate en las ruedas") el soporte articulado de cada rueda plegada: dos barras
+    grises de la carroceria (pieza 0) que bajan del paso de rueda a la bisagra del pliegue (demo/main.c coche_anima_matrices:
+    la rueda gira 90 grados alrededor de un eje 10 cm hacia dentro y 6 cm por debajo de su centro), con la bisagra
+    (una barra cruzada), y en el buje (piezas 4 a 7, que giran con la rueda) los dos tirantes de la bisagra al centro.
+    Rodando quedan dentro de la rueda y del paso; en vuelo, a la vista entre el paso y la rueda tumbada"""
+    def barra(p0, p1, w, pieza=0, base=0x7c7f82):
+        p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+        t = p1 - p0; t /= np.linalg.norm(t)
+        u = np.cross(t, [0, 0, 1.0]); u = u / np.linalg.norm(u) if np.linalg.norm(u) > 1e-6 else np.array([1.0, 0, 0])
+        v = np.cross(t, u)
+        lados = 4 if ratio == 1 else 3
+        ang = np.linspace(0, 2 * np.pi, lados + 1)
+        P, C = [], []
+        for a in ang:
+            n = u * np.cos(a) + v * np.sin(a)
+            g = int(np.clip((base & 255) * (.62 + .38 * (.5 + .5 * n[1])), 20, 255))
+            for q in (p0, p1):
+                P.append(q + w * n); C.append(0xff000000 | g * 0x010101)
+        model.malla(0, -1, np.array(P), np.array(C, np.uint32), pieza=pieza)
+    for k, c in enumerate(centros):
+        cx, cy, cz = c
+        lado = 1.0 if cx > 0 else -1.0
+        hx, hy = cx - lado * .10, cy - .06
+        for dz in (-.07, .07):
+            barra((cx - lado * .02, cy + .27, cz + dz), (hx, hy, cz + dz), .019, base=0x9a9da0)   # del paso de rueda (en su boca) a la bisagra
+            if ratio == 1:      # (en el ligero, sin los tirantes del buje: casi no se ven y no caben en los 8000 vertices)
+                barra((-lado * .10, -.06, dz), (lado * .02, 0.0, dz * .6), .011, pieza=4 + k)  # tirante del buje (local)
+        barra((hx, hy, cz - .09), (hx, hy, cz + .09), .02, base=0x6a6c6e)                # la bisagra
+
+
 def road_wheel(model, vertices, faces, center, piece, ratio, luz=None):
     """Perfil de revolución del neumático y relieve radial tomado de la llanta R2."""
     import delorean_atlas as atlas

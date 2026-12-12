@@ -70,7 +70,7 @@ def faros(model, tex, centros):
     """los cuatro faros cuadrados (G_FARO): centros = [(x, y, z, medio ancho, medio alto)] ya sobre la carrocería"""
     for x, y, z, a, h in centros:
         q = [(x - a, y + h, z), (x + a, y + h, z), (x + a, y - h, z), (x - a, y - h, z)]
-        native._cuad(model, 2, tex, q, 0xfffff0d0, np.zeros((4, 2)), grupo=native.G_FARO)
+        native._cuad(model, 2, tex, q, 0xffe4eeff, np.zeros((4, 2)), grupo=native.G_FARO)   # (ronda 14: blancos y frios)
 
 
 def tiras_bajos(model, tex, z0=-1.02, z1=.66, y=.125, x=.86):

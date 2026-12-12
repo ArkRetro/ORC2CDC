@@ -343,7 +343,7 @@ def export(source, donor, ratio, ferrari, mapas=None, horno=None):
         tile = 32
         textured = False
         texture = -1
-        target = int(BUDGET[i] * ratio) if not (i in (11, 17) and ratio < 1) else 70   # (ronda 11: asientos del ligero)
+        target = int(BUDGET[i] * ratio) if not (i in (11, 17) and ratio < 1) else 50   # (ronda 11: asientos del ligero; ronda 14: 50)
         if i == 0:
             original_v, original_f = v, f
             v, f = kit_trasero(v, f, ratio)
@@ -390,6 +390,8 @@ def export(source, donor, ratio, ferrari, mapas=None, horno=None):
                     model.malla(0, texture, points, 0xffffffff, uv=uv, pieza=piece)
                 else:
                     model.malla(0, -1, points, colors[strip], pieza=piece)
+    # (ronda 14) los brazos de las ruedas plegadas (las piezas 8-11 de las ruedas y 4-7 de los bujes, en este orden)
+    exterior.brazos(model, [pivots[p, :3] for p in (8, 9, 10, 11)], ratio)
     body.append(chapa)
     antes = len(model.mallas)
     exterior.side_glass(model, -1, reflejo_cristal)

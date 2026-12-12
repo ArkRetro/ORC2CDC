@@ -14386,7 +14386,14 @@ FRIO static void boost_busca(void)
     if (b && sz >= 16) { uint8_t *c = realloc(b, sz); if (c) b = c; }   /* (gd_carga pide sectores enteros: a su tamano) */
     if (b && !boost_zonas_abre(&bst.z, b, sz)) bst.ok = 1; else free(b);
     dbglog(DBG_INFO, "BOOST: SALTO.DAT %s, %u etapas, altura libre %.2f m\n", bst.ok ? "bien" : "no (sin salto)", (unsigned)bst.z.n, (double)bst.z.libre);
-    b = gd_carga("VUELO.DAT", &sz); bst.lib_ok = 0;           /* (el vuelo largo del DeLorean; unos KB) */
+}
+/* VUELO.DAT (el vuelo largo del DeLorean, 15 KB): (ronda 14) ya no en el arranque, sino la primera carrera con el
+   DeLorean (boost_carrera, como DLSFX.DAT), y alli se queda: 14 KB mas libres al arrancar */
+FRIO static void vuelo_carga(void)
+{
+    uint32_t sz; uint8_t *b;
+    if (bst.lib_ok) return;
+    b = gd_carga("VUELO.DAT", &sz);
     if (b && sz >= 16) { uint8_t *c = realloc(b, sz); if (c) b = c; }
     if (b && !boost_libre_abre(&bst.lib, b, sz)) bst.lib_ok = 1; else free(b);
     if (bst.lib_ok) {   /* (ronda 13) detras, alineado a 4, el bloque VLO1 de fuera de la calzada (tools/salto_zonas.py) */
@@ -14447,7 +14454,7 @@ FRIO static void boost_carrera(int piloto_)
     }
     bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo); bst.crucero_max = 0.0f;   /* (el crucero de la rama: lo sustituye el vuelo largo) */
     bst.hover = (kit.ban & KIT_DELOREAN) != 0; bst.alto = kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE;
-    if (bst.hover) dls_carga();
+    if (bst.hover) { vuelo_carga(); dls_carga(); }
     bst.t_base = boost_tiempo(bst.cima); boost_ley(1);
     bst.medio = fpar.modelo >= 0 && fpar.modelo < 30 ? fmaxf(fabsf(cjm[fpar.modelo].caja[2]), fabsf(cjm[fpar.modelo].caja[5])) : 2.4f;
     if (!bst.hover && bst.cima + bst.alto + BOOST_HOLGURA > bst.z.libre) {   /* (el alto: cola KT2 del coche) */
@@ -19147,6 +19154,7 @@ int main(int argc, char **argv)
         if (golpe_cd) golpe_cd--;
         t_bif++;
         if (pausa && estado == CARRERA) {                       /* menu de pausa del original (comun/menu.c) */
+            dls_calla();                                        /* (DeLorean) el zumbido del vuelo, callado en pausa (vuelve al seguir) */
             int rp = menu_pausa_paso(nuevo);
             nuevo = 0;
             if (rp != PAUSA_SIGUE) { pausa = 0; menu_pausa_sale(); }

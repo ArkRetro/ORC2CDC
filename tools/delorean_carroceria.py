@@ -363,6 +363,10 @@ class Chapa:
         la moldura y el estribo; arriba, casi entero. Rango moderado; la oclusión se aplica después (delorean_luz)."""
         lado = np.abs(N[:, 1]) < .6
         f = np.where(lado, .82 + .15 * np.clip((P[:, 1] - .20) / .58, 0, 1), .96)
+        # (ronda 14, referencia del usuario: "fijate en el capo") el capo, acero cepillado mas oscuro que los costados:
+        # menos especular (menos reflejo del cielo) en sus vertices
+        capo_ = ~lado & (P[:, 2] < Z_LUNA + .01) & (P[:, 2] > Z_CAPO - .01) & (np.abs(P[:, 0]) < .815) & (P[:, 1] > .6)
+        f = np.where(capo_, .74, f)
         g = np.clip(np.rint(255 * f), 0, 255).astype(np.uint32)
         return 0xff000000 | g * 0x010101
 
@@ -509,6 +513,25 @@ def frontal(ch):
                 _e((w0 - .035, .405, zb - .003), lado), _e((w0 - .19, .405, zb - .003), lado), 'ambar', (0, 0, -1))
         ch.cuad(_e((w0 + .002, .455, zb + .004), lado), _e((w0 + .002, .455, Z_MORRO + .05), lado),
                 _e((w0 + .002, .405, Z_MORRO + .05), lado), _e((w0 + .002, .405, zb + .004), lado), 'ambar', (lado, 0, 0))
+    # (ronda 14) Detalle del capo: dos nervios a lo largo (tiras finas de gris mate, a 0,24 del centro), la tapa de llenado (a la
+    # derecha, delante) y el canto delantero oscuro sobre la calandra; en las aletas, junto a los faros, las cajas del
+    # equipo con su cable hacia el estribo.
+    for xn in (-.24, .24):
+        za, zb = Z_CAPO + .06, Z_LUNA - .06
+        (ya, _), (yb, _) = capo(za), capo(zb)
+        ch.cuad((xn - .004, ya + .002, za), (xn + .004, ya + .002, za), (xn + .004, yb + .002, zb), (xn - .004, yb + .002, zb), 'mate', (0, 1, 0), 92)
+    zt = -1.70
+    yt, _ = capo(zt)
+    ch.cuad((.30, yt + .002, zt - .05), (.42, yt + .002, zt - .05), (.42, yt + .003, zt + .05), (.30, yt + .003, zt + .05), 'mate', (0, 1, 0), 96)
+    ch.cuad((-x0, y0 + .001, Z_CAPO - .001), (x0, y0 + .001, Z_CAPO - .001), (x0, y0 - .014, Z_CAPO - .005), (-x0, y0 - .014, Z_CAPO - .005),
+            'negro', (0, .3, -1), 40)
+    for lado in (-1, 1):
+        w = float(planta(-2.02))
+        x1, x2, ya_, yb_, za, zb = w + .004, w + .045, .555, .625, -2.10, -1.96
+        caja = np.array([(x1, ya_, za), (x2, ya_, za), (x2, yb_, za), (x1, yb_, za), (x1, ya_, zb), (x2, ya_, zb), (x2, yb_, zb), (x1, yb_, zb)])
+        for f_, tono, fuera in (((0, 1, 2, 3), 30, (0, 0, -1)), ((1, 5, 6, 2), 44, (1, 0, 0)), ((3, 2, 6, 7), 52, (0, 1, 0)), ((4, 5, 6, 7), 36, (0, 0, 1)),
+                                ((0, 1, 5, 4), 26, (0, -1, 0))):
+            ch.cuad(*_e(caja[list(f_)], lado), 'negro', (lado * fuera[0], fuera[1], fuera[2]), tono)
     return cara
 
 

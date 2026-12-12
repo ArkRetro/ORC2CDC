@@ -1,8 +1,20 @@
-# Estado del DeLorean (2026-12-12, ronda 13)
+# Estado del DeLorean (2026-12-12, ronda 14)
 
 Ficha 10 (la del 328 GTS) sustituida por el DeLorean DMC-12 con el equipo de Regreso al futuro II en todos los modos
 del Mod, dentro del presupuesto de Dreamcast (docs/DELOREAN.md). Visto SOLO en Flycast (no emula el coste de relleno de
 la PVR); en consola real, nada.
+
+## Ronda 14 (brazos de las ruedas, capo, RAM, pausa)
+
+- Flycast, binario de entrega: 468K libres al arrancar (453K en la ronda 13: VUELO.DAT ya no se lee al arrancar),
+  VOZ 35, 778K en carrera, sin "Out of memory". VUELO.DAT y DLSFX.DAT se leen al empezar la primera carrera con el
+  DeLorean.
+- Normal 9444 vertices, 1004 mallas, texturas 94 KB; ligero 7970 vertices, 959 mallas, 98 KB. Huecos 0 / 0; cabina
+  cerrada (0 rayos).
+- Pausa: con PRUEBA_PAUSA (PALM; en vuelo del DeLorean; en el salto del Firebird) y con START de verdad en el binario
+  de entrega, s, v, crono, tiempo, trafico y el vuelo (fase, t, h) quedan identicos durante la pausa y la imagen
+  quieta; al seguir, el vuelo continua desde el mismo t (los 20 s que quedaban). Lo que corria en pausa: las luces
+  animadas de KIT1 (kit_paso, con el reloj de la consola) y el zumbido del vuelo del DeLorean; ya no.
 
 ## Ronda 13 (vuelo fuera de la calzada, plata del Daytona, rotulo del titulo)
 

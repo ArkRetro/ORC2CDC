@@ -205,7 +205,7 @@ def build(model,pivots,ratio,luz=None):
         quad([(x0,.33,-.88),(x1,.33,-.88),(x1,.47,-.86),(x0,.47,-.86)],0xff1e1f1d)   # mamparo bajo el salpicadero
         quad([(x0,.445,-.86),(x1,.445,-.86),(x1,.445,-.62),(x0,.445,-.62)],0xff2c2d2a)   # (bajos del salpicadero)
     housing(-.09,.09,.205,.36,-.10,.78,0xff30312e,tilt=0)            # el túnel central
-    for x in (-.47,-.38,-.29):                                       # pedales
+    for x in (-.47,-.38,-.29)[:3 if ratio==1 else 0]:                # pedales (ronda 14: en el ligero, no se ven desde el ojo)
         housing(x,x+.055,.25,.32,-.70,.02,0xff3a3b38,tilt=.03)
     # Pilotos de servicio en el lateral del teclado, visibles también en carretera.
     for j,color in enumerate((0xfffcab3d,0xff8aea6d,0xfff55b3d)):
@@ -304,11 +304,11 @@ def habitaculo_fuera(model,ratio,luz,quad,housing,tube):
     su Y luminosa, mazos de cables y pilotos. Los asientos son los del STL (conv_delorean). En el ligero, menos."""
     import delorean_luces as luces
     normal=ratio==1
-    housing(-.586,-.115,.700,.762,-.541,.10,0xff4a4b49,tilt=.03,piece=0)              # visera del cuadro
-    housing(-.586,-.115,.557,.700,-.541,.02,0xff454644,(0,0,295,99),piece=0)         # el cuadro
     housing(-.139,.183,.487,.660,-.480,.123,0xff696962,(0,152,295,315),.043,piece=0) # circuitos temporales
-    housing(-.09,.09,.205,.36,-.10,.78,0xff545552,tilt=0,piece=0)                     # túnel
-    if normal:
+    if normal:                      # (ronda 14: en el ligero, sin visera, cuadro ni tunel: pagan los brazos de las ruedas)
+        housing(-.586,-.115,.700,.762,-.541,.10,0xff4a4b49,tilt=.03,piece=0)          # visera del cuadro
+        housing(-.586,-.115,.557,.700,-.541,.02,0xff454644,(0,0,295,99),piece=0)     # el cuadro
+        housing(-.09,.09,.205,.36,-.10,.78,0xff545552,tilt=0,piece=0)                 # túnel
         housing(-.076,.103,.288,.344,.22,.20,0xff555750,tilt=0,piece=0)              # caja del mando
         for sg in (-1,1):                                                           # paneles de las puertas
             quad([(sg*.70,.74,-.62),(sg*.70,.74,.45),(sg*.70,.26,.45),(sg*.70,.26,-.62)],0xff5a5b58,0)
