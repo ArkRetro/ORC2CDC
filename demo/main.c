@@ -14418,7 +14418,7 @@ static void ecto_carrera(int boton)
 {
     float rel[NTRAF][2]; unsigned char vale[NTRAF]; int i, obj = -1;
     if (boton && ecto_listo(&ecto)) {
-        const float rx = yo.fw[2], rz = -yo.fw[0];              /* la derecha del coche en el plano */
+        const float rx = -yo.fw[2], rz = yo.fw[0];              /* la derecha del coche en el plano */
         for (i = 0; i < NTRAF; i++) {
             const trafico_t *t = traf + i; const float dx = t->c.pos[0] - yo.pos[0], dz = t->c.pos[2] - yo.pos[2];
             vale[i] = t->carril >= 0 && !t->rc && !t->ha && !t->c5c1 && !t->b6c && t->golpe < 0;
@@ -14464,12 +14464,12 @@ static void ecto_rayo_dibuja(void)
     static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
     /* (video del usuario) resplandor violeta ancho, nucleo fino blanco rosado, un hilo rojo anaranjado que serpentea
        y uno azul electrico que se separa en lazos; destello blanco en la punta del lanzador */
-    static const uint32_t col[4] = { 0x70a048ffu, 0xffffe8f4u, 0xffff5020u, 0xff3080ffu };
+    static const uint32_t col[4] = { 0x48a048ffu, 0xffffe8f4u, 0xffff5020u, 0xff3080ffu };
     static const float ancho[4] = { 0.26f, 0.06f, 0.04f, 0.04f }, amp[4] = { 0.05f, 0.05f, 0.24f, 0.42f }, frec[4] = { 5.0f, 7.0f, 11.0f, 15.0f };
     const trafico_t *t; float a[3], b[3], d[3], rr[3], L, fase; int k, i, j;
     if (ecto.fase != 2 || ecto.objetivo < 0 || !ta_cabe(76)) return;
     t = traf + ecto.objetivo;
-    rr[0] = yo.fw[2]; rr[1] = 0; rr[2] = -yo.fw[0];
+    rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];             /* la derecha del coche */
     for (j = 0; j < 3; j++) {
         a[j] = yo.pos[j] + rr[j] * 1.20f + yo.up[j] * 1.04f + yo.fw[j] * 1.12f;
         b[j] = t->c.pos[j] + t->c.up[j] * 0.6f; d[j] = b[j] - a[j];
@@ -14495,20 +14495,22 @@ static void ecto_rayo_dibuja(void)
             for (j = 0; j < 2; j++) {
                 float X = p[0] + (j ? -n[0] : n[0]) * l, Y = p[1] + (j ? -n[1] : n[1]) * l, Z = p[2] + (j ? -n[2] : n[2]) * l, w; pvr_vertex_t v;
                 mat_trans_single3_nodivw(X, Y, Z, w);
-                if (!(w > cerca)) w = cerca;
+                v.argb = col[k];
+                if (!(w > cerca)) { w = cerca; v.argb = 0; }    /* (detras de la camara: sin luz) */
                 v.flags = i == 8 && j ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX; v.x = X / w; v.y = Y / w; v.z = 1.0f / w;
-                v.u = v.v = 0; v.argb = col[k]; v.oargb = 0; pvr_prim(&v, sizeof v);
+                v.u = v.v = 0; v.oargb = 0; pvr_prim(&v, sizeof v);
             }
         }
     {   /* el destello de la punta: un cuadrado de cara a la camara que late */
-        const float r_ = 0.28f + 0.10f * sinf(fase * 1.7f);
+        const float r_ = 0.13f + 0.05f * sinf(fase * 1.7f);
         for (i = 0; i < 4; i++) {
             float X = a[0] + (i & 1 ? r_ : -r_) * der[0] + (i & 2 ? r_ : -r_) * arr[0], Y = a[1] + (i & 1 ? r_ : -r_) * der[1] + (i & 2 ? r_ : -r_) * arr[1],
                   Z = a[2] + (i & 1 ? r_ : -r_) * der[2] + (i & 2 ? r_ : -r_) * arr[2], w; pvr_vertex_t v;
             mat_trans_single3_nodivw(X, Y, Z, w);
-            if (!(w > cerca)) w = cerca;
+            v.argb = 0xa0f0d8ffu;
+            if (!(w > cerca)) { w = cerca; v.argb = 0; }
             v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX; v.x = X / w; v.y = Y / w; v.z = 1.0f / w;
-            v.u = v.v = 0; v.argb = 0xb0fff0ffu; v.oargb = 0; pvr_prim(&v, sizeof v);
+            v.u = v.v = 0; v.oargb = 0; pvr_prim(&v, sizeof v);
         }
     }
     vtx_env += 76;
@@ -19567,6 +19569,7 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla();
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
+                if (chr_ok == 1) robot_carga(chr_par / 100, chr_par % 100);   /* (Ecto-1) la pareja se cargo antes que el coche: se relee si cambia el traje */
                 if (hud_ok) hud_pon_modelo(modelo_jug);         /* y su tacometro */
                 if (union_prestable()) vram_ordena(hueco_union, cap_union - union_fsp);   /* la pareja y el coche, abajo */
                 /* (si no caben, el HUD sigue: las que falten se suben solas al querer dibujarlas, hudd_fin_cuadro;
