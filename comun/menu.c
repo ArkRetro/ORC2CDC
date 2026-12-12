@@ -832,7 +832,7 @@ int menu_inicia(void)
     }
     /* tema de mas (tools/menu_musica.py): la marca en MUSICA2 y su tarjeta detras de ALL I WANT (14 en la lista 2) */
     if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA)       /* (y otro detras: tools/menu_tema.py) */
-        TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] != MUSICA_MARCA_EXTRA2 ? 14 : pan[pidx[V_MUS2]]._r[2] == MUSICA_MARCA_EXTRA3 ? 16 : 15;
+        TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] != MUSICA_MARCA_EXTRA2 ? 14 : pan[pidx[V_MUS2]]._r[2] != MUSICA_MARCA_EXTRA3 ? 15 : pan[pidx[V_MUS2]]._r[3] == MUSICA_MARCA_EXTRA4 ? 17 : 16;
     dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas\n", TEMAS_LISTA[2]);
 #ifdef PRUEBA_TAXI_DESBLOQUEO
     prueba_taxi_desbloqueo();
@@ -1058,7 +1058,7 @@ void menu_entra(int man, int pista, int npistas)
     manual = man; pista_sonando = -2; n_ok = npistas < N_TEMAS ? npistas : N_TEMAS;
     pista = musica_tema_pista(pista);                      /* (la 70 y la 67: los temas de mas) */
     elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (pista == MUSICA_TEMA_EXTRA && TEMAS_LISTA[2] > 13)
-                            || (pista == MUSICA_TEMA_EXTRA2 && TEMAS_LISTA[2] > 14) || (pista == MUSICA_TEMA_EXTRA3 && TEMAS_LISTA[2] > 15)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
+                            || (pista == MUSICA_TEMA_EXTRA2 && TEMAS_LISTA[2] > 14) || (pista == MUSICA_TEMA_EXTRA3 && TEMAS_LISTA[2] > 15) || (pista == MUSICA_TEMA_EXTRA4 && TEMAS_LISTA[2] > 16)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
     inact = 0; a_cab.u = -1; pant = -1;
     /* vuelta a los menus: 4457B7 del PC guarda (416420) si la licencia activa tiene cambios (+3F4 bit 1), p. ej. el
        tiempo de juego que suma la carrera (menu_suma_tiempo) */

@@ -32,7 +32,7 @@ CROMO_FIJO = 0xff3a3c40             # el cromo: tipo 2 sin ranura, casi todo ref
 CROMO_ESP = 0xfff0f0f0
 ROJO_ESP = 0xff909090
 # triangulos de la mitad simetrica (pintura, rojo, cromo, lentes) y de las piezas sueltas (S): normal y ligero
-PRESUPUESTO = {'P': (865, 560), 'R': (40, 28), 'C': (285, 170), 'L': (30, 18), 'S': (590, 290)}
+PRESUPUESTO = {'P': (865, 610), 'R': (40, 30), 'C': (285, 190), 'L': (30, 20), 'S': (590, 360)}
 LENTE = (150, 14, 18)
 CRISTAL_ESP = 0x56ffffff            # alfa 86: que se vea el interior (como el DeLorean de la ronda 12)
 CRISTAL_FIJO = 0xff262626

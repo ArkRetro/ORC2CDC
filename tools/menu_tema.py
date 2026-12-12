@@ -50,6 +50,7 @@ AVANCE_INI, AVANCE_S, FUNDIDO_S = 40.0, 26.0, 1.5
 NOMBRE, ETIQUETA, ARTISTA = 'KNIGHT RIDER', 'SYNTHWAVE REMIX', 'REBORN SYNTH'
 COL_TAG = (204, 24, 32, 255)              # la pastilla de la etiqueta (rojo, como la del genero de otras del original)
 ARTE = 64                                 # la caratula: textura de ARTE x ARTE, dibujada en el hueco de la caja de CD
+CARATULA_PNG = None                       # --caratula: un PNG del usuario para la caratula (sitio 16: su logotipo)
 CAMPO, PREVIA = 9, None                   # pan[MUSICA2][CAMPO] lleva la marca; PREVIA: (campo, marca) de la anterior
 DIBUJO = 'escaner'
 
@@ -59,7 +60,14 @@ def configura(sitio):
     el DeLorean, docs/DELOREAN.md "Musica"), detras de la 15"""
     global TEMA, CUADRO, C0, TITULO, MARCA, PISTA, PISTA_AVANCE, CAMPO, PREVIA, NOMBRE, ETIQUETA, ARTISTA, DIBUJO, COL_TAG
     if sitio == 14: return
-    if sitio != 15: raise SystemExit('--sitio: 14 o 15')
+    if sitio == 16:     # (Ecto-1, ronda 2) la tarjeta 17: tema 32, MUS76 / MUS77, marca 'TM17' en el cuarto campo; detras de la 16
+        TEMA = 16; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 6 * T_TEXTO
+        MARCA = 0x37314D54; CAMPO = 11; PREVIA = (10, 0x36314D54)
+        PISTA, PISTA_AVANCE = 76, 77
+        NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'GHOSTBUSTERS (REMIX)', 'REMIX', 'ECTO', 'png'
+        COL_TAG = (206, 20, 26, 255)
+        return
+    if sitio != 15: raise SystemExit('--sitio: 14, 15 o 16')
     TEMA = 15; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 3 * T_TEXTO   # (detras del titulo de la 15: 1705)
     MARCA = 0x36314D54; CAMPO = 10; PREVIA = (9, 0x35314D54)  # 'TM16' (comun/musica.h MUSICA_MARCA_EXTRA3); detras de 'TM15'
     PISTA, PISTA_AVANCE = 74, 75
@@ -138,12 +146,28 @@ def caratula_energia(n=ARTE):
     return o
 
 
+def caratula_png(ruta, n=ARTE):
+    """(sitio 16) la caratula con el logotipo del usuario (un PNG suyo, no del repositorio): recortado (sin su fondo
+    blanco de fuera, ecto1_extras.emblema_png) y centrado sobre un fondo oscuro como el de las otras caratulas"""
+    import ecto1_extras
+    e = ecto1_extras.emblema_png(ruta, n - 6).astype(np.float64)
+    y, x = np.mgrid[:n, :n].astype(np.float64) / (n - 1)
+    o = np.zeros((n, n, 4)); o[..., 0] = 14 + 10 * y; o[..., 1] = 16 + 14 * y; o[..., 2] = 34 + 30 * (1 - y); o[..., 3] = 255
+    a = e[..., 3:4] / 255.0
+    o[3:n - 3, 3:n - 3, :3] = o[3:n - 3, 3:n - 3, :3] * (1 - a) + e[..., :3] * a
+    return np.clip(np.rint(o), 0, 255).astype(np.uint8)
+
+
 def genera(D, nombre, etiqueta, artista):
     from PIL import Image
+    if DIBUJO == 'png':
+        if not CARATULA_PNG: raise SystemExit('--sitio 16 pide --caratula <logo.png>')
+        arte = caratula_png(CARATULA_PNG)
+    else: arte = caratula_energia() if DIBUJO == 'energia' else caratula()
     F = D.fuente(); gl = mm.glifos(D, F)
     return {'logo': _logo(gl, F, nombre), 'tag': _tag(gl, F, etiqueta), 'tira': _tira(gl, F, nombre, artista),
             'lcd': mm._lcd(gl, F, nombre), 'lcd2': mm._lcd(gl, F, b'(' + etiqueta + b')'), 'lcd3': mm._lcd(gl, F, artista),
-            'arte': Image.fromarray(caratula_energia() if DIBUJO == 'energia' else caratula(), 'RGBA')}
+            'arte': Image.fromarray(arte, 'RGBA')}
 
 
 # ---------------------------------------------------------------- el parche
@@ -291,8 +315,10 @@ def main():
     ap.add_argument('menu'); ap.add_argument('salida'); ap.add_argument('--sitio', type=int, default=14)
     ap.add_argument('--cancion'); ap.add_argument('--nombre', default=NOMBRE); ap.add_argument('--etiqueta', default=ETIQUETA)
     ap.add_argument('--artista', default=ARTISTA); ap.add_argument('--avance-ini', type=float, default=AVANCE_INI)
-    ap.add_argument('--maqueta'); ap.add_argument('--quita', action='store_true')
+    ap.add_argument('--maqueta'); ap.add_argument('--quita', action='store_true'); ap.add_argument('--caratula')
     pre = ap.parse_known_args()[0]; configura(pre.sitio)
+    global CARATULA_PNG
+    CARATULA_PNG = pre.caratula
     for act in ap._actions:                                   # (los textos por defecto, los del sitio)
         if act.dest == 'nombre': act.default = NOMBRE
         if act.dest == 'etiqueta': act.default = ETIQUETA
