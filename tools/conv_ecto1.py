@@ -510,19 +510,30 @@ def _liso(Ns, rgb):
     return 0xff000000 | (c[:, 0] << 16) | (c[:, 1] << 8) | c[:, 2]
 
 
-# la puerta delantera derecha (la que abre la caza): sus piezas del kit van en la pieza 2 de ANI1, alrededor de su bisagra
-PUERTA = ('frontdoorleft', 'frontdoorred', 'frontdoortrim', 'frontwidiw', 'handle')
+# (Rev 2.15.36, "no estas abriendo la puerta correcta: es la de atras") la puerta que abre la caza es la de ATRAS derecha
+# (la central del kit, entre la delantera del emblema y el paso de rueda trasero): sus piezas van en la pieza 2 de ANI1,
+# alrededor de su bisagra, que esta en su canto de DETRAS; la demo la gira ECTO_PUERTA_GIRO (demo/main.c, negativo: el
+# canto de delante sale hacia fuera y la puerta queda abierta hacia atras, como en la maqueta). La delantera derecha se
+# queda fija en la carroceria con su emblema. Antes: frontdoorleft, frontdoorred, frontdoortrim, frontwidiw y handle
+PUERTA = ('middoorleft', 'middoorred', 'middoortrim', 'midwindowtrim')
 P_PUERTA, P_COPILOTO = 2, 3
+LAMINA_PUERTA = 1                       # la lamina de cristal de la puerta (cristales(): la de midwindowtrim)
+# m que la demo lleva atras a la copiloto (demo/main.c ECTO_COPILOTO_DZ): va en la zona de atras, junto a la puerta de la
+# caza, y su asiento (pieza 3) sale por ese hueco
+COPILOTO_DZ = .87
 
 
-def bisagra():
-    """el pivote de la puerta delantera derecha: su canto de delante, por fuera, a media altura"""
-    return np.array([(9932.8 - ep.CX) * E, (165.0 - ep.SUELO) * E, -(865.7 - ep.YC) * E])
+def bisagra(carpeta):
+    """el pivote de la puerta de atras derecha: su canto de detras, por fuera, a media altura (medido en el kit)"""
+    V, _ = ep.espejo_x(*ep.solido(ep.lee(carpeta, 'middoorleft')))
+    zb = V[:, 2].max()
+    canto = V[V[:, 2] > zb - .03]
+    return np.array([canto[:, 0].max(), (V[:, 1].min() + V[:, 1].max()) / 2, zb])
 
 
 def emite(model, piezas, env, lados=(1.0,), puerta=None, env_c=None):
     """las piezas reducidas en el modelo (lados = (1, -1): las dos mitades de lo simetrico). puerta: el pivote de la
-    puerta delantera derecha; sus piezas, en el lado derecho, van en la pieza 2 (relativas al pivote)"""
+    puerta de la caza (la de atras derecha); sus piezas, en el lado derecho, van en la pieza 2 (relativas al pivote)"""
     for nombre, clase, P, N, Fn in piezas:
         for strip in sm.tiras(Fn, maximo=MAX_TIRA):
             for s in lados:
@@ -544,7 +555,7 @@ def emite(model, piezas, env, lados=(1.0,), puerta=None, env_c=None):
 
 def emite_cristales(model, tex, laminas, puerta=None):
     """los cristales translucidos con reflejo (CEX2 tipo 2 sin ranura, lista translucida), las dos mitades; el de la
-    puerta delantera derecha (la primera lamina), con ella"""
+    puerta de la caza (LAMINA_PUERTA), con ella"""
     for k, G in enumerate(laminas):
         n1, n2 = G.shape[:2]
         d1 = np.gradient(G, axis=0) if n1 > 1 else np.zeros_like(G)
@@ -557,7 +568,7 @@ def emite_cristales(model, tex, laminas, puerta=None):
             P = np.stack((G[i], G[i + 1]), 1).reshape(-1, 3)
             Nn = np.stack((N[i], N[i + 1]), 1).reshape(-1, 3)
             for s in (1.0, -1.0):
-                if puerta is not None and k == 0 and s > 0:
+                if puerta is not None and k == LAMINA_PUERTA and s > 0:
                     model.malla(2, tex, P - puerta, CRISTAL_ESP, esp=(2, -1, CRISTAL_FIJO), N=Nn, pieza=P_PUERTA)
                 else:
                     model.malla(2, tex, P * [s, 1, 1], CRISTAL_ESP, esp=(2, -1, CRISTAL_FIJO), N=Nn * [s, 1, 1])
@@ -594,7 +605,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     tex_cristal = carroceria_d.mapa_cristal(model, nitido)
     luz = ex.textura_halo(model)                               # (ronda 3) todas las luces aditivas, con el disco difuminado
     mitad, sueltas, (bv, bf), tapas = carroceria(carpeta, ligero, dice)
-    piv_puerta = bisagra() if caza else None
+    piv_puerta = bisagra(carpeta) if caza else None
     emite(model, mitad, env, (1.0, -1.0), piv_puerta, env_c=nitido)
     emite(model, sueltas, env, env_c=nitido)
     laminas = cristales(carpeta)
@@ -621,7 +632,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     ex.pilotos(model, luz)
     ex.barras(model, luz, ligero)
     ex.balizas(model, luz, 5 if ligero else 6, 2 if ligero else 3)   # (Rev 2.15.36: los halos del ligero, 2 planos)
-    ex.emblemas(model, emblema, piv_puerta)
+    ex.emblemas(model, emblema)                     # (Rev 2.15.36) la puerta delantera ya no abre: el emblema, fijo
     ex.matriculas(model, matricula)
     ex.escalera(model, ligero)
     ex.mangueras(model, ligero)
@@ -638,7 +649,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     if caza:
         ex.sirena(model, luz, baliza)
         if ligero:                          # el asiento de la caza con su lanzador (pieza 3): solo en carrera
-            ex.asiento_caza(model, pivots, P_COPILOTO, cab.ASIENTO)
+            ex.asiento_caza(model, pivots, P_COPILOTO, cab.ASIENTO, COPILOTO_DZ, cab.Y_SUELO)
     if ligero:                              # (Rev 2.15.36) la vista 1, camara de capo: solo el capo (pieza 13)
         cab.capo_vista(model, carpeta, env)
     e_ = 1.0 if ligero else escala_menu

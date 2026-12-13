@@ -1,6 +1,7 @@
 /*
  * ecto.h - la "caza" del Ecto-1 (OutRun RetroCars; DESVIACION pedida, docs/ECTO1.md): con el claxon, se abre la
- * puerta delantera derecha, el copiloto asoma y lanza un rayo al coche de trafico mas cercano por delante; el coche
+ * puerta de atras derecha (Rev 2.15.36; antes la delantera), el copiloto sale con su asiento y lanza un rayo al coche
+ * de trafico mas cercano por delante; el coche
  * se acerca parpadeando y desaparece ("cazado"); el premio es un aceleron (comun/turbo_taxi.c) y 10 s con las luces
  * del techo a pleno, durante los que no se puede volver a cazar.
  *

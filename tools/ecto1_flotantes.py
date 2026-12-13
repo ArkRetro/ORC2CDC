@@ -23,16 +23,26 @@ PIEZAS_FUERA = (3, 4, 5, 6, 7, 8, 9, 10, 11, 13)
 PARCHE = 24                 # luminancia: los parches (0x0b0b0c, con la luz horneada aun menos)
 
 
-def triangulos(modelo, con_luz=False):
-    """los triangulos que cuentan (ver arriba), (n, 3, 3); con_luz: tambien la luminancia media de cada uno"""
+PUERTA_GIRO, ASIENTO_M = -1.40, .70     # demo/main.c ECTO_PUERTA_GIRO y ECTO_ASIENTO_M: la caza en su punto mas abierto
+
+
+def triangulos(modelo, con_luz=False, abierta=False):
+    """los triangulos que cuentan (ver arriba), (n, 3, 3); con_luz: tambien la luminancia media de cada uno. abierta:
+    (Rev 2.15.36) la caza en su punto mas abierto: la puerta de atras (pieza 2) girada PUERTA_GIRO en su bisagra y el
+    asiento con su rail (pieza 3) fuera ASIENTO_M"""
     T, Lm = [], []
+    cg, sg = np.cos(PUERTA_GIRO), np.sin(PUERTA_GIRO)
     v = modelo['v']
     for m in modelo['mall']:
         a, n, tex, nodo = m[4], m[5], m[6], m[7]
         p = (nodo >> 8) & 255
-        if p in PIEZAS_FUERA or n < 3 or (tex >= 0 and modelo['tex'][tex][2] & 0x400):
+        if (p in PIEZAS_FUERA and not (abierta and p == 3)) or n < 3 or (tex >= 0 and modelo['tex'][tex][2] & 0x400):
             continue
         P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
+        if abierta and p == 2:
+            P = np.column_stack((cg * P[:, 0] + sg * P[:, 2], P[:, 1], -sg * P[:, 0] + cg * P[:, 2]))
+        if abierta and p == 3:
+            P = P + (ASIENTO_M, 0, 0)
         if 0 < p < 12:
             P = P + modelo['pz'][p, :3]
         T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
@@ -168,11 +178,12 @@ def flotantes(T, tol=TOL, luz=None):
     return res
 
 
-def revisa_dat(ruta, tol=None):
-    """los flotantes de un COCHEnn.DAT; tol por defecto TOL (el normal, a la escala del menu: TOL por la escala medida)"""
+def revisa_dat(ruta, tol=None, abierta=False):
+    """los flotantes de un COCHEnn.DAT; tol por defecto TOL (el normal, a la escala del menu: TOL por la escala medida);
+    abierta: con la puerta de la caza abierta y el asiento fuera"""
     from conv_stl_coche import lee_ord7
     m = lee_ord7(ruta)
-    T, L = triangulos(m, True)
+    T, L = triangulos(m, True, abierta)
     if tol is None:
         tol = TOL * (.76 if not ruta.upper().endswith('L.DAT') else 1.0)
     return flotantes(T, tol, L)
@@ -183,11 +194,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('dat', nargs='+')
     ap.add_argument('--tol', type=float)
+    ap.add_argument('--abierta', action='store_true', help='la caza abierta: puerta de atras girada y asiento fuera')
     a = ap.parse_args()
     malo = 0
     for r in a.dat:
-        res = revisa_dat(r, a.tol)
-        print('%s: %d piezas flotan' % (r, len(res)))
+        res = revisa_dat(r, a.tol, a.abierta)
+        print('%s%s: %d piezas flotan' % (r, ' (caza abierta)' if a.abierta else '', len(res)))
         for c, t, n, h in res:
             print('  centro (%.3f, %.3f, %.3f) m, tamano %.3f x %.3f x %.3f, %d triangulos: hueco %.1f cm' % (*c, *t, n, 100 * h))
         malo |= bool(res)

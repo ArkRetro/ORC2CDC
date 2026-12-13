@@ -322,11 +322,11 @@ class Ecto1(unittest.TestCase):
         ruta = os.environ.get('ECTO1_DAT')
         if not ruta:
             self.skipTest('sin ECTO1_DAT (los datos no van al repositorio)')
-        for r in (ruta, ruta[:-4] + 'L.DAT'):
-            res = ef.revisa_dat(r)
+        for r, abierta in ((ruta, False), (ruta[:-4] + 'L.DAT', False), (ruta[:-4] + 'L.DAT', True)):
+            res = ef.revisa_dat(r, abierta=abierta)       # (y la caza abierta: puerta de atras girada y asiento fuera)
             for c, t, n, h in res:
-                print('ecto1 flota en %s: centro %s, %d triangulos, hueco %.1f cm' % (os.path.basename(r), np.round(c, 3), n, 100 * h))
-            self.assertEqual(res, [], r)
+                print('ecto1 flota en %s%s: centro %s, %d triangulos, hueco %.1f cm' % (os.path.basename(r), ' abierta' if abierta else '', np.round(c, 3), n, 100 * h))
+            self.assertEqual(res, [], (r, abierta))
 
     def test_flotantes_sintetico(self):
         """la comprobacion de flotantes sin datos: dos cajas que se tocan y una a 3 cm"""

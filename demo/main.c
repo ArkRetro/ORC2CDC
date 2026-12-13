@@ -14457,6 +14457,10 @@ static float ecto_ds0, ecto_x0;
                                                                    5,5 -> 8,5; con 5,5 se metia en el capo del Ecto-1, de 6,3 m) */
 #define ECTO_ASIENTO_M 0.70f                                    /* m que sale el asiento del copiloto por el hueco de la puerta */
 #define ECTO_ASIENTO_X (0.42f + ECTO_ASIENTO_M)                 /* x del lanzador con el asiento fuera (tools/ecto1_extras.py asiento_caza) */
+#define ECTO_COPILOTO_DZ 0.87f                                  /* (Rev 2.15.36) m que la copiloto va atras: la caza abre la puerta de
+                                                                   ATRAS derecha (tools/conv_ecto1.py COPILOTO_DZ) */
+#define ECTO_PUERTA_GIRO (-1.40f)                               /* (Rev 2.15.36) rad: la puerta de atras, con la bisagra en su canto de
+                                                                   detras, se abre hacia atras (antes la delantera, +1,05) */
 /* el sonido del rayo: ECSFX.DAT (tools/ecto1_sonido.py: 0 arranque, 1 zumbido en bucle, 2 corte), al AICA la primera
    carrera con el Ecto-1, como DLSFX.DAT (nada al arrancar ni en la RAM principal salvo el rato de la lectura) */
 static struct { uint32_t a[4], n[4], hz[4]; int ok, c[3], zumba, sirena; } ecs;   /* (3: la sirena del premio, en bucle) */
@@ -14565,7 +14569,7 @@ static void ecto_rayo_dibuja(void)
     t = traf + ecto.objetivo;
     rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];             /* la derecha del coche */
     for (j = 0; j < 3; j++) {
-        a[j] = yo.pos[j] + rr[j] * (ECTO_ASIENTO_X + 0.02f) + yo.up[j] * 1.02f + yo.fw[j] * 0.85f;   /* la punta del lanzador, con el asiento fuera */
+        a[j] = yo.pos[j] + rr[j] * (ECTO_ASIENTO_X + 0.02f) + yo.up[j] * 1.02f + yo.fw[j] * (0.85f - ECTO_COPILOTO_DZ);   /* la punta del lanzador, con el asiento fuera */
         b[j] = t->c.pos[j] + t->c.up[j] * 0.6f; d[j] = b[j] - a[j];
     }
     L = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (L < 0.5f) return;
@@ -17077,12 +17081,13 @@ static void coche_anima_matrices(int titulo)
         m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0], ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
         m_rx(ani_m[PZ_FAROS], ani.roof);
     }
-    if (kit.ban & KIT_ECTO) {   /* la puerta delantera derecha gira en su bisagra (pieza 2) y el asiento del copiloto con su rail
-           y el lanzador (pieza 3) sale por el hueco (ronda 3); con la puerta cerrada, encogido a un punto (no se dibuja) */
+    if (kit.ban & KIT_ECTO) {   /* la puerta de atras derecha (Rev 2.15.36; antes la delantera) gira en su bisagra (pieza 2) y el
+           asiento del copiloto con su rail y el lanzador (pieza 3) sale por el hueco (ronda 3); con la puerta cerrada, encogido
+           a un punto (no se dibuja) */
         const float ab_ = titulo ? 0.0f : ecto.puerta; int j_;
         memcpy(ani_m[PZ_ALERON], ani_m[0], sizeof(matrix_t));
         m_tras(ani_m[PZ_ALERON], ani.pz[PZ_ALERON][0], ani.pz[PZ_ALERON][1], ani.pz[PZ_ALERON][2]);
-        m_ry(ani_m[PZ_ALERON], ab_ * 1.05f);
+        m_ry(ani_m[PZ_ALERON], ab_ * ECTO_PUERTA_GIRO);
         memcpy(ani_m[PZ_FAROS], ani_m[0], sizeof(matrix_t));
         m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0] + (titulo ? 0.0f : ecto.asiento) * ECTO_ASIENTO_M, ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
         if (ab_ <= 0.0f) for (j_ = 0; j_ < 4; j_++) { ani_m[PZ_FAROS][0][j_] *= 1e-4f; ani_m[PZ_FAROS][1][j_] *= 1e-4f; ani_m[PZ_FAROS][2][j_] *= 1e-4f; }
@@ -17457,7 +17462,8 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
         rx->per[p] = 1;
         const float *s = robot_asiento(modelo_jug, p); matrix_t W;
         if (ani.ok) memcpy(W, ani_m[0], sizeof W); else m_id(W);
-        m_tras(W, s[0] + (p ? -kit.as[0] : kit.as[0]) + (p && (kit.ban & KIT_ECTO) ? ecto.asiento * ECTO_ASIENTO_M : 0.0f), s[1] + kit.as[1], s[2] + kit.as[2]);   /* (kit.as: 0 sin la cola KT2 de KIT1; Ecto-1: la copiloto sale con su asiento en la caza) */
+        m_tras(W, s[0] + (p ? -kit.as[0] : kit.as[0]) + (p && (kit.ban & KIT_ECTO) ? ecto.asiento * ECTO_ASIENTO_M : 0.0f), s[1] + kit.as[1],
+               s[2] + kit.as[2] + (p && (kit.ban & KIT_ECTO) ? ECTO_COPILOTO_DZ : 0.0f));   /* (kit.as: 0 sin la cola KT2 de KIT1; Ecto-1: la copiloto va atras y sale con su asiento en la caza) */
         m_por(base[p], (const float (*)[4])W, (const float (*)[4])*mc);
         for (a = 0; a < 3; a++) for (b = 0; b < 3; b++) R[p][a][b] = base[p][a][b];
     }
