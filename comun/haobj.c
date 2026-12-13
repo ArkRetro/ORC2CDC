@@ -372,7 +372,7 @@ void haobj_arcos(int lo, int hi, const float *t, int (*carriles)(float x, float 
         if (2.5f > o->esc * 3.0f) o->esc = 0.833333f;   /* 0x1afc7c..0x1afcb4 */
         k++;
     }
-    dbglog(DBG_INFO, "HAOBJ: %d arcos en %d..%d, anchos %.2f..%.2f\n", n, lo, hi, (double)(n ? T[0] : 0), (double)(n ? T[n - 1] : 0));
+    DIAGLOG(DBG_INFO, "HAOBJ: %d arcos en %d..%d, anchos %.2f..%.2f\n", n, lo, hi, (double)(n ? T[0] : 0), (double)(n ? T[n - 1] : 0));
 }
 int haobj_toques(int *cl, int max) { int i; for (i = 0; i < ntoq && i < max; i++) cl[i] = toq_cl[i]; return ntoq; }
 int haobj_cercano(const float pos[3], const float fw[3], int cl, float *lat)

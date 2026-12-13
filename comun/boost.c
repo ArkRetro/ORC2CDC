@@ -116,7 +116,7 @@ int boost_hover_paso(boost_vuelo_t *b, float dt, float objetivo, float apoyo, in
     return 0;
 }
 
-int boost_libre_abre(boost_libre_t *l, const void *d, uint32_t tam)
+__attribute__((optimize("Os"))) int boost_libre_abre(boost_libre_t *l, const void *d, uint32_t tam)
 {
     const uint8_t *b = d; uint32_t n, k;
     memset(l, 0, sizeof *l);

@@ -72,7 +72,7 @@ int meta_carga_en(uint8_t *buf, uint32_t cap)
             meta_suelta(); return -3;
         }
     if (ef_o + ef_b > M.Dn) ef_b = 0;
-    dbglog(DBG_INFO, "META: META.DAT %u KB, %u escenas, efecto 0x%x%s\n", (unsigned)(M.Dn >> 10), (unsigned)M.nesc, (unsigned)ef_id, prestado ? " (en el hueco de la etapa)" : "");
+    DIAGLOG(DBG_INFO, "META: META.DAT %u KB, %u escenas, efecto 0x%x%s\n", (unsigned)(M.Dn >> 10), (unsigned)M.nesc, (unsigned)ef_id, prestado ? " (en el hueco de la etapa)" : "");
     lista = 1;
     return 0;
 }
@@ -235,7 +235,7 @@ int salida_carga(void)
     for (i = 0; i < SAL_CANALES; i++) sal_canal[i] = sfx_canal_nuevo();
     /* 4493C0 / 0x1f6548: 0x16A solo con el idioma 0 (ingles: 0x1071d8); el de la demo es el de las voces */
     sal_ingles = sfx_voces_idioma() && !strcmp(sfx_voces_idioma(), "ENGLISHC");
-    dbglog(DBG_INFO, "SALIDA: %u efectos en el AICA (RAM de sonido libre %u KB), guion %u bytes\n", (unsigned)sef_n,
+    DIAGLOG(DBG_INFO, "SALIDA: %u efectos en el AICA (RAM de sonido libre %u KB), guion %u bytes\n", (unsigned)sef_n,
            (unsigned)(snd_mem_available() >> 10), (unsigned)sal_res);
     return 0;
 }

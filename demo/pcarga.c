@@ -108,7 +108,7 @@ void pcarga_suelta(void)
         if (t - t_ult >= 16000) { musica_poll(); if (!pausa) dibuja(); else t_ult = t; } else thd_sleep(2);
     }
     if (!pausa) dibuja();                       /* el ultimo cuadro se queda en la pantalla hasta la carrera */
-    dbglog(DBG_INFO, "PCARGA: fuera tras %u ms\n", (unsigned)((timer_us_gettime64() - t0) / 1000));
+    DIAGLOG(DBG_INFO, "PCARGA: fuera tras %u ms\n", (unsigned)((timer_us_gettime64() - t0) / 1000));
     if (tipo == PCARGA_MAPA_SP) sp_carga_sale(); else menu_carga_sale();
     tipo = PCARGA_NADA; pausa = 0;
 }

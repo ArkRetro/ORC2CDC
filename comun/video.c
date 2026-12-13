@@ -296,7 +296,7 @@ static void enciende_canales(void)
     thd_sleep(2);                                               /* el ARM termina la ultima orden */
     g2_write_32(AICA_CANAL_REG(canal[0]), g2_read_32(AICA_CANAL_REG(canal[0])) | 0x4000);
     g2_write_32(AICA_CANAL_REG(canal[1]), g2_read_32(AICA_CANAL_REG(canal[1])) | 0xc000);
-    dbglog(DBG_INFO, "VIDEO: canales %d y %d encendidos a mano (registro %04x)\n", canal[0], canal[1],
+    DIAGLOG(DBG_INFO, "VIDEO: canales %d y %d encendidos a mano (registro %04x)\n", canal[0], canal[1],
            (unsigned)(g2_read_32(AICA_CANAL_REG(canal[0])) & 0xffff));
 }
 
@@ -399,7 +399,7 @@ static int reproduce(const char *nombre, pvr_ptr_t tex[2], kthread_t **hilo)
         if (c0 >= 0) snd_sfx_chn_free(c0);
         hv = snd_stream_alloc(NULL, BUF_STREAM);
         if (hv != SND_STREAM_INVALID) { snd_stream_set_callback_direct(hv, audio_directo); canal[0] = c0; canal[1] = c1; }
-        dbglog(DBG_INFO, "VIDEO: flujo de audio %d en los canales %d y %d del AICA\n", hv, c0, c1);
+        DIAGLOG(DBG_INFO, "VIDEO: flujo de audio %d en los canales %d y %d del AICA\n", hv, c0, c1);
     }
     /* el audio de la pelicula sin atenuar (el PC lo mezcla tal cual: MenuAudio::mix, movie_), como la musica */
     if (hv != SND_STREAM_INVALID) {

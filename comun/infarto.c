@@ -522,7 +522,7 @@ static void fin_peticion(int r, int h)              /* 462F10 (PS2 0x1b3a78) + 4
     if ((int8_t)lv[nivel_act][0x40] < 5) LV_U32(nivel_act, 0x20 + 4 * (int8_t)lv[nivel_act][0x40]) = h;
     score += h * 10000; lv[nivel_act][0x40]++;
     hud.nota = nt; hud.t_nota = 0; cara_nota = nt;  /* 462EA0: 7F8B2C */
-    dbglog(DBG_INFO, "INFARTO: fin de la peticion tipo %d: resultado %d, nota %d, +%d corazones, total %d\n", q,
+    DIAGLOG(DBG_INFO, "INFARTO: fin de la peticion tipo %d: resultado %d, nota %d, +%d corazones, total %d\n", q,
            (int)(result / 10000), nt, h, (int)(score / 10000));
     medidor = 2;                                    /* 7F19F8 = 2: se cierra (45FB80) */
     empieza(req_ini, 3);
@@ -676,7 +676,7 @@ static void control(const infarto_coche_t *c)
     case 7: case 24: {                              /* 45E8A0 (PS2 0x1a9290): los objetos golpeados por el jugador */
         int tc[16], n = haobj_toques(tc, 16), i, got;
         for (i = 0; i < n; i++) {
-            dbglog(DBG_INFO, "INFARTO: objeto de la clase %d golpeado (pide la %d)%s\n", tc[i], k7_cl, q == 24 && !(c->d36 > 0) ? " sin derrapar" : "");
+            DIAGLOG(DBG_INFO, "INFARTO: objeto de la clase %d golpeado (pide la %d)%s\n", tc[i], k7_cl, q == 24 && !(c->d36 > 0) ? " sin derrapar" : "");
             if (tc[i] == k7_cl) {
                 if (q == 24 && !(c->d36 > 0)) continue;
                 k7_ok = (int8_t)(k7_ok + 1); rob_cara(3); rob_para();
@@ -690,7 +690,7 @@ static void control(const infarto_coche_t *c)
         for (i = 0; i < n; i++) {
             if (tc[i] != k16_cl || (q == 25 && !(c->d36 > 0))) continue;
             k16_n = (int8_t)(k16_n + 1); rob_cara(4); rob_para();
-            dbglog(DBG_INFO, "INFARTO: arco cruzado (%d de %d)\n", k16_n, k16_need);
+            DIAGLOG(DBG_INFO, "INFARTO: arco cruzado (%d de %d)\n", k16_n, k16_need);
         }
         v = k16_n == k16_need ? 800000.0f : 800000.0f / (float)(k16_need ? k16_need : 1) * (float)k16_n;
         sucesos(pts(16), c);
@@ -701,7 +701,7 @@ static void control(const infarto_coche_t *c)
         sucesos(pts(15), c);
         for (i = 0; i < n; i++) {
             if (tc[i] == 0x0a) k15_a = (int8_t)(k15_a + 1); else if (tc[i] == 0x39) k15_39 = (int8_t)(k15_39 + 1); else continue;
-            dbglog(DBG_INFO, "INFARTO: moneda de la clase %d cogida (%d + %d de %d; en el tramo %d)\n", tc[i], k15_a, k15_39, k15_need, k15_tramo);
+            DIAGLOG(DBG_INFO, "INFARTO: moneda de la clase %d cogida (%d + %d de %d; en el tramo %d)\n", tc[i], k15_a, k15_39, k15_need, k15_tramo);
             sfx_voz_se(0xd6); rob_cara(4); rob_para();
         }
         resultado((int)((float)(k15_a + k15_39) * (800000.0f / (float)(k15_need ? k15_need : 1))));
@@ -729,7 +729,7 @@ static void control(const infarto_coche_t *c)
         for (; k9_cruces > 0; k9_cruces--) {
             rob_mov(anima(c->modelo, 0x6003f));     /* (0x1aa080..0x1aa0f4) */
             if (++k11_n > k11_need) sfx_voz_se(0x52);
-            dbglog(DBG_INFO, "INFARTO: linea cruzada (%d de %d)\n", k11_n, k11_need);
+            DIAGLOG(DBG_INFO, "INFARTO: linea cruzada (%d de %d)\n", k11_n, k11_need);
         }
         resultado(k11_n > k11_need ? 800000 : (int)((float)k11_n / (float)(k11_need ? k11_need : 1) * 800000.0f));
         break;
@@ -739,7 +739,7 @@ static void control(const infarto_coche_t *c)
         for (n = haobj_anillo_toca(p), i = 0; i < n; i++) {
             if (!modelo_callado(c->modelo)) rob_mov(0x260003);
             if (++k11_n > k11_need) sfx_voz_se(0x52);
-            dbglog(DBG_INFO, "INFARTO: corazon cogido (%d de %d)\n", k11_n, k11_need);
+            DIAGLOG(DBG_INFO, "INFARTO: corazon cogido (%d de %d)\n", k11_n, k11_need);
         }
         resultado(k11_n > k11_need ? 800000 : (int)((float)k11_n / (float)(k11_need ? k11_need : 1) * 800000.0f));
         break; }
@@ -845,7 +845,7 @@ static void evalua(const infarto_coche_t *c)
             hs = 0x50;
             a = k20_n < k20_c ? (int)((float)(k20_n - k20_need) * 700000.0f / (float)(k20_c - k20_need)) : (k20_n - k20_c) * 50000 + 700000;
         }
-        dbglog(DBG_INFO, "INFARTO: fantasmas: %d golpeados (pide %d, %d)\n", k20_n, k20_need, k20_c);
+        DIAGLOG(DBG_INFO, "INFARTO: fantasmas: %d golpeados (pide %d, %d)\n", k20_n, k20_need, k20_c);
         {   int32_t h = corazones_res(hs * 10000 + a, nt);
             contador = hs * 20 / 7; cara_t = 0x78; fin_peticion(nt, h / 10000);
         }
@@ -857,7 +857,7 @@ static void evalua(const infarto_coche_t *c)
             if (c_trompo < 0x3c) a += (int)((float)(0x3c - c_trompo) / 60.0f * 200000.0f);
             if (c_rueda < 0x3c) a += (int)((float)(0x3c - c_rueda) / 60.0f * 300000.0f);
         }
-        dbglog(DBG_INFO, "INFARTO: carrera: puesto %d de %d\n", k14_ac, k14_n + 1);
+        DIAGLOG(DBG_INFO, "INFARTO: carrera: puesto %d de %d\n", k14_ac, k14_n + 1);
         cierra(nt, hs * 10000 + a, hs); break; }
     case 9: case 11: {                              /* 463470 (PS2 0x1aa780) y 0x1aa1e0 (el 9: la misma cuenta) */
         int hs = res_pos() / 10000, nt = nota(hs), s1 = 0;
@@ -906,7 +906,7 @@ static int previa(const uint8_t *r, int sec)
             if (rd16(e) < 0) break;
             esc_q[esc_n].sec = (int16_t)(rd16(r + 6) + rd16(e)); esc_q[esc_n].carril = (int8_t)e[2]; esc_q[esc_n].id = (int8_t)e[9]; esc_n++;
         }
-        dbglog(DBG_INFO, "INFARTO: %d escoltas de la tabla %d desde la seccion %d\n", esc_n, w4, rd16(r + 6));
+        DIAGLOG(DBG_INFO, "INFARTO: %d escoltas de la tabla %d desde la seccion %d\n", esc_n, w4, rd16(r + 6));
         break; }
     case 17: trafico = 1; break;                    /* -2: 46E4A0(1) */
     case 14:                                        /* -5: las marcas de principio y fin (45B000 / 45B2A0) */
@@ -977,7 +977,7 @@ static void hoja_paso(const infarto_coche_t *c)
     }
     if (t == 0x78) {
         sfx_voz_se(0xa9);                           /* (0x8a9) */
-        dbglog(DBG_INFO, "INFARTO: hoja de resultados del nivel %d: %d peticiones, nota media %d\n", lvl, n,
+        DIAGLOG(DBG_INFO, "INFARTO: hoja de resultados del nivel %d: %d peticiones, nota media %d\n", lvl, n,
                (int8_t)lv[lvl][0x40] > 0 ? LV_U32(lvl, 0x1c) / (int8_t)lv[lvl][0x40] : -1);
     }
     if (t < 0x168) {
@@ -1047,7 +1047,7 @@ static void gestor_(const infarto_coche_t *c)       /* 464350 (PS2 0x1ae440) */
             v_n = 0; v_ini = c->kmh; v_acu = 0;
             voz(0xe8, 0x3c, 9);
             puesta(r, c);
-            dbglog(DBG_INFO, "INFARTO: peticion tipo %d (mision %d, secciones %d..%d, p6 %d p8 %d) en la seccion %d\n",
+            DIAGLOG(DBG_INFO, "INFARTO: peticion tipo %d (mision %d, secciones %d..%d, p6 %d p8 %d) en la seccion %d\n",
                    q, m, rd16(r), rd16(r + 2), rd16(r + 6), rd16(r + 8), c->seccion);
             return;
         }
@@ -1064,7 +1064,7 @@ static void voz_banco(int clave, int nivel)
     int l = nivel < 0 ? 0 : nivel >= NIV ? NIV - 1 : nivel, g = sfx_voz_grupo_ham(LV_U32(l, 4), clave);
     if (g < 0) g = grp[clave >= 0 && clave < 15 ? clave : 0];
     sfx_voz_grupo(g);
-    dbglog(DBG_INFO, "INFARTO: voces del banco %d (clave %d, mision %d, preset %d)\n", g, clave, (int)LV_U32(l, 4), inf_preset);
+    DIAGLOG(DBG_INFO, "INFARTO: voces del banco %d (clave %d, mision %d, preset %d)\n", g, clave, (int)LV_U32(l, 4), inf_preset);
 }
 /* el fichero de voces del modo: VOCESHC.DAT (Rev 2.9.9.c: HAM.CVT) con el preset 0 si esta; si no VOCESH.DAT */
 const char *infarto_voces(void)
@@ -1101,7 +1101,7 @@ void infarto_etapa(int clave, int nivel)            /* 464350, stage clear */
     vs_suma = 0; vs_n = 0;
     {   int b = bono_nivel(prev, sec_union_ult);     /* 45D360 del nivel anterior */
         if (b > 0) { edi += b; score += b * 10000; }
-        dbglog(DBG_INFO, "INFARTO: bono del nivel %d: %d (derrape %d, firme %d, en %d posiciones; velocidad media %.1f x %.4f)\n", prev, b,
+        DIAGLOG(DBG_INFO, "INFARTO: bono del nivel %d: %d (derrape %d, firme %d, en %d posiciones; velocidad media %.1f x %.4f)\n", prev, b,
                st_5c, st_60, sec_union_ult - st_5a, (double)vel_nivel[prev], (double)hud_coche);
     }
     st_54 = 0; st_5c = 0; st_60 = 0; st_5a = -1; st_5e = st_62 = -1;
@@ -1109,7 +1109,7 @@ void infarto_etapa(int clave, int nivel)            /* 464350, stage clear */
     LV_U32(prev, 0x34) = edi;
     for (i = 0; i < (int8_t)lv[prev][0x40] && i < 5; i++) LV_U32(prev, 0x34) -= LV_U32(prev, 0x20 + 4 * i);
     if ((int8_t)lv[prev][0x40] > 0) { hud.nota_etapa = LV_U32(prev, 0x1c) / (int8_t)lv[prev][0x40]; hud.t_etapa = 0; }
-    dbglog(DBG_INFO, "INFARTO: etapa %d terminada: %d corazones en ella, nota media %d, total %d\n", clave_act, (int)edi,
+    DIAGLOG(DBG_INFO, "INFARTO: etapa %d terminada: %d corazones en ella, nota media %d, total %d\n", clave_act, (int)edi,
            hud.nota_etapa, (int)(score / 10000));
     disp = score; h_nivel = score / 10000; tot_ver = 0;   /* 7F2468, 7F2464 */
     hoja_t = 0; hoja_sig = -1;                       /* 7F8B34 = 0 (464350 en el stage clear) */
@@ -1253,7 +1253,7 @@ void infarto_autos(struct haobj_auto_s *v, int n)
                 if (v[i].v) *v[i].v = vj < vm ? vm : vj;
                 /* (PROBABLE: despues la velocidad la lleva su IA, sin portar: aqui la de la carretera, v_des) */
             }
-            if (lista) { k14_ac = k14_ant = k14_n + 1; dbglog(DBG_INFO, "INFARTO: carrera con %d escoltas\n", k14_n); }
+            if (lista) { k14_ac = k14_ant = k14_n + 1; DIAGLOG(DBG_INFO, "INFARTO: carrera con %d escoltas\n", k14_n); }
         }
         if (q == 14) {
             for (k = 0; k < k14_n; k++) {           /* los que faltan (+98) y los que van delante (+260) */
@@ -1287,7 +1287,7 @@ void infarto_autos(struct haobj_auto_s *v, int n)
                 }
                 if (v[i].golpe && !k20_tocado[i]) {     /* (PROBABLE: una vez por coche; el original cuenta los pasos) */
                     k20_tocado[i] = 1; s6 = 1; k20_n++;
-                    dbglog(DBG_INFO, "INFARTO: fantasma golpeado (%d de %d)\n", k20_n, k20_need);
+                    DIAGLOG(DBG_INFO, "INFARTO: fantasma golpeado (%d de %d)\n", k20_n, k20_need);
                 } else if (v[i].sec < c_act->seccion) s4 = 1;
             }
             if (!v[i].golpe && v[i].sec - c_act->seccion < 10) {   /* 0x1b2190: 2C0006 sobre el coche */

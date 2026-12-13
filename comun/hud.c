@@ -351,7 +351,7 @@ __attribute__((optimize("Os"))) static void pal_reparte(hud_dat_t *h)
         for (i = 0; i < n; i++) if (h->pal[i] >= 0 && h->usada[i]) ahorro += h->tex[i].tam - tam_vram(h, i);
         for (b = 0; b < 4; b++) n8 += pal_n8[b] > 0;
         for (s = 0; s < 64; s++) n4 += pal_n4[s] > 0;
-        dbglog(DBG_INFO, "HUD: paletas en %d bancos de 8 bits y %d de 4, %uK menos de VRAM\n", n8, n4, (unsigned)(ahorro >> 10));
+        DIAGLOG(DBG_INFO, "HUD: paletas en %d bancos de 8 bits y %d de 4, %uK menos de VRAM\n", n8, n4, (unsigned)(ahorro >> 10));
     }
     free(col); free(nc); free(orden); free(pal_visto); pal_visto = NULL;
 }
@@ -371,7 +371,7 @@ static uint32_t tam_vram(const hud_dat_t *h, int i)
 /* sube la textura i (los texeles en d) a v: con su paleta si la tiene y hay RAM para los indices; 1 con paleta.
    temporal: d es un bufer que se tira despues (los sectores leidos del GD): los indices se escriben encima de los
    texeles (1 byte o medio por cada 2 leidos, hacia delante) y no piden RAM */
-static int sube_tex(hud_dat_t *h, int i, uint8_t *d, pvr_ptr_t v, int temporal)
+__attribute__((optimize("Os"))) static int sube_tex(hud_dat_t *h, int i, uint8_t *d, pvr_ptr_t v, int temporal)
 {
     int16_t p = h->pal ? h->pal[i] : -1; uint32_t k, m = h->tex[i].w * h->tex[i].h, tam = tam_vram(h, i); uint8_t *o;
     const uint16_t *t = (const uint16_t *)d;
@@ -418,7 +418,7 @@ static int cabe_seguido(uint32_t n)
     struct mallinfo mi = mallinfo(); uintptr_t tope = (uintptr_t)sbrk(0);
     return mi.keepcost + (0x8d000000u - 0x10000u - tope) >= n + 32768;
 }
-static int sube_trozos(hud_dat_t *h, int i, uint8_t *b, pvr_ptr_t v)
+__attribute__((optimize("Os"))) static int sube_trozos(hud_dat_t *h, int i, uint8_t *b, pvr_ptr_t v)
 {
     int16_t p = h->pal ? h->pal[i] : -1; uint32_t r = p < 0 ? 1 : (p & PAL_4) ? 4 : 2;
     uint32_t sal = p < 0 ? h->tex[i].tam : tam_vram(h, i), co = HUDD_TROZO / r, q;
@@ -476,7 +476,7 @@ __attribute__((optimize("Os"))) int hudd_sube(hud_dat_t *h, int t0, int nt)   /*
             if (lee_sect(h->lba + s0, ns, b)) { deja(b); hudd_baja(h, t0, nt); return -4; }
         } else {                                            /* (c2c8) mas de 10 KB sin el prestado: por trozos */
             if (!(b = toma(HUDD_TROZO + 2048 + 32))) { hudd_baja(h, t0, nt); return -3; }
-            trozos = 1; dbglog(DBG_INFO, "HUD: texturas %d..%d del GD por trozos (%uK seguidos sin bufer)\n", t0, fin - 1, (unsigned)(ns * 2));
+            trozos = 1; DIAGLOG(DBG_INFO, "HUD: texturas %d..%d del GD por trozos (%uK seguidos sin bufer)\n", t0, fin - 1, (unsigned)(ns * 2));
         }
     }
     for (i = t0; i < fin; i++) {
@@ -510,7 +510,7 @@ void hudd_baja(hud_dat_t *h, int t0, int nt)
    devuelve los bytes; hudd_grupos_carga vuelve a leer del GD las que faltan (al volver al menu; 0 bien y sin leer
    nada si no falta ninguna). Un grupo sin sus piezas no se dibuja (hudd_dibuja) */
 uint32_t hudd_grupos_suelta(hud_dat_t *h, int t0, int nt) { return hudd_grupos_suelta2(h, t0, nt, 0, 0); }
-uint32_t hudd_grupos_suelta2(hud_dat_t *h, int t0, int nt, int t1, int n1)
+__attribute__((optimize("Os"))) uint32_t hudd_grupos_suelta2(hud_dat_t *h, int t0, int nt, int t1, int n1)
 {
     uint32_t g, j, b = 0;
     if (!h || !h->gp || h->gp_fijo) return 0;               /* (las de hudd_tablas_fijas no son del monton) */
@@ -607,7 +607,7 @@ uint32_t hud_suelta_quietas(uint32_t cuadros)
         if (h->vtex[i] && cuadro_hud - h->dibujada[i] > cuadros) { pvr_mem_free(h->vtex[i]); h->vtex[i] = NULL; b += tam_vram(h, i); }
     return b;
 }
-void hud_pon_modelo(int modelo)
+__attribute__((optimize("Os"))) void hud_pon_modelo(int modelo)
 {
     hud_dat_t *h = hud_principal; uint32_t i, j;
     if (!h) return;

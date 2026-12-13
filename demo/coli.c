@@ -9,7 +9,7 @@
 typedef float v3[3];
 typedef v3 quad[4];
 
-int coli_abre(coli_t *c, const uint8_t *d, uint32_t tam, const float *marco)
+__attribute__((optimize("Os"))) int coli_abre(coli_t *c, const uint8_t *d, uint32_t tam, const float *marco)
 {
     uint32_t h[12], nv, nn, nr, nl, o;
     memset(c, 0, sizeof *c);

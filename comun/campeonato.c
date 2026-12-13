@@ -164,7 +164,7 @@ int camp_inicia(int grupo, int fila, int forzada, int lista, int dificultad)
     C->fila = fila >= 0 && fila < 4 ? fila : 0; C->forzada = forzada; C->lista_cfg = lista & 3;
     C->dif = dificultad < 0 ? 0 : dificultad > 4 ? 4 : dificultad;
     C->lista = 0; C->nivel = -1; C->cur = -1; C->reloj = 0x10000; C->animo_ult = -1; C->let_k = -1; C->k21_pl = -1;
-    dbglog(DBG_INFO, "CAMP: fila %d, forzada %d lista %d, %u bytes\n", C->fila, forzada, C->lista_cfg, (unsigned)(tam + sizeof *C));
+    DIAGLOG(DBG_INFO, "CAMP: fila %d, forzada %d lista %d, %u bytes\n", C->fila, forzada, C->lista_cfg, (unsigned)(tam + sizeof *C));
     return 0;
 }
 
@@ -265,9 +265,9 @@ void camp_etapa(int tipo)
         camp_bancos(C->npet, t, b, C->fila, r);
         for (i = 0; i < C->npet; i++) C->pet[i].rnd = r[i];
     }
-    dbglog(DBG_INFO, "CAMP: nivel %d etapa tipo %d lista %d, %d peticiones:", C->nivel, tipo, C->lista, C->npet);
-    for (i = 0; i < C->npet; i++) dbglog(DBG_INFO, " %d/%d (%d..%d)", C->pet[i].d->tipo, C->pet[i].d->sub, C->pet[i].d->ini, C->pet[i].d->fin);
-    dbglog(DBG_INFO, "\n");
+    DIAGLOG(DBG_INFO, "CAMP: nivel %d etapa tipo %d lista %d, %d peticiones:", C->nivel, tipo, C->lista, C->npet);
+    for (i = 0; i < C->npet; i++) DIAGLOG(DBG_INFO, " %d/%d (%d..%d)", C->pet[i].d->tipo, C->pet[i].d->sub, C->pet[i].d->ini, C->pet[i].d->fin);
+    DIAGLOG(DBG_INFO, "\n");
 }
 /* 0x22e808: ninguna nota menor que n en el nivel k */
 static int sin_menores(int k, int n)
@@ -300,8 +300,8 @@ void camp_fin_etapa(void)                               /* 0x22c000 con 0x1cec50
     if (camp_graba && e->nota[C->lista] != 7) {         /* (si mejora: millas[nota] x (lista + 1) a la licencia, 0x1f41c0) */
         int m = camp_graba(e->tipo, C->lista, e->nota[C->lista]) ? C->d->millas[e->nota[C->lista]] * (C->lista + 1) : 0;
         if (m && camp_millas) camp_millas(m);
-        dbglog(DBG_INFO, "CAMP: etapa %d lista %d nota %d, %d corazones (%d)\n", e->tipo, C->lista, e->nota[C->lista], e->cor, m);
-    } else dbglog(DBG_INFO, "CAMP: etapa %d sin nota (%d/%d)\n", e->tipo, e->idx + 1, e->cuenta);
+        DIAGLOG(DBG_INFO, "CAMP: etapa %d lista %d nota %d, %d corazones (%d)\n", e->tipo, C->lista, e->nota[C->lista], e->cor, m);
+    } else DIAGLOG(DBG_INFO, "CAMP: etapa %d sin nota (%d/%d)\n", e->tipo, e->idx + 1, e->cuenta);
 }
 
 /* ---- la peticion: nota y corazones */
@@ -363,7 +363,7 @@ static int pon_objetos(const pet_t *p, int k)
             if (o->clase == k && !n++) C->obj_s0 = o->s0;
         }
     }
-    dbglog(DBG_INFO, "CAMP: objetos de la peticion %d, %d de la clase %d\n", pi, n, k);
+    DIAGLOG(DBG_INFO, "CAMP: objetos de la peticion %d, %d de la clase %d\n", pi, n, k);
     return n;
 }
 /* 0x2323e8 con el tipo 5: la zona lateral (fraccion del ancho de la carretera, de borde a borde) y su color (+0xc): subtipo 0
@@ -553,7 +553,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
                 if (c->bola_toca) {                     /* +3FC == 8: lo que ha avanzado desde el toque anterior (+4 si nada) */
                     float g = (float)(c->bola_sec - p->h74) * p->h7c;
                     p->med += g > 0.0f ? g : 4.0f; p->h74 = c->bola_sec; se_de(0, 7);
-                    dbglog(DBG_INFO, "CAMP: pelota tocada en la seccion %d (jugador %d), medidor %d\n", c->bola_sec, c->seccion, (int)p->med);
+                    DIAGLOG(DBG_INFO, "CAMP: pelota tocada en la seccion %d (jugador %d), medidor %d\n", c->bola_sec, c->seccion, (int)p->med);
                 } else if (p->fase == 4 && c->bola_sec > d->fin) {   /* pasa del final: lo ultimo y hecha (+400) */
                     p->med += (float)(c->bola_sec - p->h74) * p->h7c; p->h74 = c->bola_sec; p->h78 = 1;
                 }
@@ -569,7 +569,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
             if (c->met_caen) se_de(7, 3);               /* 0x423820: empieza a caer */
             if (c->met_llegan) se_de(10, 3);            /* 0x423830: en el suelo (SIN 0x22df58 ni el efecto 0x22c6c8) */
             memcpy(&pm, &d->p[5], 4);                   /* +0x74 de los parametros, flotante */
-            if (k) dbglog(DBG_INFO, "CAMP: meteorito: %d golpes en la seccion %d (penalizacion %d + %d x %d)\n", k, c->seccion, (int)p->pen, k, (int)pm);
+            if (k) DIAGLOG(DBG_INFO, "CAMP: meteorito: %d golpes en la seccion %d (penalizacion %d + %d x %d)\n", k, c->seccion, (int)p->pen, k, (int)pm);
             for (; k > 0; k--) {                        /* golpe: +0x2c += p74; sin choque (+2F0 & 2), 0x182d38 y v x 0,9 */
                 p->pen += pm; if (p->pen > 100.0f) p->pen = 100.0f;
                 if (!c->choque && camp_golpe) camp_golpe();
@@ -583,7 +583,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
             if (d->sub < 2) trafpet_fijo(d, d->sub == 1 ? 0xa5 : 0x96);   /* (c2c9) 0x294c50 */
         } else if (p->fase == 4 && C->k11_golpes > 0) { /* +0xb6c y +0x2f4 == 0: el medidor + p74 (y +0x10 + 1) */
             p->med += p->h7c * (float)C->k11_golpes; p->h70 += C->k11_golpes;
-            dbglog(DBG_INFO, "CAMP: coche de la peticion golpeado (%d de %d), medidor %d\n", p->h70, d->p[6], (int)p->med);
+            DIAGLOG(DBG_INFO, "CAMP: coche de la peticion golpeado (%d de %d), medidor %d\n", p->h70, d->p[6], (int)p->med);
         } else if (p->fase == 5 && p->nota == 6) {      /* +0x10 > p78: < p7c ? (n - p78) / (p7c - p78) x 70 : (n - p7c) x 5 + 70 */
             int n = p->h70, a = d->p[6], b = d->p[7];
             p->extra += n <= a ? 0 : n < b ? (int)((float)(n - a) / (float)(b - a) * 70.0f) : (n - b) * 5 + 70;
@@ -610,7 +610,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
                 if (C->objetivo >= r8) break;
             }
             if (C->objetivo <= 0) C->objetivo = 1;
-            dbglog(DBG_INFO, "CAMP: suma: %d coches, nivel %d, objetivo %d\n", C->n14c, L, C->objetivo);
+            DIAGLOG(DBG_INFO, "CAMP: suma: %d coches, nivel %d, objetivo %d\n", C->n14c, L, C->objetivo);
             if (camp_trafpet) {                         /* (c2c8) 0x29cd60: el generador (aqui sin cambiar los modelos) */
                 camp_trafpet_t r; for (i = 0; i < 7; i++) r.modelo[i] = -1;
                 r.tope = 4; r.lod = 1; r.marca = 0; camp_trafpet(&r);
@@ -619,7 +619,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
             int a = abs(C->objetivo - C->suma), b = abs(C->objetivo - (C->suma - C->k14_cambio));
             p->med = (float)(C->objetivo - (a < C->objetivo ? a : C->objetivo)) / (float)C->objetivo * C->d->umbral[6] * 1.15f;
             if (a < b) animo(14, -1);                   /* (+0x3d78 / +0x3d74: mas cerca / mas lejos; SIMPLIFICADO) */
-            dbglog(DBG_INFO, "CAMP: suma %d (%+d) de %d, medidor %d\n", C->suma, C->k14_cambio, C->objetivo, (int)p->med);
+            DIAGLOG(DBG_INFO, "CAMP: suma %d (%+d) de %d, medidor %d\n", C->suma, C->k14_cambio, C->objetivo, (int)p->med);
         } else if (p->fase == 5) {
             if (camp_trafpet && C->c14p) camp_trafpet(NULL);
             C->c14p = NULL;
@@ -633,7 +633,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
         else if (p->fase == 4 && C->k20 > 0) {          /* 0x296f58: par cruzado, medidor + 80 / p74 (0x374190 + 0x18) */
             p->med += (float)C->k20 * (d->p[5] > 0 ? C->d->umbral[6] / (float)d->p[5] : 0.0f); p->h70 += C->k20;
             if (camp_chica) camp_chica(2, c->modelo == 9 ? 0x6003d : (float)rand() * 4.656613e-10f >= 0.5f ? 0x6003e : 0x6003f);
-            dbglog(DBG_INFO, "CAMP: linea cruzada (%d de %d), medidor %d\n", p->h70, (int)d->p[5], (int)p->med);
+            DIAGLOG(DBG_INFO, "CAMP: linea cruzada (%d de %d), medidor %d\n", p->h70, (int)d->p[5], (int)p->med);
         } else if (p->fase == 5) {
             haobj_pares_vacia(); trafpet_fijo(d, 0);    /* 0x296cc0 x 20 y 0x1f20e8(0) */
             if (p->nota == 6) {                         /* (+0x50 == 0: 40) + min(1, (n - p74) / (p78 - p74)) x 30 + (n - p78) x 5 */
@@ -656,7 +656,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
                 if (k == 1) { if (camp_se) camp_se(0x23f); chica_para(); if (camp_chica) camp_chica(2, 0x60048); if (camp_golpe && !c->choque) camp_golpe(); }
                 if (k > 0x1f && k <= 0x1f + 30 && (0x1f + 50 - k) % 10 == 0) { p->pen += 3.0f; if (p->pen > 100.0f) p->pen = 100.0f; }
                 if (k >= 0x1f + 50) { C->k21_pl = -1; C->k21_t = 0; }
-                if (k == 1) dbglog(DBG_INFO, "CAMP: el OVNI se lleva al jugador en la seccion %d\n", c->seccion);
+                if (k == 1) DIAGLOG(DBG_INFO, "CAMP: el OVNI se lleva al jugador en la seccion %d\n", c->seccion);
             }
         } else if (p->fase == 5) {
             C->k21_pl = -1; trafpet_fijo(d, 0);
@@ -683,7 +683,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
                 r.tope = 4; r.lod = 1; r.marca = 0; camp_trafpet(&r);
             }
             if (C->c13t) voz(voz13(C->k13[0]), 0x3c, 0xb);
-            dbglog(DBG_INFO, "CAMP: comida: %d coches, %d clases (%d %d %d), %d fases, umbrales %d / %d, fila %d\n", C->n13c, C->nk13,
+            DIAGLOG(DBG_INFO, "CAMP: comida: %d coches, %d clases (%d %d %d), %d fases, umbrales %d / %d, fila %d\n", C->n13c, C->nk13,
                    C->k13[0], C->nk13 > 1 ? C->k13[1] : -1, C->nk13 > 2 ? C->k13[2] : -1, C->nf13, C->p98, C->p99, C->fila13);
         } else if (p->fase >= 2 && p->fase <= 4 && C->c13p) {   /* 0x2994f8 (la 4) y los cambios de objetivo */
             if (C->t13ico < 1000) C->t13ico++;          /* (c2c9) el icono del panel */
@@ -693,13 +693,13 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
                 if (C->s13[k] - 0xf < c->seccion && C->hud13 < k) { C->hud13 = k; C->t13ico = 0; }   /* (0x2994ac: el icono nuevo) */
                 if (C->s13[k] < c->seccion && C->obj13 < k) {   /* 0x11c090(0x423220[fila][clase]) */
                     C->obj13 = k; if (C->c13t && camp_se) camp_se(voz13(C->k13[k]));
-                    dbglog(DBG_INFO, "CAMP: comida: objetivo %d (clase %d) en la seccion %d\n", k, C->k13[k], c->seccion);
+                    DIAGLOG(DBG_INFO, "CAMP: comida: objetivo %d (clase %d) en la seccion %d\n", k, C->k13[k], c->seccion);
                 }
             }
             if (p->fase == 4 && C->tocado13) {          /* la buena: medidor + p74 (+0x79 + 1); otra: la penalizacion + p74 / 2 */
                 if (C->tocado13 > 0) { p->med += p->h7c * (float)C->tocado13; C->n79 += C->tocado13; }
                 else { p->pen += p->h7c * 0.5f * (float)-C->tocado13; if (p->pen > 100.0f) p->pen = 100.0f; }
-                dbglog(DBG_INFO, "CAMP: comida %s (%d buenas), medidor %d, penalizacion %d\n", C->tocado13 > 0 ? "buena" : "mala", C->n79, (int)p->med, (int)p->pen);
+                DIAGLOG(DBG_INFO, "CAMP: comida %s (%d buenas), medidor %d, penalizacion %d\n", C->tocado13 > 0 ? "buena" : "mala", C->n79, (int)p->med, (int)p->pen);
             }
         } else if (p->fase == 5) {                      /* 0x1f20e8(0); nota 6: +0x79 > p98 ? (< p99 ? x 30 : (n - p99) x 5 + 30) */
             int n = C->n79, a = C->p98, b = C->p99;
@@ -718,7 +718,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
             for (k = 0; e && k < C->n22; k++, e += 4 + 16 * e[2]) if ((e[0] | e[1] << 8) == pi) { C->c22p = e + 4; C->n22c = e[2] > 32 ? 32 : e[2]; break; }
             for (i = 0; i < C->n22c; i++) { float a, b; ventana22(i, &a, &b); C->tot22 += b - a; }
             if (C->tot22 <= 0) C->tot22 = 1;
-            dbglog(DBG_INFO, "CAMP: bocina: %d ventanas, %.0f secciones\n", C->n22c, (double)C->tot22);
+            DIAGLOG(DBG_INFO, "CAMP: bocina: %d ventanas, %.0f secciones\n", C->n22c, (double)C->tot22);
         } else if (p->fase == 4 && C->c22p) {           /* 0x29c058: la ventana (+0x24) o la siguiente (+0x28) */
             int i, nx = -1; float a, b, f = c->pos;
             C->cur22 = -1;
@@ -747,7 +747,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
             uint32_t k; const uint8_t *e = C->c24; int pi = (int)(d - C->pets);
             C->c24p = NULL; C->n24c = 0; C->act24 = -1; C->hecho24 = 0; C->nota24 = -1;
             for (k = 0; e && k < C->n24; k++, e += 4 + 16 * e[2]) if ((e[0] | e[1] << 8) == pi) { C->c24p = e + 4; C->n24c = e[2] > 16 ? 16 : e[2]; C->rel24 = e[3] ? d->ini : 0; break; }
-            dbglog(DBG_INFO, "CAMP: fotos: %d objetivos\n", C->n24c);
+            DIAGLOG(DBG_INFO, "CAMP: fotos: %d objetivos\n", C->n24c);
         } else if (p->fase >= 2 && p->fase <= 4 && C->c24p) {
             int i;                                      /* 0x2a60a0: el objetivo de la seccion; pasado su final, perdido */
             for (i = 0; i < C->n24c; i++) {
@@ -755,7 +755,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
                 if (C->hecho24 >> i & 1) continue;
                 if (C->act24 == i) { if (s1 < c->seccion) { C->hecho24 |= (uint16_t)(1u << i); C->act24 = -1; } }
                 else if (C->act24 < 0 && s0 < c->seccion) { C->act24 = i; voz(rand() & 1 ? 0xf4 : 0xf3, 0x3c, 4);
-                    dbglog(DBG_INFO, "CAMP: foto %d: el objetivo (secciones %d..%d)\n", i, s0, s1); }
+                    DIAGLOG(DBG_INFO, "CAMP: foto %d: el objetivo (secciones %d..%d)\n", i, s0, s1); }
             }
             if (p->fase == 4 && C->act24 >= 0 && c->foto && camp_marco) {   /* 0x2a4fa8: el disparo (+0x2c la nota de la foto) */
                 const uint8_t *o = C->c24p + 16 * C->act24; float l[3], w[3], a, b, df; int nf = 0;
@@ -767,7 +767,7 @@ static void tipo_paso(pet_t *p, const camp_coche_t *c, float dpos)
                 p->med += (float)nf / 10.0f * (LLENO / ((float)C->n24c * 0.9f));   /* (0x2a5074, al acabar el disparo) */
                 if (camp_se) camp_se(0x174);
                 C->nota24 = nf; C->hecho24 |= (uint16_t)(1u << C->act24); C->act24 = -1;
-                dbglog(DBG_INFO, "CAMP: foto: %.0f grados del objetivo, nota %d, medidor %d\n", (double)(df * 57.29578f), nf, (int)p->med);
+                DIAGLOG(DBG_INFO, "CAMP: foto: %.0f grados del objetivo, nota %d, medidor %d\n", (double)(df * 57.29578f), nf, (int)p->med);
             }
         } else if (p->fase == 5) {
             C->c24p = NULL; C->act24 = -1;
@@ -1046,7 +1046,7 @@ static void fases(pet_t *p, const camp_coche_t *c)
         if (d->rot != 0xff) rotulo_abre(0, d->rot, C->d->marco_anuncio, 30, -1);
         else rotulo_abre(1, C->d->rot_generico, C->d->marco_anuncio, -1, -1);   /* (el tipo 20: sin rotulo propio) */
         voz_calla(); if (d->voz && d->voz != 0xffff) voz(d->voz, 0x3c, 9);
-        dbglog(DBG_INFO, "CAMP: peticion %d/%d (%d..%d)\n", d->tipo, d->sub, d->ini, d->fin);
+        DIAGLOG(DBG_INFO, "CAMP: peticion %d/%d (%d..%d)\n", d->tipo, d->sub, d->ini, d->fin);
         break;
     case 3:                                             /* empieza: la voz 0x8e8 (0x2a6580) */
         p->v_ini = p->v_med = c->kmh; p->v_suma = p->t = 0.0f; p->n = 0;
@@ -1072,7 +1072,7 @@ static void fases(pet_t *p, const camp_coche_t *c)
             memcpy(&id, C->chi + 28 * t + 4 * p->nota, 4);
             camp_chica(1, 0); camp_chica(2, id);
         }
-        dbglog(DBG_INFO, "CAMP: peticion %d hecha: %d - %d, nota %d, %d + %d corazones\n", d->tipo, (int)p->med, (int)p->pen, p->nota, p->cor, p->extra);
+        DIAGLOG(DBG_INFO, "CAMP: peticion %d hecha: %d - %d, nota %d, %d + %d corazones\n", d->tipo, (int)p->med, (int)p->pen, p->nota, p->cor, p->extra);
         break;
     default: break;
     }

@@ -144,7 +144,7 @@ static void rivales_477b60(void)
                         graba(); fin_7d38f0 = 1; susp_3a4 = 1;  /* 495A20, 1cf188(1), 1f7da0(1) */
                         snprintf(fin_67e6b8, sizeof fin_67e6b8, "C2C_P%d", r->rival < 6 ? r->rival : 0);   /* 1f7dd0 */
                     }
-                    dbglog(DBG_INFO, "MISION: rival %d (%d) pillado, quedan %d en carrera\n", i, r->rival, rival_total() - 1);
+                    DIAGLOG(DBG_INFO, "MISION: rival %d (%d) pillado, quedan %d en carrera\n", i, r->rival, rival_total() - 1);
                     rival_elimina(i);                           /* 477430 */
                 }
             }
@@ -263,7 +263,7 @@ void mision_paso(const mision_jug_t *j)
                 snprintf(fin_67e6b8, sizeof fin_67e6b8, "C2C_E%d", r->rival < 6 ? r->rival : 0);
                 rotulo("C2C_E", r->rival);
                 if (mision_voz) mision_voz(0x1f0);
-                dbglog(DBG_INFO, "MISION: eliminado el rival %d (%d), quedan %d en carrera\n", ri, r->rival, rival_total() - 1);
+                DIAGLOG(DBG_INFO, "MISION: eliminado el rival %d (%d), quedan %d en carrera\n", ri, r->rival, rival_total() - 1);
                 rival_elimina(ri);
             }
             t388 = (int32_t)(segundos * 60.0f); aviso_ac = 1;   /* 4961F0 */

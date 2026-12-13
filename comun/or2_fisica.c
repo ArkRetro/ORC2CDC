@@ -1672,7 +1672,7 @@ static void avanza_choque(or2_coche_t *c)
 static uint32_t lee32(const uint8_t *b) { uint32_t v; memcpy(&v, b, 4); return v; }
 
 /* 'CHA1', u32 umbral[2] (km/h del modelo), f32 restitucion[3]: los de 6AC8A0 / 6AC8B4 (preset 1 o 3) */
-int or2_carga_choques_sp(const void *bloque, uint32_t tam, or2_choques_t *q)
+__attribute__((optimize("Os"))) int or2_carga_choques_sp(const void *bloque, uint32_t tam, or2_choques_t *q)
 {
     const uint8_t *d = (const uint8_t *)bloque;
     if (!q || !d || tam < 24 || memcmp(d, "CHA1", 4)) return -1;

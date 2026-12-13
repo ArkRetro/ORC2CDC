@@ -322,7 +322,7 @@ int final_entra(int c, uint8_t *ram, uint32_t cap, uint8_t *staff, uint32_t scap
     estado = 0; temp = 8;                                     /* 0x19b6d0: [0x5a2020] = 8 */
     memset(&V, 0, sizeof V); m_id(V.B0); V.fov = 1.0f; V.coche = coche;
     activo = 1;
-    dbglog(DBG_INFO, "FINAL: columna %d, final %d, escena AUTOSCENE 0x%x, grupo 0x%x, coche %d, 2D 0x%x\n", col, id,
+    DIAGLOG(DBG_INFO, "FINAL: columna %d, final %d, escena AUTOSCENE 0x%x, grupo 0x%x, coche %d, 2D 0x%x\n", col, id,
            (unsigned)FU(8 + 16 * id), (unsigned)FU(8 + 16 * id + 4), coche, (unsigned)FU(8 + 16 * id + 12));
     return 0;
 }

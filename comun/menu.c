@@ -1101,7 +1101,7 @@ void menu_suma_tiempo(int cuadros)
     uint8_t *p = activa();
     if (!p || cuadros <= 0) return;
     p32(p, 0x10c, l32(p, 0x10c) + cuadros); p[0x3f4] |= 2;
-    dbglog(DBG_INFO, "LICENCIA: tiempo de juego +%d cuadros = %d\n", cuadros, l32(p, 0x10c));
+    DIAGLOG(DBG_INFO, "LICENCIA: tiempo de juego +%d cuadros = %d\n", cuadros, l32(p, 0x10c));
 }
 
 /* Rev 2.9.4: la licencia activa con cambios sin guardar (+3F4 |= 2), tras un registro en las tablas de records
@@ -1116,7 +1116,7 @@ void menu_suma_millas(uint32_t millas)
     if (!p) return;
     s = millas >> 31 ? (float)((millas >> 1) | (millas & 1)) * 2.0f : (float)(int32_t)millas;
     memcpy(&m, p + 0x24, 4); m += s; memcpy(p + 0x24, &m, 4); p[0x3f4] |= 2;
-    dbglog(DBG_INFO, "LICENCIA: millas +%u = %.0f\n", (unsigned)millas, (double)m);
+    DIAGLOG(DBG_INFO, "LICENCIA: millas +%u = %.0f\n", (unsigned)millas, (double)m);
 }
 
 /* variante de [780258] (PS2 0x443508) del modo elegido, como 4EEAD0 del PC (runtime_route_mode: 1 OutRun, 2 Heart
@@ -1169,7 +1169,7 @@ int menu_nota_camp(int t, int lista, int nota)
         w = (w & ~(15u << (4 * lista))) | (unsigned)nota << (4 * lista);
         p[0x36e + 2 * t] = (uint8_t)w; p[0x36f + 2 * t] = (uint8_t)(w >> 8); p[0x3f4] |= 2; r = 1;
     }
-    dbglog(DBG_INFO, "LICENCIA: campeonato etapa tipo %d casilla %d nota %d (guardada %d)\n", t, lista, nota, (int)((w >> (4 * lista)) & 15));
+    DIAGLOG(DBG_INFO, "LICENCIA: campeonato etapa tipo %d casilla %d nota %d (guardada %d)\n", t, lista, nota, (int)((w >> (4 * lista)) & 15));
     return r;
 }
 /* el campeonato elegido en el mapa de las peticiones: nodo (0 la salida, i la etapa i - 1) y casilla; -1 ninguno */
@@ -1181,7 +1181,7 @@ void menu_nota_mision(int clave, int sub, int nota)
     if (!p || off < 0x1d7 || off >= 0x1dd + 0xc8) return;
     have = p[off];
     if (nota > have || have == 7) { p[0x3f4] |= 2; p[off] = (uint8_t)nota; }
-    dbglog(DBG_INFO, "LICENCIA: mision %d-%d nota %d (guardada %d)\n", clave, sub, nota, p[off]);
+    DIAGLOG(DBG_INFO, "LICENCIA: mision %d-%d nota %d (guardada %d)\n", clave, sub, nota, p[off]);
 }
 int menu_sp(void) { return sp_sel; }
 void menu_entra_sp(void)
@@ -1968,7 +1968,7 @@ static void rq_control(int ok, int atras, int act)          /* 0x240e20 */
            (4EEB50: {curso, forzada = nodo != 0, etapa nodo - 1, lista = casilla}; comun/campeonato.c) */
         if (menu_camp_puede && menu_camp_puede(c2_cat - 4)) { bloqueado(); return; }   /* (sin su arbol en CURSO.DAT) */
         sfx_menu(SFX_ACEPTA); modo_sel = 0; mis_sel = -1; camp_sel = rq_sel; camp_lista = rq_det ? rq_cur : 0;
-        dbglog(DBG_INFO, "C2C: campeonato %d nodo %d casilla %d\n", c2_cat - 4, camp_sel, camp_lista);
+        DIAGLOG(DBG_INFO, "C2C: campeonato %d nodo %d casilla %d\n", c2_cat - 4, camp_sel, camp_lista);
         GANCHO(P_C2C, 1, 0x100 + camp_sel); sale(P_COCHE, 1); return;
     }
     if (atras) {
@@ -2498,7 +2498,7 @@ static void sa_pagina(int p)                                /* init (0x25bce8, 0
     if (p == 4) sa_ln = sa_cn;
     if (p == 5) sa_ln = sa_articulo() ? SA_NEXTRA : SA_NEXTRA - SA_NITEM;
     if (p == 5)                                             /* EXTRAS: los dos articulos tienen que estar en la lista */
-        dbglog(DBG_INFO, "SALON EXTRAS: fila %02x tok %08x precio %u; fila %02x tok %08x precio %u\n",
+        DIAGLOG(DBG_INFO, "SALON EXTRAS: fila %02x tok %08x precio %u; fila %02x tok %08x precio %u\n",
                SA_FITEM, (unsigned)SA->fila[SA_FITEM].tok, (unsigned)sa_precio(0xcf),
                SA_FITEM + 1, (unsigned)SA->fila[SA_FITEM + 1].tok, (unsigned)sa_precio(0xd0));
     sa_tira_inicia(g->tira, g->ult, g->paso, g->b0);
@@ -3006,7 +3006,7 @@ static void tb_lista_llena(void)
         if (rkta_fila16(codigo, q) >= 0) for (i = 0; i < TB_LN; i++) tb_fila_de(&tb_fila[i], q + 16 * i);
     }
     for (i = j = 0; i < TB_LN; i++) j += tb_fila[i].hay;
-    dbglog(DBG_INFO, "TABLERO: lista del curso 0x%02x (clase %d): %d records\n", codigo, tb_lclase, j);
+    DIAGLOG(DBG_INFO, "TABLERO: lista del curso 0x%02x (clase %d): %d records\n", codigo, tb_lclase, j);
 }
 /* 0x269880 (51F280) y el tick de cada fila: las filas top..top + 4 con sus columnas, en su sitio */
 static void tb_lista_ensena(void)
@@ -3496,7 +3496,7 @@ static void aplica_pantalla(void)
     r[0xec / 4] = (pos_bx + dx) & 0x3ff;
     r[0xf0 / 4] = ((((pos_by >> 16) & 0x3ff) + dy) & 0x3ff) << 16 | (((pos_by & 0x3ff) + dy) & 0x3ff);
     pos_ax = dx; pos_ay = dy;
-    dbglog(DBG_INFO, "PANTALLA: posicion %d %d (VO_STARTX 0x%03x)\n", dx, dy, (unsigned)((pos_bx + dx) & 0x3ff));
+    DIAGLOG(DBG_INFO, "PANTALLA: posicion %d %d (VO_STARTX 0x%03x)\n", dx, dy, (unsigned)((pos_bx + dx) & 0x3ff));
 }
 void menu_aplica_pantalla(void) { aplica_pantalla(); }
 /* vibracion de la licencia (+0xCC, 0..10; 10 en una licencia nueva: init 0x1a1508). La lee 0x1d0420 por 0x1201d0 y la

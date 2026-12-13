@@ -17,6 +17,8 @@ main.o: CFLAGS += -I$(KOS_BASE)/kernel/arch/dreamcast/hardware/pvr
 ifneq (,$(findstring DIAG_MALLOC,$(KOS_CFLAGS)))
 LD_DIAG = -Wl,--wrap=malloc -Wl,--wrap=memalign -Wl,--wrap=realloc -Wl,--wrap=calloc
 endif
+# (Rev 2.15.35) registro.h en todos los .c: dbglog fuera de linea (reg_dbglog) y DIAGLOG (comun/registro.h)
+CFLAGS += -include ../comun/registro.h
 include $(KOS_BASE)/Makefile.rules
 clean: rm-elf
 	-rm -f $(OBJS)

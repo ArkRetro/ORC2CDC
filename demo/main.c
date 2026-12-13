@@ -682,7 +682,7 @@ FRIO static void decor_reduce(modelo_t *m, const char *nombre)
         if (cl[ma->nodo] == 3) ma->n = 0;
         else if (cl[ma->nodo] == 4 && cv[ma->nodo][1]++ % DECOR_PUBLICO) ma->n = 0;   /* (cv[.][1]: ya no hace falta) */
     }
-    dbglog(DBG_INFO, "DECOR: %u de vegetacion, %u quitados (%u troncos), %u farolas, %u quitadas, %u de publico con su grada\n", (unsigned)nveg,
+    DIAGLOG(DBG_INFO, "DECOR: %u de vegetacion, %u quitados (%u troncos), %u farolas, %u quitadas, %u de publico con su grada\n", (unsigned)nveg,
            (unsigned)nquit, (unsigned)ntron, (unsigned)nfar, (unsigned)nfarq, (unsigned)npub);
     free(bb); free(cv); free(cl); free(ct);
 #else
@@ -1734,7 +1734,7 @@ static void refl_busca(void)
     for (i = 0; i < 2; i++)                                     /* (sectores enteros: gd_lee) */
         if (!(refl_reg[i] = memalign(32, (refl_max * REFL_TEX + 2047) & ~2047u))) { dbglog(DBG_ERROR, "REFLEJO: sin RAM\n"); return; }
     refl_lba = lba;
-    dbglog(DBG_INFO, "REFLEJO: %u etapas, hasta %u mapas (%u KB x 2)\n", (unsigned)refl_nreg, (unsigned)refl_max, (unsigned)((refl_max * REFL_TEX + 2047) >> 10));
+    DIAGLOG(DBG_INFO, "REFLEJO: %u etapas, hasta %u mapas (%u KB x 2)\n", (unsigned)refl_nreg, (unsigned)refl_max, (unsigned)((refl_max * REFL_TEX + 2047) >> 10));
 }
 static void refl_lee(int seg, int cual)
 {
@@ -4949,7 +4949,7 @@ static void traf_infarto(void)
     l = n.carril < 0 ? 0 : n.carril >= NCARRIL ? NCARRIL - 1 : n.carril;
     traf_abre(traf + i, s, l, m, n.modelo == 0x26 || n.modelo == 0x2b ? n.id % 2 : n.id % 3, traf_ult_pos);
     traf[i].ha = n.clase >= 0 ? 1 + n.clase : 1; traf[i].c.v = 0; traf[i].ha_m = n.fantasma ? HA_FANT : 0;                 /* 45D470: +1C4 = 0, +B58 = +B5C = 0x12 (ha: la clase + 1) */
-    dbglog(DBG_INFO, "INFARTO: coche de la mision clase %d modelo %d seccion %d carril %d (jugador en %.0f m de la etapa)\n",
+    DIAGLOG(DBG_INFO, "INFARTO: coche de la mision clase %d modelo %d seccion %d carril %d (jugador en %.0f m de la etapa)\n",
            n.clase, n.modelo, n.seccion, l, (double)(yo.s - s_etapa));
     infarto_coche_abierto(1);
 }
@@ -7715,7 +7715,7 @@ FRIO static void efectos_inicia(void)
             if (n == ATR_SEG && o + 8 + ATR_SEG <= sz) { memcpy(dsc_seg, e + o + 8, ATR_SEG); dsc_ok = 1; }
         }
     }
-    dbglog(DBG_INFO, "EFECTOS: marcas %d chispas %d tramos %d particulas %d agua %d descriptores %d\n", marca_tex_ok, chispa_tex_ok, atr_ok, part_tex_ok, agua_tex_ok, dsc_ok);
+    DIAGLOG(DBG_INFO, "EFECTOS: marcas %d chispas %d tramos %d particulas %d agua %d descriptores %d\n", marca_tex_ok, chispa_tex_ok, atr_ok, part_tex_ok, agua_tex_ok, dsc_ok);
     free(e);
 }
 static void efectos_borra(void)
@@ -8357,7 +8357,7 @@ FRIO static void repsec_lee(void)
             break;
         }
     }
-    dbglog(DBG_INFO, "REPSEC: %u bytes para %d etapas (%.4s; reparto %d, lejano %d)\n", (unsigned)tot, ncurso, (const char *)b, REPARTO_SEC, LEJ_SEC);
+    DIAGLOG(DBG_INFO, "REPSEC: %u bytes para %d etapas (%.4s; reparto %d, lejano %d)\n", (unsigned)tot, ncurso, (const char *)b, REPARTO_SEC, LEJ_SEC);
     free(b);
 }
 /* el arbol id (CURSO.DAT; los de la Contrarreloj, 200 + codigo, en CURSOTA.DAT) en curso[]; 0 bien */
@@ -9056,7 +9056,7 @@ FRIO static int rc_abre(int i, int ebx, int delante, int parrilla)
     t->rc = i + 1; t->marcha = parrilla ? 1 : 0;                /* 47D8B0: +208 = 1 (4B00D0 = 0) */
     t->b52 = t->c34 = 0; t->b54 = t->bb4 = 100000.0f;
     r->coche = slot;
-    dbglog(DBG_INFO, "RIVAL: abre %d (modelo %d color %d) en %+d posiciones, carril %d, %.0f km/h%s\n", i, r->modelo, r->color,
+    DIAGLOG(DBG_INFO, "RIVAL: abre %d (modelo %d color %d) en %+d posiciones, carril %d, %.0f km/h%s\n", i, r->modelo, r->color,
            ebx, carril, (double)(v * 3.6f), parrilla ? " (parrilla)" : "");
     return slot;
 }
@@ -9274,14 +9274,14 @@ static void rc_diag(void)
 {
     int i; static int n;
     if (++n % 60) return;
-    dbglog(DBG_INFO, "RIVAL: jugador pos %d puesto %d/%d %.0f km/h, 472B60 %d; ", rc_j.pos, rival_puesto() + 1, rival_total(), (double)(yo.v * 3.6f), rc_pace_n);
+    DIAGLOG(DBG_INFO, "RIVAL: jugador pos %d puesto %d/%d %.0f km/h, 472B60 %d; ", rc_j.pos, rival_puesto() + 1, rival_total(), (double)(yo.v * 3.6f), rc_pace_n);
     for (i = 0; i < rival_n(); i++) {
         rival_t *r = rival_reg(i);
         if (r->dif < -20 || r->dif > 80) continue;
-        if (r->coche >= 0) dbglog(DBG_INFO, "[%d pos %d coche %d %.0f km/h m%d] ", i, (int)r->pos_i, (int)r->coche, (double)(traf[r->coche].c.v * 3.6f), traf[r->coche].marcha);
-        else dbglog(DBG_INFO, "[%d pos %d] ", i, (int)r->pos_i);
+        if (r->coche >= 0) DIAGLOG(DBG_INFO, "[%d pos %d coche %d %.0f km/h m%d] ", i, (int)r->pos_i, (int)r->coche, (double)(traf[r->coche].c.v * 3.6f), traf[r->coche].marcha);
+        else DIAGLOG(DBG_INFO, "[%d pos %d] ", i, (int)r->pos_i);
     }
-    dbglog(DBG_INFO, "\n");
+    DIAGLOG(DBG_INFO, "\n");
 }
 /* ---------------------------------------------------------------- misiones de COAST 2 COAST
    El gestor (496A30: rotulos, reglas de los tipos 1, 2, 3 y 6, nota y marcas) y su HUD (NAVI_PUB 0x1bd6f4) estan en
@@ -9876,7 +9876,7 @@ static void bo_paso(int ev)
 #ifdef PRUEBA_BO
         bo_sel = PRUEBA_BO;                                     /* prueba: el conjunto pedido */
 #endif
-        dbglog(DBG_INFO, "BO: conjunto %d (choques %d/%d muro %d coche %d/%d fuera %d de %.0f)\n", bo_sel, bo_c74, bo_c78, bo_c7c,
+        DIAGLOG(DBG_INFO, "BO: conjunto %d (choques %d/%d muro %d coche %d/%d fuera %d de %.0f)\n", bo_sel, bo_c74, bo_c78, bo_c7c,
                bo_c80, bo_c84, bo_c88, (double)((s_union - s_etapa) / m_pos));
     }
     if (bo_estado == 1 && carga.estado == 0 && bo_sel >= 0 && bo_sel < BO_N) {
@@ -9902,7 +9902,7 @@ static void bo_paso(int ev)
             bo_obj[i].dur = bo_obj[i].tray ? *(const float *)(const void *)bo_obj[i].tray : 0.0f;
         }
         bo_obj[0].ini |= 2;                                     /* ya han salido */
-        dbglog(DBG_INFO, "BO: salen %d objetos del conjunto %d en s %.0f\n", c->n, bo_sel, (double)yo.s);
+        DIAGLOG(DBG_INFO, "BO: salen %d objetos del conjunto %d en s %.0f\n", c->n, bo_sel, (double)yo.s);
     }
     lado = cur_rama;                                            /* 1 derecha: reflejado en x (local[0] = -1) */
     {
@@ -10035,7 +10035,7 @@ FRIO static void ha_meta_carga(void)                                 /* al empez
     if (!nom[0]) return;
     if (!lee_modelo(&ha_meta, nom)) { sube_tramo(&ha_meta, 0, NULL); ha_meta_ok = 1; }
     else dbglog(DBG_ERROR, "HAMETA: no se pudo leer %s\n", nom);
-    dbglog(DBG_INFO, "HAMETA: %s, %u mallas\n", nom, (unsigned)ha_meta.nmallas);
+    DIAGLOG(DBG_INFO, "HAMETA: %s, %u mallas\n", nom, (unsigned)ha_meta.nmallas);
 }
 static void ha_meta_dibuja(int l)
 {
@@ -10597,7 +10597,7 @@ static void sig_pano_busca(const modelo_t *mo)
         const nodo_t *d = mo->nodos + i;
         if (d->r > SIG_CUPULA_R && (d->cx - sig_ent[0]) * sig_ent[2] + (d->cz - sig_ent[1]) * sig_ent[3] >= SIG_CUP_F * d->r) sig_cup[sig_cup_n++] = (int32_t)i;
     }
-    if (sig_cup_n) dbglog(DBG_INFO, "PVS: %d fondos de cielo de %.4s por delante de su entrada, fuera hasta la entrada\n", sig_cup_n, cur_sig >= 0 && cur_sig < ncurso ? curso[cur_sig].zona : "----");
+    if (sig_cup_n) DIAGLOG(DBG_INFO, "PVS: %d fondos de cielo de %.4s por delante de su entrada, fuera hasta la entrada\n", sig_cup_n, cur_sig >= 0 && cur_sig < ncurso ? curso[cur_sig].zona : "----");
     for (i = 0; SIG_PANO_R > 0 && mo->nodos && i < mo->nn0 && sig_pano_n < SIG_PANO_MAX; i++) {
         const nodo_t *d = mo->nodos + i; uint32_t q, k, l1 = 0, otras = 0; float y0 = 1e9f;
         if (d->r < SIG_PANO_R || (d->cx - sig_ent[0]) * sig_ent[2] + (d->cz - sig_ent[1]) * sig_ent[3] - d->r > -DETRAS_MARGEN) continue;
@@ -10609,7 +10609,7 @@ static void sig_pano_busca(const modelo_t *mo)
         }
         if (l1 && !otras && y0 - mo->ruta[1] >= SIG_PANO_ALTO) {
             sig_pano[sig_pano_n++] = (int32_t)i;
-            dbglog(DBG_INFO, "PVS: techo sobre la entrada de %.4s: nodo %u (r %.0f, %u mallas de recorte, a %.0f m o mas), fuera hasta la entrada\n",
+            DIAGLOG(DBG_INFO, "PVS: techo sobre la entrada de %.4s: nodo %u (r %.0f, %u mallas de recorte, a %.0f m o mas), fuera hasta la entrada\n",
                    cur_sig >= 0 && cur_sig < ncurso ? curso[cur_sig].zona : "----", (unsigned)i, (double)d->r, (unsigned)l1, (double)(y0 - mo->ruta[1]));
         }
     }
@@ -12289,7 +12289,7 @@ static void horizonte_mira(int k, const modelo_t *mo)
     memcpy(horiz_tab[horiz_n].z, curso[k].zona, 4);
     horiz_tab[horiz_n].c = 0xFF000000u;
     for (i = 0; i < 3; i++) { float x = sum[i] / n; horiz_tab[horiz_n].c |= (uint32_t)(x > 1 ? 255 : x * 255) << (16 - 8 * i); }
-    dbglog(DBG_INFO, "NIEBLA: horizonte de %.4s %06x (%u vertices)\n", curso[k].zona, (unsigned)(horiz_tab[horiz_n].c & 0xFFFFFF), (unsigned)n);
+    DIAGLOG(DBG_INFO, "NIEBLA: horizonte de %.4s %06x (%u vertices)\n", curso[k].zona, (unsigned)(horiz_tab[horiz_n].c & 0xFFFFFF), (unsigned)n);
     horiz_n++;
 }
 static void niebla_de(const etapa_t *e, float pos, float *d, int *modo, uint32_t *c)
@@ -12329,7 +12329,7 @@ static void entorno_intenta_union(void)
         niebla_de(curso + cur_nodo, (yo.s - s_etapa) / curso[cur_nodo].m_pos, &ent_d0, &ent_m0, &ent_c0);
         cie_tercio = ent_n / 3; cie_b8 = cie_ba = cie_2a = cie_tercio;      /* 451DD0 */
         cie_a[0] = cie_a[1] = cie_a[2] = cie_a[3] = 1; cie_on[0] = cie_on[1] = 1; cie_on[2] = cie_on[3] = 0;
-        dbglog(DBG_INFO, "ENTORNO: transicion %.4s -> %.4s en s %.0f (%d cuadros)\n", curso[cur_nodo].zona, curso[cur_sig].zona, (double)yo.s, ent_n);
+        DIAGLOG(DBG_INFO, "ENTORNO: transicion %.4s -> %.4s en s %.0f (%d cuadros)\n", curso[cur_nodo].zona, curso[cur_sig].zona, (double)yo.s, ent_n);
     }
 }
 static void entorno_cambia_etapa(void)
@@ -13540,7 +13540,7 @@ FRIO static void faros_carga(void)
     focos_carga(t, faros_m.blob ? faros_m.blob + t->off : NULL, dir);   /* (antes de soltar los texeles) */
     compacta_modelo(&faros_m);
     faros_ok = 1;
-    dbglog(DBG_INFO, "FAROS: %u tiras, textura %ux%u\n", (unsigned)faros_m.nmallas, (unsigned)t->w, (unsigned)t->h);
+    DIAGLOG(DBG_INFO, "FAROS: %u tiras, textura %ux%u\n", (unsigned)faros_m.nmallas, (unsigned)t->w, (unsigned)t->h);
 }
 static void faros_dibuja(matrix_t *mc, uint32_t ban, int choque)
 {
@@ -13710,7 +13710,7 @@ FRIO static void focos_carga(const tex_t *t, const uint8_t *d, pvr_ptr_t dir)
     cx.depth.comparison = PVR_DEPTHCMP_GEQUAL; cx.txr.uv_clamp = PVR_UVCLAMP_UV;
     pvr_poly_compile(&focos_cab, &cx);
     focos_ok = 1;
-    dbglog(DBG_INFO, "FOCOS: textura %ux%u formato %x, filas negras desde v %.4f, algo en u %.4f..%.4f v %.4f..\n", (unsigned)t->w, (unsigned)t->h,
+    DIAGLOG(DBG_INFO, "FOCOS: textura %ux%u formato %x, filas negras desde v %.4f, algo en u %.4f..%.4f v %.4f..\n", (unsigned)t->w, (unsigned)t->h,
            (unsigned)t->fmt, (double)focos_v, (double)((1.0f - focos_a[0]) * 0.5f), (double)((focos_a[1] + 1.0f) * 0.5f), (double)((1.0f - focos_a[2]) * 0.5f));
 }
 /* la matriz del proyector del cuadro y los planos de su piramide util (4AF630; mc = car+B0) */
@@ -14297,7 +14297,7 @@ FRIO static void etapa_precalienta(void)
     {   uint32_t nt = 0, ntv = 0, mt = 0, mtv = 0;
         for (i = 0; i < etapa.ntex; i++) { nt++; if (etapa.tv[i]) ntv++; }
         for (i = 0; i < NMODTRAF; i++) if (mtraf[i].ntex) { mt++; if (mtraf[i].tv) mtv++; }
-        dbglog(DBG_INFO, "PRECARGA: reparto de %.4s estable en %d cuadros (%u us): prio_d %d prio_p %d alfa %.2f, tope etapa %uK, "
+        DIAGLOG(DBG_INFO, "PRECARGA: reparto de %.4s estable en %d cuadros (%u us): prio_d %d prio_p %d alfa %.2f, tope etapa %uK, "
                "estimado %uK, %u nodos dibujados; etapa %u/%u texturas y trafico %u/%u ya en VRAM\n", curso[cur_nodo].zona,
                n, (unsigned)(timer_us_gettime64() - t0), prio_d, prio_p, (double)prio_alfa, (unsigned)(ta_tope_etapa >> 10), (unsigned)(prio_est >> 10), (unsigned)vivos,
                (unsigned)ntv, (unsigned)nt, (unsigned)mtv, (unsigned)mt);
@@ -16960,7 +16960,7 @@ static void coche_anima_paso(int titulo)
 {
     float dt = 1.0f / 60, vmf, x; int k, kmh, smp, sum;
     {   uint32_t b = titulo ? 0 : noche_ban();                  /* 4A25F0 */
-        if (b != coche_ban) dbglog(DBG_INFO, "LUCES: car+4 %x (noche y tunel de 4A25F0)\n", (unsigned)b);
+        if (b != coche_ban) DIAGLOG(DBG_INFO, "LUCES: car+4 %x (noche y tunel de 4A25F0)\n", (unsigned)b);
         coche_ban = b; }
     traf_anima_paso(dt);
     if (!ani.ok) return;
@@ -17783,7 +17783,7 @@ FRIO static void camion_carga(uint8_t *buf, uint32_t cap)
     /* lo reservado del TA para lo que no es la etapa: tres coches de trafico del mayor (ahora un camion, LOD 0) */
     ta_min_otros_teo += 3 * (ct - ta_traf_teo); ta_traf_teo = ct;
     ram_kb(&u1, &l1);
-    dbglog(DBG_INFO, "CAMION: modelos 39 40 41 43 cargados: RAM %uK (libre %uK -> %uK), VRAM %uK (libre %uK -> %uK)\n", u1 - u0, l0, l1,
+    DIAGLOG(DBG_INFO, "CAMION: modelos 39 40 41 43 cargados: RAM %uK (libre %uK -> %uK), VRAM %uK (libre %uK -> %uK)\n", u1 - u0, l0, l1,
            (unsigned)((v0 - pvr_mem_available()) >> 10), (unsigned)(v0 >> 10), (unsigned)(pvr_mem_available() >> 10));
 }
 FRIO static void camion_suelta_ram(void)
@@ -18350,7 +18350,7 @@ static void etapa_acaba(int nivel)
     if (nivel < 0 || nivel >= 15) return;
     for (k = 0; k < nivel; k++) ms -= et_ms[k];
     et_ms[nivel] = ms; et_ok[nivel] = 1;
-    dbglog(DBG_INFO, "ETAPA: nivel %d superado en %d ms\n", nivel, ms);
+    DIAGLOG(DBG_INFO, "ETAPA: nivel %d superado en %d ms\n", nivel, ms);
 }
 static void etapa_entra(int nodo) { if (nodo >= 0 && nodo < ncurso && curso[nodo].nivel < 15) et_nodo[curso[nodo].nivel] = nodo; }
 /* Rev 2.9.4: la Contrarreloj de una etapa (0x19e918: variante 7 y 0x21cb28 = 48B350, codigo [0x373e54] < 0x3C) no
@@ -18703,7 +18703,7 @@ static void gh_dibuja(int lista)
     }
     vtx_env += 3 * nt; gh_tri += nt;
     if (++gh_cuad >= 300) {                                     /* (la medida del informe: triangulos por cuadro) */
-        dbglog(DBG_INFO, "FANTASMA: %u cuadros dibujado, %u triangulos (%u vertices) por cuadro de media, GHO1 %u\n", (unsigned)gh_cuad,
+        DIAGLOG(DBG_INFO, "FANTASMA: %u cuadros dibujado, %u triangulos (%u vertices) por cuadro de media, GHO1 %u\n", (unsigned)gh_cuad,
                (unsigned)(gh_tri / gh_cuad), (unsigned)(3 * gh_tri / gh_cuad), (unsigned)gh_gn);
         gh_cuad = 0; gh_tri = 0;
     }
@@ -18790,7 +18790,7 @@ FRIO static int band_carga(void)
     for (k = 0; k < rc_band.npz; k++) { band_m0[k] = (uint16_t)n; n += robot_b_pieza(k)->n; }
     if (n > BAND_MT) { band_suelta(); return -7; }
     rc_band.ok = 1;
-    dbglog(DBG_INFO, "BAND: %u KB en el hueco de la union (%u KB), %u vertices, %u texturas, %d piezas, %u matrices\n",
+    DIAGLOG(DBG_INFO, "BAND: %u KB en el hueco de la union (%u KB), %u vertices, %u texturas, %d piezas, %u matrices\n",
            (unsigned)((mt + band.tam) >> 10), (unsigned)(cap_union >> 10), (unsigned)band.nvert, (unsigned)band.ntex, rc_band.npz, (unsigned)n);
     return 0;
 }
@@ -19056,7 +19056,7 @@ int or_programa_lanza(void)
     if ((r = gd_carga_en("OUTRUNNERS.BIN", img, OUTRUNNERS_MAX, &tam))) {
         sprintf(s, "OUTRUNNERS.BIN: error %d", r); aviso(s); thd_sleep(3000); return r;
     }
-    dbglog(DBG_INFO, "OUTRUNNERS: %u bytes en %p, salto\n", (unsigned)tam, img);
+    DIAGLOG(DBG_INFO, "OUTRUNNERS: %u bytes en %p, salto\n", (unsigned)tam, img);
     arch_exec(img, tam);
 }
 
@@ -19238,7 +19238,7 @@ int main(int argc, char **argv)
             if ((c = modelo_teo(&mtraf[i], traf_con_lod[i] ? 0 : -1, 0)) > ct) { ct = c; cv = modelo_vtx(&mtraf[i], traf_con_lod[i] ? 0 : -1); }
         }
         ta_min_otros_teo = coche_teo_carrera(&coche, 1) + 3 * ct + (chr_ok == 1 ? modelo_teo(&chr, -1, 0) : 0); ta_traf_teo = ct;
-        dbglog(DBG_INFO, "TA: bufer %uK, coche %u vertices, trafico hasta %u (LOD 0), minimo reservado %uK\n", TA_VB_BYTES >> 10,
+        DIAGLOG(DBG_INFO, "TA: bufer %uK, coche %u vertices, trafico hasta %u (LOD 0), minimo reservado %uK\n", TA_VB_BYTES >> 10,
                (unsigned)modelo_vtx(&coche, -1), (unsigned)cv, (unsigned)((ta_min_otros_teo * ta_f >> 8) >> 10));
     }
     /* El menu del original necesita 64 KB de VRAM y el taxi nuevo ocupa 22 KB mas que el F40.  Se suelta el coche
@@ -19328,7 +19328,7 @@ int main(int argc, char **argv)
                 if (!tf_on) salto_ta = SALTO_GEOM ? salto_ta_de(salto_q) : 256;       /* (con TOPE_FIJO, en escalones: tope_fijo_paso) */
                 if ((int)salto_q != sv_ent) {
                     sv_ent = (int)salto_q;
-                    dbglog(DBG_INFO, "SALTO: nivel %.2f (lejano %d m, TA %u/256, trabajo %.1f ms, %.4s)\n", (double)salto_q, (int)salto_lejos(salto_q),
+                    DIAGLOG(DBG_INFO, "SALTO: nivel %.2f (lejano %d m, TA %u/256, trabajo %.1f ms, %.4s)\n", (double)salto_q, (int)salto_lejos(salto_q),
                            (unsigned)salto_ta, (double)salto_trab, cur_nodo >= 0 ? curso[cur_nodo].zona : "----");
                 }
             } else if (estado == TITULO) { salto_q = 0; salto_trab = SALTO_PRESUP - SALTO_W_BAJA; salto_ta = 256; sv_tarde = pres_tarde; sv_veto = 0; sv_ent = 0; }
@@ -19669,7 +19669,7 @@ int main(int argc, char **argv)
                 pcarga_avance(0.45f);
                 ram_mapa("menu");
                 {   int b = menu_tablas(0);                     /* MENU.DAT: en la carrera solo las piezas de la pausa */
-                    if (b) dbglog(DBG_INFO, "MENU: %dK de piezas sueltas para la carrera\n", b >> 10); }
+                    if (b) DIAGLOG(DBG_INFO, "MENU: %dK de piezas sueltas para la carrera\n", b >> 10); }
 #ifdef PRUEBA_FICHA
                 {   int f = coche_ficha >= 0 ? coche_ficha : PRUEBA_FICHA;   /* prueba: el de PRUEBA_FICHA, no el 9 */
 #else
@@ -19718,7 +19718,7 @@ int main(int argc, char **argv)
                     int k_;
                     rc_bases(); rc_jug_actualiza(0); rival_abre = rc_abre; rival_cierra = rc_cierra; rival_salida(&rc_j);
                     for (k_ = 0; k_ < ncurso && k_ < RIVAL_NODOS; k_++)
-                        dbglog(DBG_INFO, "RIVAL: etapa %d %.4s base %d largo %d + %d\n", k_, curso[k_].zona, rc_base[k_],
+                        DIAGLOG(DBG_INFO, "RIVAL: etapa %d %.4s base %d largo %d + %d\n", k_, curso[k_].zona, rc_base[k_],
                                rival_mis()->largo_tramo[k_], rival_mis()->largo_union[k_]);
                     dbglog(DBG_INFO, "RIVAL: mision %d-%d tipo %d, %d coches de carreras, curso de %d posiciones\n", rival_mis()->clave,
                            rival_mis()->sub, rival_mis()->tipo, rival_n(), rival_mis()->largo);
@@ -20163,7 +20163,7 @@ int main(int argc, char **argv)
                         int amp = tim_zona(cur_nodo, curso[cur_nodo].nivel);
                         etapa_acaba(curso[cur_nodo].nivel - 1); etapa_entra(cur_nodo);   /* 44FF20: stage clear */
                         pt_bonus_etapa(); tim_cuadros += amp; tiempo = tim_cuadros / TIM_HZ; t_ext = 0;
-                        dbglog(DBG_INFO, "TIEMPO: punto de control +%d cuadros (dificultad %d, etapa %d)\n", amp, TIM_DIF, cur_nodo);
+                        DIAGLOG(DBG_INFO, "TIEMPO: punto de control +%d cuadros (dificultad %d, etapa %d)\n", amp, TIM_DIF, cur_nodo);
                         if (voz_ok) voces_checkpoint();         /* EXTEND TIME: efecto 0x4d y voz 0x16c */
                         if (variante == 2) { infarto_etapa(cur_nodo, curso[cur_nodo].nivel); ha_meta_carga(); }   /* stage clear */
                         if (variante == 5) { camp_fin_etapa(); camp_etapa(camp_tipo_nodo(cur_nodo)); }   /* 0x1cec50, 0x22ac00 */

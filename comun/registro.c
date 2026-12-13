@@ -11,6 +11,7 @@
    de llamar a registro_paso (un error que para la carrera; registro_guarda), se vacia esperando: no se pierde nada. */
 #include <kos.h>
 #include <string.h>
+#include <stdarg.h>
 #include "registro.h"
 
 #define SCFTDR2 (*(volatile uint8_t *)0xffe8000C)
@@ -62,6 +63,13 @@ static dbgio_handler_t manejador = { .name = "scif_dif", .detected = detectado, 
 void registro_guarda(void)
 {
     if (diferido && an_l != an_e && timer_ms_gettime64() - t_paso > 300) vacia();
+}
+/* el dbglog de KallistiOS, en una funcion (registro.h): el mismo filtro de nivel y el mismo printf */
+__attribute__((optimize("Os"))) void reg_dbglog(int lvl, const char *fmt, ...)
+{
+    va_list ap;
+    if (lvl > DBGLOG_LEVEL_SUPPORT || lvl > dbglog_level) return;
+    va_start(ap, fmt); vprintf(fmt, ap); va_end(ap);
 }
 void registro_inicia(void)
 {
