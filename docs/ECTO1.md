@@ -620,3 +620,123 @@ Consola real (el coste del `vprintf` de `reg_dbglog` es el mismo que el del `pri
 el corrugado de las mangueras de cerca (en las capturas solo se ve el azul); el Salón; la caza en la vista interior;
 INFARTO, COAST 2 COAST y OUTRUN2SP con el binario de entrega (sus líneas de sucesos ya no salen en él: solo con
 `-DREG_DIAG`); el reflejo de la rejilla de las aletas con el sol bajo.
+
+## Rev 2.15.36: antiniebla, frente del capó, nada flotante, vista de capó y la puerta de atrás (solo Flycast)
+
+Rama ecto4 desde d9d28af (2.15.35). Peticiones del usuario: «Pon los antiniebla amarillos y mejora el frente del capó,
+en el techo debes unir la sirena con el techo, no pueden existir elementos flotantes»; «Vamos a eliminar la visión
+interior en el ecto 1, que solo se vea el capó»; y, sobre la caza, que la puerta que se abre es la de atrás («corredera»)
+y por ella sale el asiento con la copiloto que dispara el rayo.
+
+### 1. La caza abre la puerta de atrás derecha
+
+- La pieza 2 de ANI1 es ahora la puerta central del kit del lado derecho (`conv_ecto1.PUERTA`: middoorleft reflejada,
+  middoorred, middoortrim y el cristal de midwindowtrim, `LAMINA_PUERTA`), entre la delantera del emblema y el paso de
+  rueda trasero. La bisagra (`bisagra(carpeta)`) está en su canto de DETRÁS, por fuera, a media altura (medida en el kit).
+  La puerta delantera derecha queda fija en la carrocería; el emblema derecho ya no viaja con ninguna puerta.
+- Código (solo con KIT_ECTO, `demo/main.c`): `ECTO_PUERTA_GIRO` = -1,40 rad (antes +1,05 la delantera): el canto de
+  delante sale hacia fuera y la puerta queda abierta hacia atrás, separada del costado, como en la maqueta.
+  `ECTO_COPILOTO_DZ` = 0,87 m: la copiloto va en la zona de atrás, junto a esa puerta (el conductor sigue delante), su
+  asiento con el rail y el lanzador (pieza 3) tiene el pivote 0,87 m más atrás (`conv_ecto1.COPILOTO_DZ`, el mismo valor)
+  y el rayo nace de la punta del lanzador en su nuevo sitio. La secuencia (comun/ecto.c, fases 1-5), el alcance de 480 m,
+  la guía del acelerón y la física no cambian. .text 0xc74e4 -> 0xc7504 (+32 B; .init sigue en 0x8c0d8000).
+- El rail del asiento baja hasta el suelo de la zona de carga y el pie del lanzador hasta el cojín (antes 16 cm en el
+  aire); el cañón, metido 2 cm en el lanzador. Con la puerta abierta, por el hueco se ve el casco interior oscuro.
+- La copiloto es el personaje del juego (robot de rc_chr): su ropa no se puede teñir desde el coche; se queda como está.
+  No se ha dibujado ningún logotipo.
+
+### 2. Nada flotante: `tools/ecto1_flotantes.py` y la prueba
+
+- Sobre el ORD7 generado: triángulos con área (sin las uniones de tiras), sin lo aditivo, sin ruedas ni bujes (piezas
+  4-11), sin la pieza 13 y sin los parches de huecos (grupos de hasta 8 triángulos casi negros); la puerta en su sitio.
+  Trozos conexos por vértices; dos trozos se unen si su distancia mínima (muestras cada 4 mm contra los triángulos del
+  otro) es de 1 cm o menos (el normal, a la escala del menú: 0,76 cm). Lo que no queda en el grupo mayor flota.
+  `--abierta`: la caza en su punto más abierto (puerta girada ECTO_PUERTA_GIRO, asiento fuera 0,70 m).
+- Prueba `test_flotantes` (con ECTO1_DAT: normal, ligero y ligero con la caza abierta) y `test_flotantes_sintetico` (sin
+  datos).
+- Lo que medía en datos_mod21 (ligero, escala 1; 12 grupos): la sirena del premio 36,1 cm por encima de todo y 5,5 cm por
+  encima de la baliza blanca; la baliza blanca (tub1a) 12,4 cm sobre la cubierta de lamas reducida; el depósito amarillo
+  5,1 cm (al lado de la baca, no encima); los cuatro focos azules de los extremos de las barras, 2,5-3,9 cm fuera de su
+  base; una caja de la zona de carga, 3,3 cm sobre el suelo; el tubo verde 1,6 cm; las dos lentes de los faros de dentro,
+  1,3 cm; un triángulo de los bajos 1,1 cm. En el normal, además, los emblemas de las puertas (1,4 cm a escala de menú:
+  hasta 4 cm reales de la chapa reducida). Ahora: 0, 0 y 0 (también con la caza abierta).
+- Arreglos (`ecto1_extras`): la sirena va encima de la baliza, en su eje y metida 1 cm en su tapa (`sirena(..., sobre)`);
+  la baliza tiene un zócalo de aluminio casi de su ancho hasta lo de debajo (`suelo_bajo`: rayo vertical contra el modelo
+  en construcción; un mástil fino cerraba ventanas de fondo que la prueba de huecos tapaba con parches negros); el
+  depósito, una cuna maciza hasta el techo (`soportes`); las bases de las barras siguen 11 cm por fuera, bajo los focos
+  (`BASE_FOCO`); las cajas de carga, hasta el suelo; el tubo verde apoyado (`ASIENTA`); las lentes de los faros un 8 %
+  mayores y 6 mm al fondo; los emblemas de las puertas, rejilla de 3 x 3 pegada a la chapa reducida (`chapa_x`) con el
+  margen justo para que la chapa no los tape; y `ecto1_flotantes.pega` lleva hasta el resto los trozos de hasta 6
+  triángulos que la reducción deja sueltos a menos de 4 cm.
+
+### 3. Antiniebla ámbar
+
+Cuatro, como en la maqueta: en los dos huecos redondos de cada extremo del paragolpes de debajo (frontgrill3, cromado:
+centros medidos en el kit, x 0,624 y 0,900, y 0,34 m), una lente ámbar plana 4 mm por delante de su cara (metida en el
+hueco no se veía), con su brillo de noche difuminado dentro de la lente (`_forma`, G_FARO, solo en el de carrera) y, en
+el normal, su aro cromado. La bandeja negra de debajo del paragolpes de delante baja de 0,37 a 0,28 m: tapaba la mitad de
+arriba de las lentes desde cualquier vista alta.
+
+### 4. Frente del capó: la causa de las esquirlas
+
+- Capó: la cara de arriba ya era una rejilla sobre el STL exacto, pero de la pieza reducida solo se quitaban los
+  triángulos que miran arriba. Quedaban las PAREDES de los relieves del kit (los nervios del capó, x ±0,19, ±0,33 y
+  ±0,37, z -2,48...-2,08: triángulos de 7-38 cm con la normal de lado) asomando por encima y por debajo de la rejilla, y el
+  labio en dos triángulos grandes con la normal hacia abajo (y -0,44), separado 3 cm de la fila de delante de la rejilla
+  (la rendija la tapaban parches negros). Ahora el labio va en la misma rejilla (`ecto1_capo.labio`: rectas horizontales
+  contra las caras de delante del kit, 2-3 filas hasta su canto de abajo), con la fila de delante común, normales por las
+  tangentes (`normales_superficie`), y de la pieza reducida se quita todo lo que cae bajo la rejilla y su labio
+  (`quita_cubiertos`), mire a donde mire.
+- Ceja de los faros: la rejilla de la aleta, si empezaba en el frente, cruzaba con su columna de dentro el escalón de
+  7 cm de junto al capó (el canal entre capó y aleta) en una sola celda: una cuesta con la normal de lado, oscura. Ahora
+  la rejilla acaba donde la cara de arriba baja más de 4,5 cm respecto a su centro (`salto`), empieza en el frente y lleva
+  el frente de la ceja en la misma rejilla (2 filas); el canal se queda de la pieza reducida.
+
+### 5. Vista 1: cámara de capó
+
+En el Ecto-1 la vista 1 ya no es el habitáculo: el ojo (PARAM.DAT, modelo 3; `ecto1_cabina.OJO`) está en (0, 1,20,
+-1,25), en el centro y por delante de la luna, mirando al frente; el capó ocupa más o menos el cuarto de abajo. La pieza
+13 lleva solo el capó y las aletas (`capo_vista`: rejilla de 9 x 7 sobre las caras de arriba del kit, color liso con la
+luz por la normal y el borde de delante suavizado); fuera la cabina, el volante móvil (pieza 1) y KIT_VOLANTE. Sin
+código: la demo ya dibujaba en la vista 1 solo las piezas 13 y 3. Los demás coches no cambian (el taxi en la vista 1, el
+mismo cuadro antes y después). El interior que se ve por los cristales desde fuera (pieza 0) sigue.
+
+### Presupuestos
+
+Pagado con lo que no se ve: la cabina de la vista 1 (188 vértices), ruedas del normal de 14 a 12 lados, forros del paso
+de rueda del ligero de 8 a 6, casco interior cada 0,62 / 0,95 m, 6 de las 10 cajas de carga en el normal, halos de los
+focos del ligero en 2 planos, pintura de 745/515 a 735/500 triángulos.
+
+| Modelo | Vértices | Mallas | Texturas (B) | Huecos | Flotantes |
+|---|---|---|---|---|---|
+| COCHE11.DAT (normal) | 10216 / 10500 | 1095 / 1100 | 81920 | 0 de 32 | 0 |
+| COCHE11L.DAT (ligero) | 7856 / 8000 | 995 / 1000 | 81920 | 0 de 32 | 0 (y 0 con la caza abierta) |
+
+### Datos
+
+datos_mod22 (991 entradas: datos_mod21 salvo COCHE11.DAT, COCHE11L.DAT y PARAM.DAT; receta en datos_mod22.md5.txt):
+COCHE11.DAT b0f6069d635b686f9cfb9071273a12fc (417728 B), COCHE11L.DAT 4a056c602e5329ea5ae7f9ba41d6b60d (351008 B),
+PARAM.DAT 356da481c57ecc93d44bc2c38ac47fd6, regenerados dos veces con los mismos md5.
+
+### Comprobado (solo Flycast)
+
+- Binario de entrega (HEAD de ecto4), menú real (licencia nueva, ENTIRETY, OUTRUN, Ecto-1, ficha 11), datos_mod22, X cada
+  0,7 s y volante a fondo tras cada acelerón (`acel.sh`), 100 s: "VOZ: VOCES.DAT, 35 muestras", 470K libres al arrancar,
+  476K en el menú, mínimo en carrera 736K, 0 "Out of memory"; 7 cazas enteras ("cazado" y "puerta cerrada, acelerón").
+- Vista 1 con un binario de prueba (PRUEBA_VISTA=1, PRUEBA_VISTA_FIJA, PRUEBA_ECTO=5): solo el capó, sin restos del
+  interior; 3 cazas enteras con el rayo a la vista. Taxi en la vista 1 (PRUEBA_FICHA=7): el mismo cuadro antes y después.
+- La caza desde fuera (PRUEBA_FRENTE=5, PRUEBA_ECTO=5, cámara delante a la derecha): se abre la puerta de atrás hacia
+  atrás, sale el asiento con la copiloto y el lanzador, rayo, vuelve a entrar y se cierra; la delantera, cerrada.
+- Capturas antes y después en `scratchpad/ecto/cap6/` (hoja `scratchpad/ecto/hoja6.png`, con las referencias arriba):
+  ELEGIR COCHE de frente y de 3/4, antiniebla, techo de lado, de cerca y de 3/4 trasero, PRUEBA_FRENTE, persecución de
+  día, vista 1 de día y en la caza, la caza desde fuera (asiento fuera y rayo) y el taxi en la vista 1.
+- Pruebas del anfitrión: `python3 -I -m pytest -q tools/pruebas` 88 pasan (10 saltadas sin datos); con ECTO1_DAT en
+  datos_mod22, las 20 de test_ecto1 pasan (presupuestos, huecos 0, vista de capó, flotantes 0 cerrado y abierto).
+
+### No verificado
+
+Consola real; la caza desde la cámara de persecución de cerca por el lado derecho en el menú (no hay prueba que la
+enseñe); el antiniebla encendido de noche (solo de día y en el menú); el Salón; el aspecto de la copiloto sentada en la
+zona de atrás vista por las ventanillas de cerca; el reflejo del capó de la vista 1 con el sol bajo (va en color liso,
+no con el mapa de entorno). Siguen sin tocar del frente: el canal entre capó y aleta y los cantos de los lados salen de
+la pieza reducida.
