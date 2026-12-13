@@ -4196,6 +4196,15 @@ static int fisica_modelo(int m)
     or2_carga_curvas(&fpar, param_dat + 200 * 19, param_dat + 200 * 19 + 162);
     if (par_manual) or2_carga_par_manual(&fpar, par_manual);   /* torque_table 1 (event+0x13 = 1) */
     fpar.modelo = m;                                            /* car+0x11: >= 15 los preparados */
+    if (m == 28) {   /* (Rev 2.15.38) el Firebird preparado (ficha 27 = 12 + 15): el manejo del disco del 2026-12-08, que no
+                        estaba en el repositorio (docs/RETROCARS.md, "Voces de KITT (Rev 2.15.38)") */
+        int k_;
+        for (k_ = 0; k_ < 2; k_++) {
+            fpar.mu_max[k_] *= 1.1f; fpar.mu_min[k_] *= 1.1f; fpar.rigidez[k_] *= 1.06f; fpar.curva_der[k_] = 12.0f;
+        }
+        fpar.arrastre_lat = 1.0f; fpar.ass_fuera = fpar.ass_dentro = 0.6f; fpar.ass_borde = 1.0f;
+        dbglog(DBG_INFO, "FIREBIRD OR: manejo 9/10 (grip +10%%, rigidez +6%%, curva 12, asistencia 0.6)\n");
+    }
     if (ACEL != 1.0f) fpar.par_mult *= ACEL;                    /* opcional (ACEL): no es del original */
     fis_ok = 1; return 0;
 }
@@ -4203,6 +4212,7 @@ static int fisica_modelo(int m)
    PARAM.DAT; los 400 km/h son los del velocimetro, asi que se pasan a m/s del mundo con el factor
    hud de la tabla (400 / (hud * 3.6)). */
 static int turbo_taxi_es(void);                                 /* (mas abajo, detras de kit: el taxi o un coche con KIT_TURBO) */
+static int es_kitt(void);                                       /* (Rev 2.15.38, detras de kit) el Firebird: las voces de KITT */
 FRIO static void turbo_taxi_prepara(void)                      /* (una vez por carrera: -Os) */
 {
     float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f;
@@ -6692,7 +6702,10 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
             if (!turbo_auto_armado) turbo_taxi_corta(&turbo_taxi);   /* la prueba no deja que el piloto lo encienda solo */
             else
 #endif
+            {   const int ac0_ = turbo_taxi.activo;
             turbo_taxi_paso(&turbo_taxi, gas, te_ == 2 ? 0.0f : freno, fis.velocidad, dt);
+            if (!ac0_ && turbo_taxi.activo && voz_ok && es_kitt()) voces_kitt_aceleron();   /* (Rev 2.15.38) KITT al encenderse */
+            }
             if (fis.t_choque > 0.0f || fis.grua > 0) turbo_taxi_corta(&turbo_taxi);   /* un golpe lo corta */
             e.turbo_acel = turbo_taxi.activo ? turbo_taxi.acel : 0.0f;
             e.turbo_tope = turbo_taxi.activo ? turbo_taxi.tope : 0.0f;
@@ -14459,6 +14472,9 @@ static int turbo_taxi_es(void)
     if (kit.ok && (kit.ban & KIT_ECTO)) return 2;
     return (coche_ficha == TURBO_TAXI_FICHA && modelo_jug == TURBO_TAXI_MODELO) || (kit.ok && (kit.ban & KIT_TURBO));
 }
+/* (Rev 2.15.38) el Firebird: turbo boost sin el vuelo largo del DeLorean ni la caza del Ecto-1. Con el hablan las voces
+   de KITT (KITT.DAT, comun/voces.c) */
+static int es_kitt(void) { return kit.ok && (kit.ban & KIT_SALTO) && !(kit.ban & (KIT_DELOREAN | KIT_ECTO)); }
 /* ---- la caza del Ecto-1 (KIT_ECTO; la ley, en comun/ecto.c) ----
    Un paso de carrera: con el claxon recien pulsado elige el coche de trafico mas cercano por delante (ni coches de
    carreras, ni de mision, ni los que ya se cierran o estan golpeados); mientras dura, el objetivo parpadea como los
@@ -14890,7 +14906,8 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
         if (turbo_taxi.activo) dbglog(DBG_INFO, "BOOST: el aceleron (estado %d, %.2f s) deja de empujar al despegar\n", turbo_taxi.estado, (double)turbo_taxi.t);
         turbo_taxi_suelta(&turbo_taxi);
     }
-    if (sfx_ok && dls.ok < 1) sfx_menu(SFX_ACEPTA);
+    if (voz_ok && es_kitt() && voces_kitt_hay()) voces_kitt_turbo();   /* (Rev 2.15.38) el Firebird: KITT en lugar del aviso */
+    else if (sfx_ok && dls.ok < 1) sfx_menu(SFX_ACEPTA);
 #ifdef PRUEBA_BOOST
     if (bst.crucero_max > 0.0f) dbglog(DBG_INFO, "BOOST: crucero %s\n", bst.crucero > 0.0f ? "si" : "no");
 #endif
@@ -14900,7 +14917,7 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
 /* un paso de logica de la carrera, antes de coche_paso. pulsa: el boton del salto recien pulsado */
 static void boost_paso(int pulsa)
 {
-    int lleno;
+    int lleno, k_;
     if (!bst.on || !fis_ok) return;
     if (bst.v.fase) return;                                     /* en el aire: ni carga ni disparo */
 #ifdef PRUEBA_BOOST
@@ -14914,12 +14931,14 @@ static void boost_paso(int pulsa)
     if (bst.hover)                                              /* (DeLorean) y con el rebufo del HUD (el de 7D30A4) */
         bst.carga = boost_carga_rebufo(bst.carga, fis.rebufo > 0.180000007f && (int)(fabsf(fis.beta) * 10430.3779f) < 0x5dc, fis.velocidad_hud, 1.0f / 60);
     if (bst.carga < 1.0f) { bst.t_lleno = 0; bst.puede = 0; return; }
-    if (!lleno && sfx_ok) sfx_menu(SFX_CURSOR);                 /* el aviso de la barra llena */
+    k_ = voz_ok && es_kitt() && voces_kitt_hay();             /* (Rev 2.15.38) el Firebird con KITT: sin los pitidos del menu */
+    if (!lleno && sfx_ok && !k_) sfx_menu(SFX_CURSOR);          /* el aviso de la barra llena */
     if (!(bst.t_lleno++ & 1) || pulsa) { bst.motivo = boost_motivo(); bst.puede = !bst.motivo; }   /* (cada dos pasos) */
     if (!pulsa) return;
     if (bst.puede) boost_dispara();
     else {
-        if (sfx_ok) sfx_menu(SFX_BLOQUEADO);
+        if (k_) voces_kitt_claxon();                            /* (Rev 2.15.38) aqui no salta: habla KITT */
+        else if (sfx_ok) sfx_menu(SFX_BLOQUEADO);
         dbglog(DBG_INFO, "BOOST: aqui no (%d) etapa %.1f\n", bst.motivo, (double)(yo.s - s_etapa + bst.ofs));
     }
 }
@@ -19486,8 +19505,10 @@ int main(int argc, char **argv)
         {   /* la bocina: suena mientras X en la carrera (no en pausa ni con el piloto); en el modo OutRun la acompanante
                contesta (489A90 del PC: [82F23C] -> voz 0x163) al pulsarla */
             static int ant_x; int on = bocina_x && !pausa && !auto_ && (estado == CUENTA || estado == CARRERA);
-            sfx_bocina(on);
-            if (on && !ant_x && voz_ok && estado == CARRERA && variante == 1) voces_bocina();
+            /* (Rev 2.15.38) con el Firebird y sus voces, en lugar de la bocina una frase de KITT (en todos los modos) */
+            int k_ = voz_ok && es_kitt() && voces_kitt_hay();
+            sfx_bocina(on && !k_);
+            if (on && !ant_x && voz_ok && estado == CARRERA) { if (k_) voces_kitt_claxon(); else if (variante == 1) voces_bocina(); }
             ant_x = on;
         }
 
@@ -19681,6 +19702,7 @@ int main(int argc, char **argv)
                    prestado (el AICA guarda uno de los dos juegos) */
                 if (sfx_ok && !voz_ok && union_prestable())            /* (Rev 2.9.9.b) no cupo al arrancar */
                     voz_ok = !voces_inicia_en(hueco_union, cap_union - union_fsp);
+                sfx_kitt_suelta();                              /* (Rev 2.15.38) KITT.DAT fuera del AICA hasta saber el coche */
                 if (voz_ok && union_prestable())
                     sfx_voces_juego(variante == 2 ? (infarto_preset(preset_curso), infarto_voces()) : variante == 5 ? "VOCESH.DAT" : variante == 6 ? "VOCESC.DAT" : "VOCES.DAT", hueco_union, cap_union - union_fsp);   /* (sin el final del frontal; C2C 4: el campeonato con VOCESH.DAT tal cual) */
                 if (variante == 2) { infarto_preset(preset_curso); if (infarto_inicia()) { dbglog(DBG_ERROR, "MODO: sin INFARTO.DAT\n"); variante = 1; } }
@@ -19721,6 +19743,7 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
+                if (sfx_ok && es_kitt()) sfx_kitt_carga();         /* (Rev 2.15.38) las voces de KITT, solo con el Firebird */
                 if (chr_ok == 1) robot_carga(chr_par / 100, chr_par % 100);   /* (Ecto-1) la pareja se cargo antes que el coche: se relee si cambia el traje */
                 if (hud_ok) hud_pon_modelo(modelo_jug);         /* y su tacometro */
                 if (union_prestable()) vram_ordena(hueco_union, cap_union - union_fsp);   /* la pareja y el coche, abajo */

@@ -22,6 +22,12 @@ void voces_checkpoint(void);        /* EXTEND TIME: efecto, voz y comentario de 
 void voces_paso(const voces_coche_t *c);   /* un paso de logica de la carrera (60 por segundo) */
 void voces_tiempo(int cuadros);     /* un paso de logica: aviso de poco tiempo (cuadros que quedan) */
 void voces_bocina(void);            /* Rev 2.9.3: la bocina (X) en el modo OutRun: voz 0x163 */
+/* Rev 2.15.38: KITT (el Firebird; KITT.DAT): frase del claxon (al azar, sin repetir), del turbo boost y del aceleron;
+   voces_kitt_hay: 1 si estan sus voces */
+void voces_kitt_claxon(void);
+void voces_kitt_turbo(void);
+void voces_kitt_aceleron(void);
+int  voces_kitt_hay(void);
 void voces_meta(void);              /* GOAL */
 void voces_tiempo_fuera(void);      /* TIME OVER */
 void voces_para(void);

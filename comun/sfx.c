@@ -305,6 +305,10 @@ __attribute__((optimize("Os"))) int sfx_inicia(void)
     return 0;
 }
 
+/* Rev 2.15.38 (voces de KITT, como el disco de 2026-12-08): mientras habla KITT el motor y el derrape bajan a 0,35 */
+static float duck = 1.0f;
+void sfx_motor_duck(int on) { duck = on ? 0.35f : 1.0f; }
+
 void sfx_motor(float rpm, float acelerador, int marcha)
 {
     float x, a, b, c, va, vb;
@@ -332,8 +336,8 @@ void sfx_motor(float rpm, float acelerador, int marcha)
     vb = b * powf(1.0f - c, 0.25f) * D_ORIG * 51.5f;
     if (va > 127.0f) va = 127.0f;
     if (vb > 127.0f) vb = 127.0f;
-    pon_grupo(G_MOTOR_ACEL, x, va * (1.0f / CANAL_MAX));
-    pon_grupo(G_MOTOR_SUELTA, x, vb * (1.0f / CANAL_MAX));
+    pon_grupo(G_MOTOR_ACEL, x, va * duck * (1.0f / CANAL_MAX));
+    pon_grupo(G_MOTOR_SUELTA, x, vb * duck * (1.0f / CANAL_MAX));
 }
 
 /* (sonido2) el derrape ya no se enciende ni se apaga de golpe: antes, con intensidad <= 0,01 calla_grupo paraba los
@@ -356,7 +360,7 @@ void sfx_derrape(float intensidad)
     { static int ant; int on = der_g > 0.0f; if (on != ant) dbglog(DBG_INFO, "DIAGSND %u ms derrape %s\n", (unsigned)(timer_us_gettime64() / 1000), on ? "si" : "no"); ant = on; }
 #endif
     if (der_g <= 0.0f) { calla_grupo(G_DERRAPE); return; }
-    pon_grupo(G_DERRAPE, der_x, der_g * sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * (1.0f / CANAL_MAX));
+    pon_grupo(G_DERRAPE, der_x, der_g * sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * duck * (1.0f / CANAL_MAX));
 }
 
 void sfx_golpe(float fuerza)
@@ -483,6 +487,9 @@ const char *sfx_voces_idioma(void) { return voz_idioma; }
 /* (C2C, campeonatos) las voces de los bancos de las peticiones de la etapa (comun/vozmis.c, VOCESM.DAT): se buscan
    antes que las de VOCESH.DAT con 10 bits de id (UFO.pak: 0x23f) */
 static const voz_dat_t *voz_x; static volatile int n_voz_x; static uint32_t voz_x_spu; static int voz_x_suena;
+/* (Rev 2.15.38) las voces de KITT (KITT.DAT, tools/kitt_voces.py): su propio bloque del AICA, solo con el Firebird */
+#define KITT_MAX 24
+static voz_dat_t kitt[KITT_MAX]; static int n_kitt; static uint32_t kitt_spu;
 void sfx_voz_extra(const void *filas, int n, uint32_t base)
 {
     if (voz_x_suena && n_voz_x) sfx_voz_calla();               /* (su memoria del AICA se va a reescribir) */
@@ -507,6 +514,7 @@ static void toca_voz(int id, int canal)
 {
     int i, vol;
     muestra_dat_t m;
+    const voz_dat_t *r; uint32_t base;
     if (canal < 0 && canal != CANAL_SE) return;
     for (i = 0; i < n_voz_x && voz_x[i].id != (id & 0x3ff); i++) ;
     if (i < n_voz_x) {
@@ -522,6 +530,8 @@ static void toca_voz(int id, int canal)
         manda(canal, AICA_CH_CMD_START, &m, voz_x_spu + voz_x[i].desp, voz_x[i].frec, vol, 128);
         return;
     }
+    for (i = 0; i < n_kitt && kitt[i].id != (id & 0x1ff); i++) ;   /* (Rev 2.15.38) las de KITT.DAT, en su bloque */
+    if (i < n_kitt) { r = &kitt[i]; base = kitt_spu; goto toca; }
     i = n_voz;
     if (voz_vhg) {                                              /* (VHG1) la del banco de la etapa, si no la de siempre */
         uint64_t b = voz_grupo >= 0 && voz_grupo < 64 ? (uint64_t)1 << voz_grupo : 0;
@@ -533,21 +543,72 @@ static void toca_voz(int id, int canal)
     }
     if (i >= n_voz) for (i = 0; i < n_voz && voz[i].id != (id & 0x1ff); i++) ;
     if (i >= n_voz) return;
-    vol = (int)(vol_se(voz[i].vol) * vol_general + 0.5f);   /* como los efectos SE (vol_se) */
+    r = &voz[i]; base = voz_spu;
+toca:
+    vol = (int)(vol_se(r->vol) * vol_general + 0.5f);       /* como los efectos SE (vol_se) */
     if (vol > 255) vol = 255;
     if (vol <= 0) return;
-    if (canal == CANAL_SE && (canal = elige_se(id & 0x1ff, voz[i].n, voz[i].frec)) < 0) return;
+    if (canal == CANAL_SE && (canal = elige_se(id & 0x1ff, r->n, r->frec)) < 0) return;
     if ((id & 0x1ff) != 0x18d) dbglog(DBG_INFO, "VOZ 0x%x\n", id & 0x1ff);   /* para las pruebas (consola) */
     memset(&m, 0, sizeof m);
-    m.formato = 2; m.bucle = 0; m.ini = 0; m.fin = voz[i].n;
-    DIAG_TOCA(canal, id, voz[i].n, voz[i].frec);
+    m.formato = 2; m.bucle = 0; m.ini = 0; m.fin = r->n;
+    DIAG_TOCA(canal, id, r->n, r->frec);
     snd_sfx_stop(canal);
-    manda(canal, AICA_CH_CMD_START, &m, voz_spu + voz[i].desp, voz[i].frec, vol, 128);
+    manda(canal, AICA_CH_CMD_START, &m, base + r->desp, r->frec, vol, 128);
 }
 
 /* (0x4d y 0x18d, de carrera, siguen por su canal de siempre: fuera de lo que se arreglo, ver PARIDAD) */
-void sfx_voz(int id) { if (n_voz || n_voz_x) toca_voz(id, (id & 0x1ff) == 0x4d || (id & 0x1ff) == 0x18d ? canal_voz_se : canal_voz); }
+void sfx_voz(int id) { if (n_voz || n_voz_x || n_kitt) toca_voz(id, (id & 0x1ff) == 0x4d || (id & 0x1ff) == 0x18d ? canal_voz_se : canal_voz); }
 void sfx_voz_se(int id) { if (n_voz || n_voz_x) toca_voz(id, CANAL_SE); }   /* efectos de los bancos de voz (424940 directo) */
+
+/* (Rev 2.15.38) si hay muestra para la voz del id (9 bits; KITT.DAT o el juego de voces cargado) y cuantos cuadros de
+   60 Hz dura (0 si no esta) */
+static const voz_dat_t *voz_fila(int id)
+{
+    int i; id &= 0x1ff;
+    for (i = 0; i < n_kitt; i++) if (kitt[i].id == id) return &kitt[i];
+    for (i = 0; i < n_voz; i++) if (voz[i].id == id) return &voz[i];
+    return NULL;
+}
+int sfx_voz_hay(int id) { return voz_fila(id) != NULL; }
+int sfx_voz_cuadros(int id) { const voz_dat_t *r = voz_fila(id); return r && r->frec ? (int)((r->n * 60u + r->frec - 1) / r->frec) : 0; }
+/* KITT.DAT (un VOZ1 de tools/kitt_voces.py con los datos desde el sector 1): a su bloque del AICA en trozos de 32 KB
+   (en la carrera no hay RAM para leerlo de una vez); solo con el Firebird (demo/main.c). 0 = bien */
+#define KITT_TROZO 16
+__attribute__((optimize("Os"))) int sfx_kitt_carga(void)
+{
+    uint32_t lba, tam, h[8], q = 0, n, td = 0; uint8_t *t; int e = 0;
+    if (!listo) return -1;
+    if (n_kitt) return 0;
+    if (gd_busca("KITT.DAT", &lba, &tam)) { dbglog(DBG_INFO, "KITT: sin KITT.DAT\n"); return -1; }
+    if (!(t = memalign(32, KITT_TROZO * 2048))) return -2;
+    if (gd_lee(lba, 1, t)) e = 3;
+    else {
+        memcpy(h, t, 32); n = h[1]; td = h[5] - h[4];
+        if (memcmp(h, "VOZ1", 4) || !n || n > KITT_MAX || h[2] + 20 * n > 2048 || h[4] != 2048 || h[5] > tam || h[5] <= h[4]) e = 4;
+        else if (!(kitt_spu = snd_mem_malloc((td + 31) & ~31u))) e = 5;
+        else {
+            memcpy(kitt, t + h[2], 20 * n);
+            for (q = 0; q < td; q += KITT_TROZO * 2048) {
+                uint32_t c = td - q > KITT_TROZO * 2048 ? KITT_TROZO * 2048 : td - q;
+                if (gd_lee(lba + 1 + (q >> 11), (int)((c + 2047) >> 11), t)) break;
+                spu_memload(kitt_spu + q, t, (c + 3) & ~3u);
+            }
+            if (q < td) { snd_mem_free(kitt_spu); kitt_spu = 0; e = 6; }
+            else n_kitt = (int)n;
+        }
+    }
+    free(t);
+    if (e) { dbglog(DBG_ERROR, "KITT: KITT.DAT no (%d; AICA libre %u KB)\n", e, (unsigned)(snd_mem_available() >> 10)); return -e; }
+    dbglog(DBG_INFO, "KITT: KITT.DAT, %d voces, %u KB en el AICA (libre %u KB)\n", n_kitt, (unsigned)(td >> 10), (unsigned)(snd_mem_available() >> 10));
+    return 0;
+}
+void sfx_kitt_suelta(void)
+{
+    if (!kitt_spu) return;
+    if (canal_voz >= 0) snd_sfx_stop(canal_voz);
+    n_kitt = 0; snd_mem_free(kitt_spu); kitt_spu = 0;
+}
 
 /* una muestra suelta (ADPCM de Yamaha) por el canal de efectos de las voces: el efecto 0x96 de la escena de la meta
    (demo/meta.c). sfx_muestra_sube la deja en el AICA (0 si no cabe); vol: el de la tabla SE del IRX */

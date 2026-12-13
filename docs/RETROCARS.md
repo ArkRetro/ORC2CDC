@@ -43,6 +43,39 @@ BLOSTE en lugar del estado. Se compra en el Salon como el coche al que sustituye
 Detalle tecnico, medidas y lo no verificado: `docs/PARIDAD.md`, secciones "Pontiac Firebird", "Tarjeta KNIGHT RIDER",
 "Turbo boost: el salto del Firebird" y "Turbo boost: el impacto del aterrizaje".
 
+### Voces de KITT (Rev 2.15.38)
+
+El disco de RetroCars que el usuario compilo el 2026-12-08 (17:36) llevaba frases de KITT en espanol en el Firebird;
+su codigo nunca llego al repositorio (ninguna rama, commit ni stash) y la 2.15.37 salio sin ellas. Se rehizo desde su
+1ST_READ.BIN (desensamblado, comparado funcion a funcion con el de 81c35d3, la revision de la que partia) y se probo
+con el disco viejo y el nuevo en Flycast con el mismo recorrido (menu real, licencia nueva, ficha 12).
+
+- **Las voces**: 18 muestras ADPCM de Yamaha a 12 kHz (volumen 0x3fff, 353 KB, 60,3 s), ids del original fuera de
+  los del juego. Las 16 del claxon: 0x1a0 (1,90 s), 0x1a1 (2,28), 0x1a2 (3,68), 0x1a3 (3,76), 0x1a4 (3,40),
+  0x1a5 (2,70), 0x1a6 (2,74), 0x1a7 (4,24), 0x1a8 (4,03), 0x1a9 (4,04), 0x1aa (3,74), 0x1ab (2,48), 0x1ac (4,03),
+  0x1ad (5,22), 0x1ae (4,66) y 0x1b0 (2,87). Turbo boost: 0x1af (2,00 s). Aceleron: 0x1b1 (2,50 s). El "+15 %" de
+  aquel disco no esta en el codigo (el volumen de las voces es el de siempre): va en las muestras, que llegan a fondo
+  de escala; KITT.DAT las copia sin recodificar (las mismas que su VOCES.DAT, byte a byte).
+- **Claxon (X)**: con el Firebird y sus voces, en carrera y en cualquier modo (el disco viejo solo en el modo OutRun),
+  X recien pulsado dice una de las 16 al azar sin repetir hasta agotarlas (bolsa barajada; al rebarajar, la primera no
+  es la ultima que sono) y la bocina no suena. Mientras KITT habla (lo que dura la frase y 30 cuadros mas) otra
+  pulsacion no corta: se apunta y suena una al acabar (como mucho una pendiente).
+- **Turbo boost**: al despegar, 0x1af en lugar del pitido de aceptar; con la barra llena y X donde no se puede saltar
+  ("turbo bloqueado"), una frase del claxon en lugar del pitido de bloqueado; sin el pitido de la barra llena. Con la
+  barra llena X sigue siendo el salto (bst.x_retiene) y no la bocina.
+- **Aceleron** (freno 1 s y gas): al encenderse, 0x1b1.
+- **Duck del motor**: mientras dura la espera de KITT, el motor y el derrape bajan a 0,35 (sfx_motor_duck).
+- KITT va por el canal de la acompanante: la corta, y un comentario de ella le corta a el (como en el disco viejo).
+- **Datos**: `KITT.DAT` (tools/kitt_voces.py, desde el VOCES.DAT de aquel disco o desde una carpeta de WAV con el id en
+  el nombre); no va en el repositorio. Va aparte de VOCES.DAT para que llegue a todos los modos (C2C, INFARTO y los
+  campeonatos cargan otros ficheros de voces) y para que el paso del sonido del compilador de Windows (que rehace
+  VOCES.DAT desde la ISO) no lo borre. Se sube al AICA en trozos de 32 KB solo con el Firebird, despues del coche (y se
+  suelta antes de las voces del modo): con otro coche el AICA queda como en la 2.15.37. Sin KITT.DAT, la bocina y los
+  pitidos de siempre. `tools/kitt_voces.py --junta VOCES.DAT` hace en su lugar el VOCES.DAT de aquel disco.
+- **Manejo del Firebird preparado** (modelo 28, ficha 27): aquel disco tambien llevaba, fuera del repositorio,
+  agarre +10 %, rigidez de deriva +6 %, curva de derrape 12 y asistencia 0,6 ("FIREBIRD OR" en el registro). Vuelve
+  igual. El Firebird de serie (modelo 13) no cambia.
+
 ## DeLorean DMC-12 (ficha 10)
 
 Nombre en los menus: DELOREAN DMC-12 (DELOREAN en las listas, donde el nombre entero no se lee). Sustituye al 328 GTS
@@ -125,6 +158,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.35 | Código: dbglog fuera de línea y 89 líneas de diagnóstico fuera del binario de entrega (DIAGLOG), -Os en cargas: .text 10,7 KB más corto, .init un bloque de 8 KB más abajo y 2,8 KB de margen. Ecto-1: el equipo del techo sin negro (baca gris, aluminio, rojo y amarillo vivos), baliza trasera blanca con franjas rojas, mangueras azules corrugadas y la cara de arriba de las aletas delanteras en rejilla (470K) |
 | 2.15.36 | Ecto-1: la caza abre la puerta de atrás derecha (bisagra en su canto de detrás) y el asiento con la copiloto sale por ese hueco; vista 1 de capó (sin habitáculo); cuatro antiniebla ámbar en el paragolpes; frente del capó y ceja de los faros re-mallados sin esquirlas; nada flotante en el techo (sirena sobre la baliza, baliza con zócalo, depósito con cuna, bases de los focos) y prueba automática de piezas sueltas (tools/ecto1_flotantes.py) (470K) |
 | 2.15.37 | Ecto-1: la puerta de atrás derecha es corredera (sale 24,5 cm y se desliza 1,22 m hacia atrás por fuera, sin bisagra; brazo y carril abajo, prueba de que no atraviesa la aleta, la escalera ni la manguera en todo el recorrido); la copiloto va delante y solo pasa atrás, por dentro, en la caza; asiento negro con volumen y un arma genérica simplificada (varita con empuñadura, manguera y caja) de cuya punta nace el rayo. Edificios de cerca (tools/edificios.py, también en la clásica y en el compilador de Windows): fuera la caja de lejos que el original solo dibuja de lejos y tapaba las torres de PALM, y UV en los cristales (476K) |
+| 2.15.38 | Firebird: vuelven las voces de KITT del disco del 2026-12-08 (KITT.DAT aparte, solo con el Firebird): frase al azar sin repetir con el claxon en todos los modos, frase al despegar el turbo boost y al encender el aceleron, frase en lugar del pitido cuando el turbo esta bloqueado, motor y derrape a 0,35 mientras habla; y el manejo del Firebird preparado de aquel disco (RAMLIBRE) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el

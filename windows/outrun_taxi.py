@@ -45,7 +45,10 @@ MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT'
                'COCHE10.DAT', 'COCHE10L.DAT', 'COCHE12.DAT', 'COCHE12L.DAT',
                # el Ecto-1 (ficha 11; alli es el 512 BB) y su caja de choque. ECSFX.DAT (el sonido del rayo) tampoco
                # sale de ningun paso: se queda el de tu disco.
-               'COCHE11.DAT', 'COCHE11L.DAT', 'TRAFC.DAT']
+               'COCHE11.DAT', 'COCHE11L.DAT', 'TRAFC.DAT',
+               # (Mod 2.15.38) las voces de KITT del Firebird (tools/kitt_voces.py, las pone el usuario): no salen de la
+               # ISO ni de ningun paso (el paso del sonido rehace VOCES.DAT: por eso van aparte); se queda el de tu disco.
+               'KITT.DAT']
 
 def elige_gdi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog

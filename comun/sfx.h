@@ -46,6 +46,13 @@ void sfx_muestra_toca_en(int canal, uint32_t a, uint32_t muestras, uint32_t hz, 
 void sfx_canal_calla(int canal);
 void sfx_canal_volumen(int canal, int vol_irx);
 void sfx_muestra_bucle_en(int canal, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx);   /* en bucle (DeLorean) */
+/* (Rev 2.15.38) las voces de KITT (Firebird): KITT.DAT a su bloque del AICA (0 = bien) y fuera; si hay voz para un id
+   y cuantos cuadros de 60 Hz dura; el motor y el derrape a 0,35 mientras habla (duck) */
+int  sfx_kitt_carga(void);
+void sfx_kitt_suelta(void);
+int  sfx_voz_hay(int id);
+int  sfx_voz_cuadros(int id);
+void sfx_motor_duck(int on);
 void sfx_bocina(int on);                   /* Rev 2.9.3: la bocina (boton X; sonido propio en bucle mientras on) */
 
 #endif

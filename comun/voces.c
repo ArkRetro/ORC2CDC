@@ -59,6 +59,8 @@ static int infarto;                                     /* variante 2: sin comen
 static int acomp = 9;                                   /* la acompanante (work+8 de 489A90): elige la lista de "aire" */
 void voces_modo(int ha) { infarto = ha; }
 void voces_acompanante(int k) { acomp = k; }
+static int kitt_bolsa[16], kitt_n, kitt_espera, kitt_pend, kitt_ult = -1;   /* Rev 2.15.38: KITT (mas abajo) */
+static void kitt_calla(void);
 
 int voces_inicia_en(void *buf, uint32_t cap)
 {
@@ -109,6 +111,7 @@ void voces_carrera(void)
     zona_arma = zona_pend = checkpoint = 0;
     vueltas = derr_cuadros = derr_visto = derrapando = com_vuelta = com_l1 = com_l2 = 0;
     reaccion = R_NADA; espera = 0;
+    kitt_calla(); kitt_ult = -1;
     if (listo) sfx_voz_calla();
 }
 
@@ -130,9 +133,52 @@ void voces_bocina(void)
     if (!listo || infarto) return;
     if (espera <= 0) { sfx_voz(0x163); espera = 90; dbglog(DBG_INFO, "VOCES: bocina, voz 0x163\n"); }
 }
+/* Rev 2.15.38: las voces de KITT del Firebird (pedido del usuario: "frases aleatorias con la voz de KITT en espanol
+   cuando se apretaba el claxon"), como el disco que compilo el 2026-12-08 (su codigo no estaba en el repositorio; se
+   rehace desde su 1ST_READ.BIN: docs/RETROCARS.md, "Voces de KITT (Rev 2.15.38)"). Las muestras, en KITT.DAT
+   (tools/kitt_voces.py), ids 0x1a0..0x1b1: 16 del claxon, 0x1af del turbo boost y 0x1b1 del aceleron.
+   - Claxon: una al azar de las 16 sin repetir hasta agotarlas (bolsa barajada; al rebarajar, la primera no es la
+     ultima que sono); si KITT aun habla (su espera: lo que dura la frase y 30 cuadros mas) no corta: se apunta y suena
+     una al acabar la espera (como mucho una pendiente).
+   - Turbo boost (despegue) y aceleron: su frase en el acto (cortan a la anterior y olvidan la pendiente).
+   - Mientras dura la espera, el motor y el derrape bajan a 0,35 (sfx_motor_duck). Van por el canal de la acompanante:
+     KITT la corta y ella le corta a el (como entonces). */
+static const uint16_t kitt_claxon_id[16] = { 0x1a0, 0x1a1, 0x1a2, 0x1a3, 0x1a4, 0x1a5, 0x1a6, 0x1a7, 0x1a8, 0x1a9, 0x1aa,
+                                            0x1ab, 0x1ac, 0x1ad, 0x1ae, 0x1b0 };
+static void kitt_di(int id, const char *que)
+{
+    sfx_voz(id); sfx_motor_duck(1); kitt_espera = sfx_voz_cuadros(id) + 30; kitt_pend = 0;
+    dbglog(DBG_INFO, "VOCES: KITT %s 0x%x (%d cuadros)\n", que, id, kitt_espera);
+}
+void voces_kitt_claxon(void)
+{
+    int k, j, t;
+    if (!listo || !sfx_voz_hay(kitt_claxon_id[0])) return;
+    if (kitt_espera > 0) { kitt_pend = 1; return; }
+    if (kitt_n <= 0) {                                  /* la bolsa: barajada (Fisher-Yates), se saca por el final */
+        for (k = 0; k < 16; k++) kitt_bolsa[k] = k;
+        for (k = 16; k > 1; k--) { j = rand() % k; t = kitt_bolsa[k - 1]; kitt_bolsa[k - 1] = kitt_bolsa[j]; kitt_bolsa[j] = t; }
+        if (kitt_claxon_id[kitt_bolsa[15]] == kitt_ult) { t = kitt_bolsa[0]; kitt_bolsa[0] = kitt_bolsa[15]; kitt_bolsa[15] = t; }
+        kitt_n = 16;
+    }
+    kitt_ult = kitt_claxon_id[kitt_bolsa[--kitt_n]];
+    kitt_di(kitt_ult, "claxon");
+}
+void voces_kitt_turbo(void) { if (listo && sfx_voz_hay(0x1af)) kitt_di(0x1af, "turbo"); }
+void voces_kitt_aceleron(void) { if (listo && sfx_voz_hay(0x1b1)) kitt_di(0x1b1, "aceleron"); }
+int voces_kitt_hay(void) { return listo && sfx_voz_hay(kitt_claxon_id[0]); }
+static void kitt_paso(void)
+{
+    if (kitt_espera > 0 && !--kitt_espera) {
+        sfx_motor_duck(0);
+        if (kitt_pend) { kitt_pend = 0; voces_kitt_claxon(); }
+    }
+}
+static void kitt_calla(void) { kitt_n = kitt_espera = kitt_pend = 0; sfx_motor_duck(0); }
+
 void voces_meta(void) { if (listo) sfx_voz(0x16b); }
 void voces_tiempo_fuera(void) { if (listo) sfx_voz(0x155); }
-void voces_para(void) { if (listo) sfx_voz_calla(); }
+void voces_para(void) { if (listo) sfx_voz_calla(); kitt_pend = kitt_espera = 0; sfx_motor_duck(0); }
 
 void voces_tiempo(int t)
 {
@@ -183,6 +229,7 @@ void voces_paso(const voces_coche_t *c)
 {
     const com_t *e;
     if (!listo) return;
+    kitt_paso();
     reacciona(c);
     if (infarto) { if (espera > 0) espera--; checkpoint = 0; return; }   /* 488BD0 / 488C90: solo OutRun (y red) */
     /* 488BD0 zona */
