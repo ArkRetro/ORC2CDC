@@ -63,6 +63,15 @@ class Caza(unittest.TestCase):
         self.assertEqual(elige([(0, 2, 1)]), -1)                                 # encima (menos de 3 m)
         self.assertEqual(elige([]), -1)
 
+    def test_tramo(self):
+        """(Rev 2.15.37) los dos tramos de la puerta corredera (comun/ecto.c ecto_tramo, ECTO_PUERTA_U1 = 0,4): sale y la
+        copiloto pasa atras hasta 0,4; luego se desliza. Igual que tools/ecto1_flotantes.py tramo"""
+        import ecto1_flotantes as ef
+        for u, a, b in ((0, 0, .4), (.1, 0, .4), (.2, 0, .4), (.4, 0, .4), (.7, 0, .4), (.3, .4, 1), (.55, .4, 1), (.7, .4, 1), (1, .4, 1)):
+            self.assertAlmostEqual(float(corre('tramo', u, a, b)[0][0]), ef.tramo(u, a, b), delta=1e-5)
+        self.assertEqual(float(corre('tramo', -1, 0, .4)[0][0]), 0.0)
+        self.assertEqual(float(corre('tramo', 2, .4, 1)[0][0]), 1.0)
+
     def test_secuencia(self):
         """(ronda 3) orden estricto: puerta (0,25 s), asiento fuera (0,3), rayo (1), asiento dentro (0,3), puerta (0,25) y
         solo entonces el aceleron y el premio de 10 s"""
@@ -303,7 +312,12 @@ class Ecto1(unittest.TestCase):
         m = native.lee_ord7(ruta[:-4] + 'L.DAT')
         v = m['v']; p13 = [x for x in m['mall'] if (x[7] >> 8) & 255 == cab.CABINA]
         self.assertTrue(p13)
-        self.assertFalse([x for x in m['mall'] if (x[7] >> 8) & 255 == cab.VOLANTE])
+        # (Rev 2.15.37) la pieza 1 ya no es el volante: es el arma de la caza, alrededor del pivote de la copiloto (pieza 3)
+        for x in [x for x in m['mall'] if (x[7] >> 8) & 255 == cab.VOLANTE]:
+            a, n = x[4], x[5]
+            P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
+            self.assertLess(float(np.abs(P).max()), .8)                     # relativa a su pivote: nada a mas de 0,8 m
+        self.assertTrue(np.allclose(m['pz'][cab.VOLANTE, :3], m['pz'][3, :3]))
         for x in p13:
             a, n = x[4], x[5]
             self.assertLess(float(v['z'][a:a + n].max()), -1.05)            # por delante de la base de la luna
@@ -322,11 +336,33 @@ class Ecto1(unittest.TestCase):
         ruta = os.environ.get('ECTO1_DAT')
         if not ruta:
             self.skipTest('sin ECTO1_DAT (los datos no van al repositorio)')
-        for r, abierta in ((ruta, False), (ruta[:-4] + 'L.DAT', False), (ruta[:-4] + 'L.DAT', True)):
-            res = ef.revisa_dat(r, abierta=abierta)       # (y la caza abierta: puerta de atras girada y asiento fuera)
+        # (y la caza en marcha, Rev 2.15.37: la puerta corredera en varios puntos de su recorrido y el asiento saliendo)
+        for r, abierta in [(ruta, False), (ruta[:-4] + 'L.DAT', False)] + [(ruta[:-4] + 'L.DAT', ab) for ab in ef.RECORRIDO]:
+            res = ef.revisa_dat(r, abierta=abierta)
             for c, t, n, h in res:
                 print('ecto1 flota en %s%s: centro %s, %d triangulos, hueco %.1f cm' % (os.path.basename(r), ' abierta' if abierta else '', np.round(c, 3), n, 100 * h))
             self.assertEqual(res, [], (r, abierta))
+
+    def test_corredera(self):
+        """(Rev 2.15.37, "la puerta de atras se desliza hacia atras, no tiene bisagras, es corredera") la puerta no atraviesa
+        la aleta, el paso de rueda, la escalera ni la manguera en ningun punto de su recorrido (ecto1_flotantes.atraviesa);
+        con la mitad de lo que sale, si (la comprobacion los ve); el asiento y el arma en piezas 3 y 1 con el mismo pivote"""
+        import ecto1_flotantes as ef
+        from conv_stl_coche import lee_ord7
+        ruta = os.environ.get('ECTO1_DAT')
+        if not ruta:
+            self.skipTest('sin ECTO1_DAT (los datos no van al repositorio)')
+        m = lee_ord7(ruta[:-4] + 'L.DAT')
+        self.assertEqual(ef.atraviesa(m), [])
+        fuera = ef.PUERTA_FUERA
+        try:
+            ef.PUERTA_FUERA = fuera / 2
+            self.assertGreater(len(ef.atraviesa(m, pasos=11)), 0)
+        finally:
+            ef.PUERTA_FUERA = fuera
+        self.assertTrue(np.allclose(m['pz'][1, :3], m['pz'][3, :3]))
+        piezas = {(mm[7] >> 8) & 255 for mm in m['mall']}
+        self.assertTrue({1, 2, 3} <= piezas)
 
     def test_flotantes_sintetico(self):
         """la comprobacion de flotantes sin datos: dos cajas que se tocan y una a 3 cm"""
