@@ -438,7 +438,7 @@ static int sube_trozos(hud_dat_t *h, int i, uint8_t *b, pvr_ptr_t v)
     return p >= 0;
 }
 
-int hudd_sube(hud_dat_t *h, int t0, int nt)
+__attribute__((optimize("Os"))) int hudd_sube(hud_dat_t *h, int t0, int nt)   /* (Rev 2.15.34: -Os, a peticion; el .text de la guia del Ecto-1) */
 {
     int i, fin, trozos = 0; uint32_t lo = 0xffffffffu, hi = 0, s0 = 0, ns; uint8_t *b = NULL;
     if (!h) return -1;

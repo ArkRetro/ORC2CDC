@@ -82,3 +82,28 @@ int ecto_paso(ecto_t *e, int boton, int objetivo, float dt)
     }
     return empieza;
 }
+
+float ecto_guia_peso(float peso, int on, float dt)
+{
+    if (on) return 1.0f;
+    peso -= dt / ECTO_GUIA_T_SUELTA;
+    return peso > 0.0f ? peso : 0.0f;
+}
+
+void ecto_guia_paso(const ecto_guia_t *g, float *x, float *a, float *d, float a_libre, float d_libre, float v, float giro, float dt)
+{
+    const float p = g->peso, k = dt / (ECTO_GUIA_T_ENDEREZA + dt), x0 = *x, c = ECTO_GUIA_CORRIGE * dt;
+    float ag, xn;
+    if (!(p > 0.0f)) { *a = a_libre; *d = d_libre; return; }
+    if (giro > 1.0f) giro = 1.0f; else if (giro < -1.0f) giro = -1.0f;
+    giro = fabsf(giro) <= ECTO_GUIA_ZONA ? 0.0f : (giro - (giro > 0.0f ? ECTO_GUIA_ZONA : -ECTO_GUIA_ZONA)) / (1.0f - ECTO_GUIA_ZONA);
+    ag = *a - *a * k;                                       /* hacia la carretera */
+    *a = a_libre + (ag - a_libre) * p;
+    *d = d_libre + (*d - *d * k - d_libre) * p;
+    xn = x0 + (v * sinf(*a) + giro * ECTO_GUIA_LATERAL * p) * dt;
+    if (x0 < g->x_lo) xn = x0 + c < g->x_lo ? (xn > x0 + c ? xn : x0 + c) : (xn > g->x_lo ? xn : g->x_lo);
+    else if (xn < g->x_lo) xn = g->x_lo;
+    if (x0 > g->x_hi) xn = x0 - c > g->x_hi ? (xn < x0 - c ? xn : x0 - c) : (xn < g->x_hi ? xn : g->x_hi);
+    else if (xn > g->x_hi) xn = g->x_hi;
+    *x = xn;
+}

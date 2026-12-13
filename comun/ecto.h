@@ -64,6 +64,42 @@ float ecto_t_rayo(float d);
 /* 1 si ahora se podria cazar (para un aviso en el HUD) */
 int ecto_listo(const ecto_t *e);
 
+/* ---- (Rev 2.15.34) la guia del aceleron: pedido del usuario, "que con la aceleracion el ecto 1 no se salga de pista
+   como ocurre con el Pontiac firebird". Como el vuelo del turbo boost (demo/main.c boost_vuela) pero en el suelo y con
+   la fisica corriendo: mientras empuja el aceleron de la caza, el rumbo y la deriva se van hacia la carretera, el volante
+   solo mueve el coche de lado (ECTO_GUIA_LATERAL m/s) y el desvio se queda en el pasillo [x_lo, x_hi] (la calzada menos
+   ECTO_GUIA_BORDE, recalculada por delante a lo largo de la ruta en demo/main.c ecto_guia_pasillo). Sin derrape. Al
+   acabar, el peso de la guia baja en ECTO_GUIA_T_SUELTA s y el control vuelve a la fisica sin tiron ---- */
+#define ECTO_ACELERON       1.18f   /* el objetivo del aceleron: la punta x 1,18 (301 -> 355 km/h de velocimetro con la
+                                       fisica del 512 BB; el del taxi, 400: +33 %). Un coche de 6,3 m de 1959 con guia */
+#define ECTO_GUIA_BORDE     1.6f    /* m: el centro del coche no se acerca mas al borde de la calzada (medio ancho 1,03 m
+                                       mas 0,57 de holgura para la zaga, de 6,3 m: el Firebird en el aire, 1,3) */
+#define ECTO_GUIA_BORDE_LIM 2.4f    /* m: sin calzada detectable (ficheros sin franjas, union, bifurcacion), del limite
+                                       transitable (el muro o el vacio) */
+#define ECTO_GUIA_LATERAL   4.0f    /* m/s: lo que mueve el volante de lado (un carril de 3,5 m en 0,9 s, para esquivar el
+                                       trafico, que se acerca a ~70 m/s; el Firebird en el aire, 1,5) */
+#define ECTO_GUIA_ZONA      0.20f   /* zona muerta del volante (la del mando del original es 0,25) */
+#define ECTO_GUIA_CORRIGE   8.0f    /* m/s: lo mas deprisa que se lleva el coche hacia dentro si queda fuera del pasillo (o si
+                                       el pasillo se estrecha por delante: 8 m en ECTO_GUIA_ANTE) */
+#define ECTO_GUIA_T_ENDEREZA 0.30f  /* s: constante con la que el rumbo y la deriva se alinean con la carretera */
+#define ECTO_GUIA_ANTE      1.00f   /* s de camino por delante en los que se mira el pasillo (a 157 m/s, 157 m, 40 puntos) */
+#define ECTO_GUIA_T_SUELTA  0.75f   /* s: del todo guiado al control normal, sin tiron */
+#define ECTO_GUIA_ANCHO_MIN 1.0f    /* m: un pasillo mas estrecho no vale (se corta el aceleron) */
+
+typedef struct {
+    float peso;         /* 0 control normal .. 1 del todo guiado */
+    float x_lo, x_hi;   /* el pasillo de este paso */
+} ecto_guia_t;
+
+/* el peso nuevo: con on, 1 en seguida; sin el, baja a 0 en ECTO_GUIA_T_SUELTA s */
+float ecto_guia_peso(float peso, int on, float dt);
+
+/* un paso: x (desvio), a (angulo de la velocidad con la carretera) y d (deriva) del coche. a_libre y d_libre son los
+   de la fisica en este paso (lo que haria sin guia); v la velocidad (m/s), giro -1..1 (+ derecha). Con peso 1, a y d
+   tienden a 0 y x se mueve con giro x ECTO_GUIA_LATERAL dentro del pasillo; con peso entre 0 y 1, la mezcla (y el
+   pasillo sigue). Fuera del pasillo, vuelve a ECTO_GUIA_CORRIGE m/s como mucho */
+void ecto_guia_paso(const ecto_guia_t *g, float *x, float *a, float *d, float a_libre, float d_libre, float v, float giro, float dt);
+
 #ifdef __cplusplus
 }
 #endif

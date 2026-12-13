@@ -791,7 +791,7 @@ FRIO static void casc_carga(void)
     casc_d = d; casc_sz = sz; casc_m = ((uint32_t *)d)[2]; casc_val = (const float *)(d + 12);
 }
 /* (en la lectura de la etapa: los vertices de CASCADAS.DAT de SEGnn.DAT, comprobados contra nvert) */
-static void casc_busca(modelo_t *m, const char *nombre)
+FRIO static void casc_busca(modelo_t *m, const char *nombre)
 {
     uint32_t ne, i, k, n, o; const uint8_t *t;
     m->casc = NULL; m->ncasc = 0; m->casc_f = 0.0f;
@@ -1174,7 +1174,7 @@ static void tex_carga(const void *o, pvr_ptr_t d, uint32_t n)
     sdma_dg_sq += n;
 #endif
 }
-static int sube_modelo(modelo_t *m)
+FRIO static int sube_modelo(modelo_t *m)
 {
     uint32_t i, f;
     for (f = 0; f < 2; f++) m->cabs[f] = memalign(32, (m->ntex + 1) * sizeof(pvr_poly_hdr_t));
@@ -1290,7 +1290,7 @@ static void sube_quita(modelo_t *m)                              /* y fuera otra
     m->cabs[0] = m->cabs[1] = NULL; m->tv = NULL; m->tfl = NULL; m->lado = 0;
 }
 /* texturas de un modelo fuera de la VRAM (los datos siguen en la RAM; las rebajadas vuelven a ser como venian) */
-static void tex_suelta(modelo_t *m)
+FRIO static void tex_suelta(modelo_t *m)
 {
     uint32_t i;
     sdma_espera();                                                /* (P4: nada subiendo de sus texeles ni a su VRAM) */
@@ -1376,7 +1376,7 @@ static pvr_ptr_t tex_gris;                                        /* 8x8 ARGB444
 #ifdef PRUEBA_VRAM_KB
 static pvr_ptr_t ar_lastre;                                       /* prueba: lo libre fuera de la zona, ocupado */
 #endif
-static void ar_suelta(void)
+FRIO static void ar_suelta(void)
 {
 #ifdef PRUEBA_VRAM_KB
     if (ar_lastre) pvr_mem_free(ar_lastre);
@@ -1757,7 +1757,7 @@ static void refl_lee(int seg, int cual)
 static uint32_t somb_lba;                                       /* 0: sin SOMBRA.DAT (los rayos de siempre) */
 static uint16_t somb_ix[SOMB_NSEG][3];                          /* por SEGnn: sector, filas y puntos de su ruta (filas 0: sin tabla) */
 static uint8_t *somb_tb[2]; static uint32_t somb_fil[2], somb_nr[2]; static int somb_sg[2] = { -1, -1 };
-static void somb_busca(void)
+FRIO static void somb_busca(void)
 {
     uint8_t *sec; uint32_t lba, tam, i, v[3];
     somb_lba = 0;
@@ -1886,7 +1886,7 @@ static kthread_t *hilo_carga(void *(*f)(void *), void *p)
 #endif
 }
 /* marco: colocacion del fichero (x, y, z, giro y; modelo_coloca) o NULL */
-static void carga_pide(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t cap, const float *marco)
+FRIO static void carga_pide(modelo_t *m, const char *nombre, uint8_t *buf, uint32_t cap, const float *marco)
 {
     sdma_espera();                                                /* (P4: el bufer de la lectura puede ser un origen) */
     carga.m = m; carga.nombre = nombre; carga.buf = buf; carga.cap = cap; carga.r = 0; carga.estado = 1; carga.t0 = timer_ms_gettime64();
@@ -4203,22 +4203,23 @@ static int fisica_modelo(int m)
    PARAM.DAT; los 400 km/h son los del velocimetro, asi que se pasan a m/s del mundo con el factor
    hud de la tabla (400 / (hud * 3.6)). */
 static int turbo_taxi_es(void);                                 /* (mas abajo, detras de kit: el taxi o un coche con KIT_TURBO) */
-static void turbo_taxi_prepara(void)
+FRIO static void turbo_taxi_prepara(void)                      /* (una vez por carrera: -Os) */
 {
     float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f;
     float punta = fpar.v_tope * OR2_HZ;
     float objetivo = 400.5f / (hud * 3.6f);   /* 400,5 para que el velocimetro (truncado) marque 400 */
     if (!(punta > 20.0f)) punta = 130.0f;
+    if (turbo_taxi_es() == 2) objetivo = punta * ECTO_ACELERON;  /* (Rev 2.15.34) el Ecto-1, con guia: la punta + 18 % */
     if (!(objetivo > punta + 5.0f)) objetivo = punta * 1.10f;
     if (objetivo > 195.0f) objetivo = 195.0f;
     turbo_taxi_inicia(&turbo_taxi, punta, objetivo);
     turbo_taxi_ok = 1;
     turbo_taxi_modelo = modelo_jug;
     dbglog(DBG_INFO, "TURBO taxi: hud %.4f punta %.2f m/s (%.0f km/h fisicos, %.0f de velocimetro), "
-           "objetivo %.2f m/s (400 de velocimetro), freno 1,00 s, armado 1,20 s, sube 3,00 s, empuje 6,00 s, "
+           "objetivo %.2f m/s (%d de velocimetro), freno 1,00 s, armado 1,20 s, sube 3,00 s, empuje 6,00 s, "
            "caida 4,00 s, chispas 1,40 s\n",
            (double)hud, (double)punta, (double)(punta * 3.6f), (double)(punta * hud * 3.6f),
-           (double)objetivo);
+           (double)turbo_taxi.objetivo, (int)(turbo_taxi.objetivo * hud * 3.6f));
 }
 static float dif_ang(float a) { while (a > M_PI) a -= 2 * M_PI; while (a < -M_PI) a += 2 * M_PI; return a; }
 #define VMAX 100.0f                                          /* techo teorico; punta real unos 300 km/h */
@@ -4456,7 +4457,7 @@ static tap_etapa_t tap[TAP_ETAPAS];
 static int ntap;                                                /* 0: sin tablas (TRAFC.DAT viejo) */
 static uint8_t tap_defecto[12], tap_modelos[8], tap_usado[TAP_ETAPAS][TAP_NFIJO];
 static uint16_t tap_peso[8];
-static void traf_tablas_aparicion(const uint8_t *d, uint32_t sz)
+FRIO static void traf_tablas_aparicion(const uint8_t *d, uint32_t sz)
 {
     uint32_t n;
     ntap = 0;
@@ -6581,6 +6582,36 @@ static void boost_hover_alto(coche_t *c, float dt)
     bst.bajo = boost_bajo(bst.v.h, bst.v.cab, bst.medio);
 }
 
+/* (Rev 2.15.34) el pasillo de la guia del aceleron del Ecto-1 (ecto_guia_t, comun/ecto.h) en este paso: en cada punto
+   de la ruta desde el coche hasta ECTO_GUIA_ANTE s por delante, la calzada que tiene al coche (la tira de franjas de
+   carretera de boost_calzada, como el salto del Firebird) menos ECTO_GUIA_BORDE; donde no la hay (ficheros sin franjas,
+   union, bifurcacion, el coche en el arcen o en una franja suelta mas estrecha que el pasillo minimo) el limite
+   transitable (limites: el muro o el vacio) menos
+   ECTO_GUIA_BORDE_LIM (eg_res = 1: los muros siguen). El pasillo es lo comun a todos; si por delante se estrecha de mas,
+   se queda con lo de antes. 0 si ni en el sitio del coche queda ECTO_GUIA_ANCHO_MIN */
+static ecto_guia_t eg; static int eg_res; static float eg_log;
+static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
+{
+    float s, s1 = c->s + c->v * ECTO_GUIA_ANTE + 2.0f * PASO, xr = c->x, lo = -1e9f, hi = 1e9f, li, ld, xa, xb, m;
+    eg_res = 0;
+    for (s = c->s; s <= s1; s += PASO) {
+        limites(s, &li, &ld);
+        if (CON_SUP && boost_calzada(franjas(s), NBANDA, ld, xr, &xa, &xb) && xb - xa >= 2.0f * ECTO_GUIA_BORDE + ECTO_GUIA_ANCHO_MIN) {
+            if (xr < xa + 0.2f) xr = xa + 0.2f;                 /* (la misma calzada en el punto siguiente) */
+            if (xr > xb - 0.2f) xr = xb - 0.2f;
+            xa += ECTO_GUIA_BORDE; xb -= ECTO_GUIA_BORDE;
+        } else {
+            m = (li + ld - ECTO_GUIA_ANCHO_MIN) * 0.5f; if (m > ECTO_GUIA_BORDE_LIM) m = ECTO_GUIA_BORDE_LIM;
+            xa = m - li; xb = ld - m; eg_res = 1;
+        }
+        if (xa < lo) xa = lo;
+        if (xb > hi) xb = hi;
+        if (xb - xa < ECTO_GUIA_ANCHO_MIN) { if (s == c->s) return 0; break; }
+        lo = xa; hi = xb;
+    }
+    eg.x_lo = lo; eg.x_hi = hi;
+    return 1;
+}
 #define DERIVA_MAX 1.276f                                       /* 0x3400 = 73 grados */
 static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
 {
@@ -6668,6 +6699,20 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         } else if (turbo_taxi_ok) {
             turbo_taxi_corta(&turbo_taxi); turbo_taxi_ok = 0; turbo_taxi_modelo = -1;
         }
+        {   /* (Rev 2.15.34) la guia del aceleron del Ecto-1 (comun/ecto.h): mientras empuja (y en la caida), sin golpe */
+            const int ec_ = turbo_taxi_es() == 2 && fis.t_choque <= 0.0f && fis.grua <= 0;
+            const float p0_ = eg.peso;
+            eg.peso = ec_ ? ecto_guia_peso(eg.peso, turbo_taxi.activo && turbo_taxi.estado >= 2 && turbo_taxi.estado <= 3, dt) : 0.0f;
+            if (eg.peso > 0.0f && !ecto_guia_pasillo(c)) { turbo_taxi_corta(&turbo_taxi); eg.peso = 0.0f; }
+            if (eg.peso > 0.0f) {                               /* el volante ya no gira el coche: lo mueve de lado */
+                e.stick *= 1.0f - eg.peso; e.volumen = (int)((float)e.volumen * (1.0f - eg.peso));
+            }
+            if ((eg.peso > 0.0f || p0_ > 0.0f) && ((eg_log -= dt) <= 0.0f || eg.peso <= 0.0f)) {   /* (registro: cada 0,5 s y al soltar; cm y km/h) */
+                eg_log = 0.5f;
+                dbglog(DBG_INFO, "ECTO: guia s %d x %d pasillo %d %d%s km/h %d peso %d giro %d\n", (int)c->s, (int)(c->x * 100), (int)(eg.x_lo * 100),
+                       (int)(eg.x_hi * 100), eg_res ? " (limites)" : "", (int)fis.velocidad_hud, (int)(eg.peso * 100), (int)(giro * 100));
+            }
+        }
         or2_paso(&fis, &fpar, &e, 0.0f);
 #ifdef DIAG_TURBO
         if (turbo_taxi_es()) {
@@ -6702,15 +6747,24 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
                        (double)fis.r[2].carga, (double)fis.r[3].carga);
         }
 #endif
+        if (eg.peso > 0.0f) {                                   /* (Rev 2.15.34) guiado: sin derrape ni trompo, dentro del pasillo */
+            float a_ = c->a, d_ = c->deriva;
+            c->v = fis.velocidad;
+            ecto_guia_paso(&eg, &c->x, &a_, &d_, dif_ang(fis.rumbo_vel - th0), fis.beta, c->v * jug_escala, giro, dt);
+            c->a = a_; c->deriva = d_; c->derrape = 0; c->t_derrape = 0; fis.temporizador = 0; fis.derrape = 0;
+            c->s += c->v * cosf(c->a) * dt * jug_escala;
+        } else {
         c->v = fis.velocidad; c->a = dif_ang(fis.rumbo_vel - th0); c->deriva = fis.beta;
         c->derrape = fis.temporizador > 0 ? (fis.beta >= 0 ? 1 : -1) : 0; c->t_derrape = fis.temporizador;
         c->s += c->v * cosf(c->a) * dt * jug_escala;           /* (x car+0xDBC: ActionForce2, las misiones 1 / 6) */
         c->x += c->v * sinf(c->a) * dt * jug_escala + fis.corr_lat;   /* + la correccion lateral del rebote */
+        }
         fis.corr_lat = 0;
         if (fis.recolocar) { fis.recolocar = 0; grua_on = 0; c->s = grua_s; c->x = grua_x; c->y_ok = 0; suelo_g_ok = 0; }   /* fin de la grua */
         ruta_en(c->s, p, &th1, &iz, &de);
-        c->a = dif_ang(c->a - (th1 - th0));
-        {   /* muros: con la colision del original, CarBodyWallColiCheck con la forma de la carroceria (muro_original);
+        c->a = dif_ang(c->a - (th1 - th0) * (1.0f - eg.peso));   /* (Rev 2.15.34: guiado, el coche gira con la carretera) */
+        if (eg.peso >= 1.0f && !eg_res) { c->choque = 0; if (c->t_muro > 0) c->t_muro--; }   /* (Rev 2.15.34: guiado en la calzada) */
+        else {   /* muros: con la colision del original, CarBodyWallColiCheck con la forma de la carroceria (muro_original);
                sin ella (ficheros antiguos), el limite de la ruta (franjas de muro o el vacio pasado el arcen, la hierba o
                la arena de tools/conv_tramo.py; sin esos datos, el borde del asfalto) con el coche como un punto a 1 m
                (PROVISIONAL). La respuesta es la de CbwColiWall (or2_choque_muro) con la normal hacia la calzada */
@@ -6752,6 +6806,11 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
                 c->v = sqrtf(fis.vx * fis.vx + fis.vy * fis.vy);
                 c->a = dif_ang(h - th1); c->deriva = dif_ang(-fis.psi - h);
             }
+        }
+        if (eg.peso > 0.0f) {                                   /* (Rev 2.15.34) la fisica sigue desde el rumbo guiado (boost_vuela) */
+            const float h = th1 + c->a, q = 1.0f - eg.peso;
+            fis.vx = c->v * sinf(h); fis.vy = c->v * cosf(h); fis.psi = -(h + c->deriva); fis.w *= q; fis.guinada *= q;
+            fis.rumbo_vel = h; fis.rumbo_cuerpo = h + c->deriva; fis.beta = c->deriva;
         }
         memcpy(c->pose_t, fis.pose_t, sizeof c->pose_t); memcpy(c->pose_r, fis.pose_r, sizeof c->pose_r);
         coche_coloca(c);
@@ -8521,13 +8580,13 @@ static void col_reserva(void)
         dbglog(DBG_ERROR, "COLI: sin RAM para las colisiones (%p %p, libre %uK)\n", hueco_col, hueco_col_e, l);
     else dbglog(DBG_INFO, "COLI: huecos %uK + %uK, RAM libre %uK\n", (unsigned)(cap_col >> 10), (unsigned)(cap_col_e >> 10), l);
 }
-static void col_suelta(void)
+FRIO static void col_suelta(void)
 {
     if (col_et.ok && hueco_col_e && (const uint8_t *)col_et.v >= hueco_col_e && (const uint8_t *)col_et.v < hueco_col_e + cap_col_e) col_et.ok = 0;
     col_un.ok = 0;
     free(hueco_col); free(hueco_col_e); hueco_col = hueco_col_e = NULL;
 }
-static void meta_hueco_fuera(void);                             /* (META.DAT en el hueco de la etapa: mas abajo) */
+FRIO static void meta_hueco_fuera(void);                             /* (META.DAT en el hueco de la etapa: mas abajo) */
 /* lee la etapa de la clave k en el hueco (la de salida); 0 bien */
 FRIO static int curso_lee_etapa(int k)
 {
@@ -8573,7 +8632,7 @@ static float meta_dec;                                          /* la frenada de
    el fin de la carrera. Del monton no: en el INFARTO de OUTRUN2SP quedaban 84 KB libres al leer BK25.DAT (EAST), malloc
    fallaba ("Out of memory", "META: sin META.DAT") y la meta se quedaba sin su escena: el coche seguia recto con el freno
    a 0,6 y se salia de la carretera (al agua en EAST). Si no cabe, NULL (del monton, como antes) */
-static uint8_t *meta_sitio(uint32_t *cap)
+FRIO static uint8_t *meta_sitio(uint32_t *cap)
 {
     char n[16]; uint32_t o, t, lba;
     if (!hueco_etapa || etapa.datos != hueco_etapa || etapa_nodo < 0 || etapa_nodo >= ncurso || sig.datos || uni_der.datos) return NULL;
@@ -8897,7 +8956,7 @@ static int curso_paso(void)
    pantallas del menu. Unos cuadros despues de dejar la carrera (la PowerVR puede estar dibujando el ultimo) */
 static uint64_t cm_t0;                                          /* curso_al_menu: el primer cuadro fuera de la carrera */
 static int curso_subido(void) { return ar_bloque || etapa.tv || uni.tv || sig.tv || uni.datos || sig.datos || bo_mod.datos; }
-static void curso_fuera(const char *por)
+FRIO static void curso_fuera(const char *por)
 {
     cm_t0 = 0; carga.estado = 0;
     libera_modelo(&uni); libera_modelo(&uni_der); libera_modelo(&sig);
@@ -9626,7 +9685,7 @@ static void curso_al_menu(void)
    anterior aun pedida (la zona, los objetos de la union, HAHUD.DAT): troceada, "pvr_mem: out of PVR memory" en la
    busqueda de ar_reserva y 524-536 KB fuera de la zona. Espera a la lectura en marcha y a que la PowerVR acabe el
    ultimo cuadro (40 ms, como hudd_vacia) */
-static void curso_al_menu_ya(void)
+FRIO static void curso_al_menu_ya(void)
 {
     if (hueco_col && carga.estado != 1) col_suelta();
     if (!curso_subido()) { cm_t0 = 0; return; }
@@ -14446,8 +14505,8 @@ static void ecto_carrera(int boton)
     if (ecto_paso(&ecto, boton, obj, 1.0f / 60)) {
         ecto_ds0 = traf[ecto.objetivo].c.s - yo.s; ecto_x0 = traf[ecto.objetivo].c.x;
         ecs_toca(0);
-        dbglog(DBG_INFO, "ECTO: caza %d, plaza %d (modelo %d) a %.1f m, x %.1f (el jugador %.1f)\n", ecto.cazas + 1, ecto.objetivo,
-               trc[traf[ecto.objetivo].modelo].modelo, (double)ecto_ds0, (double)ecto_x0, (double)yo.x);
+        dbglog(DBG_INFO, "ECTO: caza %d, plaza %d (modelo %d) a %d m, x %d (el jugador %d; dm)\n", ecto.cazas + 1, ecto.objetivo,   /* (Rev 2.15.34: enteros) */
+               trc[traf[ecto.objetivo].modelo].modelo, (int)ecto_ds0, (int)(ecto_x0 * 10), (int)(yo.x * 10));
     }
     else if (boton && ecto_listo(&ecto)) {                     /* (ronda 3) por que no: el mas cercano por delante, con lo que le falta */
         int m = -1;
@@ -14457,8 +14516,8 @@ static void ecto_carrera(int boton)
         dbglog(DBG_INFO, "TZ: %d %d %d %d %d %d %d %d %d %d %d %d ntap %d\n", traf_tz[0], traf_tz[1], traf_tz[2], traf_tz[3], traf_tz[4], traf_tz[5], traf_tz[6], traf_tz[7], traf_tz[8], traf_tz[9], traf_tz[10], traf_tz[11], ntap);
 #endif
         if (m < 0) dbglog(DBG_INFO, "ECTO: claxon sin objetivo a tiro (nadie por delante; %d en la carretera)\n", n_);
-        else dbglog(DBG_INFO, "ECTO: claxon sin objetivo a tiro (el mas cercano a %.1f m por la ruta, %.1f de lado; v %.0f frente a %.0f; vale %d; %d en la carretera)\n",
-                    (double)rel[m][1], (double)rel[m][0], (double)(traf[m].c.v * 3.6f), (double)(yo.v * 3.6f), vale[m], n_);
+        else dbglog(DBG_INFO, "ECTO: claxon sin objetivo a tiro (el mas cercano a %d m por la ruta, %d de lado; v %d frente a %d; vale %d; %d en la carretera)\n",
+                    (int)rel[m][1], (int)rel[m][0], (int)(traf[m].c.v * 3.6f), (int)(yo.v * 3.6f), vale[m], n_);
     }
     if (ecto.objetivo >= 0 && ((ecto.fase >= 1 && ecto.fase <= 3) || ecto.cazado)) {
         trafico_t *t = traf + ecto.objetivo;
@@ -14480,7 +14539,7 @@ static void ecto_carrera(int boton)
     }
     if (ecto.acelera) {                                         /* (ronda 3) la puerta ya cerrada: el aceleron y el premio */
         if (turbo_taxi_ok) turbo_taxi_dispara(&turbo_taxi, fis.velocidad);
-        dbglog(DBG_INFO, "ECTO: puerta cerrada, aceleron desde %.0f km/h, premio %.0f s\n", (double)(fis.velocidad * fpar.hud * 3.6f), (double)ecto.premio);
+        dbglog(DBG_INFO, "ECTO: puerta cerrada, aceleron desde %d km/h hasta %d, premio %d s\n", (int)fis.velocidad_hud, (int)(turbo_taxi.objetivo * fpar.hud * 3.6f), (int)ecto.premio);
     }
     /* la sirena: mientras dura el premio (vuelve sola tras la pausa), con fundido en el ultimo segundo; al acabar, callada */
     if (ecto.premio > 0.0f) {
@@ -17246,7 +17305,7 @@ static void robot_lee(void)
     if (!(chr_bloque = memalign(32, CHR_RAM))) { dbglog(DBG_ERROR, "CHR: sin %uK para el bloque\n", CHR_RAM >> 10); return; }
     chr_ok = -1;                                                /* sin pareja aun */
 }
-static void robot_suelta(void)                                  /* la pareja fuera (el bloque se queda) */
+FRIO static void robot_suelta(void)                                  /* la pareja fuera (el bloque se queda) */
 {
     uint32_t i;
     for (i = 0; i <= CHR_TEX; i++) if (chr_tv[i]) { pvr_mem_free(chr_tv[i]); chr_tv[i] = NULL; }
@@ -17570,7 +17629,7 @@ FRIO static void traf_ani_lee(int m)
     a->ok = 1;
 }
 /* (coches de carreras: sus modelos, ver arriba "coches de carreras") */
-static void rc_modelos_suelta(void)
+FRIO static void rc_modelos_suelta(void)
 {
     int k, c;
     for (k = 0; k < rc_nmod; k++) {
@@ -18444,7 +18503,7 @@ __attribute__((optimize("Os"))) static void gh_modelo(void)
     gh_gt = (const int16_t *)gh_gb; gh_gn = gh_g_n;
 }
 /* (C2C 4) fuera de la CONTRARRELOJ: sin grabacion ni fantasma en la RAM (si se esta guardando, al acabar gh_hilo) */
-static void gh_suelta(void)
+FRIO static void gh_suelta(void)
 {
     gh_suelta_modelo();
     if (!gh_rec) return;
@@ -18508,7 +18567,7 @@ static void *gh_hilo(void *p)
     return NULL;
 }
 /* GOAL (4513C0): si mejora al que habia (o no habia) pasa a ser el fantasma del curso y se guarda en la VMU */
-static void gh_meta(int total_ms)
+FRIO static void gh_meta(int total_ms)
 {
     if (!gh_grabando) return;
     gh_grabando = 0;
@@ -18649,7 +18708,7 @@ static void gh_dibuja(int lista)
         gh_cuad = 0; gh_tri = 0;
     }
 }
-static void meta_sale(void)
+FRIO static void meta_sale(void)
 {
     if (tabla_on) { fin_tabla_sale(); tabla_on = 0; }
     meta_termina(); meta_pas = meta_cam = 0; efe_mascara = 0; meta.activa = 0;
@@ -18701,7 +18760,7 @@ static void meta_juego_paso(void)
    (0x36f7c4: el original deja de moverlo y de dibujar su bandera) */
 #define BAND_TEX 8
 static pvr_poly_hdr_t band_cab[2][BAND_TEX + 1] __attribute__((aligned(32))); static pvr_ptr_t band_tv[BAND_TEX + 1];
-static void band_suelta(void)
+FRIO static void band_suelta(void)
 {
     uint32_t i;
     if (!band.datos) return;
@@ -18828,7 +18887,7 @@ FRIO static int final24_chr(int g, uint8_t *buf, uint32_t cap)
            (unsigned)chr.ntex, chr_npz, n, (unsigned)(pvr_mem_available() >> 10));
     return 0;
 }
-static void final24_suelta(void)
+FRIO static void final24_suelta(void)
 {
     if (fin_chr) {                                              /* la pareja del final fuera (la de la carrera se lee otra vez) */
         pvr_wait_ready(); tex_suelta(&chr); free(chr.vis); free(chr.tr); free(chr.fe_p);
@@ -19620,7 +19679,7 @@ int main(int argc, char **argv)
                 }
                 fisica_modelo(modelo_jug);                      /* peso, agarre, motor y marchas de ese coche */
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
-                ecto_inicia(&ecto); ecs_calla();
+                ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
                 if (chr_ok == 1) robot_carga(chr_par / 100, chr_par % 100);   /* (Ecto-1) la pareja se cargo antes que el coche: se relee si cambia el traje */
                 if (hud_ok) hud_pon_modelo(modelo_jug);         /* y su tacometro */

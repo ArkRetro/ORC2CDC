@@ -117,6 +117,64 @@ class Caza(unittest.TestCase):
         self.assertEqual(f[-1][4], 0)
 
 
+class Guia(unittest.TestCase):
+    """(Rev 2.15.34) la guia del aceleron de la caza (comun/ecto.c ecto_guia_*): "que con la aceleracion el ecto 1 no se
+    salga de pista como ocurre con el Pontiac firebird"; tools/c/prueba_ecto.c guia"""
+    LAT, COR, ZONA, T_SUELTA = 4.0, 8.0, 0.20, 0.75
+
+    def setUp(self):
+        if not BIN: self.skipTest('sin gcc')
+
+    def guia(self, x, a, d, giro, lo, hi, v=157.0, dt=1 / 60, t_on=6.0, t=7.0, libre=None):
+        extra = [] if libre is None else list(libre)
+        return corre('guia', x, a, d, giro, lo, hi, v, dt, t_on, t, *extra)
+
+    def test_volante_a_fondo_no_sale(self):
+        """a 157 m/s (355 km/h de velocimetro), con el morro 0,2 rad hacia fuera, deriva de 0,3 y el volante a fondo hacia
+        el mismo lado: nunca pasa del pasillo y el rumbo y la deriva se van a la carretera"""
+        for giro in (1.0, -1.0):
+            f = self.guia(0.0, 0.2 * giro, 0.3 * giro, giro, -2.0, 2.0)
+            self.assertTrue(all(-2.0 - 1e-4 <= l[2] <= 2.0 + 1e-4 for l in f))
+            self.assertAlmostEqual(f[int(5.9 * 60)][2], 2.0 * giro, delta=1e-3)    # pegado al borde de su lado
+            g = [l for l in f if l[0] > 2.0]
+            self.assertTrue(all(abs(l[3]) < 1e-3 and abs(l[4]) < 1e-3 for l in g))
+            self.assertLess(abs(f[30][3]), abs(0.2 * .3))                           # 0,5 s: menos de un 30 %
+
+    def test_volante_limitado(self):
+        """el volante solo mueve de lado ECTO_GUIA_LATERAL m/s (con el rumbo ya enderezado), con zona muerta"""
+        f = self.guia(-10.0, 0.0, 0.0, 1.0, -20.0, 20.0, t_on=3.0, t=3.0)
+        vel = [(b[2] - a[2]) * 60 for a, b in zip(f, f[1:])]
+        self.assertAlmostEqual(max(vel), self.LAT, delta=1e-3)
+        self.assertAlmostEqual(min(vel), self.LAT, delta=1e-3)
+        f = self.guia(0.0, 0.0, 0.0, self.ZONA - .01, -20.0, 20.0, t=2.0)
+        self.assertTrue(all(abs(l[2]) < 1e-6 for l in f))                          # el ruido del mando no lo mueve
+        f = self.guia(0.0, 0.0, 0.0, 0.6, -20.0, 20.0, t_on=1.0, t=1.0)
+        self.assertAlmostEqual((f[-1][2] - f[0][2]) / (f[-1][0] - f[0][0]), self.LAT * .5, delta=1e-2)
+
+    def test_vuelve_al_pasillo(self):
+        """fuera del pasillo (p. ej. en el arcen al disparar el aceleron), vuelve hacia dentro a ECTO_GUIA_CORRIGE m/s como
+        mucho, aunque el volante empuje hacia fuera, y no se pasa del borde"""
+        f = self.guia(5.0, 0.0, 0.0, 1.0, -2.0, 2.0, t=2.0)
+        vel = [(b[2] - a[2]) * 60 for a, b in zip(f, f[1:])]
+        self.assertTrue(all(v_ >= -self.COR - 1e-3 and v_ <= 1e-6 for v_ in vel))
+        self.assertAlmostEqual(f[-1][2], 2.0, delta=1e-4)
+        f = self.guia(-5.0, 0.0, 0.0, -1.0, -2.0, 2.0, t=2.0)
+        self.assertAlmostEqual(f[-1][2], -2.0, delta=1e-4)
+
+    def test_suelta_sin_tiron(self):
+        """al acabar: el peso baja de 1 a 0 en ECTO_GUIA_T_SUELTA s, sin saltos; durante la mezcla el rumbo va de el de la
+        guia (0) al de la fisica libre, poco a poco; con peso 0, la fisica tal cual"""
+        f = self.guia(0.0, 0.0, 0.0, 0.0, -2.0, 2.0, t_on=1.0, t=2.5, libre=(0.05, 0.02))
+        p = [l[1] for l in f]
+        self.assertEqual(p[0], 1.0)
+        fin = next(i for i, l in enumerate(f) if l[1] == 0.0)
+        self.assertAlmostEqual(f[fin][0] - 1.0, self.T_SUELTA, delta=2 / 60)
+        self.assertTrue(all(abs(b - a) <= 1 / 60 / self.T_SUELTA + 1e-4 for a, b in zip(p, p[1:])))
+        a_ = [l[3] for l in f]
+        self.assertTrue(all(abs(b - a) < .005 for a, b in zip(a_, a_[1:])))       # el rumbo, sin escalones
+        self.assertAlmostEqual(f[-1][3], 0.05, delta=1e-6); self.assertAlmostEqual(f[-1][4], 0.02, delta=1e-6)
+
+
 class Ecto1(unittest.TestCase):
     def test_emblema_generico(self):
         a = ex.emblema_rgba('generico', 64)

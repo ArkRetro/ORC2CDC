@@ -124,7 +124,7 @@ static void texto(uint16_t *fb, int x, int y, const char *s)
 }
 
 /* el diagnostico sobre la imagen que se esta viendo (como pvr_colgado de demo/main.c) */
-static void diag_pinta(const char *motivo)
+__attribute__((optimize("Os"))) static void diag_pinta(const char *motivo)   /* (Rev 2.15.34: -Os; solo si el video se atasca) */
 {
     char l[10][96]; int i, k = 0, ult; uint32_t ne; uint64_t ahora = timer_ms_gettime64();
     uint16_t *fb = (uint16_t *)(0xa5000000 + (PVR_GET(0x0050) & 0x7ffffc));
@@ -152,7 +152,7 @@ static void diag_pinta(const char *motivo)
     for (i = 0; i < k; i++) texto(fb, 8, 8 + i * 26, l[i]);
 }
 
-static void diag_registra(const char *motivo)
+__attribute__((optimize("Os"))) static void diag_registra(const char *motivo)   /* (Rev 2.15.34: -Os; una vez, al acabar) */
 {
     int ult; uint32_t ne; uint64_t t_rel = m_t_ini ? timer_ms_gettime64() - m_t_ini : 0;
     gd_errores(&ne, &ult);

@@ -1685,7 +1685,7 @@ int or2_carga_choques_sp(const void *bloque, uint32_t tam, or2_choques_t *q)
    2, csc_data_2; el 0 / 2 es el de OutRun 2 SP, ver docs/PARIDAD.md, Preset del curso) */
 void or2_choques_preset(or2_choques_t *q, int preset) { if (q) q->sp = preset == 1 || preset == 3; }
 
-int or2_carga_choques(const void *datos, uint32_t tam, or2_choques_t *q)
+__attribute__((optimize("Os"))) int or2_carga_choques(const void *datos, uint32_t tam, or2_choques_t *q)   /* (Rev 2.15.34: -Os, al leer PARAM.DAT) */
 {
     const uint8_t *d = (const uint8_t *)datos;
     uint32_t o = (200 * OR2_COLUMNAS + 162 + 256) * 4, n, i, k;
