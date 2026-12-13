@@ -50,6 +50,21 @@ MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT'
                # ISO ni de ningun paso (el paso del sonido rehace VOCES.DAT: por eso van aparte); se queda el de tu disco.
                'KITT.DAT']
 
+def espacio_gd(D, informe):
+    """Mod 2.15.39: que el disco quepa en el GD-ROM (docs/DREAMCAST.md "Espacio del GD-ROM"; sin esto RetroCars pasaba
+    de 1 008 236 KB y GDEMU no lo arrancaba). Con los ficheros de un disco de antes: (1) las uniones del campeonato de
+    Holly (BK498..508) sueltas (ORD7 enteras, ~15 MB) van al final de UNIONES.PAK (tools/pak_union.py, anade_sueltas;
+    con la ISO ya salen dentro); (2) las canciones propias del Mod (MUS67, MUS72..77) sin remuestrear pasan a 22 050 Hz
+    (tools/musica_frec.py, ~33 MB menos; comun/musica.c las toca a su frecuencia). Si aun asi no cabe, tools/gdi.py
+    falla diciendo cuantos KB sobran (no escribe una imagen que no arranca)."""
+    import pak_union, musica_frec
+    informe('== espacio del GD-ROM: uniones sueltas a UNIONES.PAK y canciones del Mod a %d Hz' % musica_frec.FREC)
+    try: pak_union.anade_sueltas(D, informe=lambda l: informe('  ' + l))
+    except (RuntimeError, AssertionError, OSError) as e:
+        informe('AVISO: las uniones sueltas se quedan sueltas (%s)' % e)
+    kb = musica_frec.datos(D, informe=informe)
+    if kb: informe('  canciones del Mod remuestreadas: %d KB menos' % kb)
+
 def elige_gdi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
 $d.Title = 'Elige el disc.gdi de tu GD-ROM de OutRun para Dreamcast con el taxi'
@@ -224,6 +239,7 @@ def main():
         regenera.descriptores_rotos(D, informe)
         try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe, logo=logo)
         except SystemExit as e: informe('AVISO: %s (se quedan los ficheros de tu disco)' % e)
+    espacio_gd(D, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
     import gdi

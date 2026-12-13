@@ -10,6 +10,11 @@
 #ifndef MUS_FREC
 #define MUS_FREC 44100
 #endif
+/* (Mod 2.15.39) musica remuestreada de una en una (tools/musica_frec.py, las canciones del Mod a 22 050 Hz para que el
+   disco quepa en el GD-ROM): el fichero empieza por un sector 'MFRQ' + u32 frecuencia; el lector lo salta (no llega al
+   AICA) y la pista suena a esa frecuencia. Sin el, MUS_FREC */
+#define MUS_MARCA 0x5152464Du                                 /* 'MFRQ' */
+static volatile uint32_t frec;
 /* (Rev 2.15.20) 992 KB en vez de 1 MB: 32 KB de BSS que pasan a ser RAM libre al arrancar (el .text del Mod estaba a 92
    bytes de un escalon de 8 KB del enlazado y la RAM libre en 455K, con el minimo en 450K). Son 23,2 s de ADPCM en vez de
    24. No es potencia de dos: los contadores escrito / leido (uint32, bytes totales) dan la vuelta a los 4 GB (unas 27 h
@@ -63,13 +68,15 @@ static void *lector(void *arg)
             if (pos + n > tam) n = (tam - pos + 2047) & ~2047u;
             if (gd_lee(lba0 + pos / 2048, n / 2048, lectura)) { thd_sleep(50); continue; }
             if (pos + n > tam) n = tam - pos;
-            for (i = 0; i < n; ) {                              /* al anillo (puede dar la vuelta) */
-                uint32_t o = (escrito + i) % ANILLO, k = n - i;
+            pos += n; i = 0;
+            if (pos == n && n >= 2048 && ((uint32_t *)lectura)[0] == MUS_MARCA) { frec = ((uint32_t *)lectura)[1]; i = 2048; }
+            for (w = escrito - i; i < n; ) {                    /* al anillo (puede dar la vuelta) */
+                uint32_t o = (w + i) % ANILLO, k = n - i;
                 if (k > ANILLO - o) k = ANILLO - o;
                 memcpy(anillo + o, lectura + i, k); i += k;
             }
-            w = escrito + n; escrito = w;
-            pos += n; if (pos >= tam) { pos = 0; if (una) leida = 1; }
+            escrito = w + n;
+            if (pos >= tam) { pos = 0; if (una) leida = 1; }
         }
     }
     return NULL;
@@ -122,7 +129,7 @@ int musica_pon(int n)
     }
     dbglog(DBG_INFO, "musica: %s (%u KB)\n", nom, (unsigned)(tam >> 10));
     DGM("pon %s\n", DGT, nom);
-    pos = 0; escrito = leido = 0; arranca = 1; t_arranca = 0; activa = 1;
+    pos = 0; escrito = leido = 0; arranca = 1; t_arranca = 0; frec = MUS_FREC; activa = 1;
     /* empieza a sonar en musica_poll cuando el lector tiene colchon: antes se esperaba aqui hasta 3 s y el menu se
        quedaba sin dibujar (pantalla de musica en blanco al cambiar de tema) */
     return 0;
@@ -132,7 +139,7 @@ static void empieza(void)
 {
     /* 44,1 kHz como el original: SOUNDCD.IRX (0x1640..0x1650) pone el pitch 0xEB3 (44100 / 48000 x 0x1000) a las
        dos voces del flujo de musica; a 48 kHz sonaba un 8,8 % acelerada */
-    if (adpcm) snd_stream_start_adpcm(hs, MUS_FREC, 1);   /* (MUS_FREC: 18000 en el disco de CD-R, con la musica remuestreada) */
+    if (adpcm) snd_stream_start_adpcm(hs, frec, 1);       /* (MUS_FREC: 18000 en el disco de CD-R, con la musica remuestreada; o la de la cabecera) */
     else snd_stream_start(hs, 44100, 1);
     snd_stream_volume(hs, volumen);
     arranca = 0;
