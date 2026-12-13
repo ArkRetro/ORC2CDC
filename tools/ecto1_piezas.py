@@ -154,9 +154,9 @@ def caja_orientada(V, F=None):
 #        'M' pieza de lado a lado (se corta por el plano de simetria y se refleja), None: tal cual (no simetrica).
 # peso:  factor del reparto del presupuesto de triangulos de su grupo.
 SIMETRICAS = {
-    # carroceria (pintura)
+    # carroceria (pintura). (Rev 2.15.35) frontwingleft de 1,3 a 0,8: su cara de arriba va aparte, en rejilla (conv_ecto1)
     'botback': ('P', 'M', 1.0), 'botfront': ('P', 'M', 1.0), 'topback': ('P', 'M', 1.5), 'topfront': ('P', 'M', 1.0),
-    'topmid': ('P', 'M', 1.0), 'hood': ('P', 'M', 1.0), 'frontwingleft': ('P', 'I', 1.3), 'frontdoorleft': ('P', 'I', 0.8),
+    'topmid': ('P', 'M', 1.0), 'hood': ('P', 'M', 1.0), 'frontwingleft': ('P', 'I', 0.8), 'frontdoorleft': ('P', 'I', 0.8),
     'middoorleft': ('P', 'I', 0.8), 'backdoor': ('P', 'M', 0.8), 'vents': ('P', 'M', 0.5), 'sides': ('P', 'I', 0.5),
     'wheelcover': ('P', 'I', 0.6),
     # rojo de las aletas y de las molduras de las puertas
@@ -185,19 +185,27 @@ ALUMINIO, OSCURO, NEGRO = (150, 153, 156), (62, 64, 68), (30, 31, 33)
 # reflejo: un material de entorno costaria 7 bytes de RAM por vertice en carrera, demo/main.c coche_cab_cex). Negros solo
 # la baca (los tubos finos del bastidor) y las bases de lo que va encima
 ALU, ALU_CLARO = (178, 182, 186), (198, 201, 204)
+# (Rev 2.15.35, maqueta de metal y renders del usuario) el equipo del techo en blanco y aluminio, amarillo, azul y rojo,
+# sin masas negras: la baca en gris metal oscuro (en negro, de 20 a 40 tras la luz horneada, se leia como un agujero), el
+# mastil (tub2), los soportes (lights, lights1) y la valvula del deposito amarillo en aluminio; las bases de los focos de
+# delante, gris oscuro. Mas reparto para lo de color (los tubos rojos, el deposito amarillo, el plato y su caja) y menos
+# para la plataforma y la baca, que salian como cajas grandes. La baliza blanca de detras (tub1a) ya no sale de reducir el
+# kit: ecto1_extras.baliza_trasera la hace de revolucion, con sus franjas rojas (reducida a 18-31 triangulos era un bloque)
+BACA = (66, 68, 73)
+ROJO_EQUIPO, AMARILLO = (224, 40, 34), (238, 190, 34)
 SUELTAS = {
     # baca y equipo del techo
-    'baggage': (NEGRO, 1.6), 'tub': (ALU, 1.2), 'tub1': (ALU_CLARO, 0.7),
-    'tub1a': ((236, 236, 230), 0.6), 'tub2': (OSCURO, 0.4), 'tub4': (ALU_CLARO, 0.3), 'tub6': ((196, 30, 30), 0.6),
-    'tub3': (ALU, 0.5), 'tub3a': (ALU_CLARO, 0.35), 'tub5': (ALU, 0.15),
+    'baggage': (BACA, 1.1), 'tub': (ALU, 0.8), 'tub1': (ALU_CLARO, 0.7),
+    'tub2': (ALU, 0.4), 'tub4': (ALU_CLARO, 0.5), 'tub6': (ROJO_EQUIPO, 1.0),
+    'tub3': (ALU, 0.8), 'tub3a': (ALU_CLARO, 0.6), 'tub5': (ALU, 0.15),
     'tub7': ((214, 214, 206), 0.15), 'tub7b': ((214, 214, 206), 0.3), 'tub7c': ((214, 214, 206), 0.5),
     'baggage3': (ALU, 0.3), 'baggage4': (ALU, 0.3),
-    'baggage5': ((186, 204, 140), 0.9), 'baggage6': ((222, 176, 40), 0.6), 'baggage6a': (NEGRO, 0.15),
-    'baggage7': ('C', 0.5), 'baggage8': ('C', 0.5), 'baggage7a': (NEGRO, 0.2), 'baggage8a': (NEGRO, 0.2),
+    'baggage5': ((186, 204, 140), 0.9), 'baggage6': (AMARILLO, 0.9), 'baggage6a': (ALU, 0.15),
+    'baggage7': ('C', 0.5), 'baggage8': ('C', 0.5), 'baggage7a': (OSCURO, 0.2), 'baggage8a': (OSCURO, 0.2),
     'baggage9': (ALU_CLARO, 0.3), 'baggagea9a': (ALU, 0.25),
     'leftcable3': ((92, 94, 98), 0.2),
     
-    'lights': (OSCURO, 0.3), 'lights1': (OSCURO, 0.3),
+    'lights': (ALU, 0.3), 'lights1': (ALU, 0.3),
     # sueltos de la carroceria
     'antenah1': ('C', 0.2), 'antenah12': ('C', 0.15), 'mir': ('C', 0.3), 'mir1': ('C', 0.3), 'proj': ('C', 0.3),
     'hood2': ('C', 0.12), 'hood3': ('C', 0.12), 'gascap': ('C', 0.2),

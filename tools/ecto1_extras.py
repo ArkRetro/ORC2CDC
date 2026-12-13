@@ -486,8 +486,10 @@ def _alma(model, P, lado, hondo=.07):
     model.malla(0, -1, np.stack((P, Q), 1).reshape(-1, 3), NEGRO)
 
 
-def _tubo(model, P, radio, lados, color):
-    """un tubo de `lados` caras a lo largo del camino P, con la luz por caras"""
+def _tubo(model, P, radio, lados, color, tex=-1, paso=None):
+    """un tubo de `lados` caras a lo largo del camino P, con la luz por caras. tex/paso: (Rev 2.15.35) una textura que
+    se repite cada `paso` m a lo largo del camino (v = largo / paso; u en medio): el corrugado de las mangueras sin un
+    vertice mas"""
     t = np.gradient(P, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True)
     u = np.cross(t, [0, 0, 1.0]); u /= np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-9)
     w = np.cross(t, u)
@@ -499,14 +501,20 @@ def _tubo(model, P, radio, lados, color):
             l = np.clip(.60 + .40 * (nn @ native.LUZ), .3, 1.1)
             c = np.clip(np.rint(l[:, None] * np.asarray(color, float)), 0, 255).astype(np.uint32)
             cols.append(0xff000000 | (c[:, 0] << 16) | (c[:, 1] << 8) | c[:, 2])
-        model.malla(0, -1, np.stack((P + radio * na, P + radio * nb), 1).reshape(-1, 3), np.stack(cols, 1).reshape(-1))
+        Q = np.stack((P + radio * na, P + radio * nb), 1).reshape(-1, 3)
+        if tex >= 0:
+            v = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1)))) / paso
+            uv = np.stack((np.column_stack((np.full(len(P), .25), v)), np.column_stack((np.full(len(P), .75), v))), 1).reshape(-1, 2)
+            model.malla(0, tex, Q, np.stack(cols, 1).reshape(-1), uv=uv)
+        else:
+            model.malla(0, -1, Q, np.stack(cols, 1).reshape(-1))
 
 
 def escalera(model, ligero):
     """la escalera en el lado DERECHO, tras la puerta central, del estribo a la baca (fotos del usuario: negra). El kit
     la trae en el izquierdo, separada del costado; aqui va pegada al costado y al techo (hundida 1 cm: entre ella y la
     chapa no se ve el fondo): dos largueros y los peldanos"""
-    col = (34, 35, 37)
+    col = (62, 64, 68)                                          # (Rev 2.15.35) gris metal oscuro: en negro era un agujero
     g = .014
     rails = [_camino(1, y, g - .01) for y in (648.2, 670.6)]
     for P in rails:
@@ -525,22 +533,44 @@ def escalera(model, ligero):
         native._cuad(model, 0, -1, [a + fuera, b + fuera, b + dentro, a + dentro], native._rgb(col, 1.0))
 
 
+AZUL_MANGUERA = (52, 112, 222)                  # (Rev 2.15.35) el azul vivo de la maqueta (antes 36, 70, 170)
+PASO_CORRUGADO = .042                           # m entre dos anillos del corrugado (la maqueta: unos 30 en la manguera)
+
+
+def textura_corrugado(model):
+    """(Rev 2.15.35) un anillo del corrugado de las mangueras: 8 x 16 RGB565, claro en la cresta y oscuro en el valle
+    (el color lo pone el vertice: MODULATE); se repite a lo largo del tubo (_tubo, paso)"""
+    v = (np.arange(16) + .5) / 16
+    g = 150 + 105 * np.cos(2 * np.pi * (v - .5)) ** 2
+    g = np.where(np.abs(v - .5) >= .35, 112, g)
+    a = np.full((16, 8, 4), 255, np.uint8); a[..., :3] = np.clip(g, 0, 255)[:, None, None]
+    return model.textura_rgba('corrugado ecto', a, 0, 1)
+
+
 def mangueras(model, ligero):
     """(fotos del usuario) las dos mangueras azules que bajan del techo por el costado izquierdo y la gris del derecho,
-    junto a la escalera; pegadas a la chapa (el kit las trae colgando, separadas)"""
+    junto a la escalera; pegadas a la chapa (el kit las trae colgando, separadas). (Rev 2.15.35) Las azules, corrugadas
+    (textura_corrugado) y del azul de la maqueta"""
     lados = 4 if ligero else 5
+    tex = textura_corrugado(model)
     for y in (619.0, 631.5):
         P = _camino(-1, y, .030, z0=166.0)
-        _tubo(model, P, .045, lados, (36, 70, 170)); _alma(model, P, -1)
+        _tubo(model, P, .045, lados, AZUL_MANGUERA, tex, PASO_CORRUGADO); _alma(model, P, -1)
     P = _camino(-1, 625.2, .03, z0=150.0, z1=180.0)
     _caja(model, P[:, 0].min() - .02, P[:, 0].max() + .09, yk(158.0), yk(167.0), zk(634.5), zk(616.0), (150, 152, 156), 'xYyzZ')
     P = _camino(1, 638.0, .020, z0=150.0)
     _tubo(model, P, .034, lados, (150, 152, 156)); _alma(model, P, 1)
 
 
+# (Rev 2.15.35) el alma bajo la baca y los zocalos bajo los aparatos (pedestales) sin negro: el alma, en el gris oscuro de
+# la baca (de lado se veia una franja negra bajo la plataforma) y los zocalos, en el aluminio del equipo (el bloque negro
+# entre los dos tubos rojos era el de tub6)
+ALMA_BACA = (48, 50, 54)
+
+
 def alma_baca(model):
     """el alma oscura bajo la baca (del techo a la plataforma): entre las patas y los largueros no se ve el fondo"""
-    _caja(model, -31.5 * E, 31.5 * E, yk(231.0), yk(241.0), zk(771.0), zk(619.5), (16, 16, 17), 'xXYzZ')
+    _caja(model, -31.5 * E, 31.5 * E, yk(231.0), yk(241.0), zk(771.0), zk(619.5), ALMA_BACA, 'xXYzZ', anillo=True)
 
 
 def pedestales(model, carpeta, nombres, y_base):
@@ -552,7 +582,7 @@ def pedestales(model, carpeta, nombres, y_base):
         if lo[1] <= y_base + .01:
             lo = lo.copy(); lo[1] = y_base + .011
         c, h = (lo + hi) / 2, (hi - lo) * .32
-        _caja(model, c[0] - h[0], c[0] + h[0], y_base, c[1], c[2] - h[2], c[2] + h[2], (16, 16, 17), 'xXzZ')
+        _caja(model, c[0] - h[0], c[0] + h[0], y_base, c[1], c[2] - h[2], c[2] + h[2], ALMA_EQUIPO, 'xXzZ', anillo=True)
 
 
 # (Rev 2.15.34, "sombra en el techo") los zocalos del equipo asoman por encima de la plataforma (hasta 13 cm) y por los
@@ -621,6 +651,44 @@ def bandejas(model):
     el suelo por la rendija"""
     for ya, yb in ((987.0, 958.0), (546.0, 501.0)):
         native._cuad(model, 0, -1, [(-.99, yk(147.0), zk(ya)), (.99, yk(147.0), zk(ya)), (.99, yk(147.0), zk(yb)), (-.99, yk(147.0), zk(yb))], NEGRO)
+
+
+# (Rev 2.15.35) la baliza blanca de detras, a la izquierda (tub1a del kit; fotos 01 y 03 y la maqueta): cilindro blanco
+# con una franja roja y la lampara roja arriba, con su tapa. De abajo arriba: (fraccion del alto, color)
+BALIZA = ((.46, (236, 236, 230)), (.60, (214, 32, 30)), (.80, (236, 236, 230)), (1.0, (222, 40, 34)))
+
+
+def baliza_trasera(model, carpeta, lados=8):
+    """(Rev 2.15.35) la baliza de detras de revolucion en el sitio de tub1a (ya apoyada: ep.ASIENTA): su eje y su radio,
+    los del cuerpo del kit (sin la placa de la base); un tramo de tubo por color y la tapa roja"""
+    T = ep.lee(carpeta, 'tub1a').reshape(-1, 3)
+    lo, hi = T.min(0), T.max(0)
+    cuerpo = T[T[:, 1] > lo[1] + .25 * (hi[1] - lo[1])]
+    cx, cz = (cuerpo[:, 0].min() + cuerpo[:, 0].max()) / 2, (cuerpo[:, 2].min() + cuerpo[:, 2].max()) / 2
+    r = min(cuerpo[:, 0].max() - cuerpo[:, 0].min(), cuerpo[:, 2].max() - cuerpo[:, 2].min()) / 2
+    y0, y1 = lo[1], hi[1] - .02
+    ang = np.linspace(0, 2 * np.pi, lados + 1)
+    n = np.column_stack((np.cos(ang), np.zeros_like(ang), np.sin(ang)))
+    ya = y0
+    for f, col in BALIZA:
+        yb = y0 + f * (y1 - y0)
+        P = []
+        for a in ang:
+            P += [(cx + r * np.cos(a), ya, cz + r * np.sin(a)), (cx + r * np.cos(a), yb, cz + r * np.sin(a))]
+        c = _liso_tono(np.repeat(n, 2, axis=0), col)
+        model.malla(0, -1, P, c)
+        ya = yb
+    P = []                                                      # la tapa: un cono bajo hasta el centro
+    for a in ang:
+        P += [(cx + r * np.cos(a), y1, cz + r * np.sin(a)), (cx, y1 + .02, cz)]
+    model.malla(0, -1, P, native._rgb(BALIZA[-1][1], 1.0))
+
+
+def _liso_tono(N, rgb):
+    """el color con la luz por la normal (como conv_ecto1._liso)"""
+    luz = np.clip(.62 + .38 * (N @ native.LUZ), .25, 1)
+    c = np.clip(np.rint(luz[:, None] * np.asarray(rgb, float)), 0, 255).astype(np.uint32)
+    return 0xff000000 | (c[:, 0] << 16) | (c[:, 1] << 8) | c[:, 2]
 
 
 CAN_SIRENA = 5          # canal KIT1 de la sirena de arriba: lo enciende demo/main.c solo en el premio de la caza

@@ -124,3 +124,61 @@ def desvio(P, Fn, N):
     n /= np.maximum(np.linalg.norm(n, axis=1), 1e-30)[:, None]
     m = N[Fn].sum(1); m /= np.maximum(np.linalg.norm(m, axis=1), 1e-30)[:, None]
     return np.degrees(np.arccos(np.clip(np.abs((n * m).sum(1)), -1, 1)))
+
+
+# ------------------------------------------------------------------ (Rev 2.15.35) las aletas delanteras
+def rejilla_franja(V, F, nx, nz, z_fin=None, x_dentro=None, z_ini=None):
+    """(Rev 2.15.35, GUIA_RENDER 5: "aletas delanteras") la cara de arriba de una pieza que no toca el plano de simetria
+    (la aleta delantera de la mitad x >= 0) como rejilla de nx (a lo ancho) x nz (a lo largo) puntos: por cada fila a lo
+    largo, el ancho de la cara de arriba por biseccion hacia dentro y hacia fuera desde su centro; alturas con rayos
+    verticales contra el kit sin reducir, como el capo. z_ini / z_fin: la rejilla empieza / acaba ahi (lo de delante, la
+    ceja del faro, y lo de detras, con su curva, se quedan como salen de reducir). Devuelve G (nx, nz, 3) o None"""
+    T = V[F]
+    Nt = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); Nt /= np.maximum(np.linalg.norm(Nt, axis=1), 1e-30)[:, None]
+    up = Nt[:, 1] > ARRIBA
+    if not up.any():
+        return None
+    Tu = T[up].reshape(-1, 3)
+    xc = np.median(Tu[:, 0]) if x_dentro is None else x_dentro
+    zc = np.median(Tu[:, 2])
+    xmin, xmax = V[:, 0].min() - .01, V[:, 0].max() + .01
+    zf = _borde(T, Nt, zc, V[:, 2].min() - .01, 2, xc) + DENTRO
+    zb = _borde(T, Nt, zc, V[:, 2].max() + .01, 2, xc) - DENTRO
+    if z_fin is not None:
+        zb = min(zb, z_fin)
+    if z_ini is not None:
+        zf = max(zf, z_ini)
+    G = np.zeros((nx, nz, 3))
+    for j, z in enumerate(np.linspace(zf, zb, nz)):
+        if np.isnan(_alturas(T, Nt, [xc], [z])[0]):
+            return None
+        xl = _borde(T, Nt, xc, xmin, 0, z) + DENTRO
+        xr = _borde(T, Nt, xc, xmax, 0, z) - DENTRO
+        X = np.linspace(xl, xr, nx)
+        Y = _alturas(T, Nt, X, np.full(nx, z))
+        if np.isnan(Y).any():                   # (un surco del kit en la fila: de sus vecinos)
+            ok = ~np.isnan(Y)
+            if ok.sum() < 2:
+                return None
+            Y = np.interp(X, X[ok], Y[ok])
+        G[:, j, 0], G[:, j, 1], G[:, j, 2] = X, Y, z
+    return G
+
+
+def normales_franja(G):
+    """normal de cada punto por el producto de las tangentes de la rejilla (las filas no van a x fijo), hacia arriba"""
+    N = np.cross(np.gradient(G, axis=1), np.gradient(G, axis=0))
+    N[N[..., 1] < 0] *= -1
+    return (N / np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-12)).reshape(-1, 3)
+
+
+def quita_arriba_franja(P, Fn, G, margen=.012):
+    """como quita_arriba, para la rejilla de rejilla_franja (dominio: por cada z, de G[0] a G[-1] en x)"""
+    n = np.cross(P[Fn[:, 1]] - P[Fn[:, 0]], P[Fn[:, 2]] - P[Fn[:, 0]])
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-30)[:, None]
+    c = P[Fn].mean(1)
+    zs = G[0, :, 2]
+    xl = np.interp(c[:, 2], zs, G[0, :, 0]); xr = np.interp(c[:, 2], zs, G[-1, :, 0])
+    dentro = ((c[:, 2] >= zs[0] - margen) & (c[:, 2] <= zs[-1] + margen) & (c[:, 0] >= xl - margen) &
+              (c[:, 0] <= xr + margen) & (np.abs(n[:, 1]) > ARRIBA))
+    return Fn[~dentro]

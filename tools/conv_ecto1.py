@@ -32,7 +32,9 @@ CROMO_FIJO = 0xff6c7076             # el cromo: tipo 2 sin ranura, casi todo ref
 CROMO_ESP = 0xfff0f0f0
 ROJO_ESP = 0xff909090
 # triangulos de la mitad simetrica (pintura, rojo, cromo, lentes) y de las piezas sueltas (S): normal y ligero
-PRESUPUESTO = {'P': (835, 570), 'R': (40, 30), 'C': (285, 190), 'L': (30, 20), 'S': (590, 360)}
+# (Rev 2.15.35) la pintura de 835/570 a 745/515 (la cara de arriba de las aletas va en rejilla aparte) y las piezas
+# sueltas de 590/360 a 670/450: lo que sobra, al equipo del techo
+PRESUPUESTO = {'P': (745, 515), 'R': (40, 30), 'C': (285, 190), 'L': (30, 20), 'S': (670, 450)}
 LENTE = (150, 14, 18)
 CRISTAL_ESP = 0x56ffffff            # alfa 86: que se vea el interior (como el DeLorean de la ronda 12)
 CRISTAL_FIJO = 0xff262626
@@ -128,6 +130,9 @@ CAPO_LISO = None                       # la pieza con la normal de una superfici
 REFLEJO_GAUSS = 8                      # (GUIA_RENDER 5) difuminado del reflejo de la pintura, de 256 (0: el nitido)
 CAPO_PUNTOS = ((7, 11), (6, 9))       # puntos de la rejilla del capo (media, a lo ancho y a lo largo): normal y ligero
 CAPO_REJILLA = 'hood'                  # (GUIA_RENDER 5) la pieza cuya cara de arriba se rehace en rejilla (ecto1_capo)
+# (Rev 2.15.35, GUIA_RENDER 5) la cara de arriba de las aletas delanteras, tambien en rejilla (ecto1_capo.rejilla_franja):
+# puntos a lo ancho y a lo largo (normal y ligero); empieza tras la ceja del faro y acaba antes de la curva del parabrisas
+ALETA_REJILLA, ALETA_PUNTOS, ALETA_Z = 'frontwingleft', ((4, 11), (3, 9)), (-2.36, -1.30)
 
 
 def _capo_rejilla(r, V, F, otras, dice, nx=7, nz=11):
@@ -148,6 +153,26 @@ def _capo_rejilla(r, V, F, otras, dice, nx=7, nz=11):
     dice('  capo en rejilla %dx%d: %d triangulos arriba (antes %d en toda la pieza; quedan %d del borde)' % (
         G.shape[0], G.shape[1], len(Fg), len(Fn), len(resto)))
     return (nombre, clase, Pg, ec.normales_rejilla(G), Fg)
+
+
+def _aleta_rejilla(r, V, F, otras, dice, nx, nz):
+    """(Rev 2.15.35) la cara de arriba de la aleta delantera en rejilla sobre el kit sin reducir; el resto (el costado,
+    el canto de delante, la curva de detras) a otras como 'frontwingleft:borde'"""
+    import ecto1_capo as ec
+    nombre, clase, P, N, Fn = r
+    G = ec.rejilla_franja(V, F, nx, nz, z_ini=ALETA_Z[0], z_fin=ALETA_Z[1])
+    if G is None:
+        dice('  aleta en rejilla: no')
+        return r
+    Pg, Fg = ec.malla(G)
+    resto = ec.quita_arriba_franja(P, Fn, G, margen=0.0)
+    if len(resto):
+        us = np.zeros(len(P), bool); us[resto.ravel()] = True
+        nuevo = np.cumsum(us) - 1
+        otras.append((nombre + ':borde', clase, P[us], N[us], nuevo[resto]))
+    dice('  aleta en rejilla %dx%d: %d triangulos arriba (antes %d en toda la pieza; quedan %d)' % (
+        G.shape[0], G.shape[1], len(Fg), len(Fn), len(resto)))
+    return (nombre, clase, Pg, ec.normales_franja(G), Fg)
 
 
 def _reducida(nombre, clase, V, F, Fv, objetivo, plano_x, dice):
@@ -212,6 +237,8 @@ def carroceria(carpeta, ligero, dice=print):
         r, vf, _ = _reducida(nombre, clase, V, F, Fv, objetivo, lado == 'M', dice)
         if nombre == CAPO_REJILLA:
             r = _capo_rejilla(r, V, F, mitad, dice, *CAPO_PUNTOS[ligero])
+        elif nombre == ALETA_REJILLA:
+            r = _aleta_rejilla(r, V, F, mitad, dice, *ALETA_PUNTOS[ligero])
         (mitad if lado is not None else sueltas).append(r)
         todo.append(vf)
         if lado is not None:
@@ -573,9 +600,12 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     ex.mangueras(model, ligero)
     ex.alma_baca(model)
     ex.alma_equipo(model)
-    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .42 if not ligero else .55)
+    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .48 if not ligero else .74)   # (Rev 2.15.35: .42 / .55; los vertices, al techo)
     ex.bandejas(model)
-    ex.pedestales(model, carpeta, ('tub6', 'baggage7', 'baggage8'), ex.yk(240.5))     # (tub1a ya apoya: ep.ASIENTA)
+    # (Rev 2.15.35) sin el zocalo de tub6: los tubos rojos van sobre su caja (tub4) y el mastil (tub2); el zocalo era una
+    # columna de 46 cm entre ellos y la plataforma (las rendijas que deja, con parches)
+    ex.pedestales(model, carpeta, ('baggage7', 'baggage8'), ex.yk(240.5))     # (tub1a ya apoya: ep.ASIENTA)
+    ex.baliza_trasera(model, carpeta, 6 if ligero else 8)
     cab.fuera(model, carpeta, ligero)
     if caza:
         ex.sirena(model, luz)
