@@ -1615,6 +1615,42 @@ SEG03 032199a3, SEG08 b1637383 iguales (y el empaquetador recompone y compara la
 saltos de mas de 64 KB por etapa; SEG03 2,68 -> 3,82 s y SEG08 3,80 -> 5,47 s con la ventana de 64 KB (varios Flycast
 a la vez), SEG03 3,52 s con la de 128 KB; en un GD real ~1,4..2,8 s mas por los saltos; la etapa se pide al soltar la anterior, ~1000 m (~12 s a 300 km/h) antes de necesitarla.
 
+### El limite y las cifras de ahora (2026-12-13, GDEMU)
+El track03 tiene que caber hasta FIN_GD = 549150 - 32: del LBA 45000 al 549118 son 504 118 sectores = 1 032 433 664
+bytes = **1 008 236 KB**. tools/gdi.py pone los datos, el relleno de ceros 0.0, las peliculas (.VQV) y el 1ST_READ.BIN
+el ultimo, terminando en el sector 549118 (la BIOS solo lo arranca cerca del final). Antes, si no cabia, `escribe` no
+ponia el relleno y escribia en silencio un track03 mas grande, con el 1ST_READ.BIN pasado el final: Flycast lo
+arrancaba, GDEMU no. Ahora falla (`gdi.NoCabe`, un SystemExit: el programa de Windows lo da como ERROR) diciendo cuantos
+KB sobran, sin escribir nada, y la linea "gdi en ..." dice lo que queda libre (tools/pruebas/test_gdi.py).
+Medido con gdi._mide (datos + 1ST_READ.BIN):
+- Clasica Rev 3.9.19 (datos de la 3.9.19, 980 ficheros, 1ST_READ.BIN de integra 1832a49, 865 360 B): 485 420
+  sectores, **libres 18 698 sectores = 37 396 KB (36,5 MB)**: pasa de los 8 MB de margen pedidos, asi que no se
+  recorta nada (ni uniones ni musica; sus BK498..508 ya son descriptores de UNIONES.PAK). El programa de Windows de
+  la clasica (outrun2dc.py -> regenera.py) monta los mismos ficheros desde la ISO; si alguna vez no cupiera, gdi.py
+  falla con los KB que sobran.
+- RetroCars Rev 2.15.38 (datos_mod25, 992 ficheros, 1ST_READ.BIN 879 316 B): 522 847 sectores = 1 045 694 KB,
+  **37 458 KB de mas**; ese disco (y el del 2026-12-08, 1 043 904 512 B) no arrancaba en GDEMU. Lo que lleva de mas
+  frente a la clasica: las canciones propias (MUS67 26 778 KB, MUS74 17 020, MUS72 11 994, MUS76 7 326, MUS73 / 75 / 77
+  1 119 cada una: 67 474 KB), las 11 uniones del campeonato de Holly BK498..508 sueltas (ORD7 enteras, 15 702 KB; en la
+  clasica son descriptores de UNIONES.PAK) y KITT, el Ecto-1, el DeLorean y el Firebird (~3 MB).
+- RetroCars Rev 2.15.39 (rama mod-integra, no en esta; datos_mod26): **libres 5 274 sectores = 10 548 KB (10,3 MB)**:
+  1. BK498..508 dentro de UNIONES.PAK, como en la clasica y como las saca el programa de Windows desde la ISO
+     (`pak_union.py --anade datos/`, anade_sueltas: rehace el paquete con las 262 de antes, comprueba que sale igual
+     byte a byte con sus descriptores, y pone detras los trozos nuevos; descriptores de 660..1284 B). Estaban sueltas
+     porque sus descriptores apuntaban al UNIONES.PAK de la clasica (docs/PARIDAD.md "Cielos de las uniones"): se
+     cambiaron por los ORD7 enteros. Paquete +900 KB, **-14 780 KB** en el track03.
+  2. Sobrantes: ninguno que quitar. COCHE15.DAT es igual que COCHE07.DAT (ya va una vez: "ficheros repetidos"); los
+     datos de OutRunners (CORE.ASSETS, SPRITES.Z, TILES4.Z, PCM.BIN, AICA_*.BIN, SPLASH.BIN) los lee OUTRUNNERS.BIN
+     (or_programa_lanza); FING* / FINH* / FINALG.DAT (394 KB, tambien en la clasica) no los nombra el codigo, pero no
+     llegan para nada y se dejan.
+  3. Las canciones propias del Mod (y solo esas: MUS67, MUS72..77) a 22 050 Hz con tools/musica_frec.py: el ADPCM
+     decodificado como el AICA (tools/c/musica.c, modo adp), ffmpeg a 22 050 Hz y otra vez a ADPCM, con un sector de
+     cabecera 'MFRQ' + u32 frecuencia delante. comun/musica.c (lector) salta ese sector y la pista suena a su frecuencia
+     (sin cabecera, MUS_FREC como siempre). **-33 225 KB**. 22 050 es la mitad exacta y deja 2,3 MB sobre los 8 MB de
+     margen pedidos; el minimo que los daba era ~23 900 Hz (casi el mismo ancho de banda: 11 frente a 12 kHz).
+  El programa de Windows (outrun_taxi.py, espacio_gd) hace 1 y 3 sobre los ficheros del disco del usuario antes del
+  GD-ROM; el de la clasica (outrun2dc.py) y regenera.py --gdi solo tienen la comprobacion de gdi.py.
+
 ## 4. Pruebas
 
 - Entorno y datos desde cero (contenedor nuevo): `tools/instala_entorno.sh` (KallistiOS d81aa3f con kos-chain stable,
