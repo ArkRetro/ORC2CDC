@@ -153,14 +153,15 @@ def fuera(model, carpeta, ligero):
 
 # (Rev 2.15.36) la vista de capo: una rejilla de puntos a lo ancho (las dos aletas y el capo) x a lo largo, de delante
 # del capo a la base de la luna, con las alturas del kit sin reducir (como ecto1_capo.rejilla)
-CAPO_VISTA_PUNTOS, CAPO_VISTA_X, CAPO_VISTA_Z = (9, 7), .96, (-2.60, -1.12)
+CAPO_VISTA_PUNTOS, CAPO_VISTA_X, CAPO_VISTA_Z = (9, 7), .96, (-2.54, -1.12)
+CAPO_VISTA_COLOR = (244, 244, 238)
 
 
 def capo_vista(model, carpeta, env):
     """(Rev 2.15.36, "vamos a eliminar la vision interior en el Ecto-1, que solo se vea el capo") lo unico que dibuja
     la vista 1 (pieza 13; la demo no dibuja en ella la carroceria, la puerta ni las ruedas): el capo y las aletas
     delanteras, una rejilla de CAPO_VISTA_PUNTOS sobre las caras de arriba del kit sin reducir (hood y frontwingleft, las
-    dos), con la pintura y el reflejo de la carroceria; normales por las tangentes de la rejilla. Sin cabina, volante,
+    dos), en color liso con la luz por la normal (normales por las tangentes de la rejilla). Sin cabina, volante,
     salpicadero, montantes ni copiloto. Desde la camara de capo el capo se ve rasante: no hace falta la rejilla de
     fuera (con el labio, que no se ve desde detras, costaba 444 vertices en vez de 160)"""
     import ecto1_capo as ec
@@ -178,13 +179,24 @@ def capo_vista(model, carpeta, env):
         ok = ~np.isnan(Y)
         Y = np.interp(xs, xs[ok], Y[ok])               # (las esquinas de delante de las cejas: de la vecina)
         G[:, j, 0], G[:, j, 1], G[:, j, 2] = xs, Y, z
+    # el borde de delante sin ondas: las dos filas de delante, suavizadas a lo ancho (1 2 1)
+    for j in (0, 1):
+        y = G[:, j, 1].copy()
+        G[1:-1, j, 1] = (y[:-2] + 2 * y[1:-1] + y[2:]) / 4
     N = np.cross(np.gradient(G, axis=1), np.gradient(G, axis=0))
     N[N[..., 1] < 0] *= -1
     N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-12)
+    # color liso con la luz por la normal y un reflejo del cielo que cae hacia los lados y hacia delante (la pintura con
+    # el mapa de entorno, vista rasante desde el ojo, salia blanca y plana: una mancha sin forma)
+    L = np.array([.25, .85, .45]); L /= np.linalg.norm(L)
+    f = np.clip(.50 + .42 * (N @ L) + .10 * N[..., 1] ** 8, .35, 1.0)
+    f *= 1.0 - .10 * np.abs(G[..., 0] / CAPO_VISTA_X) ** 2
+    f *= .90 + .10 * (G[..., 2] - G[..., 2].min()) / np.ptp(G[..., 2])
+    C = np.vectorize(lambda k: native._rgb(CAPO_VISTA_COLOR, k), otypes=[np.uint32])(f)
     for i in range(nx - 1):                             # una tira por columna (de delante a detras)
         P = np.stack((G[i + 1], G[i]), 1).reshape(-1, 3)
-        Nn = np.stack((N[i + 1], N[i]), 1).reshape(-1, 3)
-        model.malla(0, env, P, 0xffffffff, esp=(2, 0, 0), N=Nn, pieza=CABINA)
+        c = np.stack((C[i + 1], C[i]), 1).reshape(-1)
+        model.malla(0, -1, P, c, pieza=CABINA)
 
 
 def cabina(model, pivots, luna, tex_cristal, cristal_esp, cristal_fijo):

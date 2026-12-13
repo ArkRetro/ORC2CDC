@@ -747,11 +747,16 @@ def casco(model, V, z_cab0, z_cab1, y_alf, paso=.30, juntas=(865.7, 769.5, 677.9
                 model.malla(0, -1, P, native._rgb((20, 20, 22), 1.0))
 
 
+Y_BANDEJA_DELANTE = .280
+
+
 def bandejas(model):
     """entre cada paragolpes (que el kit separa de la carroceria) y la chapa, una bandeja oscura: desde arriba no se ve
     el suelo por la rendija"""
-    for ya, yb in ((987.0, 958.0), (546.0, 501.0)):
-        native._cuad(model, 0, -1, [(-.99, yk(147.0), zk(ya)), (.99, yk(147.0), zk(ya)), (.99, yk(147.0), zk(yb)), (-.99, yk(147.0), zk(yb))], NEGRO)
+    # (Rev 2.15.36) la de delante, por debajo de los antiniebla (a 0,37 m tapaba su mitad de arriba desde cualquier vista
+    # alta: solo asomaban dos rayas ambar)
+    for ya, yb, y in ((987.0, 958.0, Y_BANDEJA_DELANTE), (546.0, 501.0, yk(147.0))):
+        native._cuad(model, 0, -1, [(-.99, y, zk(ya)), (.99, y, zk(ya)), (.99, y, zk(yb)), (-.99, y, zk(yb))], NEGRO)
 
 
 # (Rev 2.15.35) la baliza blanca de detras, a la izquierda (tub1a del kit; fotos 01 y 03 y la maqueta): cilindro blanco
