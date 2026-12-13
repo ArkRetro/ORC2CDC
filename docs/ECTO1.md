@@ -535,3 +535,88 @@ ELEGIR COCHE); el acelerón en las bifurcaciones del final de etapa con el coche
 COAST 2 COAST e INFARTO; la guía en la vista interior; la sombra del coche sobre el equipo del techo con el sol bajo
 (se ve algo más oscuro un lado del equipo, como en cualquier coche); el coste en tiempo de `ecto_guia_pasillo` (40
 puntos por paso solo durante el acelerón; no medido en la consola).
+
+## Rev 2.15.35: código más corto y el techo de la maqueta (solo Flycast)
+
+Rama ecto3 desde a49b9b7: fff5308 (código), b92b86e (Ecto-1) y esta documentación.
+
+### 1. El .text, lejos del salto de 8 KB
+
+**Qué pasaba.** Con la guía del acelerón, .text acababa a 60 B del bloque de 8 KB en que empieza .init (0x8c0da000):
+cruzarlo costaba 8K de RAM y el arranque bajaba a unos 449K.
+
+**Arreglo** (sin cambiar lo que hace el juego):
+- `dbglog` fuera de línea. El de KallistiOS es una macro que mete en cada llamada la comprobación del nivel y el
+  `printf` (unas 700 llamadas en el binario). `comun/registro.h` la redefine como `reg_dbglog` (`comun/registro.c`), con el
+  mismo filtro y la misma salida; `registro.h` entra en todos los .c con `-include` (`demo/Makefile`). -4768 B.
+- `DIAGLOG`: 89 llamadas de diagnóstico que solo sirven mirando el registro de Flycast y que no lee ningún guion (grep
+  sobre los guiones del scratchpad y `tools/prueba`) no se compilan en el binario de entrega; sí con `-DREG_DIAG` y en
+  los binarios de prueba (`PRUEBA_AUTO`). Son informativas: INFARTO y campeonatos (sucesos), LICENCIA, DECOR, REFLEJO, PVS,
+  NIEBLA, ENTORNO, FAROS, FOCOS, PRECARGA, TA, BAND, CAMION, HUD, VIDEO, el reparto de los rivales... Se conservan
+  RAMMAPA, "VOZ: ...", "VRAM: zona del curso", TABLERO, musica, ECTO, TURBO, BOOST, CURSO, FIN, FINAL, los errores
+  ("sin ...", "no se pudo ...") y todo lo que esperan las pruebas.
+- `-Os` en funciones de carga que iban a -O2: `sube_trozos`, `sube_tex`, `hud_pon_modelo`, `hudd_grupos_suelta2`
+  (hud.c), `boost_libre_abre`, `coli_abre` y `or2_carga_choques_sp`. Ninguna corre por cuadro en carrera; ningún módulo
+  entero.
+
+Medidas (sh-elf-objdump, binario de entrega): .text 0xc9fc4 -> 0xc74e4 (-10976 B), .rodata 0xe3d4 -> 0xcffc (-5080 B).
+.init baja a 0x8c0d8000 (un bloque de 8 KB menos) y quedan 2844 B hasta el siguiente salto. Flycast, por el menú real con
+el Ecto-1: 457K -> 470K libres al arrancar, 461K -> 474K en el menú, mínimo en carrera 721K -> 734K.
+
+### 2. El techo y las aletas (referencias nuevas: maqueta de metal y renders del kit)
+
+- **Sin masas negras** (`ecto1_piezas.SUELTAS`): baca en gris metal oscuro (`BACA`), su alma (`ALMA_BACA`) gris oscuro,
+  mástil, soportes y válvula del depósito en aluminio, bases de los focos en gris; fuera el zócalo de tub6 (era la
+  columna negra entre los tubos rojos). Tubos rojos (`ROJO_EQUIPO`) y depósito amarillo (`AMARILLO`) más vivos.
+- **Reparto**: más para lo de color (tubos rojos, depósito amarillo, plato y su caja), menos para la plataforma y la
+  baca; el grupo S de 590/360 a 670/450 triángulos.
+- **Baliza de detrás** (`ecto1_extras.baliza_trasera`, en el sitio de tub1a): de revolución, blanca con franja roja y
+  lámpara roja con su tapa (fotos 01 y 03, maqueta). Reducida era un bloque gris.
+- **Mangueras azules** del lateral trasero izquierdo: azul de la maqueta y corrugadas con `textura_corrugado` (8 x 16
+  RGB565, 256 B) repetida cada 4,2 cm a lo largo del tubo, sin vértices de más. Escalera en gris metal oscuro.
+- **Aletas delanteras (pendiente de la 2.15.33, GUIA_RENDER 5)**: su cara de arriba en rejilla regular sobre el STL sin
+  reducir (`ecto1_capo.rejilla_franja`, 4x11 en el normal y 3x9 en el ligero, celdas de unos 7 x 10 cm), desde detrás
+  de la ceja del faro hasta antes del parabrisas; normales por las tangentes de la rejilla. Desvío p90 de la rejilla,
+  17,4 grados. Con la rejilla empezando en el frente de la aleta salían esquirlas oscuras en la ceja (la primera fila
+  es más estrecha y dejaba rendijas con parches): descartado. La ceja del faro y el labio del capó (2-3 cm: la cara de
+  arriba del capó ya llega al frente) siguen como salen de reducir.
+- **Presupuesto**: pintura de 835/570 a 745/515 (`frontwingleft` de 1,3 a 0,8), casco interior con estaciones cada
+  0,48 / 0,74 m (antes 0,42 / 0,55).
+
+Sin cambios: el blanco, BLOSTE-1, el emblema del usuario, la secuencia de la caza, la franja roja y las aletas rojas
+del kit (ya estaban: molduras rojas de las puertas y `redwing`), calandra, faros dobles, ruedas.
+
+Descartado: faros antiniebla amarillos (los lleva la maqueta, no el coche de las fotos); ruedas (ya llevan banda blanca
+y tapacubos); más detalle en la plataforma y en las cajas del equipo (siguen siendo bloques de aluminio).
+
+| Modelo | Vértices | Mallas | Texturas (B) | Huecos | Cabina |
+|---|---|---|---|---|---|
+| COCHE11.DAT (normal) | 10473 / 10500 | 1095 / 1100 | 81920 | 0 de 32 | - |
+| COCHE11L.DAT (ligero) | 7972 / 8000 | 995 / 1000 | 90112 | 0 de 32 | 0 rayos |
+
+### Comprobado (solo Flycast)
+
+- Binario de entrega (HEAD de ecto3) por el menú real (licencia nueva, ENTIRETY, OUTRUN, Ecto-1, ficha 11) con
+  datos_mod21, X cada 0,7 s y volante a fondo tras cada acelerón (`acel.sh`), 100 s: "VOZ: VOCES.DAT, 35 muestras",
+  470K al arrancar, 476K en el menú, mínimo en carrera 735K, 0 "Out of memory", 0 errores de pvr_mem; 7 cazas, cada una
+  con "puerta cerrada, acelerón".
+- Regresión con binarios de prueba (código de la 2.15.34 frente al de la 2.15.35, mismos datos): taxi (PRUEBA_FICHA=7,
+  PRUEBA_TURBO_AUTO, DIAG_TURBO) las mismas 661 líneas del turbo; DeLorean (PRUEBA_FICHA=10, PRUEBA_BOOST=3) los mismos 3
+  despegues y aterrizajes; Firebird (PRUEBA_FICHA=12, PRUEBA_BOOST=3) los mismos 2.
+- Capturas antes y después (`scratchpad/ecto/cap5/`, hoja `scratchpad/ecto/hoja5.png`): ELEGIR COCHE (el coche gira:
+  3/4 delantero, lado, 3/4 trasero), persecución de día y de noche (PRUEBA_NODO=11), techo de cerca y frente
+  (PRUEBA_FRENTE=4.4).
+- Pruebas del anfitrión: 96, OK (9 saltadas sin datos; 5 con ECTO1_DAT y OR2_MENU en datos_mod21).
+
+### Datos
+
+datos_mod21 (991 entradas: datos_mod20 salvo COCHE11.DAT y COCHE11L.DAT; receta en datos_mod21.md5.txt): COCHE11.DAT
+a46d9211bce74178666aef703a4fcd4e (423616 B), COCHE11L.DAT d0f9c54ed07e706b00db35862187af36 (362432 B), regenerados tres
+veces con los mismos md5. MENU.DAT y lo demás no cambian.
+
+### No verificado
+
+Consola real (el coste del `vprintf` de `reg_dbglog` es el mismo que el del `printf` de antes, pero no se ha medido);
+el corrugado de las mangueras de cerca (en las capturas solo se ve el azul); el Salón; la caza en la vista interior;
+INFARTO, COAST 2 COAST y OUTRUN2SP con el binario de entrega (sus líneas de sucesos ya no salen en él: solo con
+`-DREG_DIAG`); el reflejo de la rejilla de las aletas con el sol bajo.
