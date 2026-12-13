@@ -72,6 +72,11 @@ con el disco viejo y el nuevo en Flycast con el mismo recorrido (menu real, lice
   VOCES.DAT desde la ISO) no lo borre. Se sube al AICA en trozos de 32 KB solo con el Firebird, despues del coche (y se
   suelta antes de las voces del modo): con otro coche el AICA queda como en la 2.15.37. Sin KITT.DAT, la bocina y los
   pitidos de siempre. `tools/kitt_voces.py --junta VOCES.DAT` hace en su lugar el VOCES.DAT de aquel disco.
+- **Turbo boost, lo que la 2.15.37 tenia distinto** (comparado en Flycast con la misma prueba: carga de la barra sin
+  derrape, X cada 0,7 s): aquel disco subia la cima un 10 % (4,40 m en vez de 4,00 con el autobus; vuelo 1,50 s en vez
+  de 1,43; 109 m en vez de 107 a 165-170 km/h) y comprobaba la cima contra lo libre de SALTO.DAT con 0,10 m de
+  holgura en vez de 0,30. Vuelve igual (solo el Firebird; el vuelo del DeLorean no cambia). La carga de la barra, el
+  apoyo en el techo, el aterrizaje (velocidad conservada) y el aceleron no tenian diferencias.
 - **Manejo del Firebird preparado** (modelo 28, ficha 27): aquel disco tambien llevaba, fuera del repositorio,
   agarre +10 %, rigidez de deriva +6 %, curva de derrape 12 y asistencia 0,6 ("FIREBIRD OR" en el registro). Vuelve
   igual. El Firebird de serie (modelo 13) no cambia.
@@ -158,7 +163,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.35 | Código: dbglog fuera de línea y 89 líneas de diagnóstico fuera del binario de entrega (DIAGLOG), -Os en cargas: .text 10,7 KB más corto, .init un bloque de 8 KB más abajo y 2,8 KB de margen. Ecto-1: el equipo del techo sin negro (baca gris, aluminio, rojo y amarillo vivos), baliza trasera blanca con franjas rojas, mangueras azules corrugadas y la cara de arriba de las aletas delanteras en rejilla (470K) |
 | 2.15.36 | Ecto-1: la caza abre la puerta de atrás derecha (bisagra en su canto de detrás) y el asiento con la copiloto sale por ese hueco; vista 1 de capó (sin habitáculo); cuatro antiniebla ámbar en el paragolpes; frente del capó y ceja de los faros re-mallados sin esquirlas; nada flotante en el techo (sirena sobre la baliza, baliza con zócalo, depósito con cuna, bases de los focos) y prueba automática de piezas sueltas (tools/ecto1_flotantes.py) (470K) |
 | 2.15.37 | Ecto-1: la puerta de atrás derecha es corredera (sale 24,5 cm y se desliza 1,22 m hacia atrás por fuera, sin bisagra; brazo y carril abajo, prueba de que no atraviesa la aleta, la escalera ni la manguera en todo el recorrido); la copiloto va delante y solo pasa atrás, por dentro, en la caza; asiento negro con volumen y un arma genérica simplificada (varita con empuñadura, manguera y caja) de cuya punta nace el rayo. Edificios de cerca (tools/edificios.py, también en la clásica y en el compilador de Windows): fuera la caja de lejos que el original solo dibuja de lejos y tapaba las torres de PALM, y UV en los cristales (476K) |
-| 2.15.38 | Firebird: vuelven las voces de KITT del disco del 2026-12-08 (KITT.DAT aparte, solo con el Firebird): frase al azar sin repetir con el claxon en todos los modos, frase al despegar el turbo boost y al encender el aceleron, frase en lugar del pitido cuando el turbo esta bloqueado, motor y derrape a 0,35 mientras habla; y el manejo del Firebird preparado de aquel disco (RAMLIBRE) |
+| 2.15.38 | Firebird: vuelven las voces de KITT del disco del 2026-12-08 (KITT.DAT aparte, solo con el Firebird): frase al azar sin repetir con el claxon en todos los modos, frase al despegar el turbo boost y al encender el aceleron, frase en lugar del pitido cuando el turbo esta bloqueado, motor y derrape a 0,35 mientras habla; el salto de aquel disco (cima +10 %) y el manejo del Firebird preparado (RAMLIBRE) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el

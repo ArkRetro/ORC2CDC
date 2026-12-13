@@ -14746,12 +14746,14 @@ FRIO static void boost_carrera(int piloto_)
         if (kit.ok && (kit.ban & KIT_SALTO)) dbglog(DBG_INFO, "BOOST: no (variante %d, tabla %d, piloto %d)\n", variante, bst.ok, piloto_);
         return;
     }
-    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo); bst.crucero_max = 0.0f;   /* (el crucero de la rama: lo sustituye el vuelo largo) */
     bst.hover = (kit.ban & KIT_DELOREAN) != 0; bst.alto = kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE;
+    /* (Rev 2.15.38) el salto del Firebird un 10 % mas alto y con 0,10 m de holgura bajo lo libre de SALTO.DAT, como el
+       disco del 2026-12-08 (cima 4,40 m y vuelo 1,50 s con el autobus; la 2.15.37 volvia a 4,00 m y 1,43 s) */
+    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo) * (bst.hover ? 1.0f : 1.1f); bst.crucero_max = 0.0f;   /* (el crucero de la rama: lo sustituye el vuelo largo) */
     if (bst.hover) { vuelo_carga(); dls_carga(); }
     bst.t_base = boost_tiempo(bst.cima); boost_ley(1);
     bst.medio = fpar.modelo >= 0 && fpar.modelo < 30 ? fmaxf(fabsf(cjm[fpar.modelo].caja[2]), fabsf(cjm[fpar.modelo].caja[5])) : 2.4f;
-    if (!bst.hover && bst.cima + bst.alto + BOOST_HOLGURA > bst.z.libre) {   /* (el alto: cola KT2 del coche) */
+    if (!bst.hover && bst.cima + bst.alto + 0.10f > bst.z.libre) {   /* (el alto: cola KT2 del coche) */
         dbglog(DBG_ERROR, "BOOST: la cima %.2f no cabe en SALTO.DAT (%.2f)\n", (double)bst.cima, (double)bst.z.libre);
         bst.on = 0; return;
     }
