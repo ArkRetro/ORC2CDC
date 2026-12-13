@@ -92,6 +92,39 @@ los datos de antes y los de ahora) cambia en el 31 % de los pixeles (montes y ni
 (suma de R, G y B, 0-765); ampliado al doble no se distingue. La pancarta META y la gente de la meta de IMPE, igual a
 la vista. Las texturas sueltas antes / despues se ven con `VQ_PNG`.
 
+### Edificios de cerca: la caja de lejos y los cristales (2026-12-13)
+
+Video del usuario (PALM, modo OutRun, 0'16-0'21, a 240-340 km/h): los edificios grandes de la derecha, junto a la
+carretera, salian como bloques gris oscuro emborronados, sin ventanas. Reproducido en Flycast con la entrega
+(`-DPRUEBA_AUTO`, cuadro congelado `-DDIAG_CONGELA=1010`). No eran texturas rebajadas (`VRAM: ... 0
+rebajadas`, zona libre 724 KB en PALM) ni la VQ o los mipmaps de las fachadas: lo que se veia era otra malla. Causa:
+
+- **LOD del original por secciones.** Cada torre de cristal de PALM esta dos veces en el bloque: la de cerca (cristal,
+  forjados, ventanas; p. ej. los nodos 513, 514 y 520) y una caja de lejos de 3 caras unos metros por fuera (nodo 145,
+  textura 82: un collage de 128x64 de fachadas, con el color de los vertices oscuro). El original solo dibuja los nodos
+  de la mascara de la seccion del coche (`tools/conv_viso.py`): la caja desde las secciones 311-422 (a 700 m o mas) y
+  la torre desde la 82-187 y la 283-309, nunca las dos. La demo dibuja lo que deja ver su PVS: las dos, y la caja opaca
+  tapaba la torre (lo medido: el nodo de la torre visible y 171 tiras de su cristal enviadas, nada en la imagen).
+- **Cristales sin UV.** El cristal (t95 de PALM, 474 mallas, lista de recorte) es un mapa esferico de la ciudad vista
+  desde abajo (circulo opaco, fuera alfa 0) cuya UV calcula el VU1 en cada cuadro; en el fichero viene a (0, 0), fuera
+  del circulo: sin la caja, el cristal no se veria.
+
+Arreglo, solo datos (sin codigo, sin texturas nuevas: la VRAM no cambia):
+`python3 -I tools/edificios.py --datos tu.iso datos/ datos/ trabajo/` (y `--info` para verlo sin escribir).
+1. Los nodos que el original solo dibuja de lejos (siempre a 150 m o mas en las secciones de su mascara, con la ruta
+   pasando a menos de 150 m y con su version de cerca dentro de su esfera) salen de la PVS fuera de esas secciones (16
+   m de margen, `pvs_original.aplica`). La PVS se hizo con la caja tapando: donde dejaba ver la caja, las mallas de la
+   version de cerca que el original dibuja ahi vuelven a ella.
+2. Los cristales llevan UV fijas con el reflejo visto desde la carretera (normal de la tira, ojo en la ruta a 3 m;
+   centro del mapa = cielo): lo alto refleja el cielo y lo bajo la ciudad. No se mueve con el coche (como los cristales
+   del trafico).
+
+Etapas: el mismo mecanismo en 46 de las 62 (las cajas de lejos: PALM 32 nodos y su copia de mision 33, BEAC 1, METR 6,
+CAPE 7...; los cristales: PALM y BEAC con sus copias de mision, SANF (SEG25), NEWY (SEG30) y las etapas al reves SEG34, SEG50,
+SEG57 y SEG62). Ningun fichero crece
+(la mayor, SEG46: 8140 -> 8135 KB; el hueco de la etapa no cambia). Verificado en Flycast (PALM y BEAC, mismo cuadro
+antes y despues); la consola real no.
+
 ### RAM y cargas durante la carrera
 
 El curso entero (15 etapas, 10 bifurcaciones y 5 metas, `CURSO.DAT`) se lee mientras se conduce (`curso_paso` en
