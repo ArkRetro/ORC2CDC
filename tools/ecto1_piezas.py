@@ -177,7 +177,10 @@ SIMETRICAS = {
 # (ronda 3) aparatos del techo que el kit deja en el aire: se bajan (m, ejes del juego) hasta apoyar en lo de debajo. Es
 # el hueco MINIMO medido en el kit entre sus caras de abajo y lo que tienen debajo (asi apoyan sin atravesar): tub1a sobre
 # tub1, 7,4 cm; tub7b sobre tub7 y tub1, 2,0 cm (y tub7c, que va encima de tub7b, con el)
-ASIENTA = {'tub1a': .074, 'tub7b': .020, 'tub7c': .020}
+ASIENTA = {'tub1a': .074, 'tub7b': .020, 'tub7c': .020,
+           # (Rev 2.15.36, tools/ecto1_flotantes.py) el tubo verde, 1,6 cm por encima de la baca: apoyado (el hueco mas
+           # 5 mm). El deposito amarillo va al lado de la baca, no encima: lleva sus soportes (ecto1_extras.soportes)
+           'baggage5': .021}
 ALUMINIO, OSCURO, NEGRO = (150, 153, 156), (62, 64, 68), (30, 31, 33)
 # (Rev 2.15.34, "sombra en el techo") el equipo del techo de las fotos es claro y cromado, con detalles rojos: la
 # plataforma (tub), la cubierta de lamas de detras (tub1) y los aparatos que llevan encima iban en grises de 44 a 132

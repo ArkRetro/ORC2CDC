@@ -34,7 +34,7 @@ ROJO_ESP = 0xff909090
 # triangulos de la mitad simetrica (pintura, rojo, cromo, lentes) y de las piezas sueltas (S): normal y ligero
 # (Rev 2.15.35) la pintura de 835/570 a 745/515 (la cara de arriba de las aletas va en rejilla aparte) y las piezas
 # sueltas de 590/360 a 670/450: lo que sobra, al equipo del techo
-PRESUPUESTO = {'P': (745, 515), 'R': (40, 30), 'C': (285, 190), 'L': (30, 20), 'S': (670, 450)}
+PRESUPUESTO = {'P': (735, 500), 'R': (40, 30), 'C': (285, 190), 'L': (30, 20), 'S': (670, 450)}
 LENTE = (150, 14, 18)
 CRISTAL_ESP = 0x56ffffff            # alfa 86: que se vea el interior (como el DeLorean de la ronda 12)
 CRISTAL_FIJO = 0xff262626
@@ -128,51 +128,75 @@ GIRO = {'P': .5, 'R': .5}              # (ronda 3) coseno minimo del giro de una
 RADIO_N, ANGULO_N, COSIDO, VUELTAS_N = .035, 40.0, .03, 2
 CAPO_LISO = None                       # la pieza con la normal de una superficie lisa ajustada (None: ninguna; antes 'hood')
 REFLEJO_GAUSS = 8                      # (GUIA_RENDER 5) difuminado del reflejo de la pintura, de 256 (0: el nitido)
-CAPO_PUNTOS = ((7, 11), (6, 9))       # puntos de la rejilla del capo (media, a lo ancho y a lo largo): normal y ligero
+CAPO_PUNTOS = ((7, 11, 3), (6, 9, 2))  # puntos de la rejilla del capo (media, a lo ancho y a lo largo) y filas del labio
+                                       # (Rev 2.15.36): normal y ligero
 CAPO_REJILLA = 'hood'                  # (GUIA_RENDER 5) la pieza cuya cara de arriba se rehace en rejilla (ecto1_capo)
 # (Rev 2.15.35, GUIA_RENDER 5) la cara de arriba de las aletas delanteras, tambien en rejilla (ecto1_capo.rejilla_franja):
 # puntos a lo ancho y a lo largo (normal y ligero); empieza tras la ceja del faro y acaba antes de la curva del parabrisas
-ALETA_REJILLA, ALETA_PUNTOS, ALETA_Z = 'frontwingleft', ((4, 11), (3, 9)), (-2.36, -1.30)
+ALETA_REJILLA, ALETA_PUNTOS, ALETA_Z = 'frontwingleft', ((4, 12, 2), (3, 10, 2)), (None, -1.30)
+# (Rev 2.15.36) la rejilla de la aleta desde el frente (antes desde z -2,36: la ceja quedaba como salia de reducir), con
+# el frente de la ceja (2 filas) y sin el escalon de 7 cm de junto al capo (el canal queda de la pieza reducida)
+ALETA_SALTO = .045
 
 
-def _capo_rejilla(r, V, F, otras, dice, nx=7, nz=11):
-    """(GUIA_RENDER 5) la cara de arriba del capo, rejilla regular sobre el kit sin reducir (ecto1_capo); lo demas de la
-    pieza reducida (el labio, los cantos) va a otras como 'hood:borde'. Devuelve la pieza de la rejilla"""
+def _capo_rejilla(r, V, F, otras, dice, nx=7, nz=11, nl=0):
+    """(GUIA_RENDER 5) la cara de arriba del capo, rejilla regular sobre el kit sin reducir (ecto1_capo); (Rev 2.15.36)
+    con el labio de delante en la misma rejilla (nl filas mas, ecto1_capo.labio): la fila de delante es comun y no
+    queda junta ni pliegue entre la cara de arriba y el labio. De la pieza reducida quedan solo los cantos de los lados
+    ('hood:borde'): las paredes de los relieves del kit bajo la rejilla y el labio reducido se quitan (eran las
+    esquirlas oscuras del frente). Devuelve la pieza de la rejilla"""
     import ecto1_capo as ec
     nombre, clase, P, N, Fn = r
     G = ec.rejilla(V, F, nx, nz)
     if G is None:
         dice('  capo en rejilla: no (sin cara de arriba)')
         return r
-    Pg, Fg = ec.malla(G)
-    resto = ec.quita_arriba(P, Fn, G)
+    Gf = ec.labio(V, F, G, nl) if nl else None
+    if Gf is None:
+        Pg, Fg = ec.malla(G)
+        Ng = ec.normales_rejilla(G)
+        resto = ec.quita_arriba(P, Fn, G)
+    else:
+        Ng = ec.normales_superficie(Gf, nl, simetria=True)
+        Pg, Fg = ec.malla_orientada(Gf, Ng)
+        resto = ec.quita_cubiertos(P, Fn, Gf, G[-1, :, 0].max() - .005)
     if len(resto):
         us = np.zeros(len(P), bool); us[resto.ravel()] = True
         nuevo = np.cumsum(us) - 1
         otras.append((nombre + ':borde', clase, P[us], N[us], nuevo[resto]))
-    dice('  capo en rejilla %dx%d: %d triangulos arriba (antes %d en toda la pieza; quedan %d del borde)' % (
-        G.shape[0], G.shape[1], len(Fg), len(Fn), len(resto)))
-    return (nombre, clase, Pg, ec.normales_rejilla(G), Fg)
+    dice('  capo en rejilla %dx%d (+%d filas del labio): %d triangulos (antes %d en toda la pieza; quedan %d del borde)' % (
+        G.shape[0], G.shape[1], nl, len(Fg), len(Fn), len(resto)))
+    return (nombre, clase, Pg, Ng, Fg)
 
 
-def _aleta_rejilla(r, V, F, otras, dice, nx, nz):
+def _aleta_rejilla(r, V, F, otras, dice, nx, nz, nl=0):
     """(Rev 2.15.35) la cara de arriba de la aleta delantera en rejilla sobre el kit sin reducir; el resto (el costado,
-    el canto de delante, la curva de detras) a otras como 'frontwingleft:borde'"""
+    el canto de delante, la curva de detras) a otras como 'frontwingleft:borde'. (Rev 2.15.36) Desde el frente (la ceja
+    del faro), sin el escalon de junto al capo (ALETA_SALTO) y con el frente de la ceja en la misma rejilla (nl filas,
+    ecto1_capo.labio)"""
     import ecto1_capo as ec
     nombre, clase, P, N, Fn = r
-    G = ec.rejilla_franja(V, F, nx, nz, z_ini=ALETA_Z[0], z_fin=ALETA_Z[1])
+    G = ec.rejilla_franja(V, F, nx, nz, z_ini=ALETA_Z[0], z_fin=ALETA_Z[1], salto=ALETA_SALTO)
     if G is None:
         dice('  aleta en rejilla: no')
         return r
-    Pg, Fg = ec.malla(G)
-    resto = ec.quita_arriba_franja(P, Fn, G, margen=0.0)
+    Gf = ec.labio(V, F, G, nl) if nl else None
+    if Gf is None:
+        Pg, Fg = ec.malla(G)
+        Ng = ec.normales_franja(G)
+        resto = ec.quita_arriba_franja(P, Fn, G, margen=0.0)
+    else:
+        Ng = ec.normales_superficie(Gf, nl)
+        Pg, Fg = ec.malla_orientada(Gf, Ng)
+        resto = ec.quita_arriba_franja(P, Fn, G, margen=0.0)
+        resto = ec.quita_labio(P, resto, Gf[:, :nl + 1])
     if len(resto):
         us = np.zeros(len(P), bool); us[resto.ravel()] = True
         nuevo = np.cumsum(us) - 1
         otras.append((nombre + ':borde', clase, P[us], N[us], nuevo[resto]))
-    dice('  aleta en rejilla %dx%d: %d triangulos arriba (antes %d en toda la pieza; quedan %d)' % (
-        G.shape[0], G.shape[1], len(Fg), len(Fn), len(resto)))
-    return (nombre, clase, Pg, ec.normales_franja(G), Fg)
+    dice('  aleta en rejilla %dx%d (+%d filas del frente): %d triangulos (antes %d en toda la pieza; quedan %d)' % (
+        G.shape[0], G.shape[1], nl, len(Fg), len(Fn), len(resto)))
+    return (nombre, clase, Pg, Ng, Fg)
 
 
 def _reducida(nombre, clase, V, F, Fv, objetivo, plano_x, dice):
@@ -586,33 +610,37 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
         c = np.array([s * xr, radio, ex.zk(yk_)])
         pivots[8 + k, :3] = pivots[4 + k, :3] = c
         ejes.append(tuple(c)); ruedas.append((*c, radio, ancho / 2))
-        ex.rueda(model, tex_rueda, 8 + k, s, radio, ancho, (10 if k < 2 else 8) if ligero else 14)
-    ex.forros(model, ejes, radio)
+        ex.rueda(model, tex_rueda, 8 + k, s, radio, ancho, (10 if k < 2 else 8) if ligero else 12)   # (Rev 2.15.36: 14 -> 12 en el normal)
+    ex.forros(model, ejes, radio, lados=6 if ligero else 8)   # (Rev 2.15.36: 8 -> 6 en el ligero; por dentro del paso de rueda)
     ex.bajos(model, ex.zk(978.0), ex.zk(508.0), ejes, radio)
     ex.rejilla(model, ex.textura_rejilla(model))
     ex.faros(model, ex.textura_faro(model), luz, 6 if ligero else 8)
+    # (Rev 2.15.36) los antiniebla: el brillo de noche solo en el de carrera (el normal solo se ve en el menu y el Salon,
+    # de dia); el aro cromado solo en el normal (en carrera no se distingue)
+    ex.antiniebla(model, luz, nitido, 6 if ligero else 8, carcasa=not ligero, brillo=bool(ligero))
     ex.pilotos(model, luz)
     ex.barras(model, luz, ligero)
-    ex.balizas(model, luz, 5 if ligero else 6)
+    ex.balizas(model, luz, 5 if ligero else 6, 2 if ligero else 3)   # (Rev 2.15.36: los halos del ligero, 2 planos)
     ex.emblemas(model, emblema, piv_puerta)
     ex.matriculas(model, matricula)
     ex.escalera(model, ligero)
     ex.mangueras(model, ligero)
     ex.alma_baca(model)
     ex.alma_equipo(model)
-    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .48 if not ligero else .74)   # (Rev 2.15.35: .42 / .55; los vertices, al techo)
+    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .62 if not ligero else .95)   # (Rev 2.15.36: .48 / .74; 2.15.35: .42 / .55)
     ex.bandejas(model)
     # (Rev 2.15.35) sin el zocalo de tub6: los tubos rojos van sobre su caja (tub4) y el mastil (tub2); el zocalo era una
     # columna de 46 cm entre ellos y la plataforma (las rendijas que deja, con parches)
     ex.pedestales(model, carpeta, ('baggage7', 'baggage8'), ex.yk(240.5))     # (tub1a ya apoya: ep.ASIENTA)
-    ex.baliza_trasera(model, carpeta, 6 if ligero else 8)
+    baliza = ex.baliza_trasera(model, carpeta, 6 if ligero else 8)
+    ex.soportes(model, carpeta, 'baggage6')         # (Rev 2.15.36) el deposito amarillo, sobre el techo
     cab.fuera(model, carpeta, ligero)
     if caza:
-        ex.sirena(model, luz)
+        ex.sirena(model, luz, baliza)
         if ligero:                          # el asiento de la caza con su lanzador (pieza 3): solo en carrera
             ex.asiento_caza(model, pivots, P_COPILOTO, cab.ASIENTO)
-    if ligero:                              # la cabina de la vista 1 y el volante movil: solo en el de carrera
-        cab.cabina(model, pivots, laminas[4], tex_cristal, CRISTAL_ESP, CRISTAL_FIJO)
+    if ligero:                              # (Rev 2.15.36) la vista 1, camara de capo: solo el capo (pieza 13)
+        cab.capo_vista(model, carpeta, env)
     e_ = 1.0 if ligero else escala_menu
     if e_ != 1.0:
         # el modelo normal solo se ve en la seleccion y en el Salon, encuadrados para un Ferrari de 4,5 m: el coche, de
@@ -623,6 +651,9 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
         pivots[:, :3] *= e_
         bv = bv * e_
         ruedas = [tuple(v * e_ for v in r) for r in ruedas]
+    # (Rev 2.15.36) los trozos pequenos que la reduccion deja sueltos, pegados al resto (tools/ecto1_flotantes.py)
+    import ecto1_flotantes
+    ecto1_flotantes.pega(model, ecto1_flotantes.TOL * e_, dice=dice)
     # los huecos que quedan (rendijas entre piezas reducidas por separado): parches oscuros por dentro, hasta cero
     import ecto1_huecos
     for vuelta in range(6):
@@ -643,8 +674,9 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     ghosts = native.volumenes(bv, ruedas, F=bf, solape=0)
     head = struct.pack('<I6f', *donor['ani'])
     ani = b'ANI1' + struct.pack('<I', 69) + head + pivots.astype('<f4').tobytes()
-    # sin salto ni aceleron: solo el volante de la vista 1, el color fijo y los ocupantes sentados en la meta
-    banderas = native.KIT_VOLANTE | native.KIT_COLOR_FIJO | native.KIT_META_SENTADOS | (KIT_ECTO if caza else 0)
+    # sin salto ni aceleron: el color fijo y los ocupantes sentados en la meta. (Rev 2.15.36) Sin KIT_VOLANTE: la vista 1
+    # es la camara de capo y no hay volante movil (pieza 1)
+    banderas = native.KIT_COLOR_FIJO | native.KIT_META_SENTADOS | (KIT_ECTO if caza else 0)
     data, stats = model.bytes([[BLANCO] * 8, [BLANCO] * 8], conv_coche.bloque_svl(shadows), ani,
                               conv_coche.fantasma(ghosts)[0], kit_ban=banderas, kit_periodo=ex.KIT_PERIODO,
                               kit_col=ex.KIT_COLUMNAS, brillo=brillo, f0=.60,

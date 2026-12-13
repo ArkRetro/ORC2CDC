@@ -171,6 +171,7 @@ def textura_faro(model):
 FAROS = [(.656, 166.4), (.868, 166.4)]          # x (m) y z del kit de los dos faros de cada lado
 Z_FARO = 978.6                                  # y del kit de la lente
 R_FARO = 5.9 * E
+LENTE_FONDO = .006
 UVQ = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)      # un quad con la textura entera (orden de contorno)
 
 
@@ -215,9 +216,12 @@ def faros(model, tex, luz, lados=8):
     for s in (-1, 1):
         for x, z in FAROS:
             c = np.array([s * x, yk(z), zk(Z_FARO)])
+            # (Rev 2.15.36) la lente un 8 % mayor y 6 mm mas al fondo: el borde, metido en el aro del kit (los de dentro
+            # quedaban 1,3 cm sueltos tras reducir el aro)
+            cl, rl = c + (0, 0, LENTE_FONDO), R_FARO * 1.08
             P, uv = [], []
             for a in ang:
-                P += [c, c + (R_FARO * np.cos(a), R_FARO * np.sin(a), 0)]
+                P += [cl, cl + (rl * np.cos(a), rl * np.sin(a), 0)]
                 uv += [(.5, .5), (.5 + .47 * np.cos(a), .5 - .47 * np.sin(a))]
             model.malla(0, tex, P, 0xffffffff, uv=np.array(uv))
             _halo(model, luz, c + (0, 0, -.012), (1.4 * R_FARO, 0, 0), (0, 1.4 * R_FARO, 0), 0xfffff4d8, grupo=native.G_FARO)
@@ -227,6 +231,43 @@ def faros(model, tex, luz, lados=8):
         native._cuad(model, 0, -1, q, 0xffc8842a)
         _forma(model, luz, ((x0 + x1) / 2, (y0 + y1) / 2, z - .004), abs(x1 - x0) / 2, (y1 - y0) / 2, 0xffd87818, p=4.0, n=8,
                grupo=native.G_NOCHE_SIEMPRE)
+
+
+# (Rev 2.15.36, maqueta de metal) los antiniebla ambar: en los dos huecos redondos de cada extremo del paragolpes de
+# debajo (frontgrill3, cromado), x e y del centro del hueco y z de la cara de delante del paragolpes alli (medidos en el
+# kit); la lente, 4 mm por delante de esa cara (asoma, como en la maqueta: metida en el hueco no se veia, la tapaba el
+# paragolpes reducido) y con el radio del hueco mas el canto del aro
+ANTINIEBLA = ((.624, .343, -2.633), (.900, .341, -2.622))
+R_ANTINIEBLA, ASOMA, R_ARO = .050, .004, .060
+AMBAR, AMBAR_LUZ = (240, 170, 30), 0xffd88a18
+
+
+def antiniebla(model, luz, env_cromo, lados=8, carcasa=True, brillo=True):
+    """(Rev 2.15.36) los cuatro antiniebla ambar: una lente plana delante de cada hueco del paragolpes de debajo (a
+    ASOMA de su cara: toca el cromo, nada flota), con su luz difuminada DENTRO de la lente (_forma, solo con los faros
+    puestos: G_FARO) y, con carcasa, el aro cromado alrededor (env_cromo: el mapa de reflejo nitido de los cromos)"""
+    t = np.linspace(0, 2 * np.pi, lados, endpoint=False)
+    o = [0, 1]; i, j = 2, lados - 1                             # orden de tira de un poligono convexo
+    while i <= j:
+        o.append(j); j -= 1
+        if i <= j: o.append(i); i += 1
+    for s in (-1, 1):
+        for x, y, zf in ANTINIEBLA:
+            c = np.array([s * x, y, zf - ASOMA])
+            P = np.stack([c[0] + R_ANTINIEBLA * np.cos(t), c[1] + R_ANTINIEBLA * np.sin(t), np.full(lados, c[2])], -1)[o]
+            k = .84 + .24 * np.sin(t[o])                        # la lente, mas clara arriba (el cristal tallado)
+            model.malla(0, -1, P, np.array([native._rgb(AMBAR, f) for f in k], np.uint32))
+            if brillo:
+                _forma(model, luz, c + (0, 0, -.003), R_ANTINIEBLA * .9, R_ANTINIEBLA * .9, AMBAR_LUZ, p=2.0, n=lados,
+                       grupo=native.G_FARO)
+            if carcasa:
+                ang = np.linspace(0, 2 * np.pi, lados + 1)
+                Q, N = [], []
+                for a in ang:
+                    d = np.array([np.cos(a), np.sin(a), 0])
+                    Q += [c + d * R_ARO + (0, 0, ASOMA * .5), c + d * R_ANTINIEBLA * .97 + (0, 0, -.002)]
+                    N += [d * .5 + (0, 0, -.87)] * 2
+                model.malla(0, env_cromo, np.array(Q), 0xfff0f0f0, esp=(2, -1, 0xff6c7076), N=np.array(N))
 
 
 def pilotos(model, luz):
@@ -305,7 +346,10 @@ def barras(model, luz, ligero):
                                               (589.0, 611.8, 238.6, 247.0, .68, (CAN_DER, CAN_IZQ))):
         za, zb = zk(y1k), zk(y0k)
         ya, yb = yk(z0k), yk(z1k)
-        _caja(model, -ancho, ancho, ya - .13, ya, za - .01, zb + .01, (40, 42, 46), 'xXzZ')   # (la base, hasta dentro del techo)
+        # (la base, hasta dentro del techo; Rev 2.15.36: hasta debajo de los focos de los extremos, que quedaban 2,5-3,9 cm
+        # por fuera de ella, en el aire)
+        xb = ancho + BASE_FOCO
+        _caja(model, -xb, xb, ya - .13, ya, za - .01, zb + .01, (40, 42, 46), 'xXzZ')
         _caja(model, -.03, .03, ya, yb, za, zb, (210, 212, 216), 'zZY')         # el modulo central claro
         tramos = [(-ancho, -.03, orden[0]), (.03, ancho, orden[1])]
         if not ligero:                                          # cuatro tramos: los de fuera y los de dentro
@@ -315,11 +359,12 @@ def barras(model, luz, ligero):
             _lente(model, x0, x1, ya, yb, za, zb, canal, luz)
 
 
+BASE_FOCO = .11                     # (Rev 2.15.36) m que la base de cada barra sigue por fuera, bajo el foco del extremo
 HALO_FRENO = 0xfff0200c             # (ronda 3b) el resplandor del freno (antes 0x600a08: se veia flojo desde la persecucion)
 ROJO_ON, ROJO_OFF, HALO_ROJO = 0xffff5038, 0xff5a0a08, 0xffe02810
 
 
-def _tambor(model, luz, cx, cz, y0, y1, r, canal, lados, on, off, halo):
+def _tambor(model, luz, cx, cz, y0, y1, r, canal, lados, on, off, halo, planos=3):
     ang = np.linspace(0, 2 * np.pi, lados + 1)
     P = []
     for a in ang:
@@ -335,7 +380,7 @@ def _tambor(model, luz, cx, cz, y0, y1, r, canal, lados, on, off, halo):
     # degenerados: 22 vertices, una malla). Antes dos planos verticales en cruz de 2,4 veces el radio
     yc, w, hv = (y0 + y1) / 2, r * 1.45, (y1 - y0) * .75
     quads = []
-    for g in (0.0, np.pi / 3, 2 * np.pi / 3):
+    for g in np.arange(planos) * np.pi / planos:      # (Rev 2.15.36: en el ligero, 2 planos a 90 grados)
         e = np.array([np.cos(g), 0, np.sin(g)]) * w; c = np.array([cx, yc, cz]); v = np.array([0, hv, 0])
         quads.append([c - e + v, c + e + v, c + e - v, c - e - v])
     c = np.array([cx, y1 + .012, cz])
@@ -349,17 +394,17 @@ def _tambor(model, luz, cx, cz, y0, y1, r, canal, lados, on, off, halo):
     model.malla(2, luz, P, 0xff000000, uv=np.array(uv), kit=([canal] * n, [255] * n, halo, 0xff000000))
 
 
-def balizas(model, luz, lados=6):
+def balizas(model, luz, lados=6, planos=3):
     """(fotos del usuario) los focos azules redondos de los extremos de las dos barras (con el canal de su lado), las
     dos luces rojas giratorias sobre la baca (alternas, entre los destellos azules) y la luz azul pequena de cada
     aleta delantera, junto al parabrisas"""
     for (yk_, z0, z1, x, orden) in ((797.0, 232.0, 245.5, .80, (CAN_IZQ, CAN_DER)), (600.4, 236.6, 248.5, .78, (CAN_DER, CAN_IZQ))):
         for s, canal in zip((-1, 1), orden):
-            _tambor(model, luz, s * x, zk(yk_), yk(z0), yk(z1), .075, canal, lados, AZUL_ON, AZUL_OFF, HALO_AZUL)
+            _tambor(model, luz, s * x, zk(yk_), yk(z0), yk(z1), .075, canal, lados, AZUL_ON, AZUL_OFF, HALO_AZUL, planos)
     for x, yk_, canal in ((-.30, 770.0, CAN_BALIZA_A), (.34, 752.0, CAN_BALIZA_B)):
-        _tambor(model, luz, x, zk(yk_), yk(262.0), yk(276.0), .085, canal, lados, ROJO_ON, ROJO_OFF, HALO_ROJO)
+        _tambor(model, luz, x, zk(yk_), yk(262.0), yk(276.0), .085, canal, lados, ROJO_ON, ROJO_OFF, HALO_ROJO, planos)
     for s, canal in ((-1, CAN_IZQ), (1, CAN_DER)):
-        _tambor(model, luz, s * abs(xk(9785.3)), zk(853.5), yk(190.0), yk(198.5), .05, canal, max(4, lados - 2), AZUL_ON, AZUL_OFF, HALO_AZUL)
+        _tambor(model, luz, s * abs(xk(9785.3)), zk(853.5), yk(190.0), yk(198.5), .05, canal, max(4, lados - 2), AZUL_ON, AZUL_OFF, HALO_AZUL, planos)
 
 
 # ------------------------------------------------------------------ emblema y matriculas
@@ -410,6 +455,37 @@ def emblema_png(ruta, n=128):
     return np.dstack((np.clip(rgb, 0, 255), al)).round().astype(np.uint8)
 
 
+EMBLEMA_SOBRE = .003
+
+
+def chapa_x(model, y, z, lado, puerta=None):
+    """(Rev 2.15.36) la x de la cara mas de fuera (lado +-1) de la pieza 0 y la puerta (pieza 2, en su sitio con el
+    pivote `puerta`) del modelo en construccion en la recta horizontal (y, z); None si no hay"""
+    T = []
+    for m in model.mallas:
+        p = m['nodo'] >> 8
+        if p not in (0, 2) or len(m['v']) < 3 or m['lista'] == 2 or m['kit'] is not None:
+            continue
+        v = m['v']; P = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
+        if p == 2:
+            if puerta is None:
+                continue
+            P = P + puerta
+        T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
+    T = np.concatenate(T)
+    a, b, c = T[:, 0], T[:, 1], T[:, 2]
+    n = np.cross(b - a, c - a)
+    d1 = (b[:, 1] - a[:, 1]) * (z - a[:, 2]) - (b[:, 2] - a[:, 2]) * (y - a[:, 1])
+    d2 = (c[:, 1] - b[:, 1]) * (z - b[:, 2]) - (c[:, 2] - b[:, 2]) * (y - b[:, 1])
+    d3 = (a[:, 1] - c[:, 1]) * (z - c[:, 2]) - (a[:, 2] - c[:, 2]) * (y - c[:, 1])
+    ok = (((d1 >= 0) & (d2 >= 0) & (d3 >= 0)) | ((d1 <= 0) & (d2 <= 0) & (d3 <= 0))) & (np.abs(n[:, 0]) > 1e-12)
+    if not ok.any():
+        return None
+    xs = a[ok, 0] - (n[ok, 1] * (y - a[ok, 1]) + n[ok, 2] * (z - a[ok, 2])) / n[ok, 0]
+    xs = xs[xs * lado > .5]
+    return float((xs * lado).max() * lado) if len(xs) else None
+
+
 def emblemas(model, rgba, puerta=None):
     """el emblema (RGBA con alfa; None: ninguno) en las dos puertas delanteras (donde el kit trae el relieve 'sign') y,
     mas grande, en el porton trasero, a la izquierda (fotos del usuario). Una sola textura con alfa para los tres; en
@@ -421,12 +497,37 @@ def emblemas(model, rgba, puerta=None):
     d = 16.0 * E
     cy, cz = yk(163.6), zk(812.6)
     for s in (-1, 1):
-        x = s * (abs(xk(9775.1)) + .012)
-        q = [(x, cy + d, cz + s * d), (x, cy + d, cz - s * d), (x, cy - d, cz - s * d), (x, cy - d, cz + s * d)]
-        if puerta is not None and s > 0:                        # el de la puerta derecha, con ella (pieza 2)
-            native._cuad(model, 2, tex, [np.array(p) - puerta for p in q], 0xffffffff, uv, pieza=2)
-        else:
-            native._cuad(model, 2, tex, q, 0xffffffff, uv)
+        # (Rev 2.15.36, "nada flotante") una rejilla de 3 x 3 puntos pegada a la chapa de la puerta reducida (EMBLEMA_SOBRE
+        # por fuera de ella, medido con rectas horizontales contra el modelo en construccion; la puerta derecha, en su
+        # pieza 2). Antes un cuadro plano en el x del relieve del kit, hasta 4 cm por fuera de la chapa reducida
+        x0 = s * (abs(xk(9775.1)) + .012)
+        ys, zs = np.linspace(cy + d, cy - d, 3), np.linspace(cz + s * d, cz - s * d, 3)
+        G = np.zeros((3, 3, 3)); UV = np.zeros((3, 3, 2))
+        for i, y in enumerate(ys):
+            for j, z in enumerate(zs):
+                xc = chapa_x(model, y, z, s, puerta)
+                G[i, j] = (x0 if xc is None else xc, y, z)
+                UV[i, j] = (j / 2, i / 2)
+        # lo que la chapa asoma entre los puntos (7 x 7 muestras contra la interpolacion de la rejilla): la rejilla, por
+        # encima de todo con EMBLEMA_SOBRE de margen (si no, la chapa tapaba trozos del emblema)
+        asoma = 0.0
+        for u in np.linspace(0, 1, 7):
+            for w in np.linspace(0, 1, 7):
+                y, z = ys[0] + (ys[-1] - ys[0]) * u, zs[0] + (zs[-1] - zs[0]) * w
+                xc = chapa_x(model, y, z, s, puerta)
+                if xc is None:
+                    continue
+                fi, fj = u * 2, w * 2; i0, j0 = min(int(fi), 1), min(int(fj), 1); a, b = fi - i0, fj - j0
+                xg = (G[i0, j0, 0] * (1 - a) * (1 - b) + G[i0 + 1, j0, 0] * a * (1 - b) + G[i0, j0 + 1, 0] * (1 - a) * b +
+                      G[i0 + 1, j0 + 1, 0] * a * b)
+                asoma = max(asoma, (xc - xg) * s)
+        G[..., 0] += s * (asoma + EMBLEMA_SOBRE)
+        for i in range(2):
+            P = np.stack((G[i + 1], G[i]), 1).reshape(-1, 3); T = np.stack((UV[i + 1], UV[i]), 1).reshape(-1, 2)
+            if puerta is not None and s > 0:                    # el de la puerta derecha, con ella (pieza 2)
+                model.malla(2, tex, P - puerta, 0xffffffff, uv=T, pieza=2)
+            else:
+                model.malla(2, tex, P, 0xffffffff, uv=T)
     d = 20.0 * E
     cy, z = yk(170.0), zk(519.6) + .012
     q = [(-.27 - d, cy + d, z), (-.27 + d, cy + d, z), (-.27 + d, cy - d, z), (-.27 - d, cy - d, z)]
@@ -682,6 +783,83 @@ def baliza_trasera(model, carpeta, lados=8):
     for a in ang:
         P += [(cx + r * np.cos(a), y1, cz + r * np.sin(a)), (cx, y1 + .02, cz)]
     model.malla(0, -1, P, native._rgb(BALIZA[-1][1], 1.0))
+    # (Rev 2.15.36, "nada flotante") el pie: un zocalo de aluminio casi del ancho de la baliza, de dentro de ella a dentro
+    # de lo que tiene debajo (la cubierta de lamas, tub1, reducida queda hasta 12 cm por debajo). Un mastil fino dejaba
+    # ventanas de fondo entre la baliza, el mastil y la plataforma, y la prueba de huecos las tapaba con parches negros
+    yb = suelo_bajo(model, cx, cz, y0, r * .6)
+    if yb is not None and yb < y0 - .004:
+        h = r * .85
+        _caja(model, cx - h, cx + h, yb - .012, y0 + .03, cz - h, cz + h, ALU_MASTIL, 'xXzZ', anillo=True)
+    return cx, cz, r, y1 + .02
+
+
+MASTIL_R, ALU_MASTIL = .016, (170, 174, 178)
+
+
+def _tris_modelo(model, solo_opaco=True):
+    """los triangulos de la pieza 0 del modelo en construccion (sin lo translucido ni lo aditivo ni lo animado)"""
+    T = []
+    for m in model.mallas:
+        if (m['nodo'] >> 8) != 0 or len(m['v']) < 3 or (solo_opaco and (m['lista'] == 2 or m['kit'] is not None)):
+            continue
+        v = m['v']; P = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
+        T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
+    return np.concatenate(T)
+
+
+def suelo_bajo(model, x, z, y, r=0.0):
+    """(Rev 2.15.36) la y de la cara mas alta del modelo en construccion por debajo de y en la vertical de (x, z) (y de
+    cuatro puntos a r alrededor: la mas alta de las cinco); None si no hay nada debajo"""
+    T = _tris_modelo(model)
+    a, b, c = T[:, 0], T[:, 1], T[:, 2]
+    n = np.cross(b - a, c - a)
+    mejor = None
+    for dx, dz in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r)):
+        px, pz = x + dx, z + dz
+        d1 = (b[:, 0] - a[:, 0]) * (pz - a[:, 2]) - (b[:, 2] - a[:, 2]) * (px - a[:, 0])
+        d2 = (c[:, 0] - b[:, 0]) * (pz - b[:, 2]) - (c[:, 2] - b[:, 2]) * (px - b[:, 0])
+        d3 = (a[:, 0] - c[:, 0]) * (pz - c[:, 2]) - (a[:, 2] - c[:, 2]) * (px - c[:, 0])
+        ok = (((d1 >= 0) & (d2 >= 0) & (d3 >= 0)) | ((d1 <= 0) & (d2 <= 0) & (d3 <= 0))) & (np.abs(n[:, 1]) > 1e-12)
+        if not ok.any():
+            continue
+        yy = a[ok, 1] - (n[ok, 0] * (px - a[ok, 0]) + n[ok, 2] * (pz - a[ok, 2])) / n[ok, 1]
+        yy = yy[yy < y - 1e-4]
+        if len(yy) and (mejor is None or yy.max() > mejor):
+            mejor = float(yy.max())
+    return mejor
+
+
+def mastil(model, x, z, y0, y1, r, lados, color, pie=0.0):
+    """(Rev 2.15.36) un tubo vertical de y0 (arriba) a y1 (abajo) con la luz por caras y, con pie, una placa cuadrada de
+    medio lado `pie` y 1 cm de alto en su base (los cuatro costados en una tira y la tapa)"""
+    ang = np.linspace(0, 2 * np.pi, lados + 1)
+    P, N = [], []
+    for a in ang:
+        P += [(x + r * np.cos(a), y0, z + r * np.sin(a)), (x + r * np.cos(a), y1, z + r * np.sin(a))]
+        N += [(np.cos(a), 0, np.sin(a))] * 2
+    model.malla(0, -1, P, _liso_tono(np.array(N), color))
+    if pie:
+        _caja(model, x - pie, x + pie, y1, y1 + .022, z - pie, z + pie, color, 'xXzZY', anillo=True)
+
+
+def soportes(model, carpeta, nombre, desde=.10, hasta=.90, ancho=.55, color=ALU_MASTIL):
+    """(Rev 2.15.36) la cuna de un aparato del techo que el kit deja colgado al lado de la baca (el deposito amarillo,
+    baggage6: 4-5 cm de hueco en horizontal hasta la baca y 7 cm por encima del techo): un zocalo macizo de aluminio de
+    `ancho` veces el del aparato y de `desde` a `hasta` de su largo, de dentro de el al techo. Con dos patas finas se
+    cerraba una ventana de fondo bajo el deposito y la prueba de huecos la tapaba con un parche negro de 26 cm"""
+    T = ep.lee(carpeta, nombre).reshape(-1, 3)
+    lo, hi = T.min(0), T.max(0)
+    c = (lo + hi) / 2
+    if (hi[2] - lo[2]) >= (hi[0] - lo[0]):
+        x0, x1 = c[0] - ancho * (hi[0] - lo[0]) / 2, c[0] + ancho * (hi[0] - lo[0]) / 2
+        z0, z1 = lo[2] + desde * (hi[2] - lo[2]), lo[2] + hasta * (hi[2] - lo[2])
+    else:
+        z0, z1 = c[2] - ancho * (hi[2] - lo[2]) / 2, c[2] + ancho * (hi[2] - lo[2]) / 2
+        x0, x1 = lo[0] + desde * (hi[0] - lo[0]), lo[0] + hasta * (hi[0] - lo[0])
+    ys = [suelo_bajo(model, x, z, lo[1] - .003) for x in (x0, x1) for z in (z0, z1)]
+    ys = [y for y in ys if y is not None]
+    if ys:
+        _caja(model, x0, x1, min(ys) - .012, lo[1] + .3 * (hi[1] - lo[1]), z0, z1, color, 'xXzZ', anillo=True)
 
 
 def _liso_tono(N, rgb):
@@ -694,9 +872,17 @@ def _liso_tono(N, rgb):
 CAN_SIRENA = 5          # canal KIT1 de la sirena de arriba: lo enciende demo/main.c solo en el premio de la caza
 
 
-def sirena(model, luz):
-    """la luz de la sirena superior, sobre la antena del mastil: apagada salvo en el premio de la caza (canal 5)"""
-    _tambor(model, luz, xk(9827.5), zk(632.2), yk(318.6), yk(327.0), .075, CAN_SIRENA, 6, 0xffff4028, 0xff500a08, 0xffff3010)
+def sirena(model, luz, sobre=None):
+    """la luz de la sirena superior: apagada salvo en el premio de la caza (canal 5). (Rev 2.15.36, "en el techo debes
+    unir la sirena con el techo") sobre: (x, z, radio, y de arriba) de la baliza de detras (baliza_trasera); la sirena va
+    encima de ella, en su eje y metida 1 cm en su tapa (antes, en el sitio de la antena del kit: 36 cm por encima del
+    resto y 5,5 por encima de la baliza, en el aire)"""
+    if sobre is None:
+        _tambor(model, luz, xk(9827.5), zk(632.2), yk(318.6), yk(327.0), .075, CAN_SIRENA, 6, 0xffff4028, 0xff500a08, 0xffff3010)
+        return
+    x, z, r, y = sobre
+    h = (327.0 - 318.6) * E
+    _tambor(model, luz, x, z, y - .012, y - .012 + h, min(.075, r * 1.05), CAN_SIRENA, 6, 0xffff4028, 0xff500a08, 0xffff3010)
 
 
 def asiento_caza(model, pivots, pieza, asiento):

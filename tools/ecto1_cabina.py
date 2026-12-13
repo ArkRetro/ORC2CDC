@@ -1,6 +1,7 @@
 """Interior del Ecto-1: lo que se ve desde fuera por los cristales (pieza 0: banqueta, salpicadero, volante, suelo,
-forro oscuro de las puertas y el equipo de la zona de carga, que son las cajas del kit) y la cabina de la vista
-interior (pieza 13 y el volante movil, pieza 1; solo en el modelo de carrera): salpicadero con su cuadro, montantes,
+forro oscuro de las puertas y el equipo de la zona de carga, que son las cajas del kit) y la vista 1 (pieza 13; solo en
+el modelo de carrera). (Rev 2.15.36) La vista 1 es una camara de capo (capo_vista: solo el capo y las aletas); la
+cabina de antes (cabina(): pieza 13 y el volante movil, pieza 1) ya no se usa: salpicadero con su cuadro, montantes,
 cabecero, techo, puertas cerradas hasta las ventanillas, cristales, suelo y el capo que se ve por la luna.
 Hecho aqui con las medidas del kit (ejes del juego, morro en -z). La cabina es cerrada: desde el ojo no sale ningun
 rayo sin atravesar un cristal (tools/delorean_huecos.py rayos_cabina; tools/pruebas/test_ecto1.py)."""
@@ -12,8 +13,12 @@ from ecto1_extras import xk, yk, zk, _caja
 
 E = ep.ESCALA
 CABINA, VOLANTE = 13, 1
-# el ojo de la vista interior (PARAM.DAT, tools/ecto1_camara.py): la cabeza del conductor, sentado a la izquierda
-OJO = (-.385, 1.17, -.20)
+# el ojo de la vista 1 (PARAM.DAT, tools/ecto1_camara.py). (Rev 2.15.36, "que solo se vea el capo") la camara de capo:
+# en el centro, 33 cm por delante de la base de la luna y 28 cm por encima del capo de alli; mira al frente, asi que con
+# el campo de la vista 1 (85 grados) el borde de delante del capo cae unos 17 grados por debajo del centro y el capo
+# ocupa mas o menos el cuarto de abajo de la pantalla. Antes, la cabeza del conductor (-0,385, 1,17, -0,20)
+OJO = (0.0, 1.20, -1.25)
+OJO_CABINA = (-.385, 1.17, -.20)
 # el eje del volante (centro del aro del kit, 'stw') y su inclinacion (rad, giro en x de la pieza 1)
 EJE_VOLANTE = np.array([xk(9824.5), yk(184.6), zk(829.6) + .04])
 INCLINA = -.62
@@ -124,10 +129,11 @@ def equipo(model, carpeta, ligero):
     piezas = [('rtvcase', (72, 74, 80)), ('righttable3', (58, 60, 66)), ('lefttable1', (96, 98, 92)), ('swingch4', (110, 104, 92)),
               ('righttable1', (120, 60, 40)), ('lefttable2', (64, 80, 110)), ('righttable2', (84, 86, 90)),
               ('lefttable3a', (150, 130, 60)), ('pp', (140, 142, 146)), ('backseats1', (150, 70, 40))]
-    for nombre, color in piezas[:4 if ligero else len(piezas)]:
+    for nombre, color in piezas[:4 if ligero else 6]:          # (Rev 2.15.36: el normal, 6 de 10)
         T = ep.lee(carpeta, nombre).reshape(-1, 3)
         lo, hi = T.min(0), T.max(0)
-        _caja(model, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], color, 'xXYzZ')
+        # (Rev 2.15.36) hasta el suelo de la zona de carga (alguna caja del kit va sobre patas: 3,3 cm en el aire)
+        _caja(model, lo[0], hi[0], min(lo[1], Y_SUELO - .01), hi[1], lo[2], hi[2], color, 'xXYzZ')
 
 
 def fuera(model, carpeta, ligero):
@@ -143,6 +149,42 @@ def fuera(model, carpeta, ligero):
     _salpicadero(model, 0)
     _aro(model, 0, EJE_VOLANTE, R_VOLANTE, .028, 6 if ligero else 8, (38, 38, 42), INCLINA)
     equipo(model, carpeta, ligero)
+
+
+# (Rev 2.15.36) la vista de capo: una rejilla de puntos a lo ancho (las dos aletas y el capo) x a lo largo, de delante
+# del capo a la base de la luna, con las alturas del kit sin reducir (como ecto1_capo.rejilla)
+CAPO_VISTA_PUNTOS, CAPO_VISTA_X, CAPO_VISTA_Z = (9, 7), .96, (-2.60, -1.12)
+
+
+def capo_vista(model, carpeta, env):
+    """(Rev 2.15.36, "vamos a eliminar la vision interior en el Ecto-1, que solo se vea el capo") lo unico que dibuja
+    la vista 1 (pieza 13; la demo no dibuja en ella la carroceria, la puerta ni las ruedas): el capo y las aletas
+    delanteras, una rejilla de CAPO_VISTA_PUNTOS sobre las caras de arriba del kit sin reducir (hood y frontwingleft, las
+    dos), con la pintura y el reflejo de la carroceria; normales por las tangentes de la rejilla. Sin cabina, volante,
+    salpicadero, montantes ni copiloto. Desde la camara de capo el capo se ve rasante: no hace falta la rejilla de
+    fuera (con el labio, que no se ve desde detras, costaba 444 vertices en vez de 160)"""
+    import ecto1_capo as ec
+    T = []
+    for n in ('hood', 'frontwingleft'):
+        V, F = ep.solido(ep.lee(carpeta, n))
+        T.append(V[F]); T.append((V * [-1.0, 1, 1])[F[:, ::-1]])
+    T = np.concatenate(T)
+    Nt = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); Nt /= np.maximum(np.linalg.norm(Nt, axis=1), 1e-30)[:, None]
+    nx, nz = CAPO_VISTA_PUNTOS
+    xs = np.linspace(-CAPO_VISTA_X, CAPO_VISTA_X, nx); zs = np.linspace(*CAPO_VISTA_Z, nz)
+    G = np.zeros((nx, nz, 3))
+    for j, z in enumerate(zs):
+        Y = ec._alturas(T, Nt, xs, np.full(nx, z))
+        ok = ~np.isnan(Y)
+        Y = np.interp(xs, xs[ok], Y[ok])               # (las esquinas de delante de las cejas: de la vecina)
+        G[:, j, 0], G[:, j, 1], G[:, j, 2] = xs, Y, z
+    N = np.cross(np.gradient(G, axis=1), np.gradient(G, axis=0))
+    N[N[..., 1] < 0] *= -1
+    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-12)
+    for i in range(nx - 1):                             # una tira por columna (de delante a detras)
+        P = np.stack((G[i + 1], G[i]), 1).reshape(-1, 3)
+        Nn = np.stack((N[i + 1], N[i]), 1).reshape(-1, 3)
+        model.malla(0, env, P, 0xffffffff, esp=(2, 0, 0), N=Nn, pieza=CABINA)
 
 
 def cabina(model, pivots, luna, tex_cristal, cristal_esp, cristal_fijo):

@@ -2,7 +2,8 @@
 del usuario preparado), la matricula, las pruebas de huecos sin los triangulos de las uniones de tiras, los parches, la
 tabla del SALON de la ficha 11, la camara de PARAM.DAT y la tabla de piezas. Con ECTO1_DAT apuntando a un COCHE11.DAT
 generado (y el COCHE11L.DAT al lado; los datos no van al repositorio), ademas: presupuestos (vertices, mallas, tiras,
-texturas, bloque fijo), cero huecos en el normal y en el ligero, cabina cerrada y banderas de KIT1."""
+texturas, bloque fijo), cero huecos en el normal y en el ligero, la vista 1 de capo (Rev 2.15.36), banderas de KIT1 y
+ninguna pieza flotante (tools/ecto1_flotantes.py)."""
 import os, struct, tempfile, unittest
 from pathlib import Path
 import numpy as np
@@ -297,9 +298,49 @@ class Ecto1(unittest.TestCase):
             self.assertTrue(ban & 128)                                          # la caza (KIT_ECTO)
             self.assertTrue(ban & native.KIT_COLOR_FIJO)
             self.assertEqual(col, ex.KIT_COLUMNAS)
-        fuera = eh.cabina(native.lee_ord7(ruta[:-4] + 'L.DAT'))
-        print('ecto1 cabina:', len(fuera), 'rayos sin cristal')
-        self.assertEqual(len(fuera), 0)
+        # (Rev 2.15.36) la vista 1 es la camara de capo: en la pieza 13 solo el capo y las aletas (por delante de la luna y
+        # a su altura: ni cabina, ni volante, ni montantes), y ya no hay volante movil (pieza 1) ni KIT_VOLANTE
+        m = native.lee_ord7(ruta[:-4] + 'L.DAT')
+        v = m['v']; p13 = [x for x in m['mall'] if (x[7] >> 8) & 255 == cab.CABINA]
+        self.assertTrue(p13)
+        self.assertFalse([x for x in m['mall'] if (x[7] >> 8) & 255 == cab.VOLANTE])
+        for x in p13:
+            a, n = x[4], x[5]
+            self.assertLess(float(v['z'][a:a + n].max()), -1.05)            # por delante de la base de la luna
+            self.assertLess(float(v['y'][a:a + n].max()), 1.0)              # a la altura del capo
+        with open(ruta[:-4] + 'L.DAT', 'rb') as f: b = f.read()
+        ban = struct.unpack_from('<I', b, b.index(b'KIT1') + 8)[0]
+        self.assertFalse(ban & native.KIT_VOLANTE)
+        self.assertLess(cab.OJO[2], -1.05)                                  # el ojo, delante de la luna
+        print('ecto1 vista 1: capo, %d mallas en la pieza 13' % len(p13))
+
+    def test_flotantes(self):
+        """(Rev 2.15.36, "no pueden existir elementos flotantes") ninguna pieza (equipo del techo, extras, antiniebla,
+        emblemas...) a mas de ~1 cm del resto del coche: tools/ecto1_flotantes.py en el ligero (a escala 1) y en el normal
+        (a la escala del menu)"""
+        import ecto1_flotantes as ef
+        ruta = os.environ.get('ECTO1_DAT')
+        if not ruta:
+            self.skipTest('sin ECTO1_DAT (los datos no van al repositorio)')
+        for r in (ruta, ruta[:-4] + 'L.DAT'):
+            res = ef.revisa_dat(r)
+            for c, t, n, h in res:
+                print('ecto1 flota en %s: centro %s, %d triangulos, hueco %.1f cm' % (os.path.basename(r), np.round(c, 3), n, 100 * h))
+            self.assertEqual(res, [], r)
+
+    def test_flotantes_sintetico(self):
+        """la comprobacion de flotantes sin datos: dos cajas que se tocan y una a 3 cm"""
+        import ecto1_flotantes as ef
+        def caja_t(x0, x1, y0, y1, z0, z1):
+            V = np.array([[x, y, z] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)], float)
+            F = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
+            return V[np.array(F)]
+        T = np.concatenate((caja_t(0, 1, 0, .5, 0, 2), caja_t(.2, .4, .5, .7, .2, .4), caja_t(.6, .8, .53, .7, .6, .8)))
+        res = ef.flotantes(T)
+        self.assertEqual(len(res), 1)
+        self.assertAlmostEqual(res[0][3], .03, delta=.002)
+        self.assertEqual(res[0][2], 12)
+        self.assertAlmostEqual(float(res[0][0][2]), .7, delta=.01)
 
 
 if __name__ == '__main__':
