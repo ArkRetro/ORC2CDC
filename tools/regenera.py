@@ -442,6 +442,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
        LAMPARAS.DAT ('LMP2'), los tuneles iluminados de TODAS las etapas (techo sobre la ruta con emisores dentro) y
        cada emisor de luz (s, lado, alto, color, tamano e intensidad) sacado de las mallas que emiten. El ultimo: mira
        la geometria ya hecha y los colores de los vertices con la emision ya horneada (paso 9).
+    11. tools/edificios.py (2026-12-13), con la ISO: los edificios de cerca (sin la caja de lejos delante, que el original
+       solo dibuja de lejos, y con UV en los cristales). Solo PVS y UV de las etapas; el ultimo.
     (La PAUSA de CONFIGURACION y CONTROLES en MENU.DAT necesita la ISO: va en regenera(), despues de la tarjeta.)"""
     import marcas
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
@@ -552,6 +554,14 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
         informe('== luz horneada de las etapas: escala de los nodos y emision del material (tools/luz_horneada.py)')
         t = os.path.join(W, 'luzhorneada'); borra(t)
         post('luzhorneada', py(T('luz_horneada.py'), iso, D, '--umbral', '24', '--trabajo', t), 1); borra(t)
+    # 11. los edificios de cerca (tools/edificios.py; docs/DREAMCAST.md "Edificios de cerca: la caja de lejos y los
+    #     cristales"), con la ISO: fuera de la PVS la caja de lejos donde el original no la dibuja (tapaba la torre de cerca)
+    #     y UV para los cristales. Solo PVS y UV: el ultimo, sobre los datos ya hechos (como se verifico). Repetible
+    def edificios():
+        if not con_iso: informe('AVISO: sin la ISO (OR2_ISO) los edificios de cerca siguen tapados por su caja de lejos (tools/edificios.py)'); return
+        informe('== edificios de cerca: sin la caja de lejos delante y con sus cristales (tools/edificios.py)')
+        t = os.path.join(W, 'edificios'); borra(t)
+        post('edificios', py(T('edificios.py'), '--datos', iso, D, D, t), 1); borra(t)
     import fuentes
     v_iso = marcas.version_fichero(iso) if con_iso else 'sin iso'
     V = lambda scripts, *x: marcas.version(scripts + COMUNES + ['regenera.py'], *x)
@@ -564,7 +574,8 @@ def entrega(D, W, jobs=4, informe=print, post=None, env=None, logo=None):
              ('east', V(['pvs_original.py', 'pvs.py'], v_iso), east),
              ('sombra', V(['sombra_ruta.py']), sombra),
              ('luzhorneada', V(['luz_horneada.py', 'grupos_nodos.py'], v_iso), luzhorneada),
-             ('lamparas', V(['lamparas_tunel.py', 'sombra_ruta.py']), lamparas)]
+             ('lamparas', V(['lamparas_tunel.py', 'sombra_ruta.py']), lamparas),
+             ('edificios', V(['edificios.py', 'pvs_original.py'], v_iso), edificios)]
     marcas.Marcas(D, W, 'entrega', informe).ejecuta(pasos)
 
 def menu_config(iso, D, W, informe=print, post=None):
