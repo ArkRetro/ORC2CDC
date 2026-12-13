@@ -179,16 +179,22 @@ SIMETRICAS = {
 # tub1, 7,4 cm; tub7b sobre tub7 y tub1, 2,0 cm (y tub7c, que va encima de tub7b, con el)
 ASIENTA = {'tub1a': .074, 'tub7b': .020, 'tub7c': .020}
 ALUMINIO, OSCURO, NEGRO = (150, 153, 156), (62, 64, 68), (30, 31, 33)
+# (Rev 2.15.34, "sombra en el techo") el equipo del techo de las fotos es claro y cromado, con detalles rojos: la
+# plataforma (tub), la cubierta de lamas de detras (tub1) y los aparatos que llevan encima iban en grises de 44 a 132
+# (con la luz horneada, de 20 a 40 en el color de vertice). Ahora en aluminio claro, con su luz horneada como antes (sin
+# reflejo: un material de entorno costaria 7 bytes de RAM por vertice en carrera, demo/main.c coche_cab_cex). Negros solo
+# la baca (los tubos finos del bastidor) y las bases de lo que va encima
+ALU, ALU_CLARO = (178, 182, 186), (198, 201, 204)
 SUELTAS = {
     # baca y equipo del techo
-    'baggage': (NEGRO, 1.6), 'tub': ((52, 54, 58), 1.2), 'tub1': ((70, 72, 76), 0.7),
-    'tub1a': ((236, 236, 230), 0.6), 'tub2': (OSCURO, 0.4), 'tub4': (OSCURO, 0.3), 'tub6': ((196, 30, 30), 0.6),
-    'tub3': (ALUMINIO, 0.5), 'tub3a': ((92, 94, 98), 0.35), 'tub5': ((120, 123, 126), 0.15),
+    'baggage': (NEGRO, 1.6), 'tub': (ALU, 1.2), 'tub1': (ALU_CLARO, 0.7),
+    'tub1a': ((236, 236, 230), 0.6), 'tub2': (OSCURO, 0.4), 'tub4': (ALU_CLARO, 0.3), 'tub6': ((196, 30, 30), 0.6),
+    'tub3': (ALU, 0.5), 'tub3a': (ALU_CLARO, 0.35), 'tub5': (ALU, 0.15),
     'tub7': ((214, 214, 206), 0.15), 'tub7b': ((214, 214, 206), 0.3), 'tub7c': ((214, 214, 206), 0.5),
-    'baggage3': ((112, 114, 118), 0.3), 'baggage4': ((132, 134, 138), 0.3),
+    'baggage3': (ALU, 0.3), 'baggage4': (ALU, 0.3),
     'baggage5': ((186, 204, 140), 0.9), 'baggage6': ((222, 176, 40), 0.6), 'baggage6a': (NEGRO, 0.15),
     'baggage7': ('C', 0.5), 'baggage8': ('C', 0.5), 'baggage7a': (NEGRO, 0.2), 'baggage8a': (NEGRO, 0.2),
-    'baggage9': ((74, 76, 80), 0.3), 'baggagea9a': ((44, 46, 50), 0.25),
+    'baggage9': (ALU_CLARO, 0.3), 'baggagea9a': (ALU, 0.25),
     'leftcable3': ((92, 94, 98), 0.2),
     
     'lights': (OSCURO, 0.3), 'lights1': (OSCURO, 0.3),

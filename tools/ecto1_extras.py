@@ -31,13 +31,14 @@ def xk(x):
     return (x - ep.CX) * E
 
 
-def _caja(model, x0, x1, y0, y1, z0, z1, color, caras='xXyYzZ', **kw):
-    """las caras pedidas de una caja (x: la de x0, X: la de x1...), cada una un cuadrilatero de un tono"""
+def _caja(model, x0, x1, y0, y1, z0, z1, color, caras='xXyYzZ', anillo=None, **kw):
+    """las caras pedidas de una caja (x: la de x0, X: la de x1...), cada una un cuadrilatero de un tono. anillo: los
+    cuatro costados en una tira de un solo tono (None: solo si es oscura)"""
     tonos = {'x': .78, 'X': .78, 'y': .5, 'Y': 1.0, 'z': .88, 'Z': .66}
     q = {'x': [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)], 'X': [(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)],
          'y': [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], 'Y': [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
          'z': [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], 'Z': [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]}
-    if max(color) <= 40 and set('xXzZ') <= set(caras):
+    if (max(color) <= 40 if anillo is None else anillo) and set('xXzZ') <= set(caras):
         # (ronda 3) lo oscuro (almas y zocalos: el tono por cara no se ve) con los cuatro costados en una sola tira de
         # anillo: 10 vertices y una malla en vez de 16 y cuatro (cada malla de mas cuesta 2 vertices en junta_tiras)
         anillo = [(x0, z1), (x0, z0), (x1, z0), (x1, z1), (x0, z1)]
@@ -554,12 +555,18 @@ def pedestales(model, carpeta, nombres, y_base):
         _caja(model, c[0] - h[0], c[0] + h[0], y_base, c[1], c[2] - h[2], c[2] + h[2], (16, 16, 17), 'xXzZ')
 
 
+# (Rev 2.15.34, "sombra en el techo") los zocalos del equipo asoman por encima de la plataforma (hasta 13 cm) y por los
+# lados: en negro eran los bloques oscuros de detras de las barras. Del gris del aluminio del equipo (a la sombra: el
+# anillo lleva un solo tono), con la misma tira de 10 vertices
+ALMA_EQUIPO = (176, 180, 184)
+
+
 def alma_equipo(model):
-    """zocalos oscuros dentro del equipo de la baca (bajo el plato, el cajon del mastil y las sirenas)"""
+    """zocalos dentro del equipo de la baca (bajo el plato, el cajon del mastil y las sirenas): no se ve el fondo"""
     for (x0, x1, y0, y1, z0, z1) in ((9848, 9879, 707, 747, 240, 272), (9831, 9874, 628, 653, 240, 280), (9829, 9879, 745, 772, 240, 263),
                                     (9857, 9879, 612, 640, 240, 268), (9825, 9838, 764, 776, 240, 264),
                                     (9826, 9842, 688, 698, 240, 284)):
-        _caja(model, xk(x0), xk(x1), yk(z0), yk(z1), zk(y1), zk(y0), (16, 16, 17), 'xXYzZ')
+        _caja(model, xk(x0), xk(x1), yk(z0), yk(z1), zk(y1), zk(y0), ALMA_EQUIPO, 'xXYzZ', anillo=True)
 
 
 def casco(model, V, z_cab0, z_cab1, y_alf, paso=.30, juntas=(865.7, 769.5, 677.9)):
