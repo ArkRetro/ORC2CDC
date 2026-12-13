@@ -62,7 +62,8 @@ Detalle: `docs/DELOREAN.md` y los demas `docs/DELOREAN_*.md`.
 
 Nombre en los menus: ECTO-1. Sustituye al 512 BB (modelo 3) y hereda su clase, prestaciones, fisica y sonido; blanco
 fijo. La caza (Rev 2.15.32): con el claxon (X) se abre la puerta derecha, un rayo atrapa al coche de trafico mas cercano
-por delante y el premio es un aceleron y 10 s de sirena y luces; la copiloto lleva el mono. Cadillac Miller-Meteor de 1959 del kit de impresion del usuario: aletas rojas, cromados,
+por delante y el premio es un aceleron y 10 s de sirena y luces; la copiloto lleva el mono. Desde la Rev 2.15.34 el
+aceleron va guiado (no se sale de la calzada, como el salto del Firebird) y llega a 354 km/h. Cadillac Miller-Meteor de 1959 del kit de impresion del usuario: aletas rojas, cromados,
 banda blanca, equipo del techo con la escalera a la derecha, barras azules y rojas que destellan (KIT1, sin codigo
 nuevo), emblema del usuario en las puertas y el porton, matricula BLOSTE-1, vista interior propia. Carrera 7941
 vertices / 995 mallas, menu 10379 / 1095; 82 KB de texturas; RAM al arrancar 468K. Regenerar, medidas y lo no
@@ -120,6 +121,7 @@ cambia. Regenerar, medidas y lo no verificado: `docs/DELOREAN.md` y `docs/DELORE
 | 2.15.31 | Pausa: las luces animadas de KIT1 y el zumbido del vuelo se paran; DeLorean: brazos de las ruedas plegadas, capo mas oscuro con nervios y tapa, cajas de las aletas, faros frios; VUELO.DAT se lee con la primera carrera del DeLorean (468K) |
 | 2.15.32 | Ecto-1 en la ficha 11 (512 BB): Cadillac de 1959 del kit del usuario, luces del techo, emblema y matricula BLOSTE-1; la caza con el claxon (puerta, rayo, coche cazado, aceleron y 10 s de sirena), copiloto con el mono, sonido del rayo y de la sirena (ECSFX.DAT) y tarjeta GHOSTBUSTERS (REMIX) (MUS76 / MUS77) |
 | 2.15.33 | Ecto-1: selector de musica arreglado (VRAM reservada antes de leer, textos de las tarjetas 15-17 en VQ, 115K de margen; las tres listas y la tarjeta GHOSTBUSTERS (REMIX) se ven), luces dentro de las lentes y barras del techo como luz, chasis cosido con normales continuas y capo en rejilla, la caza con el asiento del copiloto fuera y la copiloto (puerta, asiento, rayo, asiento, puerta, aceleron) y objetivo en el marco de la carretera hasta 480 m (457K) |
+| 2.15.34 | Ecto-1: el equipo del techo claro (aluminio, sin los zocalos negros que se veian como una mancha detras de las barras) y el aceleron de la caza guiado en el suelo como el salto del Firebird (rumbo a la carretera, pasillo de la calzada recalculado por delante, volante de lado a 4 m/s, sin derrape ni muros), hasta la punta + 18 % (354 km/h) (457K) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el

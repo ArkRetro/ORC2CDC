@@ -333,7 +333,8 @@ de la tabla ASNT.
 - La carrocería del kit es más baja y esbelta que la del coche real (techo a 1,50 m con 2,03 de ancho; el Miller-Meteor
   de las fotos es más alto de cintura para arriba). No se ha deformado.
 - El equipo del techo es el del kit reducido: se reconocen los depósitos, el tubo rojo, la antena y las barras, pero
-  los aparatos pequeños son bloques oscuros; la antena blanca no lleva las bandas rojas; no hay antena de varilla.
+  los aparatos pequeños son bloques (en aluminio claro desde la Rev 2.15.34; antes oscuros); la antena blanca no lleva
+  las bandas rojas; no hay antena de varilla.
 - Las rojas giratorias y los focos azules no giran: destellan alternos (los canales de KIT1 que hay).
 - La escalera y las mangueras van pegadas a la chapa, no separadas como en las fotos (así no se ve el fondo entre
   ellas y el coche). La manguera gris es recta.
@@ -408,3 +409,129 @@ de caza y la caza en la vista 1 con el binario de entrega; una pérdida del obje
 anfitrión); la canción MUS76 entera en carrera; el Ferrari y el DeLorean en el selector con este MENU.DAT; el capó aún
 muestra pliegues en el labio delantero; de lejos y en curva el rayo atraviesa los edificios; Firebird, DeLorean y
 taxi solo comprobados por md5 de sus datos (idénticos a la 2.15.32), no en carrera.
+
+## Rev 2.15.34: el techo sin mancha y el acelerón guiado (solo Flycast)
+
+Dos cosas que vio el usuario al probar la 2.15.33. Rama ecto2 desde 371eab5: 43f30aa (techo), 628a2d7 (acelerón
+guiado) y la documentación.
+
+### 1. La sombra del techo
+
+**Qué era.** No era una sombra: el equipo del techo era negro de verdad.
+- Los seis zócalos de `ecto1_extras.alma_equipo`, puestos en la ronda 1 para que no se viera el fondo dentro del
+  equipo, iban en (16, 16, 17) y no quedan dentro: asoman hasta 13 cm por encima de la plataforma y por los lados
+  (bajo el plato, el cajón del mástil y las sirenas; hasta 0,56 x 0,52 m). Eran los bloques negros de detrás de las
+  barras azules en la cámara de persecución.
+- La plataforma (`tub`, 0,80 x 0,39 x 1,57 m), la cubierta de lamas de detrás (`tub1`) y los aparatos de encima iban en
+  grises de 44 a 132: con la luz horneada (`_liso` y la oclusión, 0,70 como poco), de 20 a 40 en el color de vértice.
+- Medido sobre COCHE11L.DAT (visor, lo liso por encima de 1,45 m, oculto incluido): el 85 % del área con luminancia
+  menor de 40 antes y el 38 % después (lo que queda es la baca, el alma bajo ella, el casco y los parches, que no se
+  ven).
+- Descartado: la sombra del coche (volumen modificador de SVL1). Lo liso del coche del jugador la recibe (cab_col va
+  con modificador; la pintura, los cromos y lo texturizado no), pero con el volumen quitado (`DIAG_SIN_VOL`, prueba
+  temporal) el techo seguía negro: 5-7 niveles de diferencia en la media de la zona. Es la sombra del coche sobre lo
+  que tiene debajo, como en los demás coches, y no se toca. Tampoco son normales invertidas ni las bandas de las barras.
+
+**Arreglo** (solo herramientas y datos; `cap4/visor_techo_*`):
+- `ecto1_piezas.SUELTAS`: plataforma, cubierta de lamas, plato y sus patas, cajas y aparatos en aluminio claro
+  (`ALU` 178,182,186 y `ALU_CLARO` 198,201,204), color liso con su luz horneada. Negros solo la baca (los tubos del
+  bastidor, negros en las fotos) y las bases. Se probó un material de entorno de color fijo (como el rojo de las
+  aletas): se ve más metálico y no recibe la sombra, pero cuesta 7 bytes de RAM por vértice de entorno en carrera
+  (`coche_cab_cex`: refl_ofs0 y luz_bin) y 12 por malla; medido en Flycast, el mínimo en carrera bajó de 721K a 718K.
+  Descartado.
+- `ecto1_extras.alma_equipo`: los zócalos en el gris del aluminio (`ALMA_EQUIPO`), con la misma tira de anillo de 10
+  vértices (`_caja(..., anillo=True)`: un solo tono en los cuatro costados).
+- Presupuestos iguales a la 2.15.33: ligero 7965 vértices / 995 mallas / 481 cex / 4219 vértices de entorno; normal
+  10464 / 1095. Huecos 0 / 0, cabina 0 rayos (tools/pruebas con ECTO1_DAT).
+
+### 2. El acelerón tras cazar, guiado
+
+**Qué pasaba.** El premio de la caza es el acelerón del taxi (`turbo_taxi_dispara`): hasta 400 km/h de velocímetro en
+3 s, 3 s arriba y 4 s de caída, con la física libre. A 400, con un coche de 6,3 m, cualquier giro era un derrape o un
+trompo y el coche se salía de la calzada o se iba al muro.
+
+**Arreglo** (código, todo condicionado al Ecto-1: `turbo_taxi_es() == 2`, es decir `kit.ban & KIT_ECTO`). Como el
+vuelo del turbo boost del Firebird (`boost_vuela`), pero en el suelo y con la física corriendo:
+- `comun/ecto.c` `ecto_guia_peso` y `ecto_guia_paso` (sin nada de la consola; pruebas del anfitrión en
+  `tools/pruebas/test_ecto1.py`, clase `Guia`, con `tools/c/prueba_ecto.c guia`): mientras empuja el acelerón y en su
+  caída (estados 2 y 3 de turbo_taxi) el rumbo con la carretera y la deriva se van a 0 (`ECTO_GUIA_T_ENDEREZA` 0,30 s),
+  el volante solo mueve el coche de lado (`ECTO_GUIA_LATERAL` 4 m/s, zona muerta 0,20) y el desvío se queda en el
+  pasillo; si queda fuera (el pasillo se estrecha, o el coche estaba en el arcén), vuelve a `ECTO_GUIA_CORRIGE` 8 m/s
+  como mucho. Al acabar, el peso de la guía baja de 1 a 0 en `ECTO_GUIA_T_SUELTA` 0,75 s: el rumbo pasa poco a poco al
+  de la física y el control vuelve sin tirón (el coche ya va alineado y sin guiñada).
+- `demo/main.c` `ecto_guia_pasillo`, en cada paso guiado: en cada punto de la ruta desde el coche hasta 1 s por delante
+  (`ECTO_GUIA_ANTE`; a 157 m/s, 40 puntos cada 4 m), la calzada que tiene al coche (`boost_calzada`, la de SALTO.DAT y
+  el Firebird) menos `ECTO_GUIA_BORDE` 1,6 m (medio ancho 1,03 y la zaga); el pasillo es lo común a todos, así que se
+  recalcula a lo largo de los ~1,5 km que dura el acelerón y se adelanta a los estrechamientos. **Reserva**: donde no
+  hay calzada detectable (ficheros sin franjas, unión, bifurcación, el coche en el arcén o en una franja suelta más
+  estrecha que el pasillo mínimo), el límite transitable (`limites`: el muro o el vacío) menos `ECTO_GUIA_BORDE_LIM`
+  2,4 m, y entonces los muros siguen activos. Si ni así queda un pasillo de 1 m en el sitio del coche,
+  `turbo_taxi_corta` (no se ha visto).
+- En `coche_paso` (solo el jugador): el volante no gira la física (stick y volumen por 1 - peso), el coche gira con la
+  carretera, sin derrape (temporizador a 0: ni humo ni marcas), sin muros sobre la calzada (dentro del pasillo no los
+  hay) y el estado de la física (vx, vy, psi, guiñada) sale del rumbo guiado, como al aterrizar el Firebird. Un golpe
+  (`t_choque`, el tráfico) suelta la guía en seco: sigue la física del choque de siempre, como en el taxi.
+- **Velocidad**: `ECTO_ACELERON` = la punta x 1,18 (turbo_taxi_prepara): 133 -> 157 m/s, 301 -> 354 km/h de
+  velocímetro (el taxi, 400: +33 %). Criterio: con la guía el coche ya no se sale, pero el tráfico (27,7 m/s, unos 63 km/h
+  de velocímetro) se echa encima a 337 km/h de diferencia con 400 y a 291 con 354, y de lado solo se esquiva a 4 m/s;
+  a 354 el acelerón se sigue notando (+53 km/h sobre la punta) y es el premio, no un tren sin frenos. Mismos tiempos que el taxi (3 + 3 s
+  de empuje y 4 de caída): la guía dura lo mismo que las luces y la sirena del premio (10 s). Constantes en
+  `comun/ecto.h`.
+- Registro: "ECTO: guia s <m> x <cm> pasillo <cm> <cm> [(limites)] km/h <v> peso <%> giro <%>" cada 0,5 s y al
+  soltar; "puerta cerrada, aceleron desde <v> km/h hasta <v>".
+- El taxi (ficha 7), el DeLorean (10) y el Firebird (12) no cambian: con `eg.peso` a 0 todo es lo de antes (el giro de
+  la carretera multiplica por 1,0, los muros y la física igual).
+
+**.text** (sh-elf-objdump, binario de entrega): 0xc9ec4 -> 0xc9fc4 (+256 B; en Berkeley 885740 -> 886112 con
+.rodata), y .init sigue en 0x8c0da000: no cruza el bloque de 8 KB (quedan 60 B; antes 316). La guía cuesta unos 1,5 KB;
+se ha compensado con -Os en funciones que no corren en la carrera, sin cambiar lo que hacen: `hudd_sube` (comun/hud.c,
+-576 B), `or2_carga_choques` (comun/or2_fisica.c, al leer PARAM.DAT), `diag_pinta` y `diag_registra` (comun/video.c,
+solo al acabar o atascarse un vídeo), `turbo_taxi_prepara` y 19 funciones de carga y liberación de demo/main.c
+(gh_meta, meta_sitio, curso_al_menu_ya, band_suelta, gh_suelta, rc_modelos_suelta, traf_tablas_aparicion, casc_busca,
+somb_busca, tex_suelta, sube_modelo, curso_fuera, final24_suelta, carga_pide, robot_suelta, meta_sale,
+meta_hueco_fuera, col_suelta, ar_suelta); y los registros de la caza con enteros. Ningún módulo nuevo con -Os.
+
+### Comprobado (solo Flycast)
+
+- **Binario de entrega** (sin banderas de prueba, HEAD de ecto2) por el menú real (licencia nueva, truco ENTIRETY,
+  OUTRUN, Ecto-1, ficha 11), datos de datos_mod20, X pulsado de verdad cada 0,7 s con el gas a fondo y, tras cada
+  "puerta cerrada, acelerón", el volante a fondo 7 s a un lado (izquierda y derecha alternas), sin volante el resto
+  (guion `acel.sh` del informe): 170 s, PALM y las dos etapas siguientes (con curvas), 12 cazas con su acelerón (11
+  enteras en el registro). Arranque con 457K libres,
+  "VOZ: VOCES.DAT, 35 muestras", 0 "Out of memory"; 754K al empezar la carrera y 721K como poco (la lectura de la unión;
+  los mismos de la 2.15.33).
+  - En todas, x dentro del pasillo (registro "ECTO: guia": margen 0,00 con el volante a fondo, pegado al borde de su
+    lado, 1,6 m dentro de la calzada) salvo cuando el pasillo se estrecha de golpe por delante (paso a `limites` en una
+    unión o al cambiar de calzada): entonces queda fuera unos metros y vuelve a 8 m/s (el peor, 4,9 m en la etapa 2;
+    5 veces en 11). De 74-316 km/h al disparar, a 354 en 3 s. El volante mueve x a 4 m/s y nada más; en las curvas el coche
+    sigue la carretera.
+  - Cómo acaba: 7 de 11 sueltan solas al final de la caída (~300 km/h; peso 100 -> 97 -> 31 -> 0 en 0,75 s, sin
+    tirón) y 4 de golpe, contra el tráfico: con el volante a fondo el coche va por el carril de fuera y alcanza a un coche a
+    330-355 km/h; el choque es el de siempre del juego. Con un binario de diagnóstico (el mismo con -DDIAG_CHOQUE
+    -DDIAG_MURO, 9 acelerones más): 0 golpes de muro y 12 choques con el tráfico durante la guía.
+  - Una primera versión, en la que el coche guiado no giraba con la carretera, iba en las curvas de un borde a otro
+    del pasillo a unos 20 m/s (el giro de la carretera se sumaba al ángulo cada paso); corregido antes de la entrega.
+- **Regresión** con binarios de prueba (PRUEBA_AUTO, el código de la 2.15.33 frente al de la 2.15.34, los mismos
+  datos): taxi (PRUEBA_TURBO_AUTO + DIAG_TURBO) el mismo disparo y las mismas 669 líneas del turbo, cuadro a cuadro;
+  DeLorean (PRUEBA_BOOST=3) los mismos despegues y aterrizajes de la Hover Conversion; Firebird (PRUEBA_BOOST=3) el
+  mismo salto (despega en s 1651,8 a 241,5 km/h, aterriza en 1803,4) y el mismo vuelo. "TURBO taxi: ... objetivo 177,26
+  m/s (400 de velocímetro)", como antes.
+- **Techo**: cámara de persecución de día (PALM) y de noche (PRUEBA_NODO=11), de frente (PRUEBA_FRENTE=4.4) y de 3/4
+  en ELEGIR COCHE (binario de entrega): el equipo claro, sin la mancha. Capturas en `scratchpad/ecto/cap4/`.
+- **Pruebas del anfitrión**: `cd tools && python3 -I -m unittest discover -s pruebas`: 96, OK (9 saltadas sin datos; 5
+  con ECTO1_DAT y OR2_MENU en datos_mod20).
+
+### Datos
+
+datos_mod20 (991 entradas: los enlaces de datos_mod19 salvo COCHE11.DAT y COCHE11L.DAT; receta en
+datos_mod20.md5.txt): COCHE11.DAT edb1d3468dd9e1826a641a3692c6bd3a (423744 B), COCHE11L.DAT
+812c1c6e5bafbc093d79b7c8280ce322 (363456 B), regenerados dos veces desde el HEAD con los mismos md5. MENU.DAT y lo demás
+no cambian.
+
+### No verificado
+
+Consola real; el acelerón con un mando analógico de verdad (solo teclas: el volante va a fondo o a cero); el Salón (solo
+ELEGIR COCHE); el acelerón en las bifurcaciones del final de etapa con el coche en la otra rama, y en OUTRUN2SP,
+COAST 2 COAST e INFARTO; la guía en la vista interior; la sombra del coche sobre el equipo del techo con el sol bajo
+(se ve algo más oscuro un lado del equipo, como en cualquier coche); el coste en tiempo de `ecto_guia_pasillo` (40
+puntos por paso solo durante el acelerón; no medido en la consola).
