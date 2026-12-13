@@ -154,6 +154,9 @@ void musica_poll(void)
 #ifdef DIAG_SND
     { uint64_t t = timer_us_gettime64(); if (activa && dg_poll && t - dg_poll > 100000) DGM("poll tras %u ms sin llamar (anillo %u KB)\n", DGT, (unsigned)((t - dg_poll) / 1000), (unsigned)((escrito - leido) >> 10));
       if (dg_lector) { DGM("el lector llamo %d veces por el bucle parado\n", DGT, dg_lector); dg_lector = 0; }
+      /* lo que el AICA saca del anillo por segundo (a 22 050 Hz, la mitad que a 44 100: musica_frec) */
+      { static uint64_t t0; static uint32_t l0; if (!activa || arranca) t0 = 0;
+        else if (!t0 || t - t0 > 10000000) { if (t0) DGM("consumo %u B/s (frecuencia %u Hz)\n", DGT, (unsigned)((uint64_t)(leido - l0) * 1000000 / (t - t0)), (unsigned)frec); t0 = t; l0 = leido; } }
       dg_poll = t; if (dg_vacio) { DGM("anillo sin datos %d veces (anillo %u KB, leida %d)\n", DGT, dg_vacio, (unsigned)((escrito - leido) >> 10), leida); dg_vacio = 0; } }
 #endif
     t_poll = timer_us_gettime64();
