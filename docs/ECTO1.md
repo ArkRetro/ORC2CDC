@@ -740,3 +740,90 @@ enseñe); el antiniebla encendido de noche (solo de día y en el menú); el Sal�
 zona de atrás vista por las ventanillas de cerca; el reflejo del capó de la vista 1 con el sol bajo (va en color liso,
 no con el mapa de entorno). Siguen sin tocar del frente: el canal entre capó y aleta y los cantos de los lados salen de
 la pieza reducida.
+
+## Rev 2.15.37: puerta corredera, copiloto delante, asiento negro y arma simplificada (solo Flycast)
+
+Rama ecto5 desde d6583fe (2.15.36). Peticiones del usuario: «Que la copiloto vaya delante y solo pase atrás en la caza»;
+«La puerta de atrás se desliza hacia atrás, no tiene bisagras, es corredera, luego si se desliza un asiento negro hacia
+fuera como en la imagen que te he pasado con la copiloto sentada y la copiloto dispara el rayo con un arma […] que puedes
+simplificar» (y, de la 2.15.36, que giraba la puerta en una bisagra: «Lo has hecho mal»).
+
+### 1. La puerta corredera
+
+- Sin giro (fuera `ECTO_PUERTA_GIRO` y `m_ry`): la pieza 2 se traslada en dos tramos de `ecto.puerta` (0..1;
+  `comun/ecto.c ecto_tramo`, suave, con `ECTO_PUERTA_U1` = 0,4): hasta 0,4 sale `ECTO_PUERTA_FUERA` = 0,245 m hacia
+  fuera; de 0,4 a 1 se desliza `ECTO_PUERTA_ATRAS` = 1,22 m hacia atrás por fuera del costado, hasta dejar el hueco
+  libre (su canto de delante queda donde estaba el de detrás). Al cerrar, el recorrido inverso (la misma función de
+  `ecto.puerta`). Los tiempos de la ley no cambian (0,25 s cada sentido).
+- **Lo que sale no son 4-6 cm.** Medido en el modelo de carrera (`tools/ecto1_flotantes.atraviesa`, rejilla de 1 cm en
+  todo el recorrido): justo detrás de la puerta van la escalera (6 cm sobre la chapa) y la manguera gris (10 cm), y la
+  aleta de atrás, a la altura del alféizar, es unos 18 cm más ancha que la base de la ventana de la puerta (el
+  «tumblehome» del Cadillac). Para que la puerta pase por encima de todo eso sin atravesarlo hacen falta 0,231 m; con
+  0,245 m no lo toca en ningún punto (con 0,23, sí: la prueba lo ve). Sin la escalera ni la manguera seguirían haciendo
+  falta 0,18 m. Para no tener que sacarla aún más, en el de carrera la puerta, por debajo de la ventana, no pasa hacia
+  dentro de x 0,95 (`PUERTA_X_DENTRO`: las tapas de sus cantos, que con la puerta cerrada van en el marco).
+- Para que no quede flotando separada: un brazo oscuro bajo el canto de delante de la puerta (1 cm dentro de su canto de
+  abajo, por debajo del primer peldaño de la escalera) que va siempre metido en un carril oscuro del estribo (de delante
+  del hueco hasta donde llega con la puerta abierta), como en una furgoneta. La cara de dentro de la puerta lleva un forro
+  gris oscuro con degradado (más claro arriba). Con la puerta abierta, por el hueco se ve el casco interior oscuro y la
+  copiloto en la plaza de atrás (capturas 3 y 4), no el fondo.
+- `conv_ecto1.corredera` (forro, brazo, carril; solo en el de carrera) y `PUERTA_FUERA`/`PUERTA_ATRAS` (los mismos valores
+  que la demo). El modelo normal (menú y Salón) no cambia: mismo md5 que en datos_mod22.
+
+### 2. La copiloto delante
+
+En carrera, en el menú y en el Salón va en la banqueta de delante (a la derecha del conductor). En la caza pasa a la plaza
+de atrás en el primer tramo de la puerta (mientras sale, antes de que se deslice y antes de que salga el asiento),
+agachándose a medio camino (`ECTO_COPILOTO_AGACHA` = 0,22 m, parábola) para pasar por dentro, bajo el respaldo de la
+banqueta; al cerrar vuelve delante en el último tramo, con la puerta ya en su sitio. (`ecto_cop`, calculado en
+`coche_anima_matrices` con la guarda de `titulo`, y usado en `robot_matrices`.)
+
+### 3. Asiento negro y arma simplificada
+
+- El asiento (pieza 3) es negro (46, 46, 50) con cada cara de su tono, cojín de 12 cm y respaldo de 10, y un canto gris en
+  el frente del cojín y arriba del respaldo; sale 0,70 m por el hueco sobre su rail, como antes.
+- El arma (pieza 1, libre desde que el Ecto-1 no tiene volante móvil; el mismo pivote que el asiento): un diseño genérico
+  y propio, sin nada de la película ni logotipos — una varita gris de 42 cm con la punta ámbar, empuñadura negra en la
+  mano derecha de la copiloto y un pie hasta el cojín (apoyada, nunca en el aire), una cinta negra de manguera por fuera
+  del cojín hasta una caja gris oscuro pegada a la espalda del respaldo, con un piloto ámbar. Solo se ve con el asiento
+  saliendo o fuera (la demo encoge la pieza 1 a un punto con `ecto.asiento` = 0; el asiento, con la puerta cerrada).
+- El rayo nace de la punta: `ECTO_ARMA_X/Y/Z` (`ecto1_extras.ARMA_PUNTA` sobre el pivote de la copiloto).
+
+### Secuencia, código y presupuestos
+
+- La misma: X → la puerta sale y se desliza → asiento fuera → rayo → cazado → asiento dentro → puerta cerrada → acelerón
+  con 10 s de sirena. Alcance de 480 m, guía del acelerón y física sin cambios.
+- .text 0xc7504 -> 0xc7604 (+256 B), .init sigue en 0x8c0d8000 (quedan 0x9fc B hasta el salto). Pruebas nuevas, fuera
+  del binario de entrega: `PRUEBA_LADO=m` (cámara a la derecha y algo por detrás) y `PRUEBA_PUERTA_LENTA=n` (la puerta n
+  veces más despacio, solo para verla deslizarse en las capturas).
+
+| Modelo | Vértices | Mallas | Huecos | Flotantes |
+|---|---|---|---|---|
+| COCHE11.DAT (normal) | 10216 / 10500 | 1095 / 1100 | 0 de 32 | 0 |
+| COCHE11L.DAT (ligero) | 7956 / 8000 | 995 / 1000 | 0 de 32 | 0 cerrado y en los 7 puntos de `RECORRIDO` |
+
+### Datos
+
+datos_mod23 (991 entradas: `cp -a` de datos_mod22 salvo COCHE11L.DAT; receta en datos_mod23.md5.txt): COCHE11L.DAT
+9387e0f023a00b21e0176cbdb66a8977 (353280 B), regenerado dos veces con el mismo md5; COCHE11.DAT regenerado da el mismo
+b0f6069d635b686f9cfb9071273a12fc de datos_mod22.
+
+### Comprobado (solo Flycast)
+
+- Binario de entrega por el menú real (licencia nueva, ENTIRETY, OUTRUN, Ecto-1, ficha 11), datos_mod23, 100 s:
+  "VOZ: VOCES.DAT, 35 muestras", 470K libres al arrancar, 476K en el menú, mínimo en carrera 736K, 0 "Out of memory";
+  7 cazas enteras ("cazado" y "puerta cerrada, acelerón").
+- La caza desde el lado derecho (PRUEBA_LADO=5, PRUEBA_ECTO, con y sin PRUEBA_PUERTA_LENTA=8): la puerta sale, se desliza
+  hacia atrás tapando la escalera, el asiento negro sale con la copiloto y el arma, rayo desde la punta, vuelve y se
+  cierra. La copiloto, delante en la salida y en carrera. Vista 1 (PRUEBA_VISTA=1): solo el capó, una caza entera.
+- Capturas en `scratchpad/ecto/cap7/` y hoja `scratchpad/ecto/hoja7.png` (la referencia 10 arriba).
+- Pruebas del anfitrión: `python3 -I -m pytest -q tools/pruebas` 89 pasan (11 saltadas sin datos); con ECTO1_DAT en
+  datos_mod23, las 22 de test_ecto1 pasan (nuevas: `test_corredera`, `test_tramo`; `test_flotantes` en el recorrido).
+
+### No verificado / lo que queda
+
+Consola real; la caza vista de cerca desde la cámara de persecución por el lado derecho en el menú (no la enseña); el
+paso de la copiloto de delante a atrás dura 0,1 s y atraviesa el respaldo de la banqueta agachada (por dentro, no se ha
+visto raro en las capturas, pero no hay un cuadro que lo enseñe de cerca); las manos de la copiloto son las del personaje
+del juego (no se mueven): la empuñadura cae junto a su mano derecha, no exactamente en ella; la puerta queda a 24,5 cm del
+costado con la caza abierta (lo que piden la escalera, la manguera y la aleta, ver arriba).

@@ -14525,7 +14525,12 @@ static void ecto_carrera(int boton)
         }
         obj = ecto_elige((const float (*)[2])rel, vale, NTRAF);
     }
+#ifdef PRUEBA_PUERTA_LENTA
+    /* (Rev 2.15.37) prueba: la puerta (fases 1 y 5) PRUEBA_PUERTA_LENTA veces mas despacio, para verla deslizarse en las capturas */
+    if (ecto_paso(&ecto, boton, obj, (ecto.fase == 1 || ecto.fase == 5 ? 1.0f / PRUEBA_PUERTA_LENTA : 1.0f) / 60)) {
+#else
     if (ecto_paso(&ecto, boton, obj, 1.0f / 60)) {
+#endif
         ecto_ds0 = traf[ecto.objetivo].c.s - yo.s; ecto_x0 = traf[ecto.objetivo].c.x;
         ecs_toca(0);
         dbglog(DBG_INFO, "ECTO: caza %d, plaza %d (modelo %d) a %d m, x %d (el jugador %d; dm)\n", ecto.cazas + 1, ecto.objetivo,   /* (Rev 2.15.34: enteros) */
