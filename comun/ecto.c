@@ -31,6 +31,14 @@ float ecto_t_rayo(float d)
 
 int ecto_listo(const ecto_t *e) { return e->fase == 0 && e->premio <= 0.0f; }
 
+float ecto_tramo(float u, float a, float b)
+{
+    u = (u - a) / (b - a);
+    if (!(u > 0.0f)) return 0.0f;
+    if (u >= 1.0f) return 1.0f;
+    return u * u * (3.0f - 2.0f * u);
+}
+
 void ecto_pierde(ecto_t *e)
 {
     if (e->fase >= 1 && e->fase <= 3) {     /* sin premio: el asiento vuelve (si habia salido) y la puerta se cierra */

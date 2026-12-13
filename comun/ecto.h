@@ -1,6 +1,6 @@
 /*
  * ecto.h - la "caza" del Ecto-1 (OutRun RetroCars; DESVIACION pedida, docs/ECTO1.md): con el claxon, se abre la
- * puerta de atras derecha (Rev 2.15.36; antes la delantera), el copiloto sale con su asiento y lanza un rayo al coche
+ * puerta de atras derecha (Rev 2.15.36; antes la delantera; Rev 2.15.37: corredera), el copiloto sale con su asiento y lanza un rayo al coche
  * de trafico mas cercano por delante; el coche
  * se acerca parpadeando y desaparece ("cazado"); el premio es un aceleron (comun/turbo_taxi.c) y 10 s con las luces
  * del techo a pleno, durante los que no se puede volver a cazar.
@@ -27,6 +27,8 @@ extern "C" {
 #define ECTO_T_ENTRA 0.30f      /* s: el asiento vuelve a entrar */
 #define ECTO_T_CIERRA 0.25f     /* s: la puerta se cierra */
 #define ECTO_T_PREMIO 10.0f     /* s: luces a pleno y sin poder cazar */
+#define ECTO_PUERTA_U1 0.40f    /* (Rev 2.15.37) la puerta corredera: hasta aqui (de puerta 0..1) sale hacia fuera y la
+                                   copiloto pasa atras; desde aqui se desliza hacia atras (ecto_tramo; demo/main.c) */
 
 typedef struct {
     int   fase;         /* 0 listo o en el premio, 1 abre la puerta, 2 sale el asiento, 3 rayo y arrastre, 4 entra
@@ -64,6 +66,8 @@ float ecto_t_rayo(float d);
 
 /* 1 si ahora se podria cazar (para un aviso en el HUD) */
 int ecto_listo(const ecto_t *e);
+/* (Rev 2.15.37) de 0 a 1 mientras u va de a a b, suave (smoothstep); fuera, 0 o 1: los tramos de la puerta corredera */
+float ecto_tramo(float u, float a, float b);
 
 /* ---- (Rev 2.15.34) la guia del aceleron: pedido del usuario, "que con la aceleracion el ecto 1 no se salga de pista
    como ocurre con el Pontiac firebird". Como el vuelo del turbo boost (demo/main.c boost_vuela) pero en el suelo y con

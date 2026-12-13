@@ -512,34 +512,47 @@ def _liso(Ns, rgb):
 
 # (Rev 2.15.36, "no estas abriendo la puerta correcta: es la de atras") la puerta que abre la caza es la de ATRAS derecha
 # (la central del kit, entre la delantera del emblema y el paso de rueda trasero): sus piezas van en la pieza 2 de ANI1,
-# alrededor de su bisagra, que esta en su canto de DETRAS; la demo la gira ECTO_PUERTA_GIRO (demo/main.c, negativo: el
-# canto de delante sale hacia fuera y la puerta queda abierta hacia atras, como en la maqueta). La delantera derecha se
-# queda fija en la carroceria con su emblema. Antes: frontdoorleft, frontdoorred, frontdoortrim, frontwidiw y handle
+# relativas a un pivote en su canto de detras (bisagra(); desde la Rev 2.15.37 ya no gira: es el origen de la traslacion).
+# La delantera derecha se queda fija en la carroceria con su emblema. Antes: frontdoorleft, frontdoorred, frontdoortrim,
+# frontwidiw y handle
 PUERTA = ('middoorleft', 'middoorred', 'middoortrim', 'midwindowtrim')
-P_PUERTA, P_COPILOTO = 2, 3
+P_ARMA, P_PUERTA, P_COPILOTO = 1, 2, 3   # (Rev 2.15.37: el arma, en la pieza 1, libre sin KIT_VOLANTE)
 LAMINA_PUERTA = 1                       # la lamina de cristal de la puerta (cristales(): la de midwindowtrim)
-# m que la demo lleva atras a la copiloto (demo/main.c ECTO_COPILOTO_DZ): va en la zona de atras, junto a la puerta de la
-# caza, y su asiento (pieza 3) sale por ese hueco
+# m que la demo lleva atras a la copiloto en la caza (demo/main.c ECTO_COPILOTO_DZ): de su plaza de delante a la de atras,
+# junto a la puerta de la caza, por cuyo hueco sale su asiento (pieza 3)
 COPILOTO_DZ = .87
+# (Rev 2.15.37, "la puerta de atras se desliza hacia atras, no tiene bisagras, es corredera") la puerta sale PUERTA_FUERA m
+# y luego se desliza PUERTA_ATRAS m hacia atras por fuera del costado (demo/main.c ECTO_PUERTA_FUERA y ECTO_PUERTA_ATRAS;
+# los dos tramos, comun/ecto.h ECTO_PUERTA_U1). Lo que sale lo piden la aleta de atras (a la altura del alfeizar, 18 cm
+# mas ancha que la base de la ventana de la puerta), la escalera (6 cm sobre la chapa) y la manguera gris (10 cm):
+# tools/ecto1_flotantes.py atraviesa lo comprueba en todo el recorrido. En el de carrera, la puerta por debajo de la
+# ventana no pasa hacia dentro de PUERTA_X_DENTRO (sus tapas de los cantos, que con la puerta cerrada van en el marco)
+PUERTA_FUERA, PUERTA_ATRAS = .245, 1.22
+PUERTA_X_DENTRO, PUERTA_Y_VENTANA = .95, .89
 
 
 def bisagra(carpeta):
-    """el pivote de la puerta de atras derecha: su canto de detras, por fuera, a media altura (medido en el kit)"""
+    """el pivote de la puerta de atras derecha: su canto de detras, por fuera, a media altura (medido en el kit). (Rev
+    2.15.37) la puerta ya no gira: solo es el origen de sus vertices y de la traslacion de la demo"""
     V, _ = ep.espejo_x(*ep.solido(ep.lee(carpeta, 'middoorleft')))
     zb = V[:, 2].max()
     canto = V[V[:, 2] > zb - .03]
     return np.array([canto[:, 0].max(), (V[:, 1].min() + V[:, 1].max()) / 2, zb])
 
 
-def emite(model, piezas, env, lados=(1.0,), puerta=None, env_c=None):
+def emite(model, piezas, env, lados=(1.0,), puerta=None, env_c=None, recorta=False):
     """las piezas reducidas en el modelo (lados = (1, -1): las dos mitades de lo simetrico). puerta: el pivote de la
-    puerta de la caza (la de atras derecha); sus piezas, en el lado derecho, van en la pieza 2 (relativas al pivote)"""
+    puerta de la caza (la de atras derecha); sus piezas, en el lado derecho, van en la pieza 2 (relativas al pivote).
+    recorta: (Rev 2.15.37, el de carrera) la puerta, por debajo de la ventana, no pasa de PUERTA_X_DENTRO hacia dentro"""
     for nombre, clase, P, N, Fn in piezas:
         for strip in sm.tiras(Fn, maximo=MAX_TIRA):
             for s in lados:
                 Ps, Ns = P[strip] * [s, 1, 1], N[strip] * [s, 1, 1]
                 kw = {}
                 if puerta is not None and s > 0 and nombre in PUERTA:
+                    if recorta:
+                        Ps = Ps.copy(); b_ = Ps[:, 1] < PUERTA_Y_VENTANA
+                        Ps[b_, 0] = np.maximum(Ps[b_, 0], PUERTA_X_DENTRO)
                     Ps = Ps - puerta; kw = dict(pieza=P_PUERTA)
                 if clase == 'P':
                     model.malla(0, env, Ps, 0xffffffff, esp=(2, 0, 0), N=Ns, **kw)
@@ -574,12 +587,30 @@ def emite_cristales(model, tex, laminas, puerta=None):
                     model.malla(2, tex, P * [s, 1, 1], CRISTAL_ESP, esp=(2, -1, CRISTAL_FIJO), N=Nn * [s, 1, 1])
 
 
+def corredera(model, piv):
+    """(Rev 2.15.37) lo que lleva la puerta corredera en el de carrera: su forro de dentro (la cara que se ve con la puerta
+    fuera: gris oscuro, mas claro arriba), y el brazo de abajo, del canto de delante al carril (un brazo oscuro bajo la
+    puerta, por debajo de la escalera) y el carril en el estribo, de delante del hueco hasta donde llega el brazo con la
+    puerta abierta: el brazo va siempre metido en el carril (nada flotante en todo el recorrido)"""
+    import ecto1_extras as ex
+    kw = dict(pieza=P_PUERTA)
+    x, y0, y1, z0, z1 = PUERTA_X_DENTRO + .005, .27, PUERTA_Y_VENTANA - .03, .18, 1.34
+    P = np.array([(x, y0, z0), (x, y1, z0), (x, y0, z1), (x, y1, z1)]) - piv
+    c = [native._rgb((62, 64, 70), f) for f in (.7, 1.25, .7, 1.25)]
+    model.malla(0, -1, P, np.array(c, np.uint32), **kw)
+    ya, yb, za, zb = .226, .263, .30, .36           # (arriba, 1 cm dentro del canto de abajo de la puerta; la escalera empieza en .274)
+    xa = .995 - PUERTA_FUERA
+    Q = lambda x0, x1, y0, y1, z0, z1: (x0 - piv[0], x1 - piv[0], y0 - piv[1], y1 - piv[1], z0 - piv[2], z1 - piv[2])
+    ex._caja(model, *Q(xa, 1.0, ya, yb, za, zb), (34, 35, 38), 'xXYzZ', anillo=True, **kw)
+    ex._caja(model, .985, 1.045, ya - .004, .258, za - .02, zb + PUERTA_ATRAS + .02, (30, 31, 34), 'xXYzZ', anillo=True)
+
+
 def _triangulos_modelo(model, pz):
     """las caras del modelo en construccion como las ve tools/delorean_huecos.py (sin la pieza 13 ni lo aditivo)"""
     T = []
     for m in model.mallas:
         p = m['nodo'] >> 8
-        if p in (13, P_COPILOTO) or len(m['v']) < 3 or (m['tex'] >= 0 and model.tex[m['tex']][2] & 0x400):
+        if p in (13, P_COPILOTO, P_ARMA) or len(m['v']) < 3 or (m['tex'] >= 0 and model.tex[m['tex']][2] & 0x400):
             continue
         v = m['v']
         P = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
@@ -606,7 +637,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     luz = ex.textura_halo(model)                               # (ronda 3) todas las luces aditivas, con el disco difuminado
     mitad, sueltas, (bv, bf), tapas = carroceria(carpeta, ligero, dice)
     piv_puerta = bisagra(carpeta) if caza else None
-    emite(model, mitad, env, (1.0, -1.0), piv_puerta, env_c=nitido)
+    emite(model, mitad, env, (1.0, -1.0), piv_puerta, env_c=nitido, recorta=bool(ligero))
     emite(model, sueltas, env, env_c=nitido)
     laminas = cristales(carpeta)
     emite_cristales(model, tex_cristal, laminas, piv_puerta)
@@ -648,8 +679,9 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     cab.fuera(model, carpeta, ligero)
     if caza:
         ex.sirena(model, luz, baliza)
-        if ligero:                          # el asiento de la caza con su lanzador (pieza 3): solo en carrera
-            ex.asiento_caza(model, pivots, P_COPILOTO, cab.ASIENTO, COPILOTO_DZ, cab.Y_SUELO)
+        if ligero:                          # el asiento de la caza (pieza 3) y el arma (pieza 1): solo en carrera
+            ex.asiento_caza(model, pivots, P_COPILOTO, cab.ASIENTO, COPILOTO_DZ, cab.Y_SUELO, P_ARMA)
+            corredera(model, piv_puerta)        # (Rev 2.15.37) el forro, el brazo y el carril de la puerta corredera
     if ligero:                              # (Rev 2.15.36) la vista 1, camara de capo: solo el capo (pieza 13)
         cab.capo_vista(model, carpeta, env)
     e_ = 1.0 if ligero else escala_menu

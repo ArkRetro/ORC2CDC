@@ -890,23 +890,48 @@ def sirena(model, luz, sobre=None):
     _tambor(model, luz, x, z, y - .012, y - .012 + h, min(.075, r * 1.05), CAN_SIRENA, 6, 0xffff4028, 0xff500a08, 0xffff3010)
 
 
-def asiento_caza(model, pivots, pieza, asiento, dz=0.0, y_suelo=None):
+def asiento_caza(model, pivots, pieza, asiento, dz=0.0, y_suelo=None, pieza_arma=None):
     """(ronda 3) el asiento del copiloto que sale por el hueco de la puerta de la caza (pieza 3; la demo lo desliza 0,70 m
     a la derecha con la copiloto del juego sentada encima, y lo encoge a un punto con la puerta cerrada): cojin,
-    respaldo, el rail que lo saca y el lanzador, anclado delante de ella. El pivote es el sitio de la copiloto (su
-    asiento de la tabla ASNT del modelo mas el de la cola KT2, y dz m mas atras: Rev 2.15.36, la puerta de atras; la demo
-    la lleva atras lo mismo, ECTO_COPILOTO_DZ); de la punta del lanzador nace el rayo (demo/main.c ecto_rayo_dibuja:
-    ECTO_ASIENTO_X). y_suelo: el rail baja hasta el suelo de la zona de carga (nada flotante)"""
+    respaldo y el rail que lo saca. El pivote es el sitio de la copiloto (su asiento de la tabla ASNT del modelo mas el
+    de la cola KT2, y dz m mas atras: la plaza de atras, junto a la puerta corredera; la demo la lleva alli solo en la
+    caza, ECTO_COPILOTO_DZ). y_suelo: el rail baja hasta el suelo de la zona de carga (nada flotante).
+    (Rev 2.15.37, la foto 10 del usuario) el asiento es NEGRO, con cojin y respaldo de volumen (cada cara con su tono) y
+    un canto gris en el frente del cojin y arriba del respaldo para que se lea de lejos. pieza_arma: el arma
+    simplificada (arma()) va en esa pieza con el mismo pivote; la demo la ensena solo con el asiento saliendo o fuera"""
     c = np.array([.33 - asiento[0], .51 + asiento[1], .33 + asiento[2] + dz])
     pivots[pieza, :3] = c
-    tapiz, metal, negro, gris = (126, 118, 104), (96, 98, 102), (30, 30, 33), (120, 122, 126)
+    negro, canto, metal = (46, 46, 50), (92, 92, 98), (96, 98, 102)
     kw = dict(pieza=pieza)
-    _caja(model, -.24, .24, -.26, -.16, -.30, .14, tapiz, 'xXYzZ', **kw)          # el cojin
-    _caja(model, -.24, .24, -.16, .34, .12, .20, tapiz, 'xXYzZ', **kw)            # el respaldo
+    _caja(model, -.24, .24, -.27, -.15, -.30, .14, negro, 'xXYzZ', anillo=False, **kw)      # el cojin (12 cm)
+    _caja(model, -.24, .24, -.15, .36, .11, .21, negro, 'xXYzZ', anillo=False, **kw)       # el respaldo (10 cm de grueso)
+    native._cuad(model, 0, -1, [(-.24, -.15, -.302), (.24, -.15, -.302), (.24, -.17, -.302), (-.24, -.17, -.302)], native._rgb(canto), **kw)
+    native._cuad(model, 0, -1, [(-.24, .362, .11), (.24, .362, .11), (.24, .362, .13), (-.24, .362, .13)], native._rgb(canto), **kw)
     yr = -.31 if y_suelo is None else min(-.31, y_suelo - .01 - c[1])
-    _caja(model, -.95, .10, yr, -.26, -.05, .05, metal, 'XYyzZ', **kw)            # el rail (queda dentro del coche, sobre el suelo)
-    _caja(model, .02, .12, .22, .32, -.50, -.18, negro, 'xXYyZ', **kw)            # el lanzador, delante de ella
-    # (Rev 2.15.36, nada flotante) el canon, 2 cm dentro del lanzador, y el pie, del cojin al lanzador (antes quedaba a
-    # 16 cm por encima del cojin y el canon tocaba el lanzador solo por un canto)
-    _caja(model, .04, .10, .22, .30, -.68, -.48, gris, 'xXYyz', **kw)             # su canon y la punta (su cara de abajo, en la del lanzador)
-    _caja(model, .05, .09, -.18, .24, -.24, -.20, metal, 'xXzZ', **kw)            # el pie que lo ancla al asiento
+    _caja(model, -.95, .10, yr, -.27, -.05, .05, metal, 'XYyzZ', **kw)            # el rail (queda dentro del coche, sobre el suelo)
+    if pieza_arma is not None:
+        pivots[pieza_arma, :3] = c
+        arma(model, pieza_arma)
+
+
+# (Rev 2.15.37) el arma de la caza, simplificada y generica (nada de la pelicula ni logotipos), relativa al pivote de la
+# copiloto: una varita corta en sus manos, a la derecha y por delante del pecho, apuntando adelante; un pie del cojin a la
+# empunadura (apoyada: nunca en el aire) y una manguera hasta una caja pequena pegada a la espalda del respaldo. Gris y
+# negro, con un detalle ambar en la punta y en la caja
+ARMA_PUNTA = (.08, .23, -.66)                   # la punta de la varita: de ahi nace el rayo (demo/main.c ECTO_ARMA_X/Y/Z)
+
+
+def arma(model, pieza):
+    kw = dict(pieza=pieza)
+    gris, negro, oscuro, ambar = (118, 120, 126), (40, 40, 44), (64, 66, 70), (214, 150, 40)
+    px, py, pz = ARMA_PUNTA
+    _caja(model, px - .03, px + .03, py - .03, py + .03, pz + .04, -.20, gris, 'xXYyz', **kw)          # la varita (42 cm)
+    _caja(model, px - .02, px + .02, py - .02, py + .02, pz, pz + .04, ambar, 'xXYyz', **kw)            # su punta
+    _caja(model, px - .015, px + .015, .09, py - .029, -.31, -.26, negro, 'xXzZ', anillo=True, **kw)    # la empunadura
+    _caja(model, px - .01, px + .01, -.16, .091, -.295, -.275, oscuro, 'xXzZ', anillo=True, **kw)      # el pie, del cojin a ella
+    _caja(model, -.13, .13, -.08, .24, .209, .31, oscuro, 'xXYzZ', **kw)           # la caja, pegada a la espalda del respaldo
+    native._cuad(model, 0, -1, [(.131, .14, .24), (.131, .20, .24), (.131, .20, .28), (.131, .14, .28)], native._rgb(ambar), **kw)
+    # la manguera: una cinta de 3 cm de la caja, por fuera del cojin, a la cola de la varita (sin culling: los dos lados)
+    P = np.array([(.12, .02, .26), (.27, -.06, .12), (.27, -.06, -.12), (px + .02, py - .02, -.205)])
+    h = np.array((0, .015, 0))
+    model.malla(0, -1, [q for p in P for q in (p - h, p + h)], native._rgb(negro, 1.2), **kw)

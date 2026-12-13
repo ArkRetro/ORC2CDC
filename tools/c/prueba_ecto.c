@@ -7,6 +7,7 @@
  *                                  s segundos de pasos con el claxon cada tanto y un objetivo siempre a mano; entre t0 y
  *                                  t1 no hay pasos (la pausa); por paso: t fase puerta arrastre premio cazado cazas asiento acelera
  *   prueba_ecto trayo <d>          lo que dura el rayo (s) para un objetivo a d m (ecto_t_rayo)
+ *   prueba_ecto tramo <u> <a> <b>  (Rev 2.15.37) ecto_tramo: los tramos de la puerta corredera
  *   prueba_ecto aceleron <punta> <objetivo> <v> <dt>   el aceleron disparado a v m/s: t estado tope acel activo v
  *   prueba_ecto guia <x> <a> <d> <giro> <lo> <hi> <v> <dt> <t_on> <t> [a_libre d_libre]
  *                                  (Rev 2.15.34) la guia del aceleron: t s de pasos con el pasillo [lo, hi], el volante
@@ -29,6 +30,7 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc >= 3 && !strcmp(argv[1], "trayo")) { printf("%.4f\n", ecto_t_rayo((float)atof(argv[2]))); return 0; }
+    if (argc >= 5 && !strcmp(argv[1], "tramo")) { printf("%.6f\n", ecto_tramo((float)atof(argv[2]), (float)atof(argv[3]), (float)atof(argv[4]))); return 0; }
     if (argc >= 7 && !strcmp(argv[1], "caza")) {
         const float dt = (float)atof(argv[2]), s = (float)atof(argv[3]), cada = (float)atof(argv[4]), p0 = (float)atof(argv[5]), p1 = (float)atof(argv[6]);
         const float pierde = argc > 7 ? (float)atof(argv[7]) : -1.0f;

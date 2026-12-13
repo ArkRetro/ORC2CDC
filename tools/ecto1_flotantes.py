@@ -5,7 +5,8 @@ ORD7 generado (o sobre los triangulos del modelo en construccion):
 
 Los triangulos con area (sin las uniones de tiras de junta_tiras, que no se dibujan y unirian piezas que no se tocan),
 sin lo aditivo (halos y luces), sin las ruedas y sus bujes (piezas 4 a 11 de ANI1: giran), sin el copiloto de la caza
-(pieza 3) ni la pieza 13 (la vista 1); la puerta (pieza 2) en su sitio. Tampoco los parches de ecto1_huecos (cuadros de
+(pieza 3), su arma (pieza 1, Rev 2.15.37) ni la pieza 13 (la vista 1); la puerta (pieza 2) en su sitio (con
+--abierta o --recorrido, la caza en marcha: tambien la puerta corredera fuera de su sitio). Tampoco los parches de ecto1_huecos (cuadros de
 dos triangulos casi negros, sueltos o tocandose, por dentro de la chapa: tapan rendijas y no se ven desde fuera). Se
 parten en trozos conexos (vertices en el mismo sitio) y
 cada trozo se une a los que estan a menos de `tol` (distancia minima entre sus superficies, con muestras cada ~4 mm
@@ -23,26 +24,53 @@ PIEZAS_FUERA = (3, 4, 5, 6, 7, 8, 9, 10, 11, 13)
 PARCHE = 24                 # luminancia: los parches (0x0b0b0c, con la luz horneada aun menos)
 
 
-PUERTA_GIRO, ASIENTO_M = -1.40, .70     # demo/main.c ECTO_PUERTA_GIRO y ECTO_ASIENTO_M: la caza en su punto mas abierto
+# (Rev 2.15.37) la puerta corredera: demo/main.c ECTO_PUERTA_FUERA y ECTO_PUERTA_ATRAS (tools/conv_ecto1.py PUERTA_FUERA y
+# PUERTA_ATRAS), sus dos tramos (comun/ecto.h ECTO_PUERTA_U1: sale hasta U1, se desliza de U1 a 1; comun/ecto.c ecto_tramo)
+# y lo que sale el asiento (ECTO_ASIENTO_M)
+PUERTA_FUERA, PUERTA_ATRAS, PUERTA_U1, ASIENTO_M = .245, 1.22, .40, .70
+P_ARMA = 1
+# los puntos del recorrido que se comprueban: (puerta, asiento); el ultimo, la caza en su punto mas abierto
+RECORRIDO = ((.15, 0.0), (.40, 0.0), (.55, 0.0), (.75, 0.0), (1.0, 0.0), (1.0, .5), (1.0, 1.0))
 
 
-def triangulos(modelo, con_luz=False, abierta=False):
+def tramo(u, a, b):
+    """comun/ecto.c ecto_tramo: de 0 a 1 entre a y b, suave (smoothstep)"""
+    u = min(max((u - a) / (b - a), 0.0), 1.0)
+    return u * u * (3.0 - 2.0 * u)
+
+
+def desplaza_puerta(u):
+    """(dx, dy, dz) de la pieza 2 con la puerta en u (0 cerrada .. 1 abierta): sale y luego se desliza hacia atras"""
+    return np.array((PUERTA_FUERA * tramo(u, 0.0, PUERTA_U1), 0.0, PUERTA_ATRAS * tramo(u, PUERTA_U1, 1.0)))
+
+
+def triangulos(modelo, con_luz=False, abierta=False, piezas=None):
     """los triangulos que cuentan (ver arriba), (n, 3, 3); con_luz: tambien la luminancia media de cada uno. abierta:
-    (Rev 2.15.36) la caza en su punto mas abierto: la puerta de atras (pieza 2) girada PUERTA_GIRO en su bisagra y el
-    asiento con su rail (pieza 3) fuera ASIENTO_M"""
+    False (cerrada), True (la caza en su punto mas abierto) o (puerta, asiento) de 0 a 1: la puerta corredera (pieza 2)
+    en ese punto de su recorrido, el asiento (pieza 3, desde que se abre la puerta) fuera asiento * ASIENTO_M y el arma
+    (pieza 1) con el, solo si ya sale. piezas: solo esas piezas de ANI1 (y sin quitar ninguna)"""
+    if abierta is True:
+        abierta = (1.0, 1.0)
+    up, ua = abierta if abierta else (0.0, 0.0)
     T, Lm = [], []
-    cg, sg = np.cos(PUERTA_GIRO), np.sin(PUERTA_GIRO)
     v = modelo['v']
     for m in modelo['mall']:
         a, n, tex, nodo = m[4], m[5], m[6], m[7]
         p = (nodo >> 8) & 255
-        if (p in PIEZAS_FUERA and not (abierta and p == 3)) or n < 3 or (tex >= 0 and modelo['tex'][tex][2] & 0x400):
+        if piezas is not None:
+            if p not in piezas:
+                continue
+        elif p in PIEZAS_FUERA and not (up > 0 and p == 3):
+            continue
+        if n < 3 or (tex >= 0 and modelo['tex'][tex][2] & 0x400):
+            continue
+        if piezas is None and p == P_ARMA and not ua > 0:
             continue
         P = np.column_stack((v['x'][a:a + n], v['y'][a:a + n], v['z'][a:a + n])).astype(float)
-        if abierta and p == 2:
-            P = np.column_stack((cg * P[:, 0] + sg * P[:, 2], P[:, 1], -sg * P[:, 0] + cg * P[:, 2]))
-        if abierta and p == 3:
-            P = P + (ASIENTO_M, 0, 0)
+        if p == 2:
+            P = P + desplaza_puerta(up)
+        if p in (P_ARMA, 3):
+            P = P + (ASIENTO_M * ua, 0, 0)
         if 0 < p < 12:
             P = P + modelo['pz'][p, :3]
         T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
@@ -52,6 +80,39 @@ def triangulos(modelo, con_luz=False, abierta=False):
     T, Lm = np.concatenate(T), np.concatenate(Lm)
     a = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) > 1e-10
     return (T[a], Lm[a]) if con_luz else T[a]
+
+
+def atraviesa(modelo, pasos=41, celda=.01, holgura=.005, y_brazo=.265):
+    """(Rev 2.15.37) la puerta corredera no atraviesa la carroceria (aleta, paso de rueda, escalera, manguera...) en
+    ningun punto de su recorrido: en pasos puntos de u entre el fin del primer tramo (ya fuera) y 1, la puerta (pieza 2,
+    sin el brazo de abajo, que va en su carril: por debajo de y_brazo) en una reticula (y, z) de celda m con su x
+    minima y maxima; ninguna muestra de la carroceria (pieza 0, sin lo aditivo) puede caer en la misma celda (o en
+    las vecinas) entre esas x (con holgura). En el primer tramo la puerta solo sale hacia fuera, en su propio sitio.
+    Da [(u, punto de la carroceria, x de la puerta)] de los choques (vacio: limpio)"""
+    D = triangulos(modelo, piezas=(2,))
+    B = triangulos(modelo, piezas=(0,))
+    Pd, _ = _muestras(D, celda / 2); Pb, _ = _muestras(B, celda / 2)
+    Pd = Pd[Pd[:, 1] >= y_brazo]
+    choques = []
+    for u in np.linspace(PUERTA_U1, 1.0, pasos):
+        Q = Pd + desplaza_puerta(u)
+        lo, hi = Q.min(0) - celda, Q.max(0) + celda
+        Bq = Pb[np.all((Pb >= lo) & (Pb <= hi), axis=1)]
+        if not len(Bq):
+            continue
+        y0, z0 = lo[1], lo[2]
+        ny, nz = int((hi[1] - y0) / celda) + 2, int((hi[2] - z0) / celda) + 2
+        gmin, gmax = np.full((ny, nz), 9.0), np.full((ny, nz), -9.0)
+        iy, iz = ((Q[:, 1] - y0) / celda).astype(int), ((Q[:, 2] - z0) / celda).astype(int)
+        np.minimum.at(gmin, (iy, iz), Q[:, 0]); np.maximum.at(gmax, (iy, iz), Q[:, 0])
+        jy, jz = ((Bq[:, 1] - y0) / celda).astype(int), ((Bq[:, 2] - z0) / celda).astype(int)
+        for dy in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                ky, kz = np.clip(jy + dy, 0, ny - 1), np.clip(jz + dz, 0, nz - 1)
+                malo = (Bq[:, 0] > gmin[ky, kz] - holgura) & (Bq[:, 0] < gmax[ky, kz] + holgura)
+                for k in np.flatnonzero(malo)[:3]:
+                    choques.append((float(u), Bq[k], float(gmin[ky[k], kz[k]])))
+    return choques
 
 
 def trozos(T, tol=2e-4):
@@ -180,7 +241,7 @@ def flotantes(T, tol=TOL, luz=None):
 
 def revisa_dat(ruta, tol=None, abierta=False):
     """los flotantes de un COCHEnn.DAT; tol por defecto TOL (el normal, a la escala del menu: TOL por la escala medida);
-    abierta: con la puerta de la caza abierta y el asiento fuera"""
+    abierta: con la puerta de la caza abierta y el asiento fuera (True) o en un punto (puerta, asiento) del recorrido"""
     from conv_stl_coche import lee_ord7
     m = lee_ord7(ruta)
     T, L = triangulos(m, True, abierta)
@@ -189,20 +250,34 @@ def revisa_dat(ruta, tol=None, abierta=False):
     return flotantes(T, tol, L)
 
 
+def lee_ord7_(ruta):
+    from conv_stl_coche import lee_ord7
+    return lee_ord7(ruta)
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('dat', nargs='+')
     ap.add_argument('--tol', type=float)
-    ap.add_argument('--abierta', action='store_true', help='la caza abierta: puerta de atras girada y asiento fuera')
+    ap.add_argument('--abierta', action='store_true', help='la caza abierta: puerta corredera abierta y asiento fuera')
+    ap.add_argument('--recorrido', action='store_true',
+                    help='(Rev 2.15.37) la caza en todos los puntos de RECORRIDO y la puerta sin atravesar la carroceria')
     a = ap.parse_args()
     malo = 0
     for r in a.dat:
-        res = revisa_dat(r, a.tol, a.abierta)
-        print('%s%s: %d piezas flotan' % (r, ' (caza abierta)' if a.abierta else '', len(res)))
-        for c, t, n, h in res:
-            print('  centro (%.3f, %.3f, %.3f) m, tamano %.3f x %.3f x %.3f, %d triangulos: hueco %.1f cm' % (*c, *t, n, 100 * h))
-        malo |= bool(res)
+        for ab in (RECORRIDO if a.recorrido else (a.abierta,)):
+            res = revisa_dat(r, a.tol, ab)
+            print('%s%s: %d piezas flotan' % (r, (' (caza: puerta %.2f, asiento %.2f)' % ab) if isinstance(ab, tuple) else ' (caza abierta)' if ab else '', len(res)))
+            for c, t, n, h in res:
+                print('  centro (%.3f, %.3f, %.3f) m, tamano %.3f x %.3f x %.3f, %d triangulos: hueco %.1f cm' % (*c, *t, n, 100 * h))
+            malo |= bool(res)
+        if a.recorrido:
+            ch = atraviesa(lee_ord7_(r))
+            print('%s: la puerta corredera atraviesa la carroceria en %d puntos' % (r, len(ch)))
+            for u, b, x in ch[:12]:
+                print('  u %.3f: carroceria en (%.3f, %.3f, %.3f), puerta desde x %.3f' % (u, *b, x))
+            malo |= bool(ch)
     sys.exit(1 if malo else 0)
 
 
