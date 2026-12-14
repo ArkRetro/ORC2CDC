@@ -19749,7 +19749,8 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
-                if (sfx_ok && es_kitt()) sfx_kitt_carga();         /* (Rev 2.15.38) las voces de KITT, solo con el Firebird */
+                if (sfx_ok && !auto_ && es_kitt()) sfx_kitt_carga();   /* (Rev 2.15.38) las voces de KITT, solo con el Firebird;
+                                                                   (2.15.40) no en la atraccion, que ahora es con el Firebird */
                 if (chr_ok == 1) robot_carga(chr_par / 100, chr_par % 100);   /* (Ecto-1) la pareja se cargo antes que el coche: se relee si cambia el traje */
                 if (hud_ok) hud_pon_modelo(modelo_jug);         /* y su tacometro */
                 if (union_prestable()) vram_ordena(hueco_union, cap_union - union_fsp);   /* la pareja y el coche, abajo */
