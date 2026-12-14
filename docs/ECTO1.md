@@ -827,3 +827,98 @@ paso de la copiloto de delante a atrás dura 0,1 s y atraviesa el respaldo de la
 visto raro en las capturas, pero no hay un cuadro que lo enseñe de cerca); las manos de la copiloto son las del personaje
 del juego (no se mueven): la empuñadura cae junto a su mano derecha, no exactamente en ella; la puerta queda a 24,5 cm del
 costado con la caza abierta (lo que piden la escalera, la manguera y la aleta, ver arriba).
+
+## Rev 2.15.41 (huecos): sin huecos negros (solo Flycast)
+
+Rama ecto6 desde a4bf7ad (2.15.40). Petición del usuario: «En el ecto 1 pon otro agente para rellenar huecos que se
+aprecian negros como mal ensamblados». Solo datos y herramientas: el código C no cambia.
+
+### Inventario
+
+Herramienta nueva, `tools/ecto1_rendijas.py COCHE11.DAT [--png carpeta]`: pinta el modelo generado con z-buffer desde
+9 vistas (frente, 3/4 delante izquierda y derecha, los dos lados, 3/4 detrás izquierda y derecha, trasera y techo) y
+lista cada mancha oscura (los tres canales < 52) rodeada de chapa clara (≥ 70 % del borde) y no tapada por un
+cristal, con su vista, su zona del coche, su área en cm² y su color. Distingue tres tipos: **rendija** (lo oscuro queda
+≥ 2,5 cm por detrás de la chapa), **parche** (un parche negro de la prueba de huecos) y **mancha** (oscura a ras de la
+chapa). No cuenta lo oscuro con textura (rejilla, ruedas, faros, matrícula) ni lo que se ve por los cristales (el
+habitáculo). Con `--png`, cada vista con un recuadro en cada mancha.
+
+Lo que había (datos_mod27), por causa:
+
+| Hueco | Dónde | Causa |
+|---|---|---|
+| Manchas negras de hasta 9 dm² | puertas, aletas delanteras y traseras, estribo | el casco interior (gris casi negro, 30/31/34) sale de la envolvente convexa de la sección; la chapa reducida no es convexa (cintura, estribo) y el casco asomaba por ella o se veía por las juntas |
+| Franjas negras de 3 a 5 cm | juntas de las puertas | las costillas oscuras de las juntas (`casco(juntas=...)`), donde la chapa reducida de las puertas no casa |
+| Rendijas negras | labio del capó y ceja de los faros | la tapa delantera del casco (NEGRO), vista por la junta entre el capó y los faros |
+| 23 parches (normal) y 42 (ligero) negros, 3 a 26 cm | labio del capó, paso de rueda, aletas traseras, baliza del techo, depósito amarillo | la prueba de huecos tapaba cada rendija con un cuadro NEGRO 3 cm por dentro |
+| Rendijas por las que se ve el interior oscuro | montante trasero del techo, canto del techo sobre la puerta, base de la luna | agujeros de la chapa con el habitáculo detrás: la prueba de huecos no los ve porque el fondo no se ve |
+| Aletas grises de pie sobre el capó (aparecían al quitar el negro) | capó | los parches se colocaban a la mediana de la profundidad de todo lo que se proyecta en la rendija, de lado a lado del coche, y algunos quedaban por delante de la chapa |
+
+Totales del inventario (área de las manchas sumada en las 9 vistas): normal 139 manchas, 7193 cm² → 86, 2963 cm²;
+ligero 152, 15649 cm² → 92, 7768 cm². Lo que queda es casi todo oscuro de verdad (abajo).
+
+### Cómo se cerró cada uno
+
+- **Casco de chapa** (`ecto1_extras.casco(env=...)`): el casco es pintura blanca con el reflejo de la carrocería y las
+  normales hacia fuera (las tapas y los extremos también); por una junta o donde asoma, se ve chapa. En el habitáculo,
+  el forro oscuro de antes va `FORRO_HONDO` = 3,5 cm más adentro (por los cristales se sigue viendo el interior
+  oscuro; marcado `interior`). Sin costillas en las juntas: por ellas se ve el casco blanco.
+- **Rellenos, no parches** (`conv_ecto1.rellena`): cada hueco de la prueba se tapa con un cuadro del MATERIAL de la
+  chapa que lo rodea (la pintura con su reflejo y la normal hacia la vista, el rojo o el cromo de las molduras, o el
+  color liso de lo demás; nunca el cristal). Van con alfa `RELLENO_ALFA` (0xFE, en la lista opaca no se usa) como
+  marca: `tools/ecto1_flotantes.py` los cuenta como los parches de antes (están por dentro, detrás de la rendija).
+- **Colocación** (`ecto1_huecos._borde`): el relleno, 3 cm por detrás de la chapa que se VE alrededor del hueco (la
+  mediana, en el anillo de píxeles que lo rodea, de la cara más cercana al ojo), no de todo lo que se proyecta.
+- **Por orden** (`ecto1_huecos.parches`): los parches de una vista entran en la geometría antes de mirar la siguiente
+  (una rendija vista desde cinco vistas ya no se lleva cinco). Con `minimo`, `maximo` y `vale` para las pasadas nuevas.
+- **Tres pasadas** en `conv_ecto1.export`, repetidas hasta que las tres seguidas no ponen nada: la prueba de huecos de
+  siempre (fondo, 3 píxeles); la **cáscara** (sin el habitáculo, caja `HABITACULO_Y1`, ni el forro: las rendijas por
+  las que se veía el interior); y la cáscara **sin cristales** (la cuña del montante trasero: por ella se veía el
+  habitáculo y la ventana del otro lado). En las dos nuevas, solo rendijas de hasta `MAXIMO_CASCARA` = 160 píxeles
+  (1 dm²; más es una ventana) y con el relleno fuera del habitáculo. Mínimo: 3 píxeles en el normal; en el de carrera
+  `MINIMO_CASCARA` 16 y `MINIMO_SIN_CRISTAL` 60 (a la distancia de persecución no se ven menores, y el presupuesto
+  no da).
+- `ecto1_flotantes.pega` hasta 16 triángulos (antes 6): un trozo de 13 del equipo del techo solo tocaba la baca a
+  través de un parche negro.
+- Presupuesto: sin el disco de dentro de las ruedas (`rueda(disco=False)`, el lado del eje: no se ve). No cambian el
+  blanco, BLOSTE-1, la piña del usuario, la caza, la puerta corredera, el asiento negro, el arma, los antiniebla ni la
+  vista de capó.
+
+### Lo que queda oscuro y es correcto
+
+El hueco de la puerta trasera con la caza abierta (casco y forro oscuros, la copiloto) y el habitáculo por las
+ventanillas; la rejilla y su fondo; los pasos de rueda (forros); el carril y el brazo de la puerta corredera; la
+escalera; el gris oscuro de la baca y del equipo del techo (sus almas y zócalos). El inventario los sigue listando
+como «mancha» o «rendija» en las zonas del techo, del paso de rueda y de las puertas.
+
+### Presupuestos y pruebas
+
+| Modelo | Vértices | Mallas | Huecos | Flotantes |
+|---|---|---|---|---|
+| COCHE11.DAT (normal) | 10492 / 10500 | 1095 / 1100 | 0 de 32 | 0 |
+| COCHE11L.DAT (ligero) | 7986 / 8000 | 995 / 1000 | 0 de 32 | 0 cerrado y en los 7 puntos de `RECORRIDO`; la puerta no atraviesa nada |
+
+`tools/ecto1_huecos.py --cabina` da 11927 rayos, como en datos_mod27: desde la 2.15.36 la vista 1 es la cámara de
+capó (la pieza 13 es solo el capó) y esa prueba ya no aplica. Prueba nueva `test_rellenos`: hay rellenos, casi todos
+claros, y el inventario no ve ningún parche negro desde fuera.
+
+### Datos
+
+datos_mod28 (969 entradas: enlaces duros de datos_mod27, `cp -al`, porque el disco raíz está casi lleno; los dos
+COCHE11 se escriben con .tmp + `os.replace`, que rompe sus enlaces). Receta en datos_mod28.md5.txt. Regenerados dos
+veces con el mismo md5: COCHE11.DAT a8fbbdd7478f1bdc3d1c4e3c1a71438d (426720 B), COCHE11L.DAT
+647d1eb5ba89e80824ec13de929359dc (356256 B).
+
+### Comprobado (solo Flycast)
+
+Con datos_mod27 y con datos_mod28: ELEGIR COCHE con el binario de entrega (16 fotos del carrusel, 0 «Out of memory»),
+persecución de día (con la salida de cerca), de noche (PRUEBA_NODO=11) y la caza de lado con la puerta abierta
+(PRUEBA_LADO=5, PRUEBA_ECTO=5). Hoja `scratchpad/ecto/hoja8.png`: ELEGIR COCHE en 8 ángulos, el inventario con
+recuadros en las 9 vistas y la carrera, antes y después.
+
+### No verificado / lo que queda
+
+Consola real. Los ángulos del menú, antes y después, son del mismo carrusel pero no del mismo instante exacto. Siguen
+abiertas rendijas que solo dejan ver el interior y miden menos de 16 píxeles (≈ 10 cm²) en el ligero o menos de 3 en
+el normal, o que están junto a una ventana y miden menos de 60 píxeles en el ligero. Por la junta frontal del guardabarros
+se sigue viendo el forro negro del paso de rueda (unos 20 cm² de frente).
