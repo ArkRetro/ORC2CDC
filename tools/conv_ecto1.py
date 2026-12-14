@@ -607,20 +607,22 @@ def corredera(model, piv):
 
 HABITACULO_Y1 = 1.30                    # (Rev 2.15.41) m: el techo de la caja del habitaculo (por debajo del techo)
 MINIMO_CASCARA = (3, 16)                # (Rev 2.15.41) pixeles de 8 mm: lo menor que se rellena en la cascara (normal, ligero)
-MAXIMO_CASCARA = 160                    # y lo mayor (1 dm2): mas grande no es una rendija
+MINIMO_SIN_CRISTAL = (3, 60)            # (la pasada sin cristales; en el de carrera, solo las de 38 cm2 o mas)
+MAXIMO_CASCARA = 160                    # y lo mayor (1 dm2): mas grande no es una rendija (una ventana)
 RELLENO_ALFA = 0xfe000000               # (Rev 2.15.41) el alfa de los rellenos (lista opaca: no se usa; es su marca)
 
 
-def _triangulos_modelo(model, pz, ids=False, interior=None):
+def _triangulos_modelo(model, pz, ids=False, interior=None, sin_cristal=False):
     """las caras del modelo en construccion como las ve tools/delorean_huecos.py (sin la pieza 13 ni lo aditivo); con
     ids, tambien la malla de cada triangulo. interior: (Rev 2.15.41) la caja (x, y0, y1, z0, z1) del habitaculo: sin
-    los triangulos de dentro ni el forro del casco (la cascara: lo que tapa el interior desde fuera)"""
+    los triangulos de dentro ni el forro del casco (la cascara: lo que tapa el interior desde fuera); sin_cristal: y
+    sin los cristales (las rendijas junto a una ventana, por las que se ve el habitaculo y la ventana del otro lado)"""
     T, I = [], []
     for k, m in enumerate(model.mallas):
         p = m['nodo'] >> 8
         if p in (13, P_COPILOTO, P_ARMA) or len(m['v']) < 3 or (m['tex'] >= 0 and model.tex[m['tex']][2] & 0x400):
             continue
-        if interior is not None and m.get('interior'):
+        if interior is not None and (m.get('interior') or (sin_cristal and m['lista'] == 2)):
             continue
         v = m['v']
         P = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
@@ -775,19 +777,21 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     def fuera(q):          # (la cascara: solo las rendijas de la chapa, con el relleno fuera de la caja del habitaculo;
         c = q.mean(0)       # los huecos grandes por dentro son las ventanas abiertas o la vista de lado a lado)
         return not (abs(c[0]) < x_ + m_ and y0_ - m_ < c[1] < y1_ + m_ and z0_ - m_ < c[2] < z1_ + m_)
-    pasadas = (('huecos', None, ecto1_huecos.dh.MINIMO, None, None),
-               ('cascara', caja, MINIMO_CASCARA[ligero], MAXIMO_CASCARA, fuera))
-    for vuelta in range(12):
-        nombre, interior, minimo, maximo, vale = pasadas[vuelta % 2]
-        T = ecto1_huecos.con_area(_triangulos_modelo(model, pivots, interior=interior))
+    pasadas = (('huecos', None, False, ecto1_huecos.dh.MINIMO, None, None),
+               ('cascara', caja, False, MINIMO_CASCARA[ligero], MAXIMO_CASCARA, fuera),
+               ('sin cristales', caja, True, MINIMO_SIN_CRISTAL[ligero], MAXIMO_CASCARA, fuera))
+    limpias = 0
+    for vuelta in range(18):
+        nombre, interior, sin_cristal, minimo, maximo, vale = pasadas[vuelta % 3]
+        T = ecto1_huecos.con_area(_triangulos_modelo(model, pivots, interior=interior, sin_cristal=sin_cristal))
         Q = ecto1_huecos.parches(T, minimo=minimo, maximo=maximo, vale=vale)
         dice('%s, vuelta %d: %d rellenos' % (nombre, vuelta, len(Q)))
         if not Q:
-            if vuelta and limpio:
+            limpias += 1
+            if limpias == 3:                            # (las tres pasadas seguidas sin nada)
                 break
-            limpio = True
             continue
-        limpio = False
+        limpias = 0
         for c, mat in rellena(model, pivots, Q, env):
             dice('  relleno en (%.2f, %.2f, %.2f): %s' % (*c, mat))
     aditivas = {k for k, t in enumerate(model.tex) if t[2] & 0x400}

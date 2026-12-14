@@ -364,6 +364,26 @@ class Ecto1(unittest.TestCase):
         piezas = {(mm[7] >> 8) & 255 for mm in m['mall']}
         self.assertTrue({1, 2, 3} <= piezas)
 
+    def test_rellenos(self):
+        """(Rev 2.15.41, "huecos que se aprecian negros como mal ensamblados") las rendijas se cierran con rellenos del
+        material de la chapa de alrededor (alfa conv_ecto1.RELLENO_ALFA), no con parches negros: hay rellenos, casi todos
+        claros, y el inventario de tools/ecto1_rendijas.py no ve ningun parche negro desde fuera"""
+        import conv_ecto1
+        import ecto1_rendijas as er
+        ruta = os.environ.get('ECTO1_DAT')
+        if not ruta:
+            self.skipTest('sin ECTO1_DAT (los datos no van al repositorio)')
+        for r in (ruta, ruta[:-4] + 'L.DAT'):
+            m = native.lee_ord7(r)
+            c = m['v']['c'].astype(np.uint32)
+            rel = [x for x in m['mall'] if (int(c[x[4]]) >> 24) == conv_ecto1.RELLENO_ALFA >> 24]
+            self.assertGreater(len(rel), 10, r)
+            luz = [.3 * ((int(c[x[4]]) >> 16) & 255) + .59 * ((int(c[x[4]]) >> 8) & 255) + .11 * (int(c[x[4]]) & 255) for x in rel]
+            self.assertGreater(np.mean(np.array(luz) > 60), .7, r)          # (los oscuros copian lo oscuro de verdad: bajos, ruedas, equipo)
+            res = er.manchas(m, vistas=(('3/4 delante izq', -140, 15), ('lado dcho', 90, 5)))
+            self.assertEqual([x for x in res if x[1] == 'parche'], [], r)
+            print('ecto1 %s: %d rellenos, %d manchas oscuras en dos vistas' % (os.path.basename(r), len(rel), len(res)))
+
     def test_flotantes_sintetico(self):
         """la comprobacion de flotantes sin datos: dos cajas que se tocan y una a 3 cm"""
         import ecto1_flotantes as ef
