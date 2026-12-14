@@ -35,6 +35,29 @@ def test_spfe_y_salon():
     f = struct.unpack_from('<30i', b, cm + 240)
     assert n == 2 * 2 * len(rc.COCHES) - sum(1 for i, x in enumerate(rc.COCHES) for v in (0, 1) if x.origen == i)
     for i, x in enumerate(rc.COCHES): assert f[x.origen] == i and f[x.origen + 15] == i + 15
+    # (Rev 2.15.41) COLORES: k_modelo a 0 en los registros sin coche de la tabla (comun/menu.c salta sus filas)
+    struct.pack_into('<30i', sal, cm + 392, *range(1, 31))
+    b, n = rc.salon(bytes(sal)); km = struct.unpack_from('<30i', b, cm + 392); kf = struct.unpack_from('<30i', b, cm + 512)
+    assert all((km[i] == 0) == (kf[i] >= 30) for i in range(30)) and sum(1 for v in kf if v < 30) == 2 * len(rc.COCHES)
+
+
+def test_huecos_sp():
+    sp = sorted(c.sp for c in rc.COCHES if c.sp is not None)
+    assert sp == list(range(len(sp)))
+
+
+def test_reparte():
+    import retrocars_graf as rg
+    r = rg.reparte({0: 22, 1: 113, 2: 46, 3: 92, 4: 66}, ['ECTO-1', 'PONTIAC FIREBIRD', 'FERRARI'])
+    assert r == {'PONTIAC FIREBIRD': 1, 'FERRARI': 3, 'ECTO-1': 4}
+
+
+def test_tarjeta_fondo():
+    import retrocars_graf as rg
+    a = np.zeros((10, 12, 4), np.uint8); a[..., :] = (140, 200, 255, 255)
+    b = a.copy(); b[3:6, 4:8] = (200, 20, 20, 255); c = a.copy(); c[3:6, 4:8] = (20, 20, 20, 255)
+    f = rg._fondo_tarjeta([b, c])
+    assert np.abs(f[4, 5].astype(int) - (140, 200, 255, 255)).max() <= 2
 
 
 def test_empaqueta():
