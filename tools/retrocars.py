@@ -335,6 +335,7 @@ def graficos(ent, sal, Dm, mm):
     B = rg.Banco(os.path.join(ent, 'TABLERO.DAT')); rg.tablero(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'TABLERO.DAT'))
     B = rg.Banco(os.path.join(ent, 'RANKSP.DAT')); rg.ranksp(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'RANKSP.DAT'))
     B = rg.Banco(os.path.join(ent, 'RUTASP.DAT')); rg.rutasp(B, COCHES, sal); B.escribe(os.path.join(sal, 'RUTASP.DAT'))
+    B = rg.Banco(os.path.join(sal, 'SALON.DAT')); rg.salon(B, COCHES, sal, Dm); B.escribe(os.path.join(sal, 'SALON.DAT'))
 
 
 def main(a):
