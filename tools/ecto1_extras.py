@@ -76,9 +76,10 @@ def textura_rueda(model):
     return model.textura('rueda ecto', 64, 64, (255 << 16) | 0x101, 0, d)
 
 
-def rueda(model, tex, pieza, lado, radio, ancho, lados):
+def rueda(model, tex, pieza, lado, radio, ancho, lados, disco=True):
     """una rueda de revolucion alrededor del pivote de su pieza (ANI1): cara de fuera con la textura, hombro, banda de
-    rodadura y cara de dentro. lado: +1 derecha, -1 izquierda"""
+    rodadura y cara de dentro. lado: +1 derecha, -1 izquierda. disco: (Rev 2.15.41) sin el, la cara de dentro es solo
+    el hombro de la goma (el disco del lado del eje queda dentro del paso de rueda: no se ve)"""
     ang = np.linspace(0, 2 * np.pi, lados + 1)
     xf, xi = ancho / 2, -ancho / 2
 
@@ -93,7 +94,7 @@ def rueda(model, tex, pieza, lado, radio, ancho, lados):
         P = np.stack((aro(ra, xa), aro(rb, xb)), 1).reshape(-1, 3)
         model.malla(0, tex, P, 0xffffffff, uv=uv(P), pieza=pieza)
     for (ra, xa), (rb, xb), tono in (((radio, xf - .045), (radio, xi + .03), 34), ((radio, xi + .03), (.80 * radio, xi), 24),
-                                    ((.80 * radio, xi), (0, xi), 16)):
+                                    ((.80 * radio, xi), (0, xi), 16))[:3 if disco else 2]:
         P = np.stack((aro(ra, xa), aro(rb, xb)), 1).reshape(-1, 3)
         model.malla(0, -1, P, 0xff000000 | tono * 0x010101, pieza=pieza)
 
@@ -700,11 +701,18 @@ def alma_equipo(model):
         _caja(model, xk(x0), xk(x1), yk(z0), yk(z1), zk(y1), zk(y0), ALMA_EQUIPO, 'xXYzZ', anillo=True)
 
 
-def casco(model, V, z_cab0, z_cab1, y_alf, paso=.30, juntas=(865.7, 769.5, 677.9)):
-    """el casco interior oscuro: por estaciones a lo largo, la envolvente de la carroceria (V: sus vertices, las dos
-    mitades) 3 cm hacia dentro, del estribo al alfeizar (en el morro y la zaga, hasta arriba y con tapa; en el
-    habitaculo, abierto por arriba: es el forro que se ve por los cristales). Por las juntas entre piezas de la chapa
-    reducida se ve este casco, nunca el fondo."""
+FORRO_HONDO = .035          # m: (Rev 2.15.41) el forro oscuro del habitaculo, por dentro del casco de chapa
+
+
+def casco(model, V, z_cab0, z_cab1, y_alf, paso=.30, juntas=(865.7, 769.5, 677.9), env=None):
+    """el casco interior: por estaciones a lo largo, la envolvente de la carroceria (V: sus vertices, las dos mitades)
+    3 cm hacia dentro, del estribo al alfeizar (en el morro y la zaga, hasta arriba y con tapa; en el habitaculo, abierto
+    por arriba). Por las juntas entre piezas de la chapa reducida se ve este casco, nunca el fondo.
+    (Rev 2.15.41) Con env (la textura del reflejo de la pintura), el casco es CHAPA: la pintura blanca con sus normales
+    hacia fuera, como la carroceria. Antes era gris casi negro (30, 31, 34) y, como la envolvente es convexa y la chapa
+    reducida no (la cintura, el estribo), por las juntas y donde asomaba por la chapa se veian manchas negras de hasta
+    9 dm2 en las puertas y las aletas («huecos negros mal ensamblados»). En el habitaculo, el forro oscuro de antes va
+    FORRO_HONDO mas adentro: por los cristales se sigue viendo oscuro; desde fuera, por una junta, se ve la chapa."""
     from scipy.spatial import ConvexHull
     zs = np.arange(zk(962.0), zk(548.0), paso)             # (de detras de la rejilla a delante del porton)
     filas = []
@@ -725,14 +733,42 @@ def casco(model, V, z_cab0, z_cab1, y_alf, paso=.30, juntas=(865.7, 769.5, 677.9
         hs = [tope, (tope + .26) / 2, .26]
         fila = [(-ancho(h), h, z) for h in hs] + [(ancho(h), h, z) for h in hs[::-1]]
         filas.append((fila, cab))
+    def chapa(P, N):
+        if env is None:
+            model.malla(0, -1, P, native._rgb((30, 31, 34), 1.0))
+        else:
+            model.malla(0, env, P, 0xffffffff, esp=(2, 0, 0), N=N)
+
+    def normal(p, tapa=False):
+        if tapa:
+            return (0.0, 1.0, 0.0)
+        n = np.array([np.sign(p[0]), -.35 if p[1] < .30 else 0.0, 0.0])
+        return tuple(n / np.linalg.norm(n))
     for (a, ca), (b, cb) in zip(filas, filas[1:]):
-        model.malla(0, -1, [p for q in zip(a, b) for p in q], native._rgb((30, 31, 34), 1.0))
+        P = [p for q in zip(a, b) for p in q]
+        chapa(P, [normal(p) for p in P])
+        if env is not None and ca and cb:
+            # el forro del habitaculo: el mismo perfil, FORRO_HONDO hacia dentro (y por encima del suelo del casco)
+            def dentro(p):
+                return (p[0] - np.sign(p[0]) * FORRO_HONDO, max(p[1], .26 + FORRO_HONDO), p[2])
+            model.malla(0, -1, [dentro(p) for p in P], native._rgb((30, 31, 34), 1.0))
+            model.mallas[-1]['interior'] = True             # (fuera de la prueba de la cascara: conv_ecto1.export)
         if not (ca and cb):                                     # la tapa, fuera del habitaculo
-            native._cuad(model, 0, -1, [a[0], a[-1], b[-1], b[0]], NEGRO)
-    for fila in (filas[0][0], filas[-1][0]):                    # los extremos
-        model.malla(0, -1, [fila[0], fila[5], fila[1], fila[4], fila[2], fila[3]], NEGRO)
-    # las juntas de las puertas: una costilla oscura a 6 mm por dentro de la envolvente, del estribo al alfeizar
-    for yj in juntas:
+            Q = [a[0], a[-1], b[-1], b[0]]
+            if env is None:
+                native._cuad(model, 0, -1, Q, NEGRO)
+            else:
+                native._cuad(model, 0, env, Q, 0xffffffff, esp=(2, 0, 0), N=[normal(p, True) for p in Q])
+    for fila, nz in ((filas[0][0], -1.0), (filas[-1][0], 1.0)):    # los extremos
+        P = [fila[0], fila[5], fila[1], fila[4], fila[2], fila[3]]
+        if env is None:
+            model.malla(0, -1, P, NEGRO)
+        else:                                                   # (Rev 2.15.41: por el labio del capo se veia negro)
+            model.malla(0, env, P, 0xffffffff, esp=(2, 0, 0), N=[(0.0, 0.0, nz)] * 6)
+    # las juntas de las puertas: una costilla oscura a 6 mm por dentro de la envolvente, del estribo al alfeizar.
+    # (Rev 2.15.41) Con el casco de chapa, sin costillas: eran franjas negras de 3 a 5 cm (hasta 11 dm2 vistas de lado)
+    # donde la chapa reducida de las puertas no casa; por esas juntas se ve ahora el casco blanco
+    for yj in (juntas if env is None else ()):
         z = zk(yj)
         S = V[np.abs(V[:, 2] - z) < .12]
         S = S[S[:, 1] <= y_alf + .02]

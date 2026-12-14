@@ -605,19 +605,83 @@ def corredera(model, piv):
     ex._caja(model, .985, 1.045, ya - .004, .258, za - .02, zb + PUERTA_ATRAS + .02, (30, 31, 34), 'xXYzZ', anillo=True)
 
 
-def _triangulos_modelo(model, pz):
-    """las caras del modelo en construccion como las ve tools/delorean_huecos.py (sin la pieza 13 ni lo aditivo)"""
-    T = []
-    for m in model.mallas:
+HABITACULO_Y1 = 1.30                    # (Rev 2.15.41) m: el techo de la caja del habitaculo (por debajo del techo)
+MINIMO_CASCARA = (3, 16)                # (Rev 2.15.41) pixeles de 8 mm: lo menor que se rellena en la cascara (normal, ligero)
+MAXIMO_CASCARA = 160                    # y lo mayor (1 dm2): mas grande no es una rendija
+RELLENO_ALFA = 0xfe000000               # (Rev 2.15.41) el alfa de los rellenos (lista opaca: no se usa; es su marca)
+
+
+def _triangulos_modelo(model, pz, ids=False, interior=None):
+    """las caras del modelo en construccion como las ve tools/delorean_huecos.py (sin la pieza 13 ni lo aditivo); con
+    ids, tambien la malla de cada triangulo. interior: (Rev 2.15.41) la caja (x, y0, y1, z0, z1) del habitaculo: sin
+    los triangulos de dentro ni el forro del casco (la cascara: lo que tapa el interior desde fuera)"""
+    T, I = [], []
+    for k, m in enumerate(model.mallas):
         p = m['nodo'] >> 8
         if p in (13, P_COPILOTO, P_ARMA) or len(m['v']) < 3 or (m['tex'] >= 0 and model.tex[m['tex']][2] & 0x400):
+            continue
+        if interior is not None and m.get('interior'):
             continue
         v = m['v']
         P = np.column_stack((v['x'], v['y'], v['z'])).astype(float)
         if 0 < p < 12:
             P = P + pz[p, :3]
-        T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
-    return np.concatenate(T)
+        t = np.stack((P[:-2], P[1:-1], P[2:]), axis=1)
+        i = np.full(len(P) - 2, k)
+        if interior is not None:
+            x_, y0, y1, z0, z1 = interior
+            c = t.mean(1)
+            fuera = m.get('relleno', False) | ~((np.abs(c[:, 0]) < x_) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1))
+            t, i = t[fuera], i[fuera]
+        T.append(t)
+        I.append(i)
+    return (np.concatenate(T), np.concatenate(I)) if ids else np.concatenate(T)
+
+
+def rellena(model, pz, Q, env, hondo=.03, margen=.03):
+    """(Rev 2.15.41) los rellenos de las rendijas que quedan (tools/ecto1_huecos.parches): cada cuadrilatero, con el
+    MATERIAL de la chapa que rodea la rendija (la cara mas cercana al frente que la rodea, en la vista del parche): la
+    pintura (con su reflejo y la normal hacia la vista), el rojo o el cromo de las molduras, o el color liso de lo demas.
+    Antes eran negros (0x0b0b0c) y desde fuera se veian como agujeros. Nunca el cristal (opacos: con el de la ventana
+    al lado, el marco). Con el alfa RELLENO_ALFA en el color (la marca de tools/ecto1_flotantes.py: estan por dentro
+    de la chapa, detras de la rendija, como los parches de antes). Devuelve [(centro, material)]"""
+    T, I = _triangulos_modelo(model, pz, ids=True)
+    a = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    T, I = T[a > 1e-9], I[a > 1e-9]
+    hechos = []
+    for q in Q:
+        q = np.asarray(q, float)
+        r, u = q[1] - q[0], q[3] - q[0]
+        d = np.cross(r, u); d /= np.linalg.norm(d)
+        r /= np.linalg.norm(r); u /= np.linalg.norm(u)
+        xr, xu, xd = T @ r, T @ u, T @ d
+        lo = np.array([(q @ r).min(), (q @ u).min()]) - margen
+        hi = np.array([(q @ r).max(), (q @ u).max()]) + margen
+        sel = (xr.max(1) >= lo[0]) & (xr.min(1) <= hi[0]) & (xu.max(1) >= lo[1]) & (xu.min(1) <= hi[1])
+        sup = (q @ d).mean() + hondo                    # la superficie que rodea la rendija
+        zc = xd.mean(1)
+
+        sel &= np.abs(zc - sup) < .06
+        cand = [k for k in I[sel] if not model.mallas[k].get('relleno') and model.mallas[k]['lista'] != 2]
+        if cand:
+            k = max(set(cand), key=cand.count)          # la malla que mas rodea
+            m = model.mallas[k]
+        else:
+            m = None
+        kw = dict(N=[tuple(d)] * 4)
+        if m is not None and m['esp'] is not None and m['kit'] is None:
+            native._cuad(model, 0, m['tex'], q, RELLENO_ALFA | (int(m['v']['c'][0]) & 0xffffff), esp=m['esp'], **kw)
+            mat = 'pintura' if m['esp'][1] == 0 else 'molduras %06x' % (m['esp'][2] & 0xffffff)
+        elif m is not None:
+            c = int(np.median(m['v']['c'].astype(np.int64)))
+            native._cuad(model, 0, -1, q, RELLENO_ALFA | (c & 0xffffff))
+            mat = 'color %06x' % (c & 0xffffff)
+        else:
+            native._cuad(model, 0, env, q, RELLENO_ALFA | 0xffffff, esp=(2, 0, 0), **kw)
+            mat = 'pintura (sin vecinos)'
+        model.mallas[-1]['relleno'] = True
+        hechos.append((q.mean(0), '%s, %.0f x %.0f cm' % (mat, 100 * np.linalg.norm(q[1] - q[0]), 100 * np.linalg.norm(q[3] - q[0]))))
+    return hechos
 
 
 def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, escala_menu=1.0, caza=True, brillo=1.0, dice=print):
@@ -652,7 +716,8 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
         c = np.array([s * xr, radio, ex.zk(yk_)])
         pivots[8 + k, :3] = pivots[4 + k, :3] = c
         ejes.append(tuple(c)); ruedas.append((*c, radio, ancho / 2))
-        ex.rueda(model, tex_rueda, 8 + k, s, radio, ancho, (10 if k < 2 else 8) if ligero else 12)   # (Rev 2.15.36: 14 -> 12 en el normal)
+        ex.rueda(model, tex_rueda, 8 + k, s, radio, ancho, (10 if k < 2 else 8) if ligero else 12,     # (Rev 2.15.36: 14 -> 12 en el normal)
+                 disco=False)                       # (Rev 2.15.41: sin el disco de dentro, que no se ve)
     ex.forros(model, ejes, radio, lados=6 if ligero else 8)   # (Rev 2.15.36: 8 -> 6 en el ligero; por dentro del paso de rueda)
     ex.bajos(model, ex.zk(978.0), ex.zk(508.0), ejes, radio)
     ex.rejilla(model, ex.textura_rejilla(model))
@@ -669,7 +734,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     ex.mangueras(model, ligero)
     ex.alma_baca(model)
     ex.alma_equipo(model)
-    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .62 if not ligero else .95)   # (Rev 2.15.36: .48 / .74; 2.15.35: .42 / .55)
+    ex.casco(model, bv, cab.Z_MAMP - .02, ex.zk(552.0), cab.Y_ALF, .62 if not ligero else .95, env=env)   # (Rev 2.15.36: .48 / .74; 2.15.35: .42 / .55)
     ex.bandejas(model)
     # (Rev 2.15.35) sin el zocalo de tub6: los tubos rojos van sobre su caja (tub4) y el mastil (tub2); el zocalo era una
     # columna de 46 cm entre ellos y la plataforma (las rendijas que deja, con parches)
@@ -696,17 +761,35 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
         ruedas = [tuple(v * e_ for v in r) for r in ruedas]
     # (Rev 2.15.36) los trozos pequenos que la reduccion deja sueltos, pegados al resto (tools/ecto1_flotantes.py)
     import ecto1_flotantes
-    ecto1_flotantes.pega(model, ecto1_flotantes.TOL * e_, dice=dice)
-    # los huecos que quedan (rendijas entre piezas reducidas por separado): parches oscuros por dentro, hasta cero
+    ecto1_flotantes.pega(model, ecto1_flotantes.TOL * e_, max_tris=16, dice=dice)   # (Rev 2.15.41: 6 -> 16; un trozo del equipo del
+    # techo, de 13, solo tocaba la baca por un parche negro)
+    # los huecos que quedan (rendijas entre piezas reducidas por separado), hasta cero. (Rev 2.15.41) Rellenos con la
+    # chapa de alrededor (rellena), no con parches negros; y la prueba, sobre la CASCARA (sin el habitaculo ni el forro
+    # del casco, caja HABITACULO): las rendijas por las que se veia el interior oscuro (el techo de la zaga, el canto
+    # del techo sobre la puerta de atras) tambien son huecos, aunque el fondo no se vea por ellas
     import ecto1_huecos
-    for vuelta in range(6):
-        T = ecto1_huecos.con_area(_triangulos_modelo(model, pivots))
-        Q = ecto1_huecos.parches(T)
-        dice('huecos, vuelta %d: %d parches' % (vuelta, len(Q)))
+    caja = tuple(v * e_ for v in (cab.X_INT + .04, cab.Y_SUELO - .02, HABITACULO_Y1, cab.Z_MAMP - .03, ex.zk(552.0) + .01))
+    x_, y0_, y1_, z0_, z1_ = caja
+    m_ = .04 * e_
+
+    def fuera(q):          # (la cascara: solo las rendijas de la chapa, con el relleno fuera de la caja del habitaculo;
+        c = q.mean(0)       # los huecos grandes por dentro son las ventanas abiertas o la vista de lado a lado)
+        return not (abs(c[0]) < x_ + m_ and y0_ - m_ < c[1] < y1_ + m_ and z0_ - m_ < c[2] < z1_ + m_)
+    pasadas = (('huecos', None, ecto1_huecos.dh.MINIMO, None, None),
+               ('cascara', caja, MINIMO_CASCARA[ligero], MAXIMO_CASCARA, fuera))
+    for vuelta in range(12):
+        nombre, interior, minimo, maximo, vale = pasadas[vuelta % 2]
+        T = ecto1_huecos.con_area(_triangulos_modelo(model, pivots, interior=interior))
+        Q = ecto1_huecos.parches(T, minimo=minimo, maximo=maximo, vale=vale)
+        dice('%s, vuelta %d: %d rellenos' % (nombre, vuelta, len(Q)))
         if not Q:
-            break
-        for q in Q:
-            native._cuad(model, 0, -1, q, 0xff0b0b0c)
+            if vuelta and limpio:
+                break
+            limpio = True
+            continue
+        limpio = False
+        for c, mat in rellena(model, pivots, Q, env):
+            dice('  relleno en (%.2f, %.2f, %.2f): %s' % (*c, mat))
     aditivas = {k for k, t in enumerate(model.tex) if t[2] & 0x400}
     delorean_luz.hornea(model, pivots, aditivas, dentro=tuple(v * e_ for v in (.86, .20, 1.36, cab.Z_MAMP - .05, 3.40)))
     iguala_luz(model, pivots)

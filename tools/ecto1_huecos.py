@@ -68,14 +68,49 @@ if __name__ == '__main__':
     main()
 
 
-def parches(T, n=32, hondo=.03):
+def _borde(lab, j, sl, cub, px, zd):
+    """(Rev 2.15.41) la profundidad (hacia la vista) de la chapa que se ve alrededor del hueco j: la mediana, en el
+    anillo de pixeles cubiertos que lo rodea, de la cara mas cercana al ojo en cada pixel (px: los triangulos en pixeles
+    (n, 3, 2); zd: su profundidad en cada vertice (n, 3)). Antes, la mediana de TODAS las caras que se proyectan cerca
+    del hueco (de lado a lado del coche): el parche podia quedar por delante de la chapa (aletas sobre el capo)."""
+    from scipy import ndimage
+    y0, x0 = max(sl[0].start - 3, 0), max(sl[1].start - 3, 0)
+    c = lab[y0:sl[0].stop + 3, x0:sl[1].stop + 3] == j
+    an = ndimage.binary_dilation(c, np.ones((3, 3)), 2) & ~c & cub[y0:y0 + c.shape[0], x0:x0 + c.shape[1]]
+    yy, xx = np.nonzero(an)
+    if not len(yy):
+        return None
+    P = np.column_stack((xx + x0 + .5, yy + y0 + .5))
+    a = px[:, 0]; e1 = px[:, 1] - a; e2 = px[:, 2] - a
+    det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+    ok = np.abs(det) > 1e-9
+    det = np.where(ok, det, 1)
+    dx = P[:, None, 0] - a[None, :, 0]; dy = P[:, None, 1] - a[None, :, 1]
+    s_ = (dx * e2[:, 1] - dy * e2[:, 0]) / det
+    t_ = (e1[:, 0] * dy - e1[:, 1] * dx) / det
+    den = ok & (s_ >= -.02) & (t_ >= -.02) & (s_ + t_ <= 1.02)
+    z = (1 - s_ - t_) * zd[:, 0] + s_ * zd[:, 1] + t_ * zd[:, 2]
+    z = np.where(den, z, -np.inf).max(1)
+    z = z[np.isfinite(z)]
+    return float(np.median(z)) if len(z) else None
+
+
+def parches(T, n=32, hondo=.03, minimo=dh.MINIMO, maximo=None, vale=None):
     """para cada hueco que queda (rendijas de pocos centimetros entre piezas reducidas por separado), un parche: un
     cuadrilatero perpendicular a la vista que cubre el hueco, `hondo` m por detras de la superficie que lo rodea (queda
-    dentro del coche: desde las demas vistas lo tapa la chapa). Devuelve [(4, 3)]; vacio si no hay huecos."""
+    dentro del coche: desde las demas vistas lo tapa la chapa). Devuelve [(4, 3)]; vacio si no hay huecos.
+    (Rev 2.15.41) Por orden: los parches de una vista entran en T antes de mirar la siguiente (antes, una rendija que se
+    veia desde cinco vistas se llevaba cinco parches). minimo, maximo: los huecos de menos (o mas) pixeles
+    (de dh.PIXEL) no cuentan; vale(q): si se pone el parche q."""
     from PIL import Image, ImageDraw
     from scipy import ndimage
     Q = []
     for d in dh.direcciones(n):
+        if Q:
+            R = np.array(Q[-nuevos:]) if nuevos else np.zeros((0, 4, 3))
+            if len(R):
+                T = np.concatenate((T, R[:, [0, 1, 2]], R[:, [0, 2, 3]]))
+        nuevos = 0
         d = d / np.linalg.norm(d)
         ref = np.array([0, 1.0, 0]) if abs(d[1]) < .95 else np.array([1.0, 0, 0])
         r = np.cross(ref, d); r /= np.linalg.norm(r)
@@ -96,13 +131,19 @@ def parches(T, n=32, hondo=.03):
         zc = (T @ d).mean(1)
         pmin, pmax = px.min(1), px.max(1)
         for j, sl in enumerate(ndimage.find_objects(lab), 1):
-            if (lab[sl] == j).sum() < dh.MINIMO:
+            npx = (lab[sl] == j).sum()
+            if npx < minimo or (maximo is not None and npx > maximo):
                 continue
             y0, y1, x0, x1 = sl[0].start - 1.5, sl[0].stop + 1.5, sl[1].start - 1.5, sl[1].stop + 1.5
             cerca = (pmax[:, 0] >= x0 - 2) & (pmin[:, 0] <= x1 + 2) & (pmax[:, 1] >= y0 - 2) & (pmin[:, 1] <= y1 + 2)
             if not cerca.any():
                 continue
-            z = np.median(zc[cerca]) - hondo
+            z = _borde(lab, j, sl, cub, px[cerca], (T[cerca] @ d))
+            z = (np.median(zc[cerca]) if z is None else z) - hondo
             esq = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-            Q.append(np.array([r * (a * dh.PIXEL + lo[0]) + u * (b * dh.PIXEL + lo[1]) + d * z for a, b in esq]))
+            q = np.array([r * (a * dh.PIXEL + lo[0]) + u * (b * dh.PIXEL + lo[1]) + d * z for a, b in esq])
+            if vale is not None and not vale(q):
+                continue
+            Q.append(q)
+            nuevos += 1
     return Q

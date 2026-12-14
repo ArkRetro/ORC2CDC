@@ -7,7 +7,8 @@ Los triangulos con area (sin las uniones de tiras de junta_tiras, que no se dibu
 sin lo aditivo (halos y luces), sin las ruedas y sus bujes (piezas 4 a 11 de ANI1: giran), sin el copiloto de la caza
 (pieza 3), su arma (pieza 1, Rev 2.15.37) ni la pieza 13 (la vista 1); la puerta (pieza 2) en su sitio (con
 --abierta o --recorrido, la caza en marcha: tambien la puerta corredera fuera de su sitio). Tampoco los parches de ecto1_huecos (cuadros de
-dos triangulos casi negros, sueltos o tocandose, por dentro de la chapa: tapan rendijas y no se ven desde fuera). Se
+dos triangulos casi negros, sueltos o tocandose, por dentro de la chapa: tapan rendijas y no se ven desde fuera) ni,
+desde la Rev 2.15.41, los rellenos que los sustituyen (del color de la chapa de alrededor, con el alfa RELLENO_ALFA). Se
 parten en trozos conexos (vertices en el mismo sitio) y
 cada trozo se une a los que estan a menos de `tol` (distancia minima entre sus superficies, con muestras cada ~4 mm
 sobre los triangulos y la distancia de cada muestra al triangulo mas cercano del otro trozo). Lo que no queda en el
@@ -22,6 +23,7 @@ TOL = .010                  # m: el hueco maximo entre una pieza y el resto del 
 PASO = .004                 # m entre muestras sobre los triangulos
 PIEZAS_FUERA = (3, 4, 5, 6, 7, 8, 9, 10, 11, 13)
 PARCHE = 24                 # luminancia: los parches (0x0b0b0c, con la luz horneada aun menos)
+RELLENO_ALFA = 0xfe         # (Rev 2.15.41) el alfa de los rellenos de las rendijas (conv_ecto1.rellena): cuentan como parches
 
 
 # (Rev 2.15.37) la puerta corredera: demo/main.c ECTO_PUERTA_FUERA y ECTO_PUERTA_ATRAS (tools/conv_ecto1.py PUERTA_FUERA y
@@ -76,6 +78,7 @@ def triangulos(modelo, con_luz=False, abierta=False, piezas=None):
         T.append(np.stack((P[:-2], P[1:-1], P[2:]), axis=1))
         c = v['c'][a:a + n].astype(np.uint32)
         l = .3 * ((c >> 16) & 255) + .59 * ((c >> 8) & 255) + .11 * (c & 255)
+        l = np.where((c >> 24) == RELLENO_ALFA, 0.0, l)           # (los rellenos de conv_ecto1.rellena: como los parches)
         Lm.append((l[:-2] + l[1:-1] + l[2:]) / 3)
     T, Lm = np.concatenate(T), np.concatenate(Lm)
     a = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) > 1e-10
