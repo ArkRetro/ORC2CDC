@@ -17762,6 +17762,7 @@ int main(int argc, char **argv)
     elige_video();
     vid_set_mode(modo_video, PM_RGB565);
     vid_clear(0, 0, 0);                                         /* negro mientras carga, sin texto */
+    credito_comprueba();                                        /* el credito del port (comun/menu.c) */
 #ifdef PRUEBA_OUTRUNNERS
     {   /* prueba: el /cd de KallistiOS en este disco antes de la cadena */
         FILE *f; char s[64]; cd_toc_t toc; int r = cdrom_read_toc(&toc, false), k, i;
@@ -18335,6 +18336,7 @@ int main(int argc, char **argv)
                        curso[cur_nodo].zona, (double)yo.s, (double)yo.x, (double)yo.a, (double)yo.pos[0], (double)yo.pos[1],
                        (double)yo.pos[2], reintenta ? " (REINTENTAR)" : "");
                 lejos = LEJOS_MAX; entorno_reinicia(); niebla_paso(); niebla_pon();   /* la distancia del original */
+                credito_comprueba();                            /* el credito del port, otra vez (comun/menu.c) */
                 tim_cuadros = tim_zona(cur_nodo, etapa_n); tiempo = tim_cuadros / TIM_HZ; dbglog(DBG_INFO, "TIEMPO: inicial %d cuadros (dificultad %d, etapa %d)\n", tim_cuadros, TIM_DIF, cur_nodo); estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
                 reintenta = 0;
                 if (voz_ok) voces_carrera();

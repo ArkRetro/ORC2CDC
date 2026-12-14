@@ -22,5 +22,8 @@ clean: rm-elf
 	-rm -f $(OBJS)
 rm-elf:
 	-rm -f $(TARGET)
+# el credito del port (PORT BY ARKRETRO, comun/menu.c): el codigo de .text.credito se sella al enlazar
+# (tools/sella_credito.py; docs/DREAMCAST.md, "Credito del port")
 $(TARGET): $(OBJS)
 	kos-cc -o $(TARGET) $(OBJS) -Wl,--wrap=pvr_scene_finish -Wl,--wrap=pvr_poly_compile $(LD_DIAG)
+	python3 -I ../tools/sella_credito.py $(TARGET)

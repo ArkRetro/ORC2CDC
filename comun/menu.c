@@ -179,6 +179,75 @@ static void texto_c(const char *s, float x, float y, int flags, float alfa, floa
 {
     texto((const uint8_t *)s, strlen(s), x, y, flags, alfa, z, col);
 }
+/* ---------------------------------------------------------------- credito del port (PORT BY ARKRETRO)
+   (pedido del usuario, 2026-12-14: "lo del rotulo de Port by Arkretro es por seguridad") El rotulo de la pantalla de
+   inicio protege la atribucion del port: si el binario se modifica para quitarlo o cambiarlo, el juego no sigue. Se
+   comprueba al arrancar, al dibujar el titulo, al salir del titulo y al empezar cada carrera (docs/DREAMCAST.md,
+   "Credito del port"). El texto no esta en claro en el binario (cada letra con su propia mascara) y se comprueba con su
+   huella FNV-1a; el codigo de esta seccion (.text.credito: el dibujo con su sitio, color y fuente, y las comprobaciones)
+   lo sella tools/sella_credito.py al enlazar (demo/Makefile) con su direccion, su largo y su huella en cred_sello. Si
+   algo no cuadra: pantalla fija con el aviso (vmuesc_aviso) y el juego se queda ahi; no toca la VMU ni nada fuera del
+   propio programa. */
+#define CRED_SEC __attribute__((section(".text.credito"), noinline))
+#define CRED_M(i) (0x5Du + 0x3Bu * (i))
+#define CO(c, i) (uint8_t)((c) ^ CRED_M(i))
+static const volatile uint8_t cred_ofus[16] = {
+    CO('P', 0), CO('O', 1), CO('R', 2), CO('T', 3), CO(' ', 4), CO('B', 5), CO('Y', 6), CO(' ', 7),
+    CO('A', 8), CO('R', 9), CO('K', 10), CO('R', 11), CO('E', 12), CO('T', 13), CO('R', 14),
+#ifdef PRUEBA_ARKR_ROTO
+    CO('0', 15)                                             /* prueba: el rotulo alterado (la pantalla del aviso) */
+#else
+    CO('O', 15)
+#endif
+};
+#define CRED_H 0x055FA3E1u                                  /* FNV-1a de 32 bits de las 16 letras del rotulo */
+/* direccion y largo de .text.credito y su huella FNV-1a: los escribe tools/sella_credito.py en el ELF enlazado */
+typedef struct { uint32_t dir, tam, huella; } cred_sello_t;
+const volatile cred_sello_t cred_sello __attribute__((used)) = { 0, 0, 0 };
+static char cred_txt[17];
+static uint32_t cred_visto;                                 /* CRED_H cuando el rotulo ya se ha dibujado */
+CRED_SEC static uint32_t cred_fnv(const uint8_t *p, uint32_t n)
+{
+    uint32_t h = 0x811C9DC5u;
+    while (n--) h = (h ^ *p++) * 0x01000193u;
+    return h;
+}
+CRED_SEC __attribute__((noreturn)) static void cred_bloquea(void)
+{
+    dbglog(DBG_CRITICAL, "CREDITO: copia modificada: falta el credito PORT BY ARKRETRO; el juego se detiene\n");
+    pvr_shutdown();                                         /* (deja la VRAM a cero; al arrancar ya esta en negro) */
+    vid_set_mode(vid_mode->generic, PM_RGB565);
+    spu_disable();
+    vmuesc_aviso("Copia modificada: falta el credito PORT BY ARKRETRO", "El juego se detiene.");
+    for (;;) thd_sleep(1000);
+}
+CRED_SEC static const char *cred_texto(void)
+{
+    int i;
+    for (i = 0; i < 16; i++) cred_txt[i] = (char)(cred_ofus[i] ^ CRED_M(i));
+    if (cred_fnv((const uint8_t *)cred_txt, 16) != CRED_H) cred_bloquea();
+    return cred_txt;
+}
+CRED_SEC static void cred_dibuja(void)
+{
+    /* (pedido del usuario, 2026-12-12: "en la pantalla de inicio, PORT BY ARKRETRO") abajo y centrado, con la fuente
+       del menu, en el azul oscuro del logo (el fondo del titulo es blanco) */
+    texto_c(cred_texto(), 320, 446, 4, 1, 3.5f, 0x23457E);
+    cred_visto = CRED_H;
+}
+/* al pulsar START en el titulo (t: pasos en la pantalla): sin el rotulo dibujado no se sale del titulo */
+CRED_SEC static int cred_salida(int t_)
+{
+    if (cred_visto == CRED_H) return 1;
+    if (t_ > 60) cred_bloquea();
+    return 0;
+}
+CRED_SEC void credito_comprueba(void)
+{
+    uint32_t d = cred_sello.dir, n = cred_sello.tam;
+    cred_texto();
+    if ((uint32_t)cred_dibuja - d >= n || cred_fnv((const uint8_t *)d, n) != cred_sello.huella) cred_bloquea();
+}
 
 /* ---------------------------------------------------------------- licencias (registro de 0x40C del original) */
 #define LIC_BYTES 0x40C
@@ -1333,7 +1402,7 @@ static void control(unsigned n)
     int r1 = r1_nuevo;
     switch (pant) {
     case P_TITULO:
-        if (ok) { if (lic_sel < 0) a_licencia(P_MENU); else sale(P_MENU, 1); musica_menu(); }
+        if (ok && cred_salida(t)) { if (lic_sel < 0) a_licencia(P_MENU); else sale(P_MENU, 1); musica_menu(); }
         break;
     case P_MENU: case P_MODO:
         if (!an_hecho(&a_sel)) break;
@@ -3151,6 +3220,7 @@ void menu_dibuja(void)
         hudd_dibuja(md, us[U_TFONDO], 0, 0, 0, 1, 1, 0);
         hudd_dibuja(md, us[U_TLOGO], 0, 0, 0, 1, 2, 0);
         hudd_dibuja(md, us[U_TSTART], 0, 0, 0, a, 3, 0);
+        cred_dibuja();                                      /* PORT BY ARKRETRO, abajo y centrado */
         return;
     }
     hudd_dibuja(md, us[U_FONDO], 0, 0, 0, 1, 0.0002f, 1);  /* detras del coche 3D */
