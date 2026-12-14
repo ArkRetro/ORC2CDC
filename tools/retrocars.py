@@ -26,18 +26,19 @@ from collections import namedtuple
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp')
+Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp tarjeta', defaults=(True,))
 # ficha: COCHEnn.DAT; modelo: car+0x11 (fisica, HUD); nombre: el de la ficha (logotipo, salon); lista: el de la lista
 # de abajo; banderas: las del kit del coche (KIT1 de su COCHEnn.DAT, tools/conv_*.py; aqui solo informativas);
 # fijo: un solo color (sin boton Y); desbloqueo: -1 siempre abierto, None el de su sitio de origen, n bit de la
 # licencia; origen: sitio del carrusel de 15 del MENU.DAT original (ficha de prestaciones, colores y logotipo);
 # logo: None = el del sitio de origen, o un texto que se dibuja; sp: hueco (0..9) del frontal de OUTRUN2SP (SPFE.DAT
-# FSP1) o None
+# FSP1) o None (los huecos de la tabla, 0..n-1 seguidos: comun/fsp.c ensena hasta el ultimo); tarjeta: False si el
+# hueco ya lleva la tarjeta del coche (el taxi), si no se dibuja (tools/retrocars_graf.py)
 COCHES = [
     Coche(12, 13, 'PONTIAC FIREBIRD', 'FIREBIRD', 'KIT_SALTO|KIT_TURBO', True, -1, 12, None, 2),
     Coche(10, 11, 'DELOREAN DMC-12', 'DELOREAN', 'KIT_DELOREAN', True, -1, 8, None, 1),
-    Coche(11, 3, 'ECTO-1', 'ECTO-1', 'KIT_ECTO', True, None, 10, None, 6),
-    Coche(7, 0, 'CRAZY TAXI', 'TAXI', '', False, None, 2, None, 0),   # (desbloqueo en el codigo: comprado en el Salon)
+    Coche(11, 3, 'ECTO-1', 'ECTO-1', 'KIT_ECTO', True, None, 10, None, 3),
+    Coche(7, 0, 'CRAZY TAXI', 'TAXI', '', False, None, 2, None, 0, False),   # (desbloqueo en el codigo: comprado en el Salon)
 ]
 N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
 N_FICHAS = 15                       # fichas de COCHES.DAT
@@ -59,6 +60,8 @@ def comprueba(coches=COCHES):
     assert all(0 <= c.ficha < N_FICHAS and 0 <= c.modelo < 15 and 0 <= c.origen < N_SITIOS for c in coches)
     assert any(c.desbloqueo == -1 for c in coches), 'al menos un coche siempre abierto (licencia nueva)'
     assert FICHA_PRESENTACION in f, 'el coche de la presentacion tiene que estar en la tabla'
+    sp = sorted(c.sp for c in coches if c.sp is not None)
+    assert sp == list(range(len(sp))), 'los huecos de OUTRUN2SP, 0..n-1 seguidos (comun/fsp.c ensena hasta el ultimo)'
     return True
 
 
@@ -281,6 +284,12 @@ def salon(d, coches=COCHES):
         g = [mapa.get(x, 30 + x) for x in f]          # (30 + sitio viejo: sin coche)
         n += sum(1 for x, y in zip(f, g) if x != y and y < 30)
         struct.pack_into('<30i', b, off, *g)
+    # (Rev 2.15.41) COLORES: los registros de los Ferrari con el modelo 0 en k_modelo (comun/menu.c salta sus filas,
+    # como las del taxi); COCHES: comun/menu.c solo ensena los registros con c_ficha < 30
+    km = list(struct.unpack_from('<30i', b, cm + 392)); kf = struct.unpack_from('<30i', b, cm + 512)
+    for i in range(30):
+        if kf[i] >= 30: km[i] = 0
+    struct.pack_into('<30i', b, cm + 392, *km)
     return bytes(b), n
 
 
@@ -316,6 +325,19 @@ def _escribe(ruta, datos):
     os.replace(tmp, ruta)
 
 
+def graficos(ent, sal, Dm, mm):
+    """(Rev 2.15.41) los graficos de los coches de la tabla fuera de ELEGIR COCHE (tools/retrocars_graf.py): tarjetas
+    del frontal de OUTRUN2SP, rotulos de los records (TABLERO, RANKSP) y el coche del mapa de la ruta (RUTASP). Las
+    fotos salen de los COCHEnn.DAT de la carpeta de salida"""
+    import retrocars_graf as rg
+    F = Dm.fuente(); gl = mm.glifos(Dm, F)
+    B = rg.Banco(os.path.join(sal, 'SPFE.DAT')); rg.spfe(B, COCHES, sal, gl, F); B.escribe(os.path.join(sal, 'SPFE.DAT'))
+    B = rg.Banco(os.path.join(ent, 'TABLERO.DAT')); rg.tablero(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'TABLERO.DAT'))
+    B = rg.Banco(os.path.join(ent, 'RANKSP.DAT')); rg.ranksp(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'RANKSP.DAT'))
+    B = rg.Banco(os.path.join(ent, 'RUTASP.DAT')); rg.rutasp(B, COCHES, sal); B.escribe(os.path.join(sal, 'RUTASP.DAT'))
+    B = rg.Banco(os.path.join(sal, 'SALON.DAT')); rg.salon(B, COCHES, sal, Dm); B.escribe(os.path.join(sal, 'SALON.DAT'))
+
+
 def main(a):
     maq = None
     if '--maqueta' in a: i = a.index('--maqueta'); maq = a[i + 1]; del a[i:i + 2]
@@ -324,6 +346,8 @@ def main(a):
     import menu_musica as mm, menu_coche as mc
     D = mm.Dat(os.path.join(ent, 'MENU.DAT'))
     r = menu(D, COCHES, mm, mc)
+    import retrocars_graf as rg
+    rg.escudos(D, escudo, SPR_ESCUDO)                       # (Rev 2.15.41) el de las demas cabeceras, el mismo
     os.makedirs(sal, exist_ok=True)
     ruta = os.path.join(sal, 'MENU.DAT')
     if os.path.islink(ruta): os.unlink(ruta)
@@ -334,6 +358,7 @@ def main(a):
     fd, hs = spfe(open(os.path.join(ent, 'SPFE.DAT'), 'rb').read())
     _escribe(os.path.join(sal, 'SPFE.DAT'), fd)
     print('SPFE.DAT: coches en los huecos %s del frontal de OUTRUN2SP; los demas cerrados; sin voces de coche' % hs)
+    graficos(ent, sal, D, mm)
     print('SALON.DAT: %d registros de coche al sitio nuevo; los de los Ferrari, sin coche' % ns)
     print('MENU.DAT: %d bytes; %d coches en ELEGIR COCHE (modelos %s), %d piezas en el carrusel, atlas %d sprites, '
           'VRAM de la pantalla %dK -> %dK' % (n, r['coches'], r['modelos'], r['piezas'], r['sprites_atlas'],

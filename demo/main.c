@@ -747,7 +747,7 @@ FRIO static void tapas_busca(modelo_t *m)
            2708 y 2727 de SEG54: comprobado con la misma cuenta) */
         if (la0 < -2.0f && la1 > 2.0f && h0 < 1.0f && h1 > 3.0f && ((ft > 0.8f && mejor <= 400.0f) || (ft < -0.8f && k < m->inicio[1]))) {
             m->tapa_k[m->ntapas] = k; m->tapa_n[m->ntapas] = ma->n | (ft < 0 ? 0x80000000u : 0); m->ntapas++;
-            dbglog(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, de una cara\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(b * 4));
+            DIAGLOG(DBG_INFO, "TAPA: malla %u (nodo %d, textura %d), s %u, de una cara\n", (unsigned)k, (int)ma->nodo, (int)ma->tex, (unsigned)(b * 4));
         }
     }
     free(cj);
@@ -921,7 +921,7 @@ __attribute__((optimize("Os"))) static int lee_modelo_en(modelo_t *m, const char
                 if ((j_ < 0 && !i) || i + j_ >= m->nmallas || b_->n != 4 || b_->nodo < 0 || (uint32_t)b_->nodo >= m->nnodos) continue;
                 if ((m->nodos[b_->nodo].fl & (NODO_CARTEL | NODO_LEJ)) != (NODO_CARTEL | NODO_LEJ) || b_->v0 + 4 > m->nvert) continue;
                 if (!memcmp(m->verts + a_->v0, m->verts + b_->v0, 4 * sizeof(vert_t))) {
-                    dbglog(DBG_INFO, "IMPOSTOR: %s malla %u sin nodo (copia de la %u, nodo lejano %d): apagada\n", nombre, (unsigned)i,
+                    DIAGLOG(DBG_INFO, "IMPOSTOR: %s malla %u sin nodo (copia de la %u, nodo lejano %d): apagada\n", nombre, (unsigned)i,
                            (unsigned)(i + j_), (int)b_->nodo);
                     a_->n = 0; break;
                 }
@@ -1818,13 +1818,13 @@ FRIO static void lamp_busca(void)
 #ifdef SIN_LAMPARAS
     return;
 #endif
-    if (!(b = gd_carga("LAMPARAS.DAT", &sz))) { dbglog(DBG_INFO, "LAMPARAS: sin LAMPARAS.DAT (separacion fija)\n"); return; }
+    if (!(b = gd_carga("LAMPARAS.DAT", &sz))) { DIAGLOG(DBG_INFO, "LAMPARAS: sin LAMPARAS.DAT (separacion fija)\n"); return; }
     if (sz >= 8) memcpy(&ns, b + 4, 4);
     if (sz < 8 || memcmp(b, "LMP2", 4) || ns > 100 || 8 + 4 * ns > sz) {
-        dbglog(DBG_INFO, "LAMPARAS: LAMPARAS.DAT no es LMP2 (%.4s): separacion fija\n", sz >= 4 ? (const char *)b : "?"); free(b); return;
+        DIAGLOG(DBG_INFO, "LAMPARAS: LAMPARAS.DAT no es LMP2 (%.4s): separacion fija\n", sz >= 4 ? (const char *)b : "?"); free(b); return;
     }
     lamp_dat = b; lamp_tam = sz;
-    dbglog(DBG_INFO, "LAMPARAS: LAMPARAS.DAT (LMP2), %u etapas, %u bytes\n", (unsigned)ns, (unsigned)sz);
+    DIAGLOG(DBG_INFO, "LAMPARAS: LAMPARAS.DAT (LMP2), %u etapas, %u bytes\n", (unsigned)ns, (unsigned)sz);
 }
 /* los emisores del SEGnn seg (de menor a mayor s) y cuantos; sus tuneles (nt pares s0, s1 x 8) y sus tipos (6 bytes).
    NULL: la etapa no tiene tuneles iluminados (o no hay datos) */
@@ -4205,7 +4205,7 @@ static int fisica_modelo(int m)
             fpar.mu_max[k_] *= 1.1f; fpar.mu_min[k_] *= 1.1f; fpar.rigidez[k_] *= 1.06f; fpar.curva_der[k_] = 12.0f;
         }
         fpar.arrastre_lat = 1.0f; fpar.ass_fuera = fpar.ass_dentro = 0.6f; fpar.ass_borde = 1.0f;
-        dbglog(DBG_INFO, "FIREBIRD OR: manejo 9/10 (grip +10%%, rigidez +6%%, curva 12, asistencia 0.6)\n");
+        DIAGLOG(DBG_INFO, "FIREBIRD OR: manejo 9/10 (grip +10%%, rigidez +6%%, curva 12, asistencia 0.6)\n");
     }
     if (ACEL != 1.0f) fpar.par_mult *= ACEL;                    /* opcional (ACEL): no es del original */
     fis_ok = 1; return 0;
@@ -8235,7 +8235,7 @@ static void mapa_paso(int nodo, int ruta)
     nv = curso[nodo].nivel; c = curso[nodo].m74 ? curso[nodo].m74 - 1 : nodo;   /* (la clave: el indice en estos arboles) */
     if (nv >= 0 && nv < 15) { mapa_casillas[nv] = (int8_t)c; mapa_casilla = (int8_t)c; }
     mapa_clave = nodo;
-    dbglog(DBG_INFO, "MAPA: arbol %d nodo %d %.4s nivel %d casilla %d mapa %d\n", curso_id, nodo, curso[nodo].zona, nv, c, ruta);
+    DIAGLOG(DBG_INFO, "MAPA: arbol %d nodo %d %.4s nivel %d casilla %d mapa %d\n", curso_id, nodo, curso[nodo].zona, nv, c, ruta);
 }
 static int fin_nivel = -1, fin_lado = -1; static float fin_razon = -1;   /* 4AEEF0 al acabarse el tiempo */
 static float s_union, s_decide, s_sig, s_meta, s_suelta, s_etapa, t_carga_ult;     /* sucesos en s */
@@ -8360,7 +8360,7 @@ FRIO static void repsec_lee(void)
     return;                                                     /* (sin usarla ni medirla: ni se lee; la medida, POPSEC,
                                                                    solo con -DDIAG_POP298: 38K menos con DIAG_POPPING) */
 #endif
-    if (!(b = gd_carga("REPSEC.DAT", &sz))) { dbglog(DBG_INFO, "REPSEC: sin REPSEC.DAT (el reparto de siempre)\n"); return; }
+    if (!(b = gd_carga("REPSEC.DAT", &sz))) { DIAGLOG(DBG_INFO, "REPSEC: sin REPSEC.DAT (el reparto de siempre)\n"); return; }
     /* 'RSC1': entradas de 12 bytes (SEG, secciones, corte); 'RSC2' (P5): de 16, con el desplazamiento del lejano */
     if (sz < 8 || (memcmp(b, "RSC1", 4) && memcmp(b, "RSC2", 4))) { free(b); return; }
     v2 = b[3] == '2'; e = v2 ? 16 : 12; s[3] = 0;
@@ -15687,7 +15687,7 @@ static int refl_elige(int carrera)
         }
         refl_est = e; refl_activo = e;
 #ifdef DIAG_REFLEJO
-        dbglog(DBG_INFO, "REFLEJO: %d (s %.0f, etapa %d)\n", e, (double)(yo.s - s_etapa), cur_nodo);
+        DIAGLOG(DBG_INFO, "REFLEJO: %d (s %.0f, etapa %d)\n", e, (double)(yo.s - s_etapa), cur_nodo);
 #endif
     }
     return e;
@@ -18831,7 +18831,7 @@ FRIO static void band_suelta(void)
     robot_band_suelta(); rc_band.ok = 0;
     for (i = 0; i < band.ntex && i < BAND_TEX; i++) if (band_tv[i]) { pvr_mem_free(band_tv[i]); band_tv[i] = NULL; }
     memset(&band, 0, sizeof band);
-    dbglog(DBG_INFO, "BAND: suelto el hueco de la union\n");
+    DIAGLOG(DBG_INFO, "BAND: suelto el hueco de la union\n");
 }
 FRIO static int band_carga(void)
 {
@@ -19253,7 +19253,7 @@ int main(int argc, char **argv)
                 idx[n] = k; cl[n] = c_; sb[n] = s_; tp[n] = t_; jg[n] = (t_ == 0 || t_ == 1 || t_ == 2 || t_ == 3 || t_ == 6) && !arbol_grande[k]; nj += jg[n]; n++;
             }
         menu_pon_misiones(n, idx, cl, sb, tp, jg);
-        dbglog(DBG_INFO, "RIVAL: %d misiones de COAST 2 COAST en el menu (%d de carrera que se corren)\n", n, nj);
+        DIAGLOG(DBG_INFO, "RIVAL: %d misiones de COAST 2 COAST en el menu (%d de carrera que se corren)\n", n, nj);
     }
     if (ruta_pon(&etapa)) { aviso("Sin memoria para la ruta"); for (;;) thd_sleep(1000); }
     salida_calcula();                                           /* 5C2560 en la ruta (coche del menu y salida) */
@@ -19799,7 +19799,7 @@ int main(int argc, char **argv)
                        (double)yo.pos[2], reintenta ? " (REINTENTAR)" : "");
                 lejos = LEJOS_MAX; entorno_reinicia(); niebla_paso(); niebla_pon();   /* la distancia del original */
                 credito_comprueba();                            /* el credito del port, otra vez (comun/menu.c) */
-                tim_cuadros = tim_zona(cur_nodo, etapa_n); tiempo = tim_cuadros / TIM_HZ; dbglog(DBG_INFO, "TIEMPO: inicial %d cuadros (dificultad %d, etapa %d)\n", tim_cuadros, TIM_DIF, cur_nodo); estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
+                tim_cuadros = tim_zona(cur_nodo, etapa_n); tiempo = tim_cuadros / TIM_HZ; DIAGLOG(DBG_INFO, "TIEMPO: inicial %d cuadros (dificultad %d, etapa %d)\n", tim_cuadros, TIM_DIF, cur_nodo); estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
                 boost_carrera(auto_);                           /* (turbo boost) la barra a cero y la cima de esta carrera */
                 reintenta = 0;
                 if (voz_ok) voces_carrera();

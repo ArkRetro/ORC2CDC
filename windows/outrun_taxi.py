@@ -51,7 +51,10 @@ MOD_PROPIOS = ['COCHE07.DAT', 'COCHES.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT',
                'COCHE11.DAT', 'COCHE11L.DAT', 'TRAFC.DAT',
                # (Mod 2.15.38) las voces de KITT del Firebird (tools/kitt_voces.py, las pone el usuario): no salen de la
                # ISO ni de ningun paso (el paso del sonido rehace VOCES.DAT: por eso van aparte); se queda el de tu disco.
-               'KITT.DAT']
+               'KITT.DAT',
+               # (Mod 2.15.41, tools/retrocars.py) los rotulos de los records (TABLERO / RANKSP) y el coche del mapa de la
+               # ruta (RUTASP) con los coches de RetroCars: los de la ISO llevan los Ferrari; se quedan los de tu disco.
+               'TABLERO.DAT', 'RANKSP.DAT', 'RUTASP.DAT']
 
 def espacio_gd(D, informe):
     """Mod 2.15.39: que el disco quepa en el GD-ROM (docs/DREAMCAST.md "Espacio del GD-ROM"; sin esto RetroCars pasaba

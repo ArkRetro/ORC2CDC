@@ -152,7 +152,7 @@ trafico no cambian. La lista de coches esta en UNA tabla, `COCHES` de `tools/ret
 |---|---|---|---|---|---|
 | Pontiac Firebird | 12 | 13 | 0 / 15 | 2 | siempre |
 | DeLorean DMC-12 | 10 | 11 | 1 / 16 | 1 | siempre |
-| Ecto-1 | 11 | 3 | 2 / 17 | 6 | bit 7 de la licencia (el de su ficha de antes) |
+| Ecto-1 | 11 | 3 | 2 / 17 | 3 | bit 7 de la licencia (el de su ficha de antes) |
 | Taxi | 7 | 0 | 3 / 18 | 0 | se compra en el Salon (o ENTIRETY) |
 
 `python3 -I tools/retrocars.py <datos con el MENU.DAT de 15 coches> <datos de salida>` escribe:
@@ -167,10 +167,31 @@ trafico no cambian. La lista de coches esta en UNA tabla, `COCHES` de `tools/ret
   que sobran: `comun/menu.c` cuenta los coches por ahi (`n_coches`), sin numero fijo ni sitios siempre abiertos.
 - `COCHES.DAT`: 0xFF en las fichas que no son de la tabla.
 - `SPFE.DAT` (OUTRUN2SP): en FSP1 el modelo de cada hueco del frontal: el del coche de la tabla con ese hueco y 0xFF
-  en los demas (`comun/fsp.c`: no se pueden elegir; suena el aviso de bloqueado). Ningun hueco lleva voz de coche (las
-  del frontal dicen el nombre de un Ferrari: mejor sin voz).
-- `SALON.DAT`: en SAL1 el sitio de la seleccion de cada registro pasa al del carrusel compactado (las filas de los
-  Ferrari quedan sin coche: cerradas y sin coche 3D).
+  en los demas. Los huecos de la tabla van seguidos desde el 0 (`comprueba()` lo exige): `comun/fsp.c` deja mover el
+  cursor solo hasta el ultimo hueco seguido con coche, y las tarjetas de la tira de los demas huecos no se dibujan
+  (bit de visible a 0 en sus capas de las escenas del grupo COCHE, 0x17..0x1A y 0x41..0x44; las escenas no se
+  recortan). Ningun hueco lleva voz de coche (las del frontal dicen el nombre de un Ferrari).
+  Desde la 2.15.41 (`tools/retrocars_graf.py`) cada coche con `tarjeta` lleva sus graficos, redibujados en su sitio:
+  la tarjeta pequena de la tira y la grande del elegido (el fondo azul de las tarjetas de los Ferrari sin nombre ni
+  coche, el nombre corto con la fuente 14 del juego en naranja con borde marron y la foto del coche dibujada desde su
+  `COCHEnn.DAT` con el visor de `tools/visor_coche_ord7.py`), el nombre grande de arriba y el rotulo de la derecha. El
+  taxi (`tarjeta` False) conserva la suya. El atlas de las tarjetas (256x512 a 16 bits) pasa a 256x256 con solo las de
+  los huecos con coche: -128 KB de VRAM en el frontal.
+- `SALON.DAT`: en SAL1 el sitio de la seleccion de cada registro pasa al del carrusel compactado; COLORES: `k_modelo`
+  a 0 en los registros de los Ferrari (`comun/menu.c` salta sus filas, como las del taxi); COCHES: `comun/menu.c`
+  ensena solo los registros con `c_ficha` < 30 (los de la tabla). Sin restos: "FERRARIS" pasa a "COCHES" (fila de la
+  pagina principal y titulo), "F50" de la variante OR del taxi a "TAXI" y su logotipo a CRAZY TAXI
+  (`SALON_RESTOS`, por su rectangulo como `tools/salon_coche.py`); las imagenes de la pagina principal: COCHES con el
+  DeLorean y el Firebird dibujados desde sus modelos, COLORES solo con las muestras de color (libro VQ nuevo, cada una
+  tiene su textura).
+- `TABLERO.DAT` (lista de records de la CONTRARRELOJ), `RANKSP.DAT` (rankings de OUTRUN2SP) y `RUTASP.DAT` (mapa de la
+  ruta de OUTRUN2SP): el rotulo o las vistas del coche de cada modelo de la tabla, redibujados en cuadros de los
+  Ferrari (el mas ancho para el nombre mas largo) y las tablas por modelo (`d30` de LST1; bloque nuevo `ICO1` de 16
+  bytes detras de NOM1, que lee `demo/nombre.c` para los modelos 0..15; filas de RSP1 y TA50) apuntando a ellos. Un
+  record guardado con un Ferrari (modelos que no son de la tabla) sale con el rotulo FERRARI; en RUTASP los Ferrari
+  cuyo dibujo se ha tomado pasan al coche de siempre (0x340017 / 0x340009).
+- `MENU.DAT`: ademas de ELEGIR COCHE, el escudo de Ferrari de las demas cabeceras (CABECERA_MENU, _MODO, _MUSICA,
+  _LICENCI, _RANKING, _MULTI y _OPCIONE) pasa al escudo propio, en su sitio.
 
 El coche de la presentacion (arranque, atraccion y respaldo si falla la carga) es el Firebird: `FICHA_INI` de
 `demo/main.c` (= `FICHA_PRESENTACION` de la tabla; si no esta en `COCHES.DAT`, la primera ficha con coche).
@@ -181,20 +202,26 @@ El coche de la presentacion (arranque, atraccion y respaldo si falla la carga) e
 2. Una linea en `COCHES` de `tools/retrocars.py`: ficha, modelo (la columna de fisica que usa), nombre, nombre corto
    de la lista, banderas del kit (informativas), color fijo, desbloqueo (-1 siempre, `None` el de su sitio de origen,
    o un bit de la licencia), `origen` (el sitio del carrusel original cuya ficha de prestaciones lleva: el del Ferrari
-   cuya fisica hereda), `logo` (`None`: el del sitio de origen; un texto: se dibuja) y `sp` (hueco 0..9 de OUTRUN2SP o
-   `None`).
-3. `tools/retrocars.py` sobre los datos con el MENU.DAT de 15 coches (el de la 2.15.39; la herramienta no acepta uno ya
-   compactado) y los ficheros a la carpeta de datos nueva. Sin tocar el codigo.
+   cuya fisica hereda), `logo` (`None`: el del sitio de origen; un texto: se dibuja), `sp` (hueco 0..9 de OUTRUN2SP o
+   `None`; los huecos de la tabla, seguidos desde el 0) y `tarjeta` (False si el hueco ya lleva la suya; si no, la
+   herramienta dibuja tarjeta, nombre y rotulo con la foto de su `COCHEnn.DAT`). Los rotulos de records y el coche del
+   mapa de la ruta salen solos de `nombre`, `modelo` y `ficha` (hasta 4 coches de RetroCars en RUTASP: los cuadros de
+   los Ferrari que se pueden tomar; mas, y la herramienta para con un error).
+3. `tools/retrocars.py` sobre los datos de la 2.15.39 (MENU.DAT de 15 coches; SPFE, SALON, TABLERO, RANKSP y RUTASP sin
+   tocar: la herramienta no acepta los ya cambiados) y la carpeta de datos nueva con los `COCHEnn.DAT` (de ahi salen
+   las fotos). Sin tocar el codigo.
 
-### Pendiente (no hecho en la 2.15.40)
+### Pendiente (no hecho en la 2.15.41)
 
-- OUTRUN2SP: los huecos sin coche se ven (con la tarjeta, el rotulo y la foto del Ferrari de antes) aunque no se
-  pueden elegir; ocultarlos pide recortar las escenas sprani del grupo COCHE de SPFE.DAT. Los cuatro coches de
-  RetroCars llevan aun la tarjeta del Ferrari de su hueco: faltan sus rotulos y fotos propios (redibujados en su
-  sitio en VQ, como `tools/salon_coche.py`, con una imagen sacada de su propio modelo).
-- Salon: las filas de los Ferrari siguen en la lista (sin coche 3D y cerradas).
-- RANKSP (`demo/nombre.c`, icono por coche solo para los modelos 0..9) y RUTASP (siluetas): sin los iconos de los
-  coches de RetroCars.
+- OUTRUN2SP: los sprites de los huecos sin coche (nombres y rotulos de los Ferrari) siguen en sus atlas VQ, que
+  comparten con lo que se ve (unos 190 KB de texeles a 16 bits); solo la textura 14 (10 KB) es entera de un Ferrari.
+  Las 4 tarjetas quedan a la izquierda de la tira (sus sitios del original); centrarlas pide mover las claves de las
+  capas. Los colores de cada hueco (Y sostenido) son los del Ferrari de ese hueco.
+- RUTASP: las vistas del coche en el mapa estan comprobadas en los datos (dibujadas fuera del juego), no en Flycast:
+  la carrera de prueba acabo antes de que el mapa ensenara el coche.
+- Salon: el coche 3D de la pagina de COCHES y los demas graficos del salon no cambian; los Ferrari ocultos siguen en
+  SALON.DAT (sus texturas las comparten las filas que se ven: no hay ninguna que sea solo de ellos).
+- El nombre corto de las tarjetas pequenas de OUTRUN2SP es pequeno (la tarjeta siguiente tapa la mitad derecha).
 
 ## Revisiones
 
@@ -221,6 +248,7 @@ El coche de la presentacion (arranque, atraccion y respaldo si falla la carga) e
 | 2.15.38 | Firebird: vuelven las voces de KITT del disco del 2026-12-08 (KITT.DAT aparte, solo con el Firebird): frase al azar sin repetir con el claxon en todos los modos, frase al despegar el turbo boost y al encender el aceleron, frase en lugar del pitido cuando el turbo esta bloqueado, motor y derrape a 0,35 mientras habla; el salto de aquel disco (cima +10 %) y el manejo del Firebird preparado. Tamaño para GDEMU: el disco se pasaba del GD-ROM en 37 458 KB (el 1ST_READ.BIN quedaba más allá del final y GDEMU no arrancaba; Flycast sí); ahora las 11 uniones del campeonato de Holly van dentro de UNIONES.PAK (-14 780 KB) y las canciones propias del Mod (ALL I WANT, KNIGHT RIDER, la del DeLorean y GHOSTBUSTERS, con sus avances) suenan a 22 050 Hz (-33 225 KB): 10 548 KB libres. La música del juego original no cambia. Si un disco no cabe, el compilador para con un error que dice cuánto sobra, también el de Windows, que además hace los dos recortes sobre tu disco (475K) |
 | 2.15.39 | Credito del port: vuelve la comprobacion del rotulo PORT BY ARKRETRO (la del disco del 2026-12-08, mas robusta): texto con mascara y huella, el codigo que lo dibuja sellado al enlazar (tools/sella_credito.py), comprobado al arrancar, en el titulo y al empezar cada carrera; si no cuadra, pantalla fija "Copia modificada: falta el credito PORT BY ARKRETRO" y el juego se detiene, sin tocar la VMU (docs/DREAMCAST.md, "Credito del port"). Para el .text: -Os en traf_colores y 12 lineas informativas de dbglog a DIAGLOG (476K) |
 | 2.15.40 | Sin los Ferrari del jugador en todos los modos: solo los coches de RetroCars (Firebird, DeLorean, Ecto-1 y taxi), en una tabla unica (`tools/retrocars.py`, seccion "Coches de RetroCars (tabla unica)"). ELEGIR COCHE con un sitio por coche (carrusel compactado, lista y puntos solo con ellos, desbloqueo y colores por coche; el Firebird y el DeLorean abiertos con una licencia nueva) y escudo propio de RetroCars en la cabecera; sus dos texturas en una (-256 KB de VRAM). El Firebird es el coche del arranque, de la atraccion (sin las voces de KITT alli) y de respaldo. OUTRUN2SP: los huecos sin coche de RetroCars no se pueden elegir y ningun coche lleva voz. Salon: los registros de los coches de RetroCars al sitio nuevo. Fuera del disco los 22 COCHE Ferrari y COCHE15 (GD-ROM: 22 270 KB libres); el compilador de Windows los quita tambien de tu disco (591K) |
+| 2.15.41 | OUTRUN2SP con solo los 4 coches de RetroCars: el cursor llega hasta el ultimo hueco con coche y las tarjetas de los demas huecos no se dibujan; el Ecto-1 pasa al hueco 3; tarjetas, nombres y rotulos propios (fuente del juego y foto dibujada desde el modelo de cada coche, `tools/retrocars_graf.py`) y el atlas de tarjetas a la mitad (-128 KB de VRAM en el frontal). Salon sin filas Ferrari (COCHES: los 8 registros de RetroCars; COLORES: los del taxi), sin "FERRARIS" ni "F50" y con imagenes propias en la pagina principal. Records: rotulos de los coches de RetroCars en la lista de la CONTRARRELOJ y en los rankings de OUTRUN2SP (tambien los modelos 10..15: bloque ICO1) y FERRARI para los records de antes; el coche del mapa de la ruta. Escudo propio en todas las cabeceras del menu (592K) |
 | (rama feature/retrocars-delorean) | DeLorean DMC-12 en la ficha 10 (328 GTS), turbo boost con crucero (469K) |
 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el

@@ -58,6 +58,8 @@ typedef struct { uint32_t id, w, h, pri, n; int32_t esp, esp_y; } fuente_t;
 static const uint8_t *defe, *meta_tab, *filtro, *pal; static int n_pal;
 static const uint32_t *fondo, *t34c, *tt, *luz, *f_coche, *f_conf, *lay[2], *estilo, *desc[2];
 static const float *y16;
+static const uint8_t *ico;                              /* (Rev 2.15.41) 'ICO1' detras de NOM1 (tools/retrocars.py): el
+                                                           cuadro de 3D0024 de los 16 modelos; 0xFF: sin rotulo */
 static const char *nom_def, *quita, *recorta, *sust, *rotulo[3];
 static fuente_t fu[2];
 
@@ -94,6 +96,7 @@ static int lee_nom1(const uint8_t *b, uint32_t tam)
     for (k = 0; k < 3; k++) { rotulo[k] = (const char *)p; p += 32; }
     for (k = 0; k < 2; k++) { memcpy(&fu[k], p, sizeof fu[k]); p += sizeof fu[k]; }
     desc[0] = (const uint32_t *)p; p += 16 * 4; desc[1] = (const uint32_t *)p; p += 16 * 4;
+    ico = (uint32_t)(p - b) + 20 <= tam && !memcmp(p, "ICO1", 4) ? p + 4 : NULL;
     return (uint32_t)(p - b) <= tam ? 0 : -2;
 }
 static float lf(const uint32_t *l, int i) { float f; memcpy(&f, l + i, 4); return f; }
@@ -363,8 +366,9 @@ static int tablero(void)                                /* 0x200398 con [0x424] 
             sprintf(nb, "%2d", pagina + i + 1); cifras(3, nb, (int)lf(m, 11), (int)lf(m, 12), 3);
             spr_inmediata(0x3d0026, lf(m, 11) + 46.0f, lf(m, 12), 3, 10);
         }
-        if (!consulta || (f->coche >= 0 && f->coche < 10))   /* (consulta: sin icono para los coches de fuera de OUTRUN2SP) */
-            spr_inmediata(0x3d0024, lf(a, 5), lf(a, 6), 3, f->coche >= 0 && f->coche < 10 ? (int)f_coche[(int)f->coche] : 0);
+        {   int c = f->coche & 15, q = ico ? (ico[c] == 0xff ? -1 : ico[c]) : c < 10 ? (int)f_coche[c] : -1;
+            if (!consulta || q >= 0)                    /* (consulta: sin icono para los coches de fuera de OUTRUN2SP) */
+                spr_inmediata(0x3d0024, lf(a, 5), lf(a, 6), 3, q < 0 ? 0 : q); }
         spr_inmediata(0x3d0027, lf(a, 3), lf(a, 4), 3, f->cambio);
         marcas((int)lf(a, 7), (int)lf(a, 8), 3, f->ruta, preset == 2 || preset == 3 ? 0x3d0011 : 0x3d0014);
         if (f->tipo == 0) {

@@ -1,0 +1,509 @@
+#!/usr/bin/env python3
+"""retrocars_graf.py: los graficos de los coches de RetroCars fuera de ELEGIR COCHE (Rev 2.15.41; lo llama
+tools/retrocars.py con la tabla COCHES; docs/RETROCARS.md, "Coches de RetroCars (tabla unica)").
+
+Todo se redibuja EN SU SITIO (el mismo rectangulo del mismo atlas; en VQ con el libro de siempre, como
+tools/salon_coche.py) y las tablas de datos que dicen que cuadro o escena lleva cada modelo se cambian: ninguna textura,
+sprite ni escena nuevos, y el codigo no sabe que coches hay.
+ - Nombres: la fuente 14 del MENU.DAT (la letra del juego) con el relleno y el borde de cada sitio, generados aqui.
+ - Fotos: el coche dibujado desde su propio modelo (COCHEnn.DAT de los datos de salida) con el visor por software de
+   tools/visor_coche_ord7.py (sin imagenes de nadie).
+ - SPFE.DAT (frontal de OUTRUN2SP): la tarjeta pequena de la tira, la grande del elegido, el nombre grande y el
+   rotulo de la derecha de cada coche con hueco (salvo los que ya tienen la suya: 'tarjeta' False); las tarjetas de
+   la tira de los huecos sin coche no se dibujan (bit de visible de sus capas a 0 en las escenas del grupo COCHE).
+ - TABLERO.DAT (lista de records de la CONTRARRELOJ): el rotulo del coche (escena 0x44003A) de cada modelo (d30 del
+   bloque LST1); los modelos que no son de la tabla (records de un Ferrari de antes): un rotulo FERRARI.
+ - RANKSP.DAT (rankings de OUTRUN2SP): el rotulo del coche (3D0024) por modelo en un bloque 'ICO1' de 16 bytes detras
+   de NOM1 (demo/nombre.c; sin el, los 10 de f_coche del original); los demas modelos, FERRARI.
+ - RUTASP.DAT (mapa de la ruta de OUTRUN2SP): las 5 vistas del coche (escenas 0x34000F..18) de cada coche y el
+   mapa de los 15 recorridos (TA50) del modelo, con las tablas del bloque RSP1; los modelos que no son de la tabla,
+   el coche de siempre (0x340017 / 0x340009)."""
+import os, struct, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+# ---------------------------------------------------------------- bancos SPR1 (SPFE / RANKSP / RUTASP / TABLERO)
+class Banco:
+    """un fichero HUD1 con el bloque SPR1 (tools/conv_sprani.py) leido con menu_musica.Dat: escenas, capas y sprites"""
+    def __init__(s, ruta):
+        import menu_musica as mm, conv_hud as ch
+        s.D = mm.Dat(ruta); r = s.D.raw
+        assert r is not None and r[:4] == b'SPR1', '%s: sin el bloque SPR1' % ruta
+        (s.bk, s.ne, s.ns, s.oa, s.ta, s.ofr, s.ote, s.om, s.nm, s.oex, s.tex_) = struct.unpack_from('<11I', r, 4)
+        s.A = ch.Ani(b'\0' * 4 + bytes(r[s.oa:s.oa + s.ta])); s.A.escenas = s.A.escenas[:s.ne]
+        s.raw = bytearray(r)
+
+    def extra(s): return bytes(s.raw[s.oex:s.oex + s.tex_])
+
+    def pon_extra(s, x):
+        """el bloque del conversor (NOM1, RSP1, ...) cambiado; si crece, el SPR1 tambien (va al final)"""
+        fin = s.oex + s.tex_
+        assert fin <= len(s.raw) and not any(s.raw[fin:]), 'el bloque extra no es lo ultimo del SPR1'
+        if len(x) == s.tex_: s.raw[s.oex:fin] = x; return
+        s.raw[s.oex:] = x; s.tex_ = len(x); struct.pack_into('<I', s.raw, 44, s.tex_)
+
+    def piezas(s, k, f):
+        import conv_hud as ch
+        return ch.escena(s.A, k, float(f))
+
+    def capas_footage(s, k):
+        """(capa, [sprites]) de las capas de footage de la escena k"""
+        import conv_sprani as cs
+        out = []
+        for L in cs.capas(s.A, k):
+            if not s.A.a[L + 0x48] & 1: continue
+            out.append((L, sorted({t for _, t, _, _, _ in cs.footage(s.A, L)})))
+        return out
+
+    def esconde_capa(s, L):
+        s.raw[s.oa + L + 0x48] &= 0xfd; s.A.a = s.A.a[:L + 0x48] + bytes([s.A.a[L + 0x48] & 0xfd]) + s.A.a[L + 0x49:]
+
+    def rect(s, si): return rect_sprite(s.D, si)
+
+    def imagen(s, si):
+        ti, (x0, y0, x1, y1) = s.rect(si); return s.D.rgba(ti)[y0:y1, x0:x1].copy()
+
+    def pon(s, si, img): pon_sprite(s.D, si, img)
+
+    def escribe(s, ruta):
+        s.D.raw = bytes(s.raw)
+        if os.path.islink(ruta): os.unlink(ruta)
+        tmp = ruta + '.tmp'; n = s.D.escribe(tmp); os.replace(tmp, ruta); return n
+
+
+def rect_sprite(D, si):
+    ti = D.spr[si][0]; W, H = D.tex[ti][:2]; u0, v0, u1, v1 = D.spr[si][4:8]
+    return ti, (int(round(u0 * W)), int(round(v0 * H)), int(round(u1 * W)), int(round(v1 * H)))
+
+
+def pon_sprite(D, si, img):
+    """img (RGBA del tamano del rectangulo del sprite si de D, un menu_musica.Dat) en su sitio del atlas: en VQ con el
+    libro de siempre (tools/salon_coche.py vq_redibuja), si no, los texeles"""
+    import modelo as mo, salon_coche as sc
+    ti, r = rect_sprite(D, si); x0, y0, x1, y1 = r
+    assert img.shape[:2] == (y1 - y0, x1 - x0), (img.shape, r)
+    W, H, fmt, li, b = D.tex[ti]
+    if fmt & 0x300:
+        assert not fmt >> 16, 'VQ con libro pequeno: sin soporte'
+        nb = sc.vq_redibuja(D.tex[ti], r, img.astype(float))
+    else:
+        a = D.rgba(ti).copy(); a[y0:y1, x0:x1] = img
+        nb = bytes(mo.codifica16(a, fmt & 0xff))
+        assert len(nb) == len(b)
+    D.tex[ti] = (W, H, fmt, li, nb)
+
+
+# ---------------------------------------------------------------- MENU.DAT: el escudo de las cabeceras
+def escudos(D, dibuja, de_ref, log=print):
+    """el escudo de la cabecera de las demas pantallas del menu (CABECERA_*: el del sprite de_ref de ELEGIR COCHE, ya
+    cambiado por tools/retrocars.py, tiene su mismo tamano) por el escudo propio (dibuja(w, h): RGBA), en su sitio"""
+    w, h = D.spr[de_ref][1:3]; hechos = []
+    for si, sp in enumerate(D.spr):
+        if si == de_ref or (sp[1], sp[2]) != (w, h): continue
+        gs = {D.grp[p[0]][0] for p in D.pie if p[2] == si}
+        if not gs or not all(g.startswith('CABECERA_') for g in gs): continue
+        _, (x0, y0, x1, y1) = rect_sprite(D, si)
+        pon_sprite(D, si, dibuja(x1 - x0, y1 - y0)); hechos.append((si, sorted(gs)[0]))
+    log('MENU.DAT: escudo propio en las cabeceras %s' % ', '.join(g for _, g in hechos))
+    return hechos
+
+
+# ---------------------------------------------------------------- fotos y rotulos
+def foto(ruta, w, h, yaw=-140.0, elev=15.0, ss=4, margen=1):
+    """el coche de ruta (COCHEnn.DAT) dibujado con el visor por software, recortado a lo que ocupa y escalado a caber
+    en w x h (RGBA, fondo transparente)"""
+    import visor_coche_ord7 as v
+    from conv_stl_coche import lee_ord7
+    from PIL import Image
+    m = lee_ord7(ruta); im = v.textures(m); W, H = 96 * ss, 64 * ss
+    fondo = np.array([52, 59, 65], np.uint8)
+    a = np.asarray(v.view(m, im, yaw, elev, W, H, 22 * ss)); al = np.any(a != fondo, -1)
+    ys, xs = np.nonzero(al)
+    rgba = np.dstack([a, (al * 255).astype(np.uint8)])[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    img = Image.fromarray(rgba, 'RGBA')
+    k = min((w - 2 * margen) / img.width, (h - 2 * margen) / img.height)
+    img = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
+    return np.asarray(img, np.uint8)
+
+
+def rotulo(texto, w, h, gl, F, relleno=(255, 255, 255, 255), relleno2=None, borde=None, grosor=1, cursiva=0.0,
+           sombra=None, alinea='izq', alto_max=None, grueso=0.0, SS=4):
+    """texto con la fuente 14 (mayusculas) tan grande como quepa en w x h (alto_max: tope del alto de las letras):
+    relleno (con degradado hasta relleno2), borde de 'grosor' pixeles, sombra (dx, dy, color), cursiva (inclinacion)
+    y grueso (pixeles de engorde del trazo). Se compone a SS veces el tamano y se reduce al final"""
+    import menu_musica as mm
+    from PIL import Image, ImageFilter
+    s = texto.upper().encode('ascii')
+    pad = (grosor if borde else 0) + (max(abs(sombra[0]), abs(sombra[1])) if sombra else 0) + grueso
+    hh = h if alto_max is None else min(h, alto_max)
+    def dib(esc, ex):                                           # la mascara de las letras a SS veces (sin margen)
+        m = mm.texto_rgba(s, esc * SS, (255, 255, 255, 255), gl, F, contorno=0, escala_x=ex, SS=2).getchannel('A')
+        bb = m.point(lambda v: 255 if v > 96 else 0).getbbox(); m = m.crop(bb) if bb else m   # (el trazo, sin el halo)
+        if cursiva:
+            sh = int(m.height * cursiva) + 1; m2 = Image.new('L', (m.width + sh, m.height), 0); m2.paste(m, (sh, 0))
+            m = m2.transform(m2.size, Image.AFFINE, (1, cursiva, -m.height * cursiva, 0, 1, 0), Image.BICUBIC)
+            bb = m.getbbox(); m = m.crop(bb) if bb else m
+        return m
+    W0, H0 = (w - 2 * pad) * SS, (hh - 2 * pad) * SS
+    def ajusta(esc, ex):
+        for _ in range(8):
+            m = dib(esc, ex); k = min(W0 / m.width, H0 / m.height); esc *= k
+            if abs(k - 1) < 0.01: break
+        m = dib(esc, ex)
+        while m.width > W0 or m.height > H0: esc *= 0.97; m = dib(esc, ex)
+        return esc, m
+    esc, m = ajusta(H0 / SS / float(F.h) * 1.3, 1.0)
+    if m.height < 0.9 * H0:                                     # largo: mas estrecho para ganar alto
+        esc, m = ajusta(esc, max(0.62, m.height / (0.9 * H0)))
+    q = int(round(pad * SS)); lw, lh = m.width + 2 * q, m.height + 2 * q
+    mask = Image.new('L', (lw, lh), 0); mask.paste(m, (q, q))
+    if grueso: mask = mask.filter(ImageFilter.MaxFilter(int(2 * grueso * SS) | 1))
+    out = Image.new('RGBA', (lw, lh), (0, 0, 0, 0))
+    mb = mask.filter(ImageFilter.MaxFilter(int(2 * grosor * SS) | 1)) if borde else mask
+    if sombra:
+        sm = Image.new('L', (lw, lh), 0); sm.paste(mb, (sombra[0] * SS, sombra[1] * SS))
+        c = Image.new('RGBA', (lw, lh), sombra[2]); c.putalpha(sm); out.alpha_composite(c)
+    if borde:
+        c = Image.new('RGBA', (lw, lh), borde); c.putalpha(mb); out.alpha_composite(c)
+    if relleno2:
+        t = np.linspace(0, 1, lh)[:, None, None]
+        g = (np.array(relleno, float) * (1 - t) + np.array(relleno2, float) * t) * np.ones((1, lw, 1))
+        c = Image.fromarray(g.astype(np.uint8), 'RGBA')
+    else: c = Image.new('RGBA', (lw, lh), relleno)
+    c.putalpha(mask); out.alpha_composite(c)
+    out = out.resize((max(1, (lw + SS - 1) // SS), max(1, (lh + SS - 1) // SS)), Image.LANCZOS)
+    lienzo = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    x = 0 if alinea == 'izq' else (w - out.width) // 2
+    lienzo.alpha_composite(out, (max(0, x), max(0, (h - out.height) // 2)))
+    return np.asarray(lienzo, np.uint8)
+
+
+def encaja(img, w, h):
+    """img centrada en un lienzo transparente de w x h"""
+    out = np.zeros((h, w, 4), np.uint8); y, x = (h - img.shape[0]) // 2, (w - img.shape[1]) // 2
+    out[y:y + img.shape[0], x:x + img.shape[1]] = img; return out
+
+
+def compone(base, img, x, y):
+    """img (RGBA) sobre base (RGBA, numpy) en (x, y), con alfa"""
+    from PIL import Image
+    b = Image.fromarray(base, 'RGBA'); b.alpha_composite(Image.fromarray(img, 'RGBA'), (int(x), int(y)))
+    return np.asarray(b, np.uint8)
+
+
+# ---------------------------------------------------------------- SPFE.DAT: las tarjetas del frontal de OUTRUN2SP
+ESC_TIRA, ESC_ELEGIDO = 0x19, 0x1a          # 2E0019 (la tira entra) y 2E001A (el coche elegido), comun/fsp.c tok19 / tok1a
+GRUPO_COCHE = (0x17, 0x18, 0x19, 0x1a, 0x41, 0x42, 0x43, 0x44)   # tools/conv_sp.py GRUPOS_FE 'COCHE'
+NARANJA, NARANJA2, MARRON = (255, 214, 92, 255), (242, 112, 18, 255), (64, 28, 8, 255)
+
+
+def sp_sprites(B):
+    """por hueco 0..9: {'peq': tarjeta de la tira, 'gra': la grande del elegido, 'nom': nombre grande, 'logo': rotulo
+    de la derecha} (sprites), sacados de las escenas 2E0019 (cuadro final) y 2E001A (cuadro 30 k + 10)"""
+    import conv_fin as cf
+    f = cf.duracion(B.A, ESC_TIRA) - 10
+    peq = sorted([(p['M'][2, 0], p['tex'], p['L']) for p in B.piezas(ESC_TIRA, f) if (p['w'], p['h']) == (82, 70)])
+    assert len(peq) == 10, 'SPFE.DAT: la tira no tiene 10 tarjetas (%d)' % len(peq)
+    out = []
+    for k in range(10):
+        ps = B.piezas(ESC_ELEGIDO, 30 * k + 10); d = {'peq': peq[k][1], 'capa_peq': peq[k][2]}
+        for p in ps:
+            x, y = p['M'][2, 0], p['M'][2, 1]
+            if (p['w'], p['h']) == (122, 110): d['gra'] = p['tex']
+            elif p['h'] == 64 and abs(y - 76) < 2: d['nom'] = p['tex']
+            elif x >= 390 and 80 <= y <= 100 and p['h'] in (38, 40, 46): d['logo'] = p['tex']
+        assert all(c in d for c in ('gra', 'nom', 'logo')), 'SPFE.DAT: hueco %d sin sus piezas (%s)' % (k, sorted(d))
+        out.append(d)
+    for c in ('peq', 'gra', 'nom', 'logo'):
+        v = [d[c] for d in out]; assert len(set(v)) == 10, 'SPFE.DAT: piezas %s repetidas entre huecos' % c
+    return out
+
+
+def _fondo_tarjeta(imgs):
+    """la tarjeta vacia (sin nombre ni coche) a partir de las de los Ferrari: por pixel, la mediana de las que alli
+    tienen el azul de la tarjeta (o su borde claro u oscuro); lo que ningun coche deja ver, interpolado por filas"""
+    a = np.stack(imgs).astype(float); r, g, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    fondo = (al > 200) & (((b > r + 30) & (b > g)) | ((r > 215) & (g > 225) & (b > 235)))
+    n = fondo.sum(0); out = np.zeros(a.shape[1:], float)
+    for c in range(4):
+        v = np.where(fondo, a[..., c], np.nan); out[..., c] = np.nan_to_num(np.nanmedian(np.where(n[None] > 0, v, 0), 0))
+    vacio = (al < 40).mean(0) > 0.5
+    agujero = (n == 0) & ~vacio
+    for y in range(out.shape[0]):
+        xs = np.nonzero(~agujero[y] & ~vacio[y])[0]
+        if len(xs) < 2: continue
+        for c in range(4):
+            out[y, agujero[y], c] = np.interp(np.nonzero(agujero[y])[0], xs, out[y, xs, c])
+    out[vacio] = 0
+    from PIL import Image, ImageFilter                          # (sin los puntos sueltos que dejan los rotulos de antes)
+    o = np.clip(out, 0, 255).astype(np.uint8)
+    rgb = np.asarray(Image.fromarray(o[..., :3]).filter(ImageFilter.MedianFilter(3)))
+    o[..., :3] = np.where(agujero[..., None] | (n[..., None] < 3), rgb, o[..., :3])
+    return o
+
+
+def _tarjeta(fondo, nombre, ruta_coche, gl, F, alto_nombre, visible=1.0):
+    """la tarjeta: el fondo, el nombre arriba (naranja con borde marron, cursiva) y la foto del coche abajo; visible:
+    la parte de la izquierda que se ve (en la tira la tapa la tarjeta siguiente): el nombre va ahi"""
+    h, w = fondo.shape[:2]; al = fondo[..., 3] > 128
+    def centro(y0, y1):
+        xs = np.nonzero(al[y0:y1].any(0))[0]; return (xs.min() + xs.max()) / 2.0 if len(xs) else w / 2.0
+    y_nom = int(h * 0.09); hn = alto_nombre
+    xs = np.nonzero(al[y_nom:y_nom + hn].all(0))[0]
+    x0 = int(xs.min()) + 2 if len(xs) else 2; x1 = int(xs.max()) - 2 if len(xs) else w - 2
+    x1 = min(x1, int(w * visible)); ancho = x1 - x0
+    t = rotulo(nombre, ancho, hn, gl, F, relleno=NARANJA, relleno2=NARANJA2, borde=MARRON, grosor=0.75, cursiva=0.18,
+               alinea='centro', grueso=0.25)
+    img = compone(fondo, t, x0, y_nom)
+    y0 = int(h * 0.42); fh = int(h * 0.52); fw = int(w * 0.86)
+    ph = foto(ruta_coche, fw, fh)
+    img = compone(img, ph, centro(y0, y0 + fh) - ph.shape[1] / 2.0 - w * 0.04, y0 + (fh - ph.shape[0]) / 2.0 + h * 0.02)
+    img = img.copy(); img[..., 3] = np.where(fondo[..., 3] > 0, np.maximum(img[..., 3], fondo[..., 3]), img[..., 3])
+    return img
+
+
+def compacta_tarjetas(B, S, n, log=print):
+    """el atlas de las tarjetas (el de la tarjeta pequena del hueco 0: 256x512 a 16 bits) con solo las de los huecos
+    0..n-1, en uno de la mitad de alto si caben (los sprites de los huecos sin coche apuntan a un texel transparente:
+    no se dibujan). Devuelve los bytes de VRAM que se ahorran"""
+    import modelo as mo, retrocars as rc
+    D = B.D; ti = D.spr[S[0]['peq']][0]; W, H, fmt, li, b = D.tex[ti]
+    if fmt & 0x300 or H <= 64: return 0
+    del_atlas = [si for si, sp in enumerate(D.spr) if sp[0] == ti]
+    fuera = set(S[k][c] for k in range(n, 10) for c in ('peq', 'gra', 'nom', 'logo'))
+    quedan = [si for si in del_atlas if si not in fuera]
+    trozos = {si: B.imagen(si) for si in quedan}
+    try: pos = rc.empaqueta({si: (a.shape[1], a.shape[0]) for si, a in trozos.items()}, W, H // 2)
+    except SystemExit: log('SPFE.DAT: las tarjetas no caben en %dx%d: el atlas se queda' % (W, H // 2)); return 0
+    H2 = H // 2; at = np.zeros((H2, W, 4), np.uint8)
+    for si, (x, y) in pos.items(): a = trozos[si]; at[y:y + a.shape[0], x:x + a.shape[1]] = a
+    vy, vx = [int(v[-1]) for v in np.nonzero(at[..., 3] == 0)]
+    D.tex[ti] = (W, H2, fmt, li, bytes(mo.codifica16(at, fmt & 0xff)))
+    for si in del_atlas:
+        sp = D.spr[si]
+        if si in pos:
+            x, y = pos[si]; w, h = trozos[si].shape[1], trozos[si].shape[0]
+            D.spr[si] = (ti, sp[1], sp[2], sp[3], x / W, y / H2, (x + w) / W, (y + h) / H2)
+        else: D.spr[si] = (ti, sp[1], sp[2], sp[3], vx / W, vy / H2, (vx + 1) / W, (vy + 1) / H2)
+    ah = len(b) - len(D.tex[ti][4])
+    log('SPFE.DAT: atlas de las tarjetas %d de %dx%d a %dx%d (%d sprites; -%d KB de VRAM en el frontal)' % (ti, W, H, W, H2, len(quedan), ah >> 10))
+    return ah
+
+
+def spfe(B, coches, datos, gl, F, log=print):
+    """las tarjetas del frontal de OUTRUN2SP (B: Banco de SPFE.DAT): tarjetas, nombres y rotulos de los coches con
+    hueco; las tarjetas de la tira de los huecos sin coche, sin dibujar"""
+    S = sp_sprites(B); huecos = {c.sp: c for c in coches if c.sp is not None}
+    n = len(huecos)
+    assert sorted(huecos) == list(range(n)), 'los huecos de OUTRUN2SP tienen que ser 0..%d seguidos' % (n - 1)
+    ferrari = [k for k in range(10) if k not in huecos and k != 0]
+    fondos = {c: _fondo_tarjeta([B.imagen(S[k][c]) for k in ferrari]) for c in ('peq', 'gra')}
+    hechas = []
+    for k, c in sorted(huecos.items()):
+        if not c.tarjeta: continue
+        ruta = os.path.join(datos, 'COCHE%02d.DAT' % c.ficha)
+        for clase, an, vis in (('peq', 15, 0.68), ('gra', 20, 1.0)):
+            B.pon(S[k][clase], _tarjeta(fondos[clase], c.lista, ruta, gl, F, an, vis))
+        _, (x0, y0, x1, y1) = B.rect(S[k]['nom'])
+        B.pon(S[k]['nom'], rotulo(c.nombre, x1 - x0, y1 - y0, gl, F, relleno=NARANJA, relleno2=NARANJA2, borde=MARRON,
+                                  grosor=2, cursiva=0.2, grueso=0.75))
+        _, (x0, y0, x1, y1) = B.rect(S[k]['logo'])
+        B.pon(S[k]['logo'], rotulo(c.nombre, x1 - x0, y1 - y0, gl, F, relleno=(255, 255, 255, 255), borde=(16, 16, 16, 255),
+                                   grosor=1.5, cursiva=0.12, alto_max=28, grueso=0.5))
+        hechas.append(k)
+    ahorro = compacta_tarjetas(B, S, n, log)
+    ocultas = set(S[k]['peq'] for k in range(n, 10)); nc = 0
+    for esc in GRUPO_COCHE:
+        for L, ss in B.capas_footage(esc):
+            if ss and set(ss) <= ocultas and B.A.a[L + 0x48] & 2: B.esconde_capa(L); nc += 1
+    log('SPFE.DAT: tarjetas, nombres y rotulos de los huecos %s; %d capas de las tarjetas de los huecos %d..9 sin dibujar'
+        % (hechas, nc, n))
+    return hechas, nc
+
+
+# ---------------------------------------------------------------- rotulos por modelo (TABLERO / RANKSP)
+GENERICO = 'FERRARI'                        # records de un Ferrari de antes (modelos que no son de la tabla)
+
+
+def reparte(anchos, textos):
+    """anchos: {cuadro: ancho del rectangulo}; textos: [texto] por orden de importancia -> {texto: cuadro}, cada
+    texto al cuadro libre mas ancho (los nombres largos primero)"""
+    libres = sorted(anchos, key=lambda c: (-anchos[c], c)); out = {}
+    for t in sorted(textos, key=lambda t: -len(t)): out[t] = libres.pop(0)
+    return out
+
+
+def tablero(B, coches, gl, F, log=print):
+    """TABLERO.DAT: rotulo (escena 0x44003A) de cada modelo en la lista de records (d30 de LST1)"""
+    x = bytearray(B.extra()); o = x.find(b'LST1'); assert o >= 0 and x.count(b'LST1') == 1, 'TABLERO.DAT sin LST1'
+    lista = [struct.unpack_from('<3I', x, o + 4 + 12 * i) for i in range(150)]
+    p = o + 4 + 12 * 150 + 48; d30 = list(struct.unpack_from('<30I', x, p))
+    cuadros = sorted(set(d30)); sp = {}
+    for c in cuadros:
+        tok, pri, ult = lista[0x43 + c]; assert tok >> 16 == B.bk and pri == ult == c
+        ps = B.piezas(tok & 0xffff, c); assert len(ps) == 1, 'TABLERO.DAT: el rotulo %d no es una pieza' % c
+        sp[c] = ps[0]['tex']
+    assert len(set(sp.values())) == len(sp)
+    anchos = {c: B.rect(s)[1][2] - B.rect(s)[1][0] for c, s in sp.items()}
+    nombres = {c.modelo: c.nombre for c in coches}
+    rep = reparte(anchos, list(nombres.values()) + [GENERICO])
+    for t, c in rep.items():
+        _, (x0, y0, x1, y1) = B.rect(sp[c]); h = y1 - y0
+        B.pon(sp[c], rotulo(t, x1 - x0, h, gl, F, relleno=(255, 255, 255, 255), grueso=0.4))
+    nd = [rep[nombres[m]] if m in nombres else rep[GENERICO] for m in range(30)]
+    struct.pack_into('<30I', x, p, *nd); B.pon_extra(bytes(x))
+    log('TABLERO.DAT: rotulos %s; los demas modelos, %s' % (', '.join('%s=cuadro %d' % (t, c) for t, c in sorted(rep.items())), GENERICO))
+    return rep
+
+
+NOM1_FCOCHE = 4 + 0x2bc0 + 80 + 256 + 60 * 4 + 12 * 4 + 24 * 9 * 4 + 5 * 4   # demo/nombre.c lee_nom1
+
+
+def ranksp(B, coches, gl, F, log=print):
+    """RANKSP.DAT: rotulo (3D0024) de cada modelo, en el bloque ICO1 (16 bytes) detras de NOM1"""
+    x = bytearray(B.extra()); assert x[:4] == b'NOM1', 'RANKSP.DAT sin NOM1'
+    if x[-20:-16] == b'ICO1': x = x[:-20]                      # (otra pasada: se rehace)
+    fc = list(struct.unpack_from('<10I', x, NOM1_FCOCHE)); assert sorted(fc) == list(range(10)), fc
+    sp = {}
+    for c in range(10):
+        ps = B.piezas(0x24, c); assert len(ps) == 1, 'RANKSP.DAT: el rotulo %d no es una pieza' % c
+        sp[c] = ps[0]['tex']
+    anchos = {c: B.rect(s)[1][2] - B.rect(s)[1][0] for c, s in sp.items()}
+    nombres = {c.modelo: c.nombre for c in coches}
+    rep = reparte(anchos, list(nombres.values()) + [GENERICO])
+    for t, c in rep.items():
+        _, (x0, y0, x1, y1) = B.rect(sp[c])
+        B.pon(sp[c], rotulo(t, x1 - x0, y1 - y0, gl, F, relleno=(255, 255, 255, 255), cursiva=0.2, grueso=0.4,
+                            sombra=(1, 1, (24, 24, 40, 255))))
+    ico = bytes(rep[nombres[m]] if m in nombres else rep[GENERICO] for m in range(16))
+    x += b'ICO1' + ico; B.pon_extra(bytes(x))
+    log('RANKSP.DAT: rotulos %s; los demas modelos, %s (ICO1)' % (', '.join('%s=cuadro %d' % (t, c) for t, c in sorted(rep.items())), GENERICO))
+    return rep
+
+
+# ---------------------------------------------------------------- RUTASP.DAT: el coche del mapa de la ruta
+VISTAS = (0.0, 45.0, 90.0, 135.0, 180.0)    # guinada de las 5 vistas de cada escena del coche (de espaldas a de frente)
+
+
+def rutasp(B, coches, datos, log=print):
+    x = bytearray(B.extra()); assert x[:4] == b'RSP1', 'RUTASP.DAT sin RSP1'
+    tok = [list(struct.unpack_from('<30I', x, 124 + 120 * f)) for f in range(3)]
+    o = x.find(b'TA50'); assert o > 0; ta = list(struct.unpack_from('<30I', x, o + 4))
+    defe, defe_ta = tok[0][10], ta[10]
+    assert all(t[m] == tok[0][m] for t in tok for m in range(30)), 'RUTASP.DAT: filas distintas'
+    esc = {m: tok[0][m] & 0xffff for m in range(10)}
+    spr = {}
+    for m, k in esc.items():
+        v = []
+        for L, ss in B.capas_footage(k): v += ss
+        spr[m] = v
+    # el mapa de 15 recorridos de cada modelo lleva las vistas de su escena
+    for m in range(10):
+        if ta[m] == defe_ta and esc[m] != defe & 0xffff: continue
+        u = set(s for L, ss in B.capas_footage(ta[m] & 0xffff) for s in ss)
+        assert u & set(spr[m]), 'RUTASP.DAT: TA50 del modelo %d sin las vistas de su coche' % m
+    usados = {}
+    for s in [s for m in spr for s in spr[m]]: usados[s] = usados.get(s, 0) + 1
+    nuestros = {c.modelo: c for c in coches}
+    libres = [m for m in range(10) if m not in nuestros and esc[m] != defe & 0xffff]
+    asig = {}
+    for c in coches:
+        m = c.modelo if c.modelo < 10 and esc[c.modelo] != defe & 0xffff else libres.pop(0)
+        asig[c.modelo] = m
+    for c in coches:
+        m = asig[c.modelo]; k = esc[m]; ruta = os.path.join(datos, 'COCHE%02d.DAT' % c.ficha)
+        capas = [(L, ss) for L, ss in B.capas_footage(k) if ss]
+        assert len(capas) == 5, 'RUTASP.DAT: la escena %#x no tiene 5 vistas' % k
+        for i, (L, ss) in enumerate(_por_cuadro(B, k, capas)):
+            for s in ss:
+                assert usados[s] == 1, 'RUTASP.DAT: la vista %d la usan dos coches' % s
+                _, (x0, y0, x1, y1) = B.rect(s)
+                B.pon(s, encaja(foto(ruta, x1 - x0, y1 - y0, yaw=VISTAS[i], elev=40.0, ss=6, margen=0), x1 - x0, y1 - y0))
+    # los modelos de la tabla, con la escena (y el mapa de 15) que se ha redibujado; los Ferrari cuya escena se ha
+    # tomado, con el coche de siempre (records de antes); los demas, como estaban
+    tomados = set(v for q, v in asig.items() if v != q)
+    nt = [tok[0][asig[m]] if m in asig else defe if m in tomados else tok[0][m] for m in range(30)]
+    nta = [ta[asig[m]] if m in asig else defe_ta if m in tomados else ta[m] for m in range(30)]
+    for f in range(3): struct.pack_into('<30I', x, 124 + 120 * f, *nt)
+    struct.pack_into('<30I', x, o + 4, *nta); B.pon_extra(bytes(x))
+    log('RUTASP.DAT: el coche del mapa %s; TA50 %s' % (', '.join('modelo %d=escena %#x' % (q, esc[asig[q]] | B.bk << 16)
+                                                                  for q in sorted(asig)), ', '.join('%#x' % t for t in nta[:14])))
+    return asig
+
+
+def _por_cuadro(B, k, capas):
+    """las capas de una escena de vistas ordenadas por el primer cuadro en que se ven"""
+    import struct as st
+    def pri(L): return st.unpack_from('<h', B.A.a, L)[0]
+    return sorted(capas, key=lambda q: pri(q[0]))
+
+
+# ---------------------------------------------------------------- SALON.DAT: lo que quedaba de los Ferrari
+# (como tools/salon_coche.py TABLA: los sprites por su sitio; si el SALON.DAT no los tiene ahi, no se toca nada)
+# 'FERRARIS' (fila 0 de la pagina principal y titulo de la pagina de coches) -> 'COCHES'; 'F50' (la lista de coches
+# y la de colores de la variante OR del taxi, que va en el sitio del F50) y su logotipo -> el taxi
+SALON_RESTOS = [(0, (0, 280, 72, 295), 'lista', 'COCHES'), (7, (0, 43, 27, 58), 'lista', 7),
+                (6, (142, 152, 262, 184), 'logo', 7)]
+SALON_IMAGENES = [(5, 'coches'), (1, 'colores')]       # las imagenes de la pagina principal (290x256, textura propia)
+
+
+def _fondo_salon(a):
+    """el fondo claro de una imagen del salon sin los coches: lo saturado u oscuro se rellena con el fondo cercano
+    (convolucion normalizada a varias escalas)"""
+    from PIL import Image, ImageFilter
+    f = a[..., :3].astype(float); sat = f.max(-1) - f.min(-1); lum = f.mean(-1)
+    bueno = (sat < 28) & (lum > 170)
+    m = Image.fromarray((~bueno * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7)); bueno = np.asarray(m) == 0
+    out = f.copy(); falta = ~bueno
+    for r in (40, 90, 180):
+        w = Image.fromarray((bueno * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))
+        ww = np.asarray(w, float) / 255.0; acc = np.zeros_like(f)
+        for c in range(3):
+            acc[..., c] = np.asarray(Image.fromarray((f[..., c] * bueno).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), float) / 255.0 * 255.0
+        ok = falta & (ww > 0.05)
+        out[ok] = acc[ok] / ww[ok][:, None]; falta = falta & ~ok
+    r = np.dstack([np.clip(out, 0, 255), a[..., 3:4].astype(float)]).astype(np.uint8)
+    return r
+
+
+def salon(B, coches, datos, Dm, log=print):
+    """SALON.DAT (B: Banco): los rotulos de SALON_RESTOS y las imagenes de la pagina principal (COCHES: dos coches de
+    la tabla, dibujados desde sus modelos; COLORES: solo las muestras de color del original, sin el coche)"""
+    import menu_musica as mm, menu_coche as mc, vq
+    D = B.D; F = Dm.fuente(); gl = mm.glifos(Dm, F); por_ficha = {c.ficha: c for c in coches}
+    plan = []
+    for ti, r, clase, que in SALON_RESTOS:
+        W, H = D.tex[ti][:2]
+        si = [j for j, s in enumerate(D.spr) if s[0] == ti and tuple(int(round(v)) for v in (s[4] * W, s[5] * H, s[6] * W, s[7] * H)) == r]
+        if len(si) != 1: log('SALON.DAT: sin el sprite %s del atlas %d: los rotulos se quedan' % (r, ti)); plan = []; break
+        plan.append((si[0], ti, r, clase, que))
+    for si, ti, r, clase, que in plan:
+        texto = que if isinstance(que, str) else (por_ficha[que].lista if clase == 'lista' else por_ficha[que].nombre)
+        w, h = r[2] - r[0], r[3] - r[1]
+        im = mc._logo(texto, w, h) if clase == 'logo' else mc._lista(texto, w, h, mc._color(B.imagen(si)), gl, F, mm)
+        pon_sprite(D, si, im)
+    if plan: log('SALON.DAT: rotulos %s' % ', '.join('%s (sprite %d)' % (q if isinstance(q, str) else por_ficha[q].lista, s) for s, _, _, _, q in plan))
+    # las imagenes
+    tabla = [c for c in coches if c.tarjeta]
+    for ti, cual in SALON_IMAGENES:
+        sis = [j for j, s in enumerate(D.spr) if s[0] == ti]
+        W, H, fmt, li, b = D.tex[ti]
+        if len(sis) != 1 or not fmt & 0x300 or fmt >> 16: log('SALON.DAT: la imagen %s no es la esperada: se queda' % cual); continue
+        si = sis[0]; a = B.imagen(si); h, w = a.shape[:2]
+        base = _fondo_salon(a)
+        if cual == 'coches':
+            atras, delante = tabla[1], tabla[0]
+            f1 = foto(os.path.join(datos, 'COCHE%02d.DAT' % atras.ficha), int(w * 0.72), int(h * 0.42), yaw=-150, elev=14)
+            base = compone(base, f1, 6, int(h * 0.14))
+            f2 = foto(os.path.join(datos, 'COCHE%02d.DAT' % delante.ficha), int(w * 0.92), int(h * 0.52), yaw=-140, elev=12)
+            base = compone(base, f2, w - f2.shape[1] - 4, int(h * 0.36))
+        else:                                                   # COLORES: solo las muestras de color del original,
+            y_m = int(h * 0.66); c = None                       # abajo (el coche de antes, fuera)
+            base[y_m:] = a[y_m:]
+        full = D.rgba(ti).copy(); full[:h, :w] = base
+        datos_vq, err = vq.codifica(full, fmt & 0xff)
+        assert len(datos_vq) == len(b), (len(datos_vq), len(b))
+        D.tex[ti] = (W, H, fmt, li, bytes(datos_vq))
+        log('SALON.DAT: imagen %s de la pagina principal con %s (VQ nuevo, error %.1f)' % (
+            cual, ', '.join(x.lista for x in ([tabla[1], tabla[0]] if cual == 'coches' else [])) or 'solo las muestras', err))

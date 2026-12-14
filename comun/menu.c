@@ -2375,7 +2375,8 @@ static int sa_compra(int b, uint32_t precio)
     return 1;
 }
 /* 0x25d170 (4D4200): la fila de la tabla que se ve en la posicion i de la lista */
-static int sa_crow(int i) { return sa_base == 0x1c && i >= 0 && i < sa_cn ? sa_cvis[i] : i; }
+/* (Rev 2.15.41) tambien en la de COCHES (sa_base -1): solo los registros de los coches de RetroCars (sa_vis) */
+static int sa_crow(int i) { return (sa_base == 0x1c || sa_base < 0) && i >= 0 && i < sa_cn ? sa_cvis[i] : i; }
 /* el articulo OUTRUNNERS solo si SALON.DAT trae su arte (tools/conv_salon.py deja la fila vacia: el arte y
    OUTRUNNERS.BIN no salen del disco de PS2); sin el, las 14 filas del original en su orden */
 static int sa_articulo(void) { return SA && SA->fila[SA_FITEM].tok != 0; }
@@ -2390,7 +2391,7 @@ static int sa_objeto(void)
 {
     if (sa_base == 0xcf) return 0;
     if (sa_base >= 0) return sa_base + sa_fila_de(sa_lsel);
-    return sa_lsel >= 0 && sa_lsel < 30 ? sa_reg[sa_lsel].bit : 0;
+    return sa_lsel >= 0 && sa_lsel < 30 ? sa_reg[sa_crow(sa_lsel)].bit : 0;
 }
 /* la tira de vista previa de los dos articulos: escena 0xc6, cuadros 4 y 5 (0/1 son los rotulos de la lista y
    2/3 los rotulos grandes de la vista previa) */
@@ -2538,28 +2539,33 @@ static void sa_pagina(int p)                                /* init (0x25bce8, 0
     sa_base = g->base;
     if (p == 1 || p == 4) {                                 /* 482E70(1): la camara del salon; registros y coche */
         sa_registros(p == 4);
-        if (p == 4) {                                       /* sin las filas del taxi (modelo 0) */
-            sa_cn = 0;
+        sa_cn = 0;
+        if (p == 4) {                                       /* sin las filas del taxi (modelo 0) ni las de los
+                                                               Ferrari (Rev 2.15.41: tools/retrocars.py les pone el 0) */
             for (i = 0; i < 110; i++) {
                 int reg = SA->k_fila[i].reg;
                 if (reg >= 0 && reg < 30 && SA->k_modelo[reg] != 0) sa_cvis[sa_cn++] = i;
             }
             if (sa_cn > 0) sa_coche(SA->k_fila[sa_cvis[0]].reg, SA->k_fila[sa_cvis[0]].color);
-        } else sa_coche(0, sa_reg[0].color);
+        } else {                                            /* (Rev 2.15.41) COCHES: solo los registros con coche de
+                                                               RetroCars (tools/retrocars.py: 30 + sitio a los Ferrari) */
+            for (i = 0; i < 0x1c; i++) if ((uint32_t)SA->c_ficha[i] < 30) sa_cvis[sa_cn++] = i;
+            if (sa_cn > 0) sa_coche(sa_cvis[0], sa_reg[sa_cvis[0]].color);
+        }
         if (p == 4) sa_refresca = 1;
     }
     if (p == 3) { sa_mus = 0; pon_pista(PISTA_AVANCE + (int)SA->pista[0]); }   /* 0x25c9f0: 401000(0, pista + 0x21, 1) */
     if (p == 0) { sr_suelta(&sa_icono); sa_icono_muestra(); }
     if (p != 5) sa_arte_suelta();
     sa_lista(g->f0, g->f1, p ? 7 : 0x60, p != 0);
-    if (p == 4) sa_ln = sa_cn;
+    if (p == 1 || p == 4) sa_ln = sa_cn;
     if (p == 5) sa_ln = sa_articulo() ? SA_NEXTRA : SA_NEXTRA - SA_NITEM;
     if (p == 5)                                             /* EXTRAS: los dos articulos tienen que estar en la lista */
         DIAGLOG(DBG_INFO, "SALON EXTRAS: fila %02x tok %08x precio %u; fila %02x tok %08x precio %u\n",
                SA_FITEM, (unsigned)SA->fila[SA_FITEM].tok, (unsigned)sa_precio(0xcf),
                SA_FITEM + 1, (unsigned)SA->fila[SA_FITEM + 1].tok, (unsigned)sa_precio(0xd0));
     sa_tira_inicia(g->tira, g->ult, g->paso, g->b0);
-    if (p == 4 && sa_cn > 0) sa_tult = sa_cn - 1;
+    if ((p == 1 || p == 4) && sa_cn > 0) sa_tult = sa_cn - 1;
     if (p == 5) sa_tult = (sa_articulo() ? SA_NEXTRA : SA_NEXTRA - SA_NITEM) - 1;
     if (p == 5) sa_prev_actualiza();
     if (g->tit >= 0) sa_tit_entra(g->tit);
@@ -2619,15 +2625,15 @@ static void sa_pag_control(int p, int a)                    /* 0x25c2d0 / 0x25c5
             pon_pista(PISTA_AVANCE + (int)SA->pista[sa_mus]);   /* 0x25ca40 */
         }
         sa_lista_mueve(ad); if (ad) sa_tira_sig(); else sa_tira_ant();
-        if (p == 1) sa_coche(sa_lsel, sa_reg[sa_lsel].color);
+        if (p == 1) { int reg = sa_crow(sa_lsel); sa_coche(reg, sa_reg[reg].color); }
         if (p == 4) {   /* 0x25ce50: 0x41ba30[+0x410] (Rev 2.9.3: sin el 0x49 de los rotulos, que daba el coche de otra fila) */
             int row = sa_crow(sa_lsel); sa_coche(SA->k_fila[row].reg, SA->k_fila[row].color); }
         if (p == 5) sa_prev_actualiza();
         sa_refresca = 1;
     }
     if (p == 1) {                                           /* el registro elegido se desbloqueo (la compra) */
-        sa_reg_t *r = sa_reg + sa_lsel;
-        if (c_desbloqueado(r->ficha) != r->desbl) { r->desbl = 1; sa_coche(sa_lsel, r->color); }
+        int reg = sa_crow(sa_lsel); sa_reg_t *r = sa_reg + reg;
+        if (c_desbloqueado(r->ficha) != r->desbl) { r->desbl = 1; sa_coche(reg, r->color); }
     }
 }
 /* control y logica de un paso (0x25b5d0); n: botones nuevos (0 si no se atiende la entrada). 1: salir del salon */
@@ -2686,7 +2692,7 @@ static int sa_control(unsigned n, int atiende)
             dbglog(DBG_INFO, "SALON: guardado en la VMU %s (%d)\n", r ? "mal" : "bien", r);
         }
         if (sa_vuelta >= 4 && sa_vuelta <= 0x13 && (sa_vuelta - 4) % 3 == 0) sa_est = sa_vuelta;
-        if (sa_est == 4) sa_coche(sa_lsel, sa_reg[sa_lsel].color);
+        if (sa_est == 4) { int reg = sa_crow(sa_lsel); sa_coche(reg, sa_reg[reg].color); }
         if (sa_est == 13) { int row = sa_crow(sa_lsel); sa_coche(SA->k_fila[row].reg, SA->k_fila[row].color); }
         break;
     }

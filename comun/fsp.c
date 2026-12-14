@@ -893,7 +893,10 @@ static void fn6_init_4c18c0(void)
     P32(0x84a214, 0xc);
     WP8(0xa, a & 0xfc);
     WP16(0x10, 0x4b0); WP16(0x12, 0x3c);
-    if (first == 1) lista_4bee90(T->tok19[0], 0xa, T->lx, T->ly, 0.0f, 7);
+    /* (Rev 2.15.41, tools/retrocars.py) la lista llega hasta el ultimo hueco seguido con coche de RetroCars (los
+       huecos sin coche, modelo 0xFF, van al final y SPFE.DAT no dibuja su tarjeta); sin ninguno, los 10 */
+    if (first == 1) { int8_t n = 0; while (n < 10 && T->coche[n][0] < 30) n++;
+                      lista_4bee90(T->tok19[0], n ? n : 0xa, T->lx, T->ly, 0.0f, 7); }
     WP8(0x1b, 1);
     musica_401000(0x1e);
     sonido(4);
