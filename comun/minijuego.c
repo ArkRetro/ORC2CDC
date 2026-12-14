@@ -356,10 +356,10 @@ float mj_paso(int pet, int sub, int fase, int rnd, const camp_coche_t *c, void (
         if (sub == 6) prepara6(pet, rnd);
 #ifdef PRUEBA_MJ                                        /* (prueba: lo preparado) */
         for (k = 0; k < Q->nb && sub >= 3; k++)
-            dbglog(DBG_INFO, "MJ: puerta %d en la seccion %d: %d carriles, el bueno %d: %d %d %d%s\n", k, Q->b[k].sec, Q->b[k].n, Q->b[k].buena,
+            DIAGLOG(DBG_INFO, "MJ: puerta %d en la seccion %d: %d carriles, el bueno %d: %d %d %d%s\n", k, Q->b[k].sec, Q->b[k].n, Q->b[k].buena,
                    Q->b[k].sim[0], Q->b[k].sim[1], Q->b[k].sim[2], sub == 4 ? " (los regalos de los avisos)" : "");
         for (k = 0; k < Q->na && (sub == 3 || sub == 4); k++)
-            dbglog(DBG_INFO, "MJ: aviso %d en la seccion %d: %d %d %d\n", k, Q->a[k].sec, Q->a[k].sim[0], Q->a[k].sim[1], Q->a[k].sim[2]);
+            DIAGLOG(DBG_INFO, "MJ: aviso %d en la seccion %d: %d %d %d\n", k, Q->a[k].sec, Q->a[k].sim[0], Q->a[k].sim[1], Q->a[k].sim[2]);
 #endif
         return 0.0f;
     }

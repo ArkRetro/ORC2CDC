@@ -1651,6 +1651,41 @@ Medido con gdi._mide (datos + 1ST_READ.BIN):
   El programa de Windows (outrun_taxi.py, espacio_gd) hace 1 y 3 sobre los ficheros del disco del usuario antes del
   GD-ROM; el de la clasica (outrun2dc.py) y regenera.py --gdi solo tienen la comprobacion de gdi.py.
 
+## Credito del port: PORT BY ARKRETRO (2026-12-14)
+
+Pedido del usuario: "lo del rotulo de Port by Arkretro es por seguridad, tanto en clasica como en RetroCars, mas que
+nada porque otros usuarios estan usando mi Port y modificandolo". La pantalla de inicio lleva el rotulo PORT BY ARKRETRO
+(abajo y centrado, fuente del menu, azul 0x23457E) y el programa comprueba que sigue ahi. Si alguien modifica el
+1ST_READ.BIN para quitar o cambiar el credito, el juego no sigue.
+
+Que se comprueba (comun/menu.c, funciones `cred_*` y `credito_comprueba`):
+- **El texto**: no esta en claro en el binario (cada letra guardada con su propia mascara); se descifra al usarlo y su
+  huella FNV-1a de 32 bits tiene que ser la del rotulo. Cambiar una letra cualquiera lo detecta.
+- **El codigo que lo dibuja**: el dibujo (texto, sitio, tamano, color y fuente) y las comprobaciones van en una seccion
+  propia, `.text.credito`. Al enlazar, `tools/sella_credito.py` (lo llama `demo/Makefile` justo despues de `kos-cc`)
+  calcula la huella FNV-1a de ese tramo y escribe direccion, largo y huella en `cred_sello`. El programa repite la cuenta
+  sobre su propio codigo en la RAM. Un binario sin sellar, o con un solo byte cambiado en ese tramo, no pasa.
+- **Que se dibuja de verdad**: el titulo marca que el rotulo se ha pintado; sin esa marca, START no sale del titulo (y
+  pasado un segundo en el titulo, salta el aviso).
+
+Cuando: al arrancar (justo despues de poner el modo de video, antes de leer los datos), en cada cuadro del titulo (el
+texto, al dibujarlo), al pulsar START en el titulo y al empezar cada carrera. Son unos cientos de bytes de cuentas en
+momentos de carga: nada en el bucle de la carrera.
+
+Si falla: linea `CREDITO: copia modificada...` en la consola serie, la PowerVR se para, el sonido se apaga y queda una
+pantalla fija con "Copia modificada: falta el credito PORT BY ARKRETRO / El juego se detiene." (letra de la BIOS ya
+copiada, `vmuesc_aviso`). El juego se queda ahi. No escribe en la VMU ni toca nada fuera del propio programa.
+
+Como se construye: no hace falta ningun paso aparte. `make -C demo` (tambien `windows/construye.sh`, que compila el
+demo con el mismo Makefile) sella el ELF; `python3 -I tools/sella_credito.py --comprueba demo/demo.elf` dice si el
+sello cuadra. Prueba de anfitrion: `tools/pruebas/test_credito.py` (huella del rotulo y herramienta sobre un ELF
+sintetico y sobre `demo/demo.elf` si esta compilado). Prueba en Flycast: un binario con `-DPRUEBA_ARKR_ROTO` (el rotulo
+alterado) tiene que dar la pantalla del aviso al arrancar.
+
+Limites: frena las copias modificadas a mano sobre el binario publicado (cambiar el texto, la llamada que lo dibuja o
+un byte del codigo sellado). Quien tenga el codigo fuente puede quitar la comprobacion y compilar: esto protege el
+binario, no las fuentes.
+
 ## 4. Pruebas
 
 - Entorno y datos desde cero (contenedor nuevo): `tools/instala_entorno.sh` (KallistiOS d81aa3f con kos-chain stable,

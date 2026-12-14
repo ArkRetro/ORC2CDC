@@ -54,7 +54,7 @@ void haobj_marcas(int n, const int *reg, const float (*p)[3], const float *fx, c
         n_marca++;
     }
 #ifdef DIAG_HA
-    dbglog(DBG_INFO, "HAOBJ: %d marcas (registros 0x%x / 0x%x) en (%.0f, %.0f, %.0f) y (%.0f, %.0f, %.0f)\n", n_marca, n > 0 ? reg[0] : 0,
+    DIAGLOG(DBG_INFO, "HAOBJ: %d marcas (registros 0x%x / 0x%x) en (%.0f, %.0f, %.0f) y (%.0f, %.0f, %.0f)\n", n_marca, n > 0 ? reg[0] : 0,
            n > 1 ? reg[1] : 0, (double)(n_marca ? marca[0].p[0] : 0), (double)(n_marca ? marca[0].p[1] : 0), (double)(n_marca ? marca[0].p[2] : 0),
            (double)(n_marca > 1 ? marca[1].p[0] : 0), (double)(n_marca > 1 ? marca[1].p[1] : 0), (double)(n_marca > 1 ? marca[1].p[2] : 0));
 #endif
@@ -102,7 +102,7 @@ void haobj_mision(int preset, int mision)
             {   uint16_t rg; memcpy(&rg, cab + 8 + 84 + 8 * 0x12, 2); o->reg = (int16_t)rg; } }
         n_pie = NPIEZA; nob += NPIEZA;
     }
-    dbglog(DBG_INFO, "HAOBJ: mision %d (preset %d): fichero %u, %d objetos de %u\n", mision, preset, (unsigned)f, nob, (unsigned)n);
+    DIAGLOG(DBG_INFO, "HAOBJ: mision %d (preset %d): fichero %u, %d objetos de %u\n", mision, preset, (unsigned)f, nob, (unsigned)n);
 }
 static void euler(float R[3][3], const float *a, float yaw)   /* Ry(yaw) Ry(ay) Rx(ax) Rz(az), columnas */
 {
@@ -482,7 +482,7 @@ void haobj_pares(haobj_auto_t *v, int n, int lo, int hi, const float jug[3])
         if (i >= NPAR) break;
         c->marca |= HA_PAR; v[best].marca |= HA_PAR; par[i].a = (int8_t)ord[k]; par[i].b = (int8_t)best; left--;
 #ifdef DIAG_HA
-        dbglog(DBG_INFO, "HAOBJ: par %d: plazas %d y %d a %.1f m (secciones %d / %d)\n", i, ord[k], best, (double)sqrtf(bd), c->sec, v[best].sec);
+        DIAGLOG(DBG_INFO, "HAOBJ: par %d: plazas %d y %d a %.1f m (secciones %d / %d)\n", i, ord[k], best, (double)sqrtf(bd), c->sec, v[best].sec);
 #endif
     }
 }

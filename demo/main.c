@@ -1778,7 +1778,7 @@ FRIO static void somb_busca(void)
         }
     }
     free(sec);
-    dbglog(DBG_INFO, "SOMBRA: %s\n", somb_lba ? "SOMBRA.DAT (la sombra horneada en la ruta)" : "sin tabla");
+    DIAGLOG(DBG_INFO, "SOMBRA: %s\n", somb_lba ? "SOMBRA.DAT (la sombra horneada en la ruta)" : "sin tabla");
 }
 /* la tabla del SEGnn seg en [cual] (-1: ninguna); suelta la que hubiera */
 __attribute__((optimize("Os"))) static void somb_lee(int seg, int cual)
@@ -1790,7 +1790,7 @@ __attribute__((optimize("Os"))) static void somb_lee(int seg, int cual)
     if (!(b = memalign(32, sz))) { dbglog(DBG_ERROR, "SOMBRA: sin RAM para SEG%02d (%u KB): los rayos\n", seg, (unsigned)(sz >> 10)); return; }
     if (gd_lee(somb_lba + somb_ix[seg][0], sz / 2048, b)) { free(b); return; }
     somb_tb[cual] = b; somb_fil[cual] = n; somb_nr[cual] = somb_ix[seg][2]; somb_sg[cual] = seg;
-    dbglog(DBG_INFO, "SOMBRA: SEG%02d, %u filas (%u KB), %s\n", seg, (unsigned)n, (unsigned)(sz >> 10), cual ? "la siguiente (hilo de carga)" : "la de salida");
+    DIAGLOG(DBG_INFO, "SOMBRA: SEG%02d, %u filas (%u KB), %s\n", seg, (unsigned)n, (unsigned)(sz >> 10), cual ? "la siguiente (hilo de carga)" : "la de salida");
 }
 /* la etapa siguiente pasa a ser la actual (con el cambio de refl_reg) */
 static void somb_cambia(void)
@@ -4438,7 +4438,7 @@ static void traf_medidas(void)
    un modelo el color siguiente de ese modelo (0, 1, 2, 0...; 2 colores en el 38 y 1 en el 39 y el 41: PC 478B90) y
    cambia las texturas de su lista de colores (408C80). traf_remap[m][c]: textura -> la del color c (NULL en el 0) */
 static int32_t *traf_remap[NMODT][3]; static int traf_ncol[NMODT]; static uint8_t traf_cuenta[NMODT];
-static void traf_colores(int m)
+FRIO static void traf_colores(int m)
 {
     const uint32_t *w = (const uint32_t *)mtraf[m].ruta; uint32_t c, k, i;
     traf_ncol[m] = 1;
@@ -4974,7 +4974,7 @@ FRIO static void trafpet_pon(const camp_trafpet_t *r)           /* (c2c9: FRIO, 
 #ifdef DIAG_TP_LOD0
     tp.lod = 0;                                                 /* (medida: sin el LOD ligero) */
 #endif
-    dbglog(DBG_INFO, "TRAFPET: %s (modelo %d, tope %d, lod %d)\n", r ? "puesto" : "quitado", r ? r->modelo[0] : -1, r ? r->tope : 0, r ? r->lod : 0);
+    DIAGLOG(DBG_INFO, "TRAFPET: %s (modelo %d, tope %d, lod %d)\n", r ? "puesto" : "quitado", r ? r->modelo[0] : -1, r ? r->tope : 0, r ? r->lod : 0);
 }
 static int trafpet_modelo(int def)                              /* el siguiente modelo del registro que tenga la DC; si no def */
 {
@@ -9491,7 +9491,7 @@ FRIO static void camp_chica_(int que, uint32_t v)                    /* 0x205288
         if (!camp_chrh) return;
     }
     if (que < 0) return;                                        /* (solo leerlo: al empezar la etapa) */
-    dbglog(DBG_INFO, "CAMP: acompanante %s 0x%x\n", que == 0 ? "cara" : que == 1 ? "para" : "movimiento", (unsigned)v);
+    DIAGLOG(DBG_INFO, "CAMP: acompanante %s 0x%x\n", que == 0 ? "cara" : que == 1 ? "para" : "movimiento", (unsigned)v);
     if (que == 0) robot_pide(0, 0, 1, (int)v, 0); else if (que == 1) robot_pide(0, 0, 0, 0, 1); else robot_pide(1, v, 0, 0, 0);
 }
 FRIO static void camp_obj_(int cl, int tipo, float sec, float lat, float esc)
@@ -17734,7 +17734,7 @@ FRIO static void rc_modelos_carga(uint8_t *buf, uint32_t cap)
                             colisiones ni HUD ("Out of memory"); los que no caben se dibujan con el primero (DESVIACION) */
             unsigned u_, l_; ram_kb(&u_, &l_);
             if (l_ < (unsigned)((cap_col + cap_col_e) >> 10) + 180u + 80u + 240u) { dbglog(DBG_ERROR, "RIVAL: sin RAM para mas modelos (libre %uK): %d cargados\n", l_, rc_nmod); break; }
-            dbglog(DBG_INFO, "RIVAL: RAM libre %uK antes del modelo %d\n", l_, rc_nmod + 1);
+            DIAGLOG(DBG_INFO, "RIVAL: RAM libre %uK antes del modelo %d\n", l_, rc_nmod + 1);
         }
         k = rc_nmod; mo = &mtraf[NMODTRAF + k];
         sprintf(nom, "RC%02d.DAT", m);
@@ -17759,7 +17759,7 @@ FRIO static void rc_modelos_carga(uint8_t *buf, uint32_t cap)
                 memcpy(f->sube, rc_par_tmp.sube, sizeof f->sube); memcpy(f->baja, rc_par_tmp.baja, sizeof f->baja); f->ok = 1;
             }
         }
-        dbglog(DBG_INFO, "RIVAL: %s en la plaza %d (clase %d, %u vertices, VRAM libre %uK)\n", nom, NMODTRAF + k,
+        DIAGLOG(DBG_INFO, "RIVAL: %s en la plaza %d (clase %d, %u vertices, VRAM libre %uK)\n", nom, NMODTRAF + k,
                trc[NMODTRAF + k].clase, (unsigned)mo->nvert, (unsigned)(pvr_mem_available() >> 10));
     }
     for (i = 0, k = 0; i < n; i++) { int m = rival_reg(i)->modelo, j; for (j = 0; j < rc_nmod && rc_mod_id[j] != m; j++) ; if (j == rc_nmod) k++; }
@@ -19192,6 +19192,7 @@ int main(int argc, char **argv)
     elige_video();
     vid_set_mode(modo_video, PM_RGB565);
     vid_clear(0, 0, 0);                                         /* negro mientras carga, sin texto */
+    credito_comprueba();                                        /* el credito del port (comun/menu.c) */
 #ifdef PRUEBA_OUTRUNNERS
     {   /* prueba: el /cd de KallistiOS en este disco antes de la cadena */
         FILE *f; char s[64]; cd_toc_t toc; int r = cdrom_read_toc(&toc, false), k, i;
@@ -19793,6 +19794,7 @@ int main(int argc, char **argv)
                        curso[cur_nodo].zona, (double)yo.s, (double)yo.x, (double)yo.a, (double)yo.pos[0], (double)yo.pos[1],
                        (double)yo.pos[2], reintenta ? " (REINTENTAR)" : "");
                 lejos = LEJOS_MAX; entorno_reinicia(); niebla_paso(); niebla_pon();   /* la distancia del original */
+                credito_comprueba();                            /* el credito del port, otra vez (comun/menu.c) */
                 tim_cuadros = tim_zona(cur_nodo, etapa_n); tiempo = tim_cuadros / TIM_HZ; dbglog(DBG_INFO, "TIEMPO: inicial %d cuadros (dificultad %d, etapa %d)\n", tim_cuadros, TIM_DIF, cur_nodo); estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
                 boost_carrera(auto_);                           /* (turbo boost) la barra a cero y la cima de esta carrera */
                 reintenta = 0;

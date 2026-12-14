@@ -879,7 +879,7 @@ void camp_autos(haobj_auto_t *v, int n)
         if (C->reloj % 60 == 0) {
             int a, b, k, np = 0, nm = 0; for (k = 0; k < 10; k++) np += haobj_par(k, &a, &b);
             for (k = 0; k < n; k++) nm += v[k].pos && (v[k].marca & HA_CAMP) && !(v[k].marca & HA_SUELTO);
-            dbglog(DBG_INFO, "C20: fase %d seccion %d: %d coches de la peticion, %d pares\n", p->fase, js, nm, np);
+            DIAGLOG(DBG_INFO, "C20: fase %d seccion %d: %d coches de la peticion, %d pares\n", p->fase, js, nm, np);
         }
 #endif
     }

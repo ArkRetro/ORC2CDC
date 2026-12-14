@@ -94,4 +94,7 @@ int menu_campeonato(void);                /* campeonato de COAST 2 COAST elegido
 /* ficheros propios en la VMU (el fantasma de la CONTRARRELOJ): 0 bien o VE_* (comun/vmuesc.h); bytes leidos o -1 */
 int menu_vmu_guarda(const char *nombre, const char *desc, const uint8_t *datos, int n);
 int menu_vmu_lee(const char *nombre, uint8_t *buf, int cap);
+/* credito del port (PORT BY ARKRETRO): el rotulo y el sello del codigo que lo dibuja; si no cuadran, pantalla fija
+   con el aviso y el juego se detiene (al arrancar y al empezar cada carrera; docs/DREAMCAST.md) */
+void credito_comprueba(void);
 #endif
