@@ -229,7 +229,6 @@ static void f_4bf030(void)
 }
 /* 4BF260: la Dreamcast lee el coche entero al elegirlo (demo/main.c, menu_coche): las 10 ranuras quedan listas */
 static void modelos_4bf260(void) { uint32_t i; for (i = 0; i < 10; i++) P32(0x84a2e8 + i * 4, 2); }
-static int index_4bf370(uint32_t key, uint8_t kind) { (void)key; (void)kind; return 1; }   /* (pagina 84A218: sin portar) */
 static void paso6_4bf3b0(void)
 {
     P32(0x844990, crea(0x2e004f, 8, 1, 0, 0xe));
@@ -286,9 +285,10 @@ static uint32_t elige_4bfbd0(void)
     int8_t bl; int k, r, e;
     if (!pulsa(8) && !r_4bfb20() && (WU8(8) & 3) != 1) return 0;
     bl = WI8(0x19); k = bl;
-    if (T && T->coche[k][0] == 0 && !menu_taxi_comprado()) { sonido(3); return 0; }   /* taxi sin comprar ni ENTIRETY */
+    /* taxi sin comprar ni ENTIRETY; (Rev 2.15.40, tools/retrocars.py) hueco sin coche de RetroCars: modelo 0xFF */
+    if (T && (T->coche[k][0] >= 30 || (T->coche[k][0] == 0 && !menu_taxi_comprado()))) { sonido(3); return 0; }
     r = T->coche[k][4];
-    if (!pulsa(8)) sonido_4bee60(T->son[T->voz_coche[k] & 63]);
+    if (!pulsa(8) && T->voz_coche[k] < 64) sonido_4bee60(T->son[T->voz_coche[k]]);   /* (0xFF: sin voz) */
     suelta(0x8449c4); suelta(0x8449cc); suelta(0x84497c); suelta(0x844980); suelta(0x844984);
     P32(0x8449c4, 0xffffffffu); P32(0x8449cc, 0xffffffffu); P32(0x84497c, 0xffffffffu); P32(0x844980, 0xffffffffu);
     P32(0x8449c4, crea(T->tok1a[0], 3, 1, T->fila[r][1], T->fila[r][2]));
@@ -978,7 +978,7 @@ static void coche_4c1ac0(void)
         if (U32(0x84a2e8 + T->ranura[(WI8(0x19) & 0x7f) % 10] * 4) != 2) return;
         colores_84a208 = WI8(0x19);
         if (!U32(0x84a218)) { P32(0x84a2dc, 1); P32(0x84a2e4, 0); return; }   /* 4BF340: la camara (sin portar) */
-        (void)index_4bf370(0, 0);
+        /* (4BF370, pagina 84A218: sin portar) */
         P32(0x84a2e4, 0);
     }
 }

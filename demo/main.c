@@ -3912,7 +3912,9 @@ static struct { int eje, izq, der, usa, nivel; } mando;
 /* coche elegido: ficha del menu (COCHEnn.DAT, tools/conv_coche.py) y su modelo (car+0x11) segun COCHES.DAT ('CCH1' y
    un byte por ficha, 0xFF = sin coche); el modelo da la columna de la fisica y el tacometro del HUD */
 #define N_FICHAS 15
-static uint8_t ficha_modelo[N_FICHAS]; static int coche_ficha = -1, coche_malo = -1, modelo_jug = MODELO;
+#define FICHA_INI 12                                            /* (Rev 2.15.40) coche del arranque, de la atraccion y de respaldo: el
+                                                                   Pontiac Firebird (tools/retrocars.py FICHA_PRESENTACION) */
+static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, coche_ficha = -1, coche_malo = -1, modelo_jug = MODELO;
 static int fisica_modelo(int m);
 static or2_choques_t choq;                                      /* choques del original (bloques de PARAM.DAT) */
 static uint32_t sec_tab[16]; static int cjm_ok;                 /* efectos del golpe entre coches (SEC1 de TRAFC.DAT) */
@@ -14349,7 +14351,8 @@ static void pvr_colgado(int estado)
 }
 
 /* ---------------------------------------------------------------- coches del jugador
-   COCHES.DAT dice que fichas tienen coche; sin el, el COCHE.DAT de siempre como Testarossa (ficha 9, modelo 6).
+   COCHES.DAT dice que fichas tienen coche (tools/retrocars.py: solo los de RetroCars); sin el, el COCHE.DAT de
+   siempre como Testarossa (modelo 6).
    Devuelve la mascara de fichas con coche. */
 static unsigned coches_lee(void)
 {
@@ -19220,12 +19223,13 @@ int main(int argc, char **argv)
     if ((r = curso_lee() ? -8 : curso_huecos() ? -9 : curso_lee_etapa(0))) {   /* el arbol y la primera etapa */
         sprintf(s1, "No se pudieron leer los datos (%d)", r); aviso(s1); for (;;) thd_sleep(1000);
     }
-    coches_m = coches_lee();                                    /* fichas con coche; se empieza por el Testarossa */
-    ficha_ini = (coches_m >> 9) & 1 || !coches_m ? 9 : __builtin_ctz(coches_m);
+    coches_m = coches_lee();                                    /* fichas con coche; se empieza por el Firebird */
+    ficha_ini = (coches_m >> FICHA_INI) & 1 || !coches_m ? FICHA_INI : __builtin_ctz(coches_m);
 #ifdef PRUEBA_FICHA
     if ((coches_m >> PRUEBA_FICHA) & 1) ficha_ini = PRUEBA_FICHA;   /* prueba: sale con ese coche */
 #endif
     if (ficha_modelo[ficha_ini] < 30) modelo_jug = ficha_modelo[ficha_ini];
+    coche_respaldo = ficha_ini;
     for (i = 0; i < NMODTRAF; i++) {
         char nom[16]; uint32_t j; sprintf(nom, "TRAF%d.DAT", i);
         if ((r = lee_modelo(&mtraf[i], nom))) { sprintf(s1, "No se pudo leer %s (%d)", nom, r); aviso(s1); for (;;) thd_sleep(1000); }
@@ -19338,7 +19342,6 @@ int main(int argc, char **argv)
     /* menus del original (MENU.DAT): usan la VRAM del HUD de carrera, que se baja mientras tanto */
     if (menu_inicia()) { sprintf(s1, "Sin MENU.DAT"); texto_centro(s1); musica_pon(pista); }
     if (hud_ok) hud_baja_tex();
-    menu_coches(coches_m);
     menu_fichas(ficha_modelo, N_FICHAS);                        /* modelo de cada COCHEnn.DAT (orden del menu: MENU.DAT) */
     menu_suelta_coche = coche_suelta;                           /* si una pantalla del menu no cabe: fuera el coche 3D */
 #ifdef DIAG_RESERVA
@@ -19717,7 +19720,7 @@ int main(int argc, char **argv)
                        juego_sp ? "OUTRUN2SP" : "consola", preset_curso);
                 coche_pide_ligero = 1;                          /* (Rev 2.9.7) en carrera, COCHEnnL.DAT si lo hay */
 #ifndef PRUEBA_FICHA                                            /* prueba: el coche de PRUEBA_FICHA, no el del menu */
-                if (!auto_ && menu_coche() >= 0 && coche_carga(menu_coche())) coche_carga(9);   /* (el mismo: solo si es el completo) */
+                if (!auto_ && menu_coche() >= 0 && coche_carga(menu_coche())) coche_carga(coche_respaldo);   /* (el mismo: solo si es el completo) */
 #endif
                 pcarga_avance(0.3f);
                 {   /* el piloto y la acompanante de esta carrera (487EE0 / 487F50): la licencia en el juego de la
@@ -19738,7 +19741,7 @@ int main(int argc, char **argv)
 #ifdef PRUEBA_FICHA
                 {   int f = coche_ficha >= 0 ? coche_ficha : PRUEBA_FICHA;   /* prueba: el de PRUEBA_FICHA, no el 9 */
 #else
-                {   int f = coche_ficha >= 0 ? coche_ficha : 9;  /* el menu lo solto (VRAM) */
+                {   int f = coche_ficha >= 0 ? coche_ficha : coche_respaldo;  /* el menu lo solto (VRAM) */
 #endif
                     if (coche_carga(f)) { coche_pide_ligero = 0; coche_carga(f); }   /* (el ligero; si no se pudo, el completo) */
                 }

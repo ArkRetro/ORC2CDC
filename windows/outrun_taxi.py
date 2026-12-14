@@ -37,8 +37,11 @@ NO_COPIA = {'1ST_READ.BIN', '0.0'}                              # el programa (v
 # los ficheros del Mod que no salen de la ISO (o salen distintos): los de tu disco se quedan aunque regenera.py rehaga
 # su paso (COCHE07 el taxi de la ficha 7: nunca desde la ISO, el F50 de Mod 2.5.1..2.5.9; COCHE15 el taxi en esos
 # discos; MUS67 ALL I WANT; MENU / SPFE con sus tarjetas, C2C / PARAM / SALON con el taxi)
-MOD_SIN = ['COCHE07L.DAT']                                     # (el ligero de la ficha 7 seria el del F50: fuera)
-MOD_PROPIOS = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT', 'C2C.DAT', 'PARAM.DAT', 'SALON.DAT',
+# (Rev 2.15.40, tools/retrocars.py) sin los Ferrari del jugador: sus 22 COCHEnn / COCHEnnL y COCHE15 (copia del taxi)
+# fuera del disco, tambien del de tu disco sin la ISO; COCHES.DAT (0xFF en sus fichas) es del Mod
+FERRARI = [0, 1, 2, 3, 4, 5, 6, 8, 9, 13, 14]
+MOD_SIN = ['COCHE07L.DAT'] + ['COCHE%02d%s.DAT' % (k, l) for k in FERRARI for l in ('', 'L')] + ['COCHE15.DAT']
+MOD_PROPIOS = ['COCHE07.DAT', 'COCHES.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT', 'C2C.DAT', 'PARAM.DAT', 'SALON.DAT',
                # (Mod 2.15.31) el DeLorean (ficha 10) y el Pontiac Firebird (ficha 12): no salen de la ISO (alli son el
                # 328 GTS y otro Ferrari). SALTO.DAT, VUELO.DAT, DLSFX.DAT y MUS72..77 tampoco: ningun paso los hace y
                # se quedan los de tu disco (MUS76 / MUS77: la tarjeta GHOSTBUSTERS (REMIX) del Ecto-1, Mod 2.15.32).
@@ -202,7 +205,8 @@ def main():
     if os.path.isfile(os.path.join(D, 'COCHE15.DAT')):              # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el
         shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
         informe('  el taxi de COCHE15.DAT vuelve a la ficha 7 (COCHE07.DAT)')
-    if os.path.isfile(os.path.join(D, 'COCHE07L.DAT')): os.remove(os.path.join(D, 'COCHE07L.DAT'))   # (el ligero era del F50)
+    for f in MOD_SIN:                                               # (el ligero de la 7 era del F50; los Ferrari, fuera)
+        if os.path.isfile(os.path.join(D, f)): os.remove(os.path.join(D, f))
     os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
     import subprocess
     informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')

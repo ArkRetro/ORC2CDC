@@ -93,8 +93,7 @@ static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_STA
     "MUSICA_T2" };
 
 #define N_OPC 5                                             /* opciones de un jugador (y del carrusel 0x440000) */
-#define N_COCHES 15
-#define SPR_ESCUDO_TAXI 613                                /* sprite nuevo de MENU.DAT (tools: _trabajo/ficha_parche.py) */
+#define N_SITIOS 15                                         /* sitios del carrusel por variante en MNU2 (c_indice) */
 /* musica (4C9790 / 4C9C20 del PC; tablas del PS2 0x375DA8 y 0x4191E8): 3 listas de 9 / 7 / 13 temas (68F36C), el
    tema k (0..28, 4C9750: lista 0, luego la 1 y la 2) es la pista k de MUSIC.PS2 (68F370: la misma) y su avance la
    k + 0x21; los temas 0..6 siempre estan y los demas con su bit de la licencia (5C9AB0). El 28 es ALL I WANT (Crazy
@@ -256,17 +255,6 @@ CRED_SEC void credito_comprueba(void)
     uint32_t d = cred_sello.dir, n = cred_sello.tam;
     cred_texto();
     if ((uint32_t)cred_dibuja - d >= n || cred_fnv((const uint8_t *)d, n) != cred_sello.huella) cred_bloquea();
-}
-/* la ficha del taxi (COCHE07 = modelo 0 = F50) lleva el escudo de Crazy Taxi encima del de Ferrari: el sprite 613,
-   36x57 en (573, 63), el mismo sitio que el escudo 154 de CABECERA_COCHE. En el resto de fichas no se dibuja. */
-static void escudo_taxi(float alfa, float z)
-{
-    float m[6], q[4];
-    if (!md || alfa <= 0.004f || hudd_n_spr(md) <= SPR_ESCUDO_TAXI) return;
-    m[0] = 1; m[1] = 0; m[2] = 0; m[3] = 1; m[4] = 573; m[5] = 63;
-    q[0] = 0; q[1] = 0; q[2] = 36; q[3] = 57;
-    hudd_capa(md, z, 0);
-    hudd_sprite(SPR_ESCUDO_TAXI, m, q, alfa, 0);
 }
 
 /* ---------------------------------------------------------------- licencias (registro de 0x40C del original) */
@@ -935,28 +923,29 @@ static int8_t colores[30];                                  /* 68ECA8: color ele
 static int colores_ok;
 static uint8_t ficha_de_modelo[32];                         /* COCHEnn.DAT de cada modelo (0xFF si no hay) */
 static float giro;
-static int c_indice(void) { return c_cursor + 15 * c_var; }
+static int c_indice(void) { return c_cursor + N_SITIOS * c_var; }
+/* (Rev 2.15.40) coches del carrusel: los sitios seguidos con modelo en MNU2 (tools/retrocars.py, 0xFF en los que
+   sobran); sin la tabla, los 15 del original */
+static int n_coches(void) { int n = 0; if (!t_modelo) return N_SITIOS; while (n < N_SITIOS && t_modelo[n] != 0xFF) n++; return n; }
 static int c_modelo(int i) { return t_modelo ? t_modelo[i] : i; }
 static int lic_bit(int b) { const uint8_t *p = activa(); return p && ((p[0x28 + b / 8] >> (b % 8)) & 1); }
-/* 4C8F90: las dos primeras fichas siempre; las demas, su bit de la licencia. La ficha del taxi (modelo 0) es una
-   entrada nueva de Crazy Taxi: se compra en el Salon (bit SA_BIT_TAXI) o el nombre ENTIRETY, y hasta entonces no se
-   puede elegir. El F50 tuneado (modelo 15, variante "_t") sigue como estaba. */
+/* 4C8F90: el bit de la licencia de cada sitio (MNU2). (Rev 2.15.40, tools/retrocars.py) el desbloqueo va POR COCHE:
+   -1 = siempre abierto (el original abria los dos primeros sitios); un sitio sin coche (0xFF), cerrado. El taxi
+   (modelo 0 y su variante "_t", 15): se compra en el Salon (bit SA_BIT_TAXI) o el nombre ENTIRETY. */
 static int c_desbloqueado(int i)
 {
-    if (i < 2) return 1;
 #ifdef PRUEBA_COCHES_TODOS                                      /* prueba: todas las fichas abiertas (capturas de la seleccion) */
     return 1;
 #endif
-    if (t_modelo && i < 30) {
-        if (t_modelo[i] == 15) return 1;
-        if (t_modelo[i] == 0) return menu_taxi_comprado();
-    }
-    return t_desbloq && lic_bit(t_desbloq[i]);
+    if (!t_modelo || !t_desbloq || (unsigned)i >= 30 || t_modelo[i] == 0xFF) return 0;
+    if (t_modelo[i] == 0 || t_modelo[i] == 15) return menu_taxi_comprado();
+    return t_desbloq[i] < 0 || lic_bit(t_desbloq[i]);
 }
 /* 4C8FC0: color c de la ficha i */
 static int c_color_ok(int i, int c)
 {
     int b; if (!t_colbit) return 1;
+    if ((unsigned)i >= 30) return 0;
     b = t_colbit[8 * i + c];
     return b < 0 ? b == -1 : lic_bit(b);
 }
@@ -976,7 +965,6 @@ void menu_fichas(const uint8_t *fm, int n)
     int i; memset(ficha_de_modelo, 0xFF, sizeof ficha_de_modelo);
     for (i = 0; i < n; i++) if (fm[i] < 30) ficha_de_modelo[fm[i]] = i;
 }
-void menu_coches(unsigned mascara) { (void)mascara; }
 /* 4C9010: si la ficha esta desbloqueada y su color no, el primero desbloqueado (o el 0) */
 static void c_arregla_color(void)
 {
@@ -1556,7 +1544,7 @@ static void control(unsigned n)
         int i = c_indice();
         if (!an_hecho(&a_sel)) break;
         if (izq && c_cursor > 0) { an_mueve(&a_sel, c_cursor, c_cursor - 1); c_cursor--; c_arregla_color(); sfx_menu(SFX_CURSOR); }
-        else if (der && c_cursor < N_COCHES - 1) { an_mueve(&a_sel, c_cursor, c_cursor + 1); c_cursor++; c_arregla_color(); sfx_menu(SFX_CURSOR); }
+        else if (der && c_cursor < n_coches() - 1) { an_mueve(&a_sel, c_cursor, c_cursor + 1); c_cursor++; c_arregla_color(); sfx_menu(SFX_CURSOR); }
         else if (ok) { if (c_desbloqueado(i)) { GANCHO(P_COCHE, 1, c_modelo(i)); sale(P_CAMBIO, 1); } else sfx_menu(SFX_BLOQUEADO); }
         else if (r1) {                                      /* variante normal / "_t" (bit 0x2000: R1 / R2 del PS2) */
             c_var ^= 1; a_sel.u = us[c_var ? U_INFO_T : U_INFO]; an_tramo_n(&a_sel, "COCHE%d", c_cursor);
@@ -3371,12 +3359,10 @@ void menu_dibuja(void)
     case P_RKLISTA: rk_dibuja(); break;
     case P_COCHE:
         an_dibuja(&a_sel, 0, a_ent * a_sal, 4, 0);
-        if (c_cursor == 2 && ficha_de(c_modelo(2)) == 7) escudo_taxi(a_ent * a_sal, 7.0f);
         if (!c_desbloqueado(c_indice()) && an_hecho(&a_sel)) hudd_dibuja(md, us[U_CAND], 0, 0, 0, a_ent * a_sal, 5, 0);
         break;
     case P_CAMBIO:
         an_dibuja(&a_sel, 0, 1, 7, 0);
-        if (c_cursor == 2 && ficha_de(c_modelo(2)) == 7) escudo_taxi(a_sal, 7.2f);
         break;
     case P_MUSICA:
         an_dibuja(&a_radio, 0, 1, 4, 0);

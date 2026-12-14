@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""retrocars.py: los coches del jugador de OutRun RetroCars en UNA tabla (COCHES, abajo) y lo que sale de ella
+(Rev 2.15.40, pedido del usuario: fuera los Ferrari del jugador en todos los modos; docs/RETROCARS.md, "Coches de
+RetroCars (tabla unica)").
+
+Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png]
+  <datos de entrada>: una carpeta de datos con el MENU.DAT de 15 coches (el de la 2.15.39 o anterior, con los
+  Ferrari): de su carrusel salen la ficha de prestaciones y el logotipo de cada coche (campo 'origen').
+  Escribe en <datos de salida> (fichero nuevo; si alli hay un enlace, se quita el enlace, su destino no se toca):
+   - MENU.DAT: la pantalla ELEGIR COCHE con solo los coches de la tabla, en su orden (carrusel compactado: sitios
+     0..N-1 seguidos, tramos COCHEk y MUEVEk(k+1) nuevos), la lista de abajo con solo sus nombres, los puntos de
+     abajo, uno por coche, el escudo de la cabecera cambiado por uno propio de RetroCars (dibujado aqui, sin
+     logotipos de nadie) y las dos texturas de la pantalla (512x256 + 512x256) en UNA de 512x256 con solo lo que se
+     usa. MNU2: modelo, desbloqueo y colores POR COCHE (de su sitio de origen; -1 en el desbloqueo = siempre
+     abierto) y 0xFF en los sitios que sobran (comun/menu.c cuenta los coches por ahi: N_COCHES ya no es fijo).
+   - COCHES.DAT: 'CCH1' y el modelo de cada ficha; 0xFF en las que no son de la tabla (sin COCHEnn.DAT).
+  Repetible: la misma entrada da la misma salida. No vale un MENU.DAT ya compactado como entrada.
+
+Anadir un coche: una linea en COCHES (ficha = su COCHEnn.DAT, modelo = la columna de fisica que usa, nombres,
+banderas del kit, color fijo, desbloqueo y 'origen' = el sitio del carrusel original cuya ficha de prestaciones lleva,
+el del Ferrari cuya fisica hereda) y su COCHEnn.DAT / COCHEnnL.DAT en los datos. El logotipo: el del sitio de origen
+si 'logo' es None; con 'logo' = "texto" se dibuja ese texto (tools/menu_coche.py _logo, DejaVu Sans Bold). El codigo
+del menu no se toca."""
+import os, struct, sys
+from collections import namedtuple
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp')
+# ficha: COCHEnn.DAT; modelo: car+0x11 (fisica, HUD); nombre: el de la ficha (logotipo, salon); lista: el de la lista
+# de abajo; banderas: las del kit del coche (KIT1 de su COCHEnn.DAT, tools/conv_*.py; aqui solo informativas);
+# fijo: un solo color (sin boton Y); desbloqueo: -1 siempre abierto, None el de su sitio de origen, n bit de la
+# licencia; origen: sitio del carrusel de 15 del MENU.DAT original (ficha de prestaciones, colores y logotipo);
+# logo: None = el del sitio de origen, o un texto que se dibuja; sp: hueco (0..9) del frontal de OUTRUN2SP (SPFE.DAT
+# FSP1) o None
+COCHES = [
+    Coche(12, 13, 'PONTIAC FIREBIRD', 'FIREBIRD', 'KIT_SALTO|KIT_TURBO', True, -1, 12, None, 2),
+    Coche(10, 11, 'DELOREAN DMC-12', 'DELOREAN', 'KIT_DELOREAN', True, -1, 8, None, 1),
+    Coche(11, 3, 'ECTO-1', 'ECTO-1', 'KIT_ECTO', True, None, 10, None, 6),
+    Coche(7, 0, 'CRAZY TAXI', 'TAXI', '', False, None, 2, None, 0),   # (desbloqueo en el codigo: comprado en el Salon)
+]
+N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
+N_FICHAS = 15                       # fichas de COCHES.DAT
+FICHA_PRESENTACION = 12             # demo/main.c FICHA_INI: el coche del arranque y de la atraccion
+PASO = 20                           # cuadros entre sitios del carrusel (sitio k quieto en el cuadro 20 (k + 1))
+LISTA_Y = (355.0, 377.0)            # piezas de la lista de nombres (y)
+PUNTOS_Y = (386.0, 396.0)           # piezas de la fila de puntos (y)
+LOGO_Y = 250.0                      # por encima: el logotipo (entra y sale de lado)
+SPR_SEP, SPR_PUNTO, SPR_PUNTO_ON, SPR_ESCUDO = 156, 175, 176, 154
+ALFA_LISTA = (1.0, 0.7, 0.5, 0.3, 0.15, 0.06)
+X_LISTA, Y_NOMBRE, Y_SEP, H_NOMBRE = 63.0, 370.9, 370.0, 18
+X_PUNTOS, PASO_PUNTOS, Y_PUNTOS = 66.0, 16.0, 391.0
+
+
+def comprueba(coches=COCHES):
+    assert 0 < len(coches) <= N_SITIOS, 'entre 1 y %d coches' % N_SITIOS
+    f = [c.ficha for c in coches]; m = [c.modelo for c in coches]
+    assert len(set(f)) == len(f) and len(set(m)) == len(m), 'fichas y modelos sin repetir'
+    assert all(0 <= c.ficha < N_FICHAS and 0 <= c.modelo < 15 and 0 <= c.origen < N_SITIOS for c in coches)
+    assert any(c.desbloqueo == -1 for c in coches), 'al menos un coche siempre abierto (licencia nueva)'
+    assert FICHA_PRESENTACION in f, 'el coche de la presentacion tiene que estar en la tabla'
+    return True
+
+
+def activas(D, g, f):
+    """piezas del grupo g vivas en el cuadro f"""
+    return [p for p in D.pie if p[0] == g and p[1] <= f < p[1] + max(1, p[3] >> 4)]
+
+
+def _es(p, r): return r[0] <= p[5] <= r[1]
+
+
+def ficha_de_sitio(D, g, s):
+    """las piezas de la ficha (logotipo y prestaciones; sin la lista ni los puntos) del sitio s quieto"""
+    return [p for p in activas(D, g, PASO * (s + 1)) if not _es(p, LISTA_Y) and not _es(p, PUNTOS_Y) and -200 < p[4] < 840]
+
+
+def _nombre(texto, col, gl, F, mm):
+    from PIL import Image
+    im = mm.texto_rgba(texto.encode('ascii'), 4.0, col, gl, F, contorno=0, SS=2)
+    im = im.crop(im.getbbox()); w = max(1, int(round(im.width * H_NOMBRE / float(im.height))))
+    if w > 170: w = 170
+    return np.asarray(im.resize((w, H_NOMBRE), Image.LANCZOS), np.uint8)
+
+
+def escudo(w, h):
+    """escudo propio de RetroCars (dibujo original): escudo gris oscuro con borde claro, banda de cuadros arriba y
+    las letras RC; ningun logotipo de terceros"""
+    from PIL import Image, ImageDraw
+    import fuentes
+    SS = 4; W, H = w * SS, h * SS
+    m = Image.new('L', (W, H), 0); d = ImageDraw.Draw(m)
+    pts = [(0, 0), (W - 1, 0), (W - 1, int(H * 0.62)), (W // 2, H - 1), (0, int(H * 0.62))]
+    d.polygon(pts, fill=255)
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    borde = Image.new('RGBA', (W, H), (236, 236, 236, 255)); im.paste(borde, (0, 0), m)
+    m2 = Image.new('L', (W, H), 0); e = 3 * SS
+    ImageDraw.Draw(m2).polygon([(e, e), (W - 1 - e, e), (W - 1 - e, int(H * 0.62) - e // 2), (W // 2, H - 1 - 2 * e),
+                                (e, int(H * 0.62) - e // 2)], fill=255)
+    fondo = Image.new('RGBA', (W, H), (34, 34, 40, 255)); im.paste(fondo, (0, 0), m2)
+    dd = ImageDraw.Draw(im); c = (W - 2 * e) // 6; y0 = e + SS
+    for k in range(6):                                        # banda de cuadros (bandera de meta)
+        for f in range(2):
+            if (k + f) % 2 == 0: dd.rectangle([e + k * c, y0 + f * c, e + (k + 1) * c - 1, y0 + (f + 1) * c - 1], fill=(236, 236, 236, 255))
+    f = fuentes.cargar('DejaVuSans-Bold.ttf', int(H * 0.30))
+    bb = f.getbbox('RC'); tw = bb[2] - bb[0]
+    dd.text(((W - tw) // 2 - bb[0], int(H * 0.36) - bb[1]), 'RC', font=f, fill=(214, 40, 32, 255))
+    return np.asarray(im.resize((w, h), Image.LANCZOS), np.uint8)
+
+
+def empaqueta(trozos, W, H):
+    """horizonte (skyline), de mayor a menor area: {clave: (w, h)} -> {clave: (x, y)}; la fila 0 libre hasta x = 2
+    1 texel de separacion"""
+    alto = np.zeros(W, int); pos = {}
+    for k in sorted(trozos, key=lambda k: (-trozos[k][0] * trozos[k][1], str(k))):
+        w, h = trozos[k]; mejor = None
+        for x in range(0, W - w + 1):
+            y = int(alto[x:x + w].max())
+            if y + h <= H and (mejor is None or y < mejor[1]): mejor = (x, y)
+        if mejor is None: raise SystemExit('el atlas de ELEGIR COCHE no cabe en %dx%d' % (W, H))
+        x, y = mejor; pos[k] = mejor; alto[x:x + w] = y + h + 1
+    return pos
+
+
+def menu(D, coches=COCHES, mm=None, mc=None):
+    """el MENU.DAT leido (15 coches) con el carrusel de los coches de la tabla; devuelve un resumen"""
+    import modelo as mo
+    pc = D.p('COCHE'); t0, nt = D.pan[pc][5], D.pan[pc][6]
+    assert nt == 2, 'MENU.DAT: la pantalla COCHE no tiene las dos texturas del original (ya compactado?)'
+    h = struct.unpack_from('<8I', D.mnu2, 0); o = h[4]
+    mod = list(D.mnu2[o:o + 30])
+    assert 0xFF not in mod, 'MENU.DAT ya compactado: hace falta el de 15 coches'
+    for c in coches:
+        assert mod[c.origen] == c.modelo, 'sitio %d: modelo %d, la tabla dice %d' % (c.origen, mod[c.origen], c.modelo)
+    N = len(coches); F = D.fuente(); gl = mm.glifos(D, F)
+    rgba = {t: D.rgba(t) for t in range(t0, t0 + nt)}
+    def recorte(si):
+        ti, w, hh, _, u0, v0, u1, v1 = D.spr[si]; Wt, Ht = D.tex[ti][:2]
+        x0, y0 = int(round(u0 * Wt)), int(round(v0 * Ht)); x1, y1 = int(round(u1 * Wt)), int(round(v1 * Ht))
+        return rgba[ti][y0:y1, x0:x1]
+    # tinta de los nombres de la lista: la del nombre del sitio 0
+    gi = D.lay[D.u('COCHE_INFO')][1]
+    p0 = [p for p in activas(D, gi, PASO) if abs(p[5] - Y_NOMBRE) < 1 and p[11] > 0.98]
+    tinta = mc._color(recorte(p0[0][2])) if p0 else (60, 60, 60, 255)
+    # piezas nuevas de los dos grupos
+    nuevos = {}                                               # clave -> RGBA (sprites nuevos)
+    for i, c in enumerate(coches): nuevos[('nom', i)] = _nombre(c.lista, tinta, gl, F, mm)
+    logos = {}
+    for i, c in enumerate(coches):
+        if c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), 254, 33)
+    piezas = []; usados = set()
+    for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
+        g = D.lay[D.u(nomg)][1]
+        fichas = []
+        for i, c in enumerate(coches):
+            fp = ficha_de_sitio(D, g, c.origen)
+            if c.logo:                                        # (el logotipo propio en vez del del sitio)
+                fp = [p for p in fp if p[5] >= LOGO_Y] + [(g, 0, ('logo', i), 0, 130.0, 130.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)]
+            fichas.append(fp)
+        def pon(f, p, dx=0.0, al=1.0):
+            if al <= 0.004: return
+            piezas.append((g, f, p[2], (p[3] & 15) | 2 << 4, p[4] + dx, p[5], p[6], p[7], p[8], p[9], p[10], p[11] * al))
+        def lista(f, j, t):
+            """la lista entre el sitio j (t = 0) y el j + 1 (t = 1)"""
+            def lay(s):
+                x = {}; a = {}; l = X_LISTA
+                for k in range(s, N):
+                    w = nuevos[('nom', k)].shape[1]; r = k - s; al = ALFA_LISTA[r] if r < len(ALFA_LISTA) else 0.0
+                    x[('nom', k)] = l; a[('nom', k)] = al
+                    if k < N - 1: x[('sep', k)] = l + w + 9; a[('sep', k)] = al
+                    l += w + 18
+                l = X_LISTA
+                for k in range(s - 1, -1, -1):
+                    w = nuevos[('nom', k)].shape[1]; l -= w + 18
+                    x[('nom', k)] = l; a[('nom', k)] = 0.0; x[('sep', k)] = l + w + 9; a[('sep', k)] = 0.0
+                return x, a
+            x0, a0 = lay(j); x1, a1 = lay(min(j + 1, N - 1)) if t > 0 else (x0, a0)
+            for k in x0:
+                x = x0[k] + (x1[k] - x0[k]) * t; al = a0[k] + (a1[k] - a0[k]) * t
+                if al <= 0.004: continue
+                if k[0] == 'nom': piezas.append((g, f, k, 2 << 4, x, Y_NOMBRE, 0.0, 9.0, 0.0, 1.0, 1.0, al))
+                else: piezas.append((g, f, SPR_SEP, 2 << 4, x, Y_SEP, 3.5, 2.0, 0.0, 1.0, 1.0, al))
+            for k in range(N): piezas.append((g, f, SPR_PUNTO, 2 << 4, X_PUNTOS + PASO_PUNTOS * k, Y_PUNTOS, 0.0, 2.5, 0.0, 1.0, 1.0, 1.0))
+            on = j + (1 if t >= 0.5 else 0)
+            piezas.append((g, f, SPR_PUNTO_ON, 2 << 4, X_PUNTOS + PASO_PUNTOS * on, Y_PUNTOS, 0.0, 2.5, 0.0, 1.0, 1.0, 1.0))
+        for f in range(0, PASO * N + 1, 2):
+            j, r = divmod(f - PASO, PASO)
+            if f <= PASO: j, r = 0, 0                         # (ENTRA: el primer coche quieto)
+            t = r / float(PASO)
+            if r == 0:
+                for p in fichas[j]: pon(f, p)
+                lista(f, j, 0.0)
+            elif j + 1 < N:
+                for p in fichas[j]:
+                    if p[5] < LOGO_Y: pon(f, p, -270.0 * t, 1.0 - t)
+                    else: pon(f, p, 0.0, max(0.0, 1.0 - 2.0 * t))
+                for p in fichas[j + 1]:
+                    if p[5] < LOGO_Y: pon(f, p, 300.0 * (1.0 - t), t)
+                    else: pon(f, p, 0.0, max(0.0, 2.0 * t - 1.0))
+                lista(f, j, t)
+        D.grp[g][1] = PASO * N + 1
+        u = D.u(nomg)
+        D.tra = [tr for tr in D.tra if tr[1] != u]
+        D.tra.append([b'ENTRA', u, 0, PASO, 0, 0, 0])
+        for k in range(N): D.tra.append([b'COCHE%d' % k, u, PASO * (k + 1), PASO * (k + 1), 2, 0, 0])
+        for k in range(N - 1): D.tra.append([b'MUEVE%d%d' % (k, k + 1), u, PASO * (k + 1), PASO * (k + 2), 0, 0, 0])
+    gs = {D.lay[D.u(n)][1] for n in ('COCHE_INFO', 'COCHE_INFO_T')}
+    D.pie = [p for p in D.pie if p[0] not in gs] + piezas
+    # atlas nuevo: lo que usan las piezas de la pantalla (sprites de sus dos texturas) y lo nuevo
+    del_panel = {i for i, s in enumerate(D.spr) if t0 <= s[0] < t0 + nt}
+    for p in D.pie:
+        if not isinstance(p[2], tuple) and p[2] in del_panel: usados.add(p[2])
+    usados.add(SPR_ESCUDO)
+    trozos = {}
+    for si in sorted(usados):
+        a = escudo(D.spr[si][1], D.spr[si][2]) if si == SPR_ESCUDO else recorte(si)
+        trozos[si] = a
+    trozos.update(nuevos)
+    W, H, fmt, li = D.tex[t0][:4]
+    pos = empaqueta({k: (v.shape[1], v.shape[0]) for k, v in trozos.items()}, W, H)
+    atlas = np.zeros((H, W, 4), np.uint8)
+    for k, (x, y) in pos.items(): a = trozos[k]; atlas[y:y + a.shape[0], x:x + a.shape[1]] = a
+    vy, vx = [int(v[-1]) for v in np.nonzero(atlas[..., 3] == 0)]   # un texel transparente: lo que no se usa
+    datos = bytes(mo.codifica16(atlas, fmt & 0xff)); assert len(datos) == len(D.tex[t0][4])
+    D.tex[t0] = (W, H, fmt, li, datos)
+    spr = list(D.spr)
+    for si in del_panel:
+        if si in pos:
+            x, y = pos[si]; w, hh = trozos[si].shape[1], trozos[si].shape[0]
+            spr[si] = (t0, w, hh, D.spr[si][3], x / W, y / H, (x + w) / W, (y + hh) / H)
+        else: spr[si] = (t0, D.spr[si][1], D.spr[si][2], D.spr[si][3], vx / W, vy / H, (vx + 1) / W, (vy + 1) / H)   # (sin uso: transparente)
+    idx = {}
+    for k in nuevos:
+        x, y = pos[k]; w, hh = trozos[k].shape[1], trozos[k].shape[0]
+        idx[k] = len(spr); spr.append((t0, w, hh, 0, x / W, y / H, (x + w) / W, (y + hh) / H))
+    D.spr = spr
+    D.pie = [p if not isinstance(p[2], tuple) else (p[0], p[1], idx[p[2]]) + tuple(p[3:]) for p in D.pie]
+    # fuera la segunda textura de la pantalla
+    q = t0 + 1; tam_q = len(D.tex[q][4])
+    del D.tex[q]
+    D.spr = [tuple([s[0] - 1 if s[0] > q else s[0]] + list(s[1:])) for s in D.spr]
+    for i, pp in enumerate(D.pan):
+        if i == pc: pp[6] = 1; pp[7] = len(datos)
+        elif pp[5] > q: pp[5] -= 1
+    import menu_musica
+    menu_musica._reordena(D)
+    # MNU2: los coches por sitio
+    b = bytearray(D.mnu2)
+    des = list(struct.unpack_from('<30h', b, o + 30)); cb = list(struct.unpack_from('<240h', b, o + 90))
+    ci = list(struct.unpack_from('<30b', b, o + 570))
+    nmod = [0xFF] * 30; ndes = [0] * 30; ncb = [-2] * 240; nci = [0] * 30
+    for i, c in enumerate(coches):
+        for v in (0, 1):
+            s, d = c.origen + 15 * v, i + 15 * v
+            nmod[d] = mod[s]; ndes[d] = des[s] if (c.desbloqueo is None or v) else c.desbloqueo
+            ncb[8 * d:8 * d + 8] = cb[8 * s:8 * s + 8]; nci[d] = ci[s]
+            if c.fijo: ncb[8 * d:8 * d + 8] = [-1] + [-3] * 7; nci[d] = 0
+    b[o:o + 30] = bytes(nmod); struct.pack_into('<30h', b, o + 30, *ndes)
+    struct.pack_into('<240h', b, o + 90, *ncb); struct.pack_into('<30b', b, o + 570, *nci)
+    D.mnu2 = bytes(b)
+    return {'coches': N, 'sprites_atlas': len(pos), 'vram_antes': len(datos) + tam_q, 'vram': len(datos),
+            'piezas': len(piezas), 'modelos': nmod[:N] + nmod[15:15 + N]}
+
+
+SA_NFILA, SA_NPRECIO = 259, 0xd1                 # comun/menu.c sa_t
+
+
+def salon(d, coches=COCHES):
+    """SALON.DAT: en el bloque SAL1 el sitio de la seleccion de cada registro (c_ficha / k_ficha, comun/menu.c sa_t)
+    pasa al del carrusel compactado (los coches de la tabla); los de los Ferrari quedan en su sitio viejo, que ya no
+    tiene coche (cerrados y sin coche 3D). Devuelve (bytes, cambios)"""
+    b = bytearray(d); o = b.find(b'SAL1'); assert o >= 0 and b.count(b'SAL1') == 1, 'SALON.DAT sin un SAL1'
+    cm = o + 8 + 12 * SA_NFILA + 4 * SA_NPRECIO + 4 * 26
+    mapa = {}
+    for i, c in enumerate(coches):
+        for v in (0, 1): mapa[c.origen + 15 * v] = i + 15 * v
+    n = 0
+    for off in (cm + 240, cm + 512):
+        f = list(struct.unpack_from('<30i', b, off))
+        assert all(0 <= x < 30 for x in f), 'SAL1: sitios fuera de rango (ya cambiado?)'
+        g = [mapa.get(x, 30 + x) for x in f]          # (30 + sitio viejo: sin coche)
+        n += sum(1 for x, y in zip(f, g) if x != y and y < 30)
+        struct.pack_into('<30i', b, off, *g)
+    return bytes(b), n
+
+
+SP_HUECOS = 10
+SP_SIN = 0xFF                                   # modelo / voz de un hueco sin coche (comun/fsp.c: no se puede elegir)
+
+
+def spfe(d, coches=COCHES):
+    """SPFE.DAT: en FSP1 (comun/fsp.c tab_t) el modelo de cada hueco del frontal de OUTRUN2SP: el de su coche de la
+    tabla (campo sp) o 0xFF (hueco cerrado); y sin voz del coche en ninguno (las voces del frontal dicen el nombre de
+    un Ferrari). Devuelve (bytes, huecos con coche)"""
+    b = bytearray(d); o = b.find(b'FSP1'); assert o >= 0 and b.count(b'FSP1') == 1, 'SPFE.DAT sin un FSP1'
+    c = o + 4 + 564 * 12 + 4 * 10 + 4 * 64 + 4 * 16 * 6
+    voz = c + 4 * 100 + 4 * 160 + 4 * 10 + 4 * 10
+    sp = {x.sp: x.modelo for x in coches if x.sp is not None}
+    assert len(sp) == len([x for x in coches if x.sp is not None]) and all(0 <= k < SP_HUECOS for k in sp)
+    for k in range(SP_HUECOS):
+        struct.pack_into('<I', b, c + 40 * k, sp.get(k, SP_SIN))
+        struct.pack_into('<I', b, voz + 4 * k, SP_SIN)
+    return bytes(b), sorted(sp)
+
+
+def coches_dat(coches=COCHES):
+    m = [0xFF] * N_FICHAS
+    for c in coches: m[c.ficha] = c.modelo
+    return b'CCH1' + bytes(m)
+
+
+def _escribe(ruta, datos):
+    if os.path.islink(ruta): os.unlink(ruta)
+    tmp = ruta + '.tmp'
+    with open(tmp, 'wb') as f: f.write(datos)
+    os.replace(tmp, ruta)
+
+
+def main(a):
+    maq = None
+    if '--maqueta' in a: i = a.index('--maqueta'); maq = a[i + 1]; del a[i:i + 2]
+    if len(a) != 2: sys.exit(__doc__)
+    ent, sal = a; comprueba()
+    import menu_musica as mm, menu_coche as mc
+    D = mm.Dat(os.path.join(ent, 'MENU.DAT'))
+    r = menu(D, COCHES, mm, mc)
+    os.makedirs(sal, exist_ok=True)
+    ruta = os.path.join(sal, 'MENU.DAT')
+    if os.path.islink(ruta): os.unlink(ruta)
+    tmp = ruta + '.tmp'; n = D.escribe(tmp); os.replace(tmp, ruta)
+    _escribe(os.path.join(sal, 'COCHES.DAT'), coches_dat())
+    sd, ns = salon(open(os.path.join(ent, 'SALON.DAT'), 'rb').read())
+    _escribe(os.path.join(sal, 'SALON.DAT'), sd)
+    fd, hs = spfe(open(os.path.join(ent, 'SPFE.DAT'), 'rb').read())
+    _escribe(os.path.join(sal, 'SPFE.DAT'), fd)
+    print('SPFE.DAT: coches en los huecos %s del frontal de OUTRUN2SP; los demas cerrados; sin voces de coche' % hs)
+    print('SALON.DAT: %d registros de coche al sitio nuevo; los de los Ferrari, sin coche' % ns)
+    print('MENU.DAT: %d bytes; %d coches en ELEGIR COCHE (modelos %s), %d piezas en el carrusel, atlas %d sprites, '
+          'VRAM de la pantalla %dK -> %dK' % (n, r['coches'], r['modelos'], r['piezas'], r['sprites_atlas'],
+                                               r['vram_antes'] >> 10, r['vram'] >> 10))
+    print('COCHES.DAT: fichas %s' % ', '.join('%d=modelo %d' % (c.ficha, c.modelo) for c in COCHES))
+    if maq:
+        from PIL import Image
+        from conv_hud import dibuja_grupo
+        D2 = mm.Dat(ruta); V = mm.Vista(D2); N = len(COCHES); ims = []
+        cs = [PASO * (k + 1) for k in range(N)] + [PASO * (k + 1) + PASO // 2 for k in range(N - 1)]
+        for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
+            for c in cs:
+                img = Image.new('RGBA', (640, 480), (236, 236, 236, 255))
+                for n_ in ('CABECERA_COCHE', nomg):
+                    u = D2.lay[D2.u(n_)]; G = V.grp[u[1]]; dibuja_grupo(img, V, u[1], min(c if n_ == nomg else 60, G['n'] - 1), u[3], u[4])
+                ims.append(img)
+        cols = len(cs); hoja = Image.new('RGBA', (320 * cols, 240 * 2))
+        for i, im in enumerate(ims): hoja.paste(im.resize((320, 240)), ((i % cols) * 320, (i // cols) * 240))
+        hoja.save(maq)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

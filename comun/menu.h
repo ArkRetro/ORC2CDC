@@ -49,7 +49,6 @@ int menu_coche(void);                       /* COCHEnn.DAT del coche elegido (nn
 int menu_modelo(void);                      /* modelo del original (car+0x11, 0..29) del coche elegido */
 int menu_color(void);                       /* color elegido de esa ficha: 1..8 (car+0x12 del original; boton Y) */
 float menu_giro(void);                      /* giro del coche de la seleccion (radianes, +100/65536 de vuelta por paso) */
-void menu_coches(unsigned mascara);         /* (antiguo) fichas con coche; ver menu_fichas */
 void menu_fichas(const uint8_t *ficha_modelo, int n);   /* modelo de cada COCHEnn.DAT (0xFF si no hay) */
 unsigned menu_vram(void);                   /* bytes de VRAM del menu en uso */
 void menu_libera_vram(void);                /* echa las pantallas guardadas que no hacen falta ahora */

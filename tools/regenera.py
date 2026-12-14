@@ -677,6 +677,7 @@ def regenera(iso, D, W, jobs=4, informe=print, extras=None, conserva=(), sin=(),
                 if os.path.isfile(os.path.join(W, 'coche', f)): os.remove(os.path.join(W, 'coche', f))
     for k in range(15):
         if 'COCHE%02d.DAT' % k in CONSERVA and hay(D, 'COCHE%02d.DAT' % k): continue   # (el Mod: la ficha 7 es el taxi)
+        if 'COCHE%02d.DAT' % k in sin: continue          # (Mod 2.15.40: los Ferrari no van en el disco)
         if (viejos or not hay(D, 'COCHES.DAT')) and not hay(os.path.join(W, 'coche'), 'COCHE%02d.DAT' % k, 'COCHE%02dL.DAT' % k):
             falta.append('coche%d' % k)
     for f, n in (('MENU.DAT', 'menu'), ('HUD.DAT', 'hud'), ('VMU.DAT', 'vmu'), ('MODOV.DAT', 'modov')):
