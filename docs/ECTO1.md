@@ -922,3 +922,71 @@ Consola real. Los ángulos del menú, antes y después, son del mismo carrusel p
 abiertas rendijas que solo dejan ver el interior y miden menos de 16 píxeles (≈ 10 cm²) en el ligero o menos de 3 en
 el normal, o que están junto a una ventana y miden menos de 60 píxeles en el ligero. Por la junta frontal del guardabarros
 se sigue viendo el forro negro del paso de rueda (unos 20 cm² de frente).
+
+## Rev 2.15.42: la guía del acelerón, común a los tres; el DeLorean sin motor en el aire (solo Flycast)
+
+Rama acel desde e6a9e78 (2.15.41). Petición del usuario: «el delorean cuando vuele no debe sonar el sonido del motor
+solo el efecto que le has aplicado de vuelo, cuando vuelva a tocar el suelo que suene el motor de nuevo, el Pontiac
+firebird, taxi y ecto 1 cuando hagan el acelerón no deben salirse de pista, se puede girar pero nunca chocar hasta que
+termine el efecto». Solo código: los datos no cambian (pruebas con datos_mod30).
+
+**Acelerones** (`demo/main.c` `coche_paso`, `ecto_guia_pasillo`, `eg_tapa`, `traf_choques`; `comun/ecto.c`):
+- La guía de la 2.15.34 (`ecto_guia_peso` / `ecto_guia_paso`) se enciende con cualquier coche de `turbo_taxi_es()`: el
+  taxi de Crazy Taxi (ficha 7, el mismo `turbo_taxi` con y sin RetroCars), el Firebird (KIT_TURBO, solo su acelerón en
+  el suelo: el salto del turbo boost corre antes en `boost_vuela` y no cambia) y el Ecto-1. Mientras empuja y cae
+  (estados 2 y 3, 10 s) el volante mueve el coche de lado a 4 m/s y el desvío tiene tope duro en el borde del pasillo
+  (velocidad lateral a 0 contra él, sin rebote); al acabar, 0,75 s hasta la física normal, como antes. Disparos,
+  duraciones y velocidades objetivo (400 km/h el taxi y el Firebird, 354 el Ecto-1) sin cambios.
+- **Pasillo** (el caso de los 4,9 m): el de cada punto por delante se ensancha `ECTO_GUIA_PREVE` 6 m/s por segundo de
+  camino que falta (lo que el coche aún puede moverse hasta allí), así que un desplazamiento o estrechamiento de la
+  calzada empuja el borde poco a poco en lugar de saltar; y si por delante la franja ya no contiene la x de
+  referencia, se busca la del centro del pasillo antes de caer a `limites` (más ancho, que escondía el estrechamiento
+  tras una unión hasta tenerlo al lado).
+- **Tráfico**, en dos capas: (1) `eg_tapa` busca el coche más cercano en el camino (a menos de `ECTO_GUIA_HUECO`
+  2,8 m de lado, hasta donde se le alcanza en 1 s) y la guía suma volante (`ecto_guia_t.aparta`) hacia el lado con
+  hueco dentro del pasillo; (2) sin hueco, o si el jugador gira hacia él, `traf_choques` no hace el choque mientras
+  la guía actúa: el coche lo atraviesa, y sigue sin choque con ese coche (`eg_fant`) hasta que dejan de tocarse
+  aunque la guía ya esté soltando (sin la separación de golpe de 3-10 m). Se eligió atravesar frente a apartar el
+  tráfico porque no depende de que el otro tenga sitio (camiones, carriles llenos, uniones) ni toca la IA del tráfico.
+- Medida (`-DREG_DIAG`, DIAGLOG, fuera de la entrega): "GUIA: empieza / suelta / fin ... salida max <cm> (al enganchar,
+  en la suelta), muro <pasos>, trafico <choques>, atraviesa <coches>"; "ECTO: guia" pasa también a DIAGLOG (no lo lee
+  ningún guion). `-DGUIA_ANTES` da el comportamiento de la 2.15.41 para comparar.
+
+**DeLorean** (`comun/sfx.c` `sfx_vuela`, `vuelo_g`): con `bst.hover` y el coche en el aire (`bst.v.fase` != 0: vuelo
+largo, apoyo o caída tras un golpe) el motor (las capas de acelerar y soltar, con las revoluciones) y el derrape bajan
+a 0 en 6 cuadros (0,1 s), sin duck; al aterrizar suben en 12 cuadros (0,2 s); `pon_capa` para el canal en 0 y lo
+arranca bajo (sin chasquido). Los efectos de DLSFX.DAT (estallido, ruedas, zumbido, aterrizaje) y el golpe siguen igual.
+
+**.text**: 0xc7f44 -> 0xc7fe4 (+160 B; quedan 28 B), `.init` sigue en 0x8c0d8000. Compensado con DIAGLOG en cinco
+registros informativos que no lee ningún guion ("ECTO: guia", "CHR: <fichero> (...K en RAM)", "C2CHUD: tipo",
+"DECOR: ... repetidos", "COLI: huecos"). Ningún -Os nuevo.
+
+### Comprobado (solo Flycast)
+
+Guion `acel3.sh` (menú real, licencia nueva, ENTIRETY, OUTRUN, el coche por el carrusel): gas a fondo; el acelerón
+(taxi y Firebird: suelta gas, freno 1,4 s, gas; Ecto-1: X cada 0,5 s para la caza) y, en cuanto empieza, el volante a
+fondo 7 s, a la izquierda en los impares y a la derecha en los pares; PALM, LAKE y la etapa 3 (curvas, uniones,
+estrechamientos y tráfico). Binarios de medida (REG_DIAG) del mismo código.
+
+| | antes (2.15.41) | después |
+|---|---|---|
+| Taxi | 1 acelerón (GUIA_ANTES): 16,4 m fuera del pasillo, 111 pasos contra el muro | 12: 0 muro, 0 choques, 23 coches atravesados; fuera del pasillo ≤ 0,23 m (un paso), salvo 1 que enganchó con el coche ya 7,4 m fuera (vuelve a 8 m/s) |
+| Firebird | 7 (GUIA_ANTES): 3,7-16,3 m fuera, 7-452 pasos de muro en todos, 1 choque con el tráfico (21 pasos) | 12: 1 paso de roce con el muro (sin golpe ni corte), 0 choques, 26 atravesados; ≤ 0,24 m |
+| Ecto-1 | 2.15.34: hasta 4,9 m fuera, 4 de 12 chocaron con el tráfico | 17 (10 + 7 con el reintento de la franja): 0 choques, 7 atravesados; ≤ 0,40 m, salvo 2 que engancharon desde la arena (11,2 y 6,0 m fuera; 1 paso de muro al volver) |
+
+Control de vuelta: el peso baja de 1 a 0 en 734 ms en todos (10 016 ms -> 10 750 ms; el Ecto-1, 10 000 -> 10 733).
+
+DeLorean (PRUEBA_AUTO, PRUEBA_FICHA=10, PRUEBA_BOOST=3, vistas fijas 0 capó, 1 interior y 2 persecución; 11
+despegues y 8 aterrizajes en total): "MOTOR: vuelo 1 g 83 / 66 / 49 / 33 / 16 / 0" en los 6 cuadros del despegue,
+acelerar y soltar a 0 de 127 en todo el vuelo (DLSFX toca 3, 0, 1 y 2 como antes) y, tras "BOOST: aterriza", g 8, 16 ...
+99, 100 en 12 cuadros. Lo mismo en las tres vistas.
+
+Binario de entrega por el menú (Ecto-1, 7 cazas): arranque 592K, carrera OutRun 774K y 741K como poco; "VOZ: VOCES.DAT,
+35 muestras"; ningún "Out of memory". `python3 -I -m pytest -q tools/pruebas`: 117 bien, 13 saltadas.
+
+### No verificado
+
+Consola real; el mando analógico (solo teclas); el acelerón del Firebird justo antes de un salto del turbo boost (la
+guía sigue tras aterrizar si el turbo aún cae; no probado); OUTRUN2SP, COAST 2 COAST e INFARTO; el sonido escuchado
+(Flycast con audio nulo: solo los volúmenes del registro); el "roce" de un paso del Firebird (no se ha identificado el
+muro: sin golpe ni corte de la guía).
