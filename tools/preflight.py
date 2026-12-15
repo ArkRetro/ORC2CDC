@@ -31,9 +31,20 @@ SCRIPTS = ['regenera.py', 'gdi.py', 'nativo.py', 'fuentes.py', 'marcas.py', 'con
            'conv_camp.py', 'conv_salon.py', 'conv_tablero.py', 'conv_viso.py', 'reparto_sec.py', 'pak_union.py', 'revq.py',
            'libros.py', 'lod_grande.py', 'remip.py', 'aligera.py', 'cielos_bk.py', 'pvs_nodo_entero.py', 'vallas.py',
            'matricula.py', 'conv_cascadas.py', 'pvs_original.py', 'sombra_ruta.py', 'lamparas_tunel.py', 'luz_horneada.py', 'menu_musica.py',
-           'fsp_musica.py', 'musica_frec.py', 'menu_config.py', 'vq.py', 'modelo.py', 'pvs.py', 'vram.py', 'ps2/iso.py', 'ps2/assets.py']
+           'fsp_musica.py', 'musica_frec.py', 'menu_config.py', 'vq.py', 'modelo.py', 'pvs.py', 'vram.py', 'ps2/iso.py', 'ps2/assets.py',
+           # (winfix) el resto de lo que importan (tools/pruebas/test_preflight_windows.py comprueba el cierre) y los pasos
+           # nuevos: edificios.py (paso 11 de regenera.entrega) y la tabla de coches de RetroCars (windows/outrun_taxi.py)
+           'edificios.py', 'retrocars.py', 'retrocars_graf.py', 'menu_coche.py', 'menu_allwant.py', 'salon_coche.py',
+           'conv_stl_coche.py', 'visor_coche_ord7.py', 'stl_malla.py', 'stl_interior.py', 'cielo_tramado.py', 'conv_coli.py',
+           'conv_sprani.py', 'conv_tramo.py', 'grupos_nodos.py', 'lod_veg.py', 'rehace_pvs.py', 'preflight.py',
+           'ps2/gs.py', 'ps2/mips.py', 'ps2/stage.py', 'ps2/tex.py', 'ps2/vif.py']
 RECURSOS = ['decor_tabla.h']
 NOMBRE_PRUEBA = 'prueba ñandú €  日本 (preflight).tmp'
+# (winfix) lo mas largo que se escribe dentro de la carpeta de salida (<carpeta>/OutRunMod_Taxi o OutRun2DC), medido en
+# la conversion entera con margen: trabajo/marcas/<grupo>_NN_<paso>.json, trabajo/registro/<paso>.txt, los temporales
+# de los pasos (trabajo/<paso>/ent_UNIONESTA.PAK/BKnnn.DAT.tmp) y la cache
+RUTA_DENTRO = 100
+MAX_PATH = 260                                           # (Windows sin LongPathsEnabled; los .exe de mingw, siempre)
 
 
 class Preflight(SystemExit):
@@ -181,8 +192,21 @@ def _escritura(c, d, que):
                  '(musica.exe, pvrtex.exe) no la abririan: elige una carpeta con otro nombre' % (que, d))
 
 
+def ruta_larga(car, win=WIN, que='la carpeta de salida'):
+    """(winfix) el texto del problema si en Windows las rutas de dentro de car pasarian de MAX_PATH (los programas
+    nativos, musica.exe y pvrtex.exe de mingw, no abren rutas mas largas aunque Windows tenga LongPathsEnabled); None
+    si no"""
+    n = len(os.path.abspath(str(car))) + 1 + RUTA_DENTRO
+    if win and n >= MAX_PATH:
+        return ('la ruta de %s es demasiado larga (%d caracteres): con lo que se crea dentro pasaria de los %d de '
+                'Windows; elige una carpeta mas corta (por ejemplo C:\\OutRun)' % (que, len(os.path.abspath(str(car))), MAX_PATH))
+    return None
+
+
 def carpeta(c, car, necesita_gb=4.0):
     if not car: return
+    larga = ruta_larga(car)
+    if larga: _mal(c, larga)
     car = Path(car); car.mkdir(parents=True, exist_ok=True)
     libre = shutil.disk_usage(car).free / GB
     D = car / 'trabajo' / 'datos'
@@ -192,6 +216,8 @@ def carpeta(c, car, necesita_gb=4.0):
     else: _ok(c, 'espacio: %.1f GB libres en %s (%.1f GB ya convertidos)' % (libre, car, hecho))
     _escritura(c, car / 'trabajo', 'carpeta de trabajo')
     _escritura(c, tempfile.gettempdir(), 'carpeta temporal')
+    larga = ruta_larga(Path(tempfile.gettempdir()) / ('x' * 20), que='la carpeta temporal (TEMP)')   # (libros.py, musica_frec.py)
+    if larga: _mal(c, larga)
 
 
 def comprueba(iso_=None, car=None, logo_=None, nativo=None, mod=False, necesita_gb=4.0, informe=print, ficheros=()):

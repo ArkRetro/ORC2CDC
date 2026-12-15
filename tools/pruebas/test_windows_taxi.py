@@ -1,0 +1,128 @@
+"""(winfix) el programa de Windows de RetroCars (windows/outrun_taxi.py), sin Windows ni datos del juego: la tabla de
+coches de RetroCars con un disco de antes de la Rev 2.15.40, un disco sin los coches de RetroCars y la consola. Lo
+comun con la clasica (preflight, llamadas externas, rutas largas), en test_preflight_windows.py."""
+import os, sys, tempfile, unittest
+from unittest import mock
+import comun
+import preflight, retrocars
+
+REPO = comun.TOOLS.parent
+sys.path.insert(0, str(REPO / 'windows'))
+import outrun_taxi
+
+
+class TablaCoches(unittest.TestCase):
+    def test_con_ferrari(self):
+        with tempfile.TemporaryDirectory() as D:
+            self.assertTrue(outrun_taxi.con_ferrari(D))                     # sin COCHES.DAT: de antes
+            p = os.path.join(D, 'COCHES.DAT')
+            with open(p, 'wb') as f: f.write(b'CCH1' + bytes(range(15)))    # el de los 15 coches (2.15.39 o antes)
+            self.assertTrue(outrun_taxi.con_ferrari(D))
+            with open(p, 'wb') as f: f.write(retrocars.coches_dat())       # el de la tabla (2.15.40 o despues)
+            self.assertFalse(outrun_taxi.con_ferrari(D))
+            l = []
+            self.assertFalse(outrun_taxi.tabla_coches(D, D, l.append))     # y entonces no hace nada
+            self.assertEqual(l, [])
+
+    def test_tabla_coches_lanza_retrocars(self):
+        """con un disco de antes, retrocars.py con sys.executable y sus ficheros a los datos; si falla, un error claro"""
+        with tempfile.TemporaryDirectory() as W:
+            D = os.path.join(W, 'datos'); os.makedirs(D); os.makedirs(os.path.join(W, 'registro'))
+            llamadas = []
+            def run(cmd, **k):
+                llamadas.append(cmd)
+                for f in outrun_taxi.TABLA:
+                    with open(os.path.join(cmd[-1], f), 'wb') as h: h.write(b'nuevo')
+                return mock.Mock(returncode=0)
+            with mock.patch('subprocess.run', run):
+                self.assertTrue(outrun_taxi.tabla_coches(D, W, lambda s: None))
+            self.assertEqual(llamadas[0][0], sys.executable)
+            self.assertTrue(llamadas[0][1].endswith('retrocars.py'))
+            for f in outrun_taxi.TABLA:
+                with open(os.path.join(D, f), 'rb') as h: self.assertEqual(h.read(), b'nuevo')
+            self.assertTrue(outrun_taxi.con_ferrari(D))                     # ('nuevo' no es un COCHES.DAT de la tabla)
+            with mock.patch('subprocess.run', lambda cmd, **k: mock.Mock(returncode=1)):
+                with self.assertRaises(SystemExit) as e: outrun_taxi.tabla_coches(D, W, lambda s: None)
+            self.assertIn('2.15.31', str(e.exception))
+
+    def test_fotos_de_la_entrada(self):
+        """retrocars.graficos con la salida aparte (sin los COCHEnn.DAT): las fotos, de la entrada (antes: FileNotFoundError)"""
+        import retrocars_graf as rg
+        vistos = []
+        class Banco:
+            def __init__(self, ruta): pass
+            def escribe(self, ruta): pass
+        Dm = mock.Mock(); mm = mock.Mock()
+        with tempfile.TemporaryDirectory() as ent, tempfile.TemporaryDirectory() as sal, \
+             mock.patch.object(rg, 'Banco', Banco), \
+             mock.patch.object(rg, 'spfe', lambda B, c, datos, gl, F: vistos.append(datos)), \
+             mock.patch.object(rg, 'tablero', lambda *a: None), mock.patch.object(rg, 'ranksp', lambda *a: None), \
+             mock.patch.object(rg, 'rutasp', lambda B, c, datos: vistos.append(datos)), \
+             mock.patch.object(rg, 'salon', lambda B, c, datos, Dm: vistos.append(datos)):
+            retrocars.graficos(ent, sal, Dm, mm)
+            self.assertEqual(vistos, [ent] * 3)
+            for c in retrocars.COCHES:
+                with open(os.path.join(sal, 'COCHE%02d.DAT' % c.ficha), 'wb') as f: f.write(b'ORD7')
+            vistos.clear(); retrocars.graficos(ent, sal, Dm, mm)
+            self.assertEqual(vistos, [sal] * 3)                             # (como lo usa el desarrollo: la de salida)
+
+    def test_disco_sin_coches_de_retrocars(self):
+        """un GD-ROM sin el DeLorean, el Ecto-1 o el Firebird: error que lo dice (antes salia un disco que no arrancaba bien)"""
+        with tempfile.TemporaryDirectory() as t:
+            g = os.path.join(t, 'gd'); os.makedirs(g)
+            for f in ('CURSO.DAT', 'COCHE07.DAT', 'EFECTOS.DAT', 'COCHE10.DAT'):
+                with open(os.path.join(g, f), 'wb') as h: h.write(b'x')
+            for f in ('1ST_READ.BIN', 'IP.BIN'):
+                with open(os.path.join(t, f), 'wb') as h: h.write(b'x')
+            argv = ['outrun_taxi.py', g, os.path.join(t, 'sal'), '--sin-iso', '--sin-dialogos',
+                    '--bin', os.path.join(t, '1ST_READ.BIN'), '--ip', os.path.join(t, 'IP.BIN')]
+            with mock.patch.object(sys, 'argv', argv), mock.patch.object(preflight, 'comprueba', lambda *a, **k: []), \
+                 mock.patch.object(outrun_taxi.o2, 'informe', lambda *a: None):
+                with self.assertRaises(SystemExit) as e: outrun_taxi.main()
+            self.assertIn('2.15.31', str(e.exception)); self.assertIn('COCHE11.DAT', str(e.exception))
+
+
+
+class LibrosAntes(unittest.TestCase):
+    """con un disco que ya lleva los pasos de la entrega, la pasada inicial de libros.py no toca etapas ni uniones (antes
+    reducia los libros de las fachadas de PALM nitidas, aligera.ya_hecho dejaba de verlo y la entrega se aplicaba otra
+    vez: otro -15 % de decoracion y SEGS.PAK distinto; medido en Linux con el disco de la 2.15.41)"""
+    def corre(self, hecho):
+        import aligera, regenera
+        llamadas = []
+        def run(cmd, **k):
+            llamadas.append([str(x) for x in cmd]); return mock.Mock(returncode=0, stdout='', stderr='')
+        with tempfile.TemporaryDirectory() as t:
+            g = os.path.join(t, 'gd'); os.makedirs(g)
+            for f in ['CURSO.DAT', 'COCHE07.DAT', 'EFECTOS.DAT'] + outrun_taxi.RETROCARS:
+                with open(os.path.join(g, f), 'wb') as h: h.write(b'x')
+            with open(os.path.join(g, 'COCHES.DAT'), 'wb') as h: h.write(retrocars.coches_dat())
+            for f in ('1ST_READ.BIN', 'IP.BIN'):
+                with open(os.path.join(t, f), 'wb') as h: h.write(b'x')
+            argv = ['outrun_taxi.py', g, os.path.join(t, 'sal'), '--sin-iso', '--sin-dialogos', '--solo-datos',
+                    '--bin', os.path.join(t, '1ST_READ.BIN'), '--ip', os.path.join(t, 'IP.BIN')]
+            with mock.patch.object(sys, 'argv', argv), mock.patch.object(preflight, 'comprueba', lambda *a, **k: []), \
+                 mock.patch.object(outrun_taxi.o2, 'informe', lambda *a: None), mock.patch('subprocess.run', run), \
+                 mock.patch.object(aligera, 'ya_hecho', lambda D: hecho), mock.patch.object(regenera, 'entrega', lambda *a, **k: None), \
+                 mock.patch.object(regenera, 'descriptores_rotos', lambda *a: []), mock.patch.object(outrun_taxi, 'espacio_gd', lambda *a: None):
+                outrun_taxi.main()
+        return [c for c in llamadas if c[1].endswith('libros.py')]
+
+    def test_disco_con_la_entrega(self):
+        ls = self.corre(True)
+        self.assertEqual(len(ls), 1); self.assertNotIn('--datos', ls[0])
+
+    def test_disco_sin_la_entrega(self):
+        ls = self.corre(False)
+        self.assertEqual(len(ls), 2); self.assertEqual(ls[0][2], '--datos')
+
+class Consola(unittest.TestCase):
+    def test_consola(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('PYTHONUTF8', None); os.environ.pop('PYTHONIOENCODING', None)
+            outrun_taxi.consola()
+            self.assertEqual(os.environ['PYTHONUTF8'], '1'); self.assertEqual(os.environ['PYTHONIOENCODING'], 'utf-8')
+
+
+if __name__ == '__main__':
+    unittest.main()

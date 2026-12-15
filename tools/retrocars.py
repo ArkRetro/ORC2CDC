@@ -328,14 +328,16 @@ def _escribe(ruta, datos):
 def graficos(ent, sal, Dm, mm):
     """(Rev 2.15.41) los graficos de los coches de la tabla fuera de ELEGIR COCHE (tools/retrocars_graf.py): tarjetas
     del frontal de OUTRUN2SP, rotulos de los records (TABLERO, RANKSP) y el coche del mapa de la ruta (RUTASP). Las
-    fotos salen de los COCHEnn.DAT de la carpeta de salida"""
+    fotos salen de los COCHEnn.DAT de la carpeta de salida o, si alli no estan todos (windows/outrun_taxi.py, con la
+    salida aparte), de los de la entrada"""
     import retrocars_graf as rg
     F = Dm.fuente(); gl = mm.glifos(Dm, F)
-    B = rg.Banco(os.path.join(sal, 'SPFE.DAT')); rg.spfe(B, COCHES, sal, gl, F); B.escribe(os.path.join(sal, 'SPFE.DAT'))
+    fotos = sal if all(os.path.isfile(os.path.join(sal, 'COCHE%02d.DAT' % c.ficha)) for c in COCHES) else ent
+    B = rg.Banco(os.path.join(sal, 'SPFE.DAT')); rg.spfe(B, COCHES, fotos, gl, F); B.escribe(os.path.join(sal, 'SPFE.DAT'))
     B = rg.Banco(os.path.join(ent, 'TABLERO.DAT')); rg.tablero(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'TABLERO.DAT'))
     B = rg.Banco(os.path.join(ent, 'RANKSP.DAT')); rg.ranksp(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'RANKSP.DAT'))
-    B = rg.Banco(os.path.join(ent, 'RUTASP.DAT')); rg.rutasp(B, COCHES, sal); B.escribe(os.path.join(sal, 'RUTASP.DAT'))
-    B = rg.Banco(os.path.join(sal, 'SALON.DAT')); rg.salon(B, COCHES, sal, Dm); B.escribe(os.path.join(sal, 'SALON.DAT'))
+    B = rg.Banco(os.path.join(ent, 'RUTASP.DAT')); rg.rutasp(B, COCHES, fotos); B.escribe(os.path.join(sal, 'RUTASP.DAT'))
+    B = rg.Banco(os.path.join(sal, 'SALON.DAT')); rg.salon(B, COCHES, fotos, Dm); B.escribe(os.path.join(sal, 'SALON.DAT'))
 
 
 def main(a):

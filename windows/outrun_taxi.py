@@ -26,7 +26,7 @@ con la ISO, la Segoe UI Emoji de Windows (ALL I WANT, tools/menu_allwant.py), la
 la ISO (SYSTEM.CNF) y la carpeta (espacio, escritura, nombres Unicode). --solo-preflight: solo eso.
 En vez del disc.gdi, una carpeta con los ficheros del GD-ROM (pruebas en Linux). Sin el disc.gdi o la carpeta, los pide con los dialogos de Windows (PowerShell) o, si no hay, por teclado.
 --solo-datos: deja los datos en <carpeta>/OutRunMod_Taxi/trabajo/datos sin hacer el GD-ROM (para comprobarlos)."""
-import os, shutil, struct, sys, time
+import os, shutil, struct, subprocess, sys, time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -56,6 +56,43 @@ MOD_PROPIOS = ['COCHE07.DAT', 'COCHES.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT',
                # ruta (RUTASP) con los coches de RetroCars: los de la ISO llevan los Ferrari; se quedan los de tu disco.
                'TABLERO.DAT', 'RANKSP.DAT', 'RUTASP.DAT']
 
+# (winfix) los coches propios de RetroCars: sin ellos el 1ST_READ.BIN de ahora no arranca bien (la presentacion es el
+# Firebird, retrocars.FICHA_PRESENTACION) y retrocars.py no puede hacer la tabla
+RETROCARS = ['COCHE10.DAT', 'COCHE10L.DAT', 'COCHE11.DAT', 'COCHE11L.DAT', 'COCHE12.DAT', 'COCHE12L.DAT']
+# lo que escribe tools/retrocars.py (la tabla unica de coches, Rev 2.15.40 / 2.15.41)
+TABLA = ['MENU.DAT', 'COCHES.DAT', 'SALON.DAT', 'SPFE.DAT', 'TABLERO.DAT', 'RANKSP.DAT', 'RUTASP.DAT']
+
+def con_ferrari(D):
+    """(winfix) el disco es de antes de la Rev 2.15.40: su COCHES.DAT tiene alguna ficha de un Ferrari con coche (en los
+    de la 2.15.40 o posteriores, 0xFF: tools/retrocars.coches_dat) o no lo tiene"""
+    try:
+        with open(os.path.join(D, 'COCHES.DAT'), 'rb') as f: b = f.read()
+    except OSError: return True
+    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15])
+
+def tabla_coches(D, W, informe):
+    """(winfix) con un disco de RetroCars de la 2.15.31 a la 2.15.39 (ELEGIR COCHE con los 15 coches, los Ferrari
+    incluidos) la tabla de coches de ahora con tools/retrocars.py: MENU / COCHES / SALON / SPFE / TABLERO / RANKSP /
+    RUTASP como los del disco de la 2.15.41 (mismos bytes, con los mismos COCHEnn.DAT). Sin esto se quedaban el menu y
+    el COCHES.DAT de los 15 coches con los Ferrari ya fuera del disco (MOD_SIN): elegir un Ferrari no tenia coche.
+    Con uno de la 2.15.40 o posterior no hace nada (retrocars.py no vale sobre un MENU.DAT ya compactado)"""
+    if not con_ferrari(D): return False
+    informe('== tabla de coches de RetroCars (tools/retrocars.py): tu disco es de antes de la Rev 2.15.40 (con los Ferrari)')
+    import subprocess
+    t = os.path.join(W, 'retrocars')
+    if os.path.isdir(t): shutil.rmtree(t)
+    os.makedirs(t)
+    reg = os.path.join(W, 'registro', 'retrocars.txt')
+    with open(reg, 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'retrocars.py'), D, t], stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode:
+        raise SystemExit('fallo tools/retrocars.py (la tabla de coches de RetroCars desde el MENU.DAT de tu disco; ver %s).\n'
+                         'Parte de un GD-ROM de RetroCars de la Rev 2.15.31 o posterior.' % reg)
+    for f in TABLA: os.replace(os.path.join(t, f), os.path.join(D, f))
+    shutil.rmtree(t, ignore_errors=True)
+    informe('  %s rehechos' % ', '.join(TABLA))
+    return True
+
 def espacio_gd(D, informe):
     """Mod 2.15.39: que el disco quepa en el GD-ROM (docs/DREAMCAST.md "Espacio del GD-ROM"; sin esto RetroCars pasaba
     de 1 008 236 KB y GDEMU no lo arrancaba). Con los ficheros de un disco de antes: (1) las uniones del campeonato de
@@ -68,7 +105,9 @@ def espacio_gd(D, informe):
     try: pak_union.anade_sueltas(D, informe=lambda l: informe('  ' + l))
     except (RuntimeError, AssertionError, OSError) as e:
         informe('AVISO: las uniones sueltas se quedan sueltas (%s)' % e)
-    kb = musica_frec.datos(D, informe=informe)
+    try: kb = musica_frec.datos(D, informe=informe)
+    except (OSError, SystemExit, subprocess.SubprocessError) as e:     # (winfix: sin traceback; si no cabe, gdi.py lo dice)
+        informe('AVISO: las canciones del Mod se quedan a 44 100 Hz (tools/musica_frec.py: %s)' % e); kb = 0
     if kb: informe('  canciones del Mod remuestreadas: %d KB menos' % kb)
 
 def elige_gdi():
@@ -146,7 +185,17 @@ def extrae(pista, base, tam, salida, informe):
     informe('  %d ficheros (%.0f MB)' % (n, total / 1048576))
     return n
 
+def consola():
+    """(winfix) en Windows, con la salida redirigida (a un fichero o un tubo), print usa la pagina de codigos ANSI: un
+    caracter que no esta en ella (una ruta con otros alfabetos) daba UnicodeEncodeError. Y los subprocesos de Python
+    (libros.py, retrocars.py, lod_grande) escriben en UTF-8, como los de regenera.py, para leerlos bien"""
+    for s in (sys.stdout, sys.stderr):
+        try: s.reconfigure(errors='replace')
+        except (AttributeError, ValueError): pass
+    os.environ.setdefault('PYTHONIOENCODING', 'utf-8'); os.environ.setdefault('PYTHONUTF8', '1')
+
 def main():
+    consola()
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
         if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras'): op[a[k][2:]] = a[k + 1]; k += 2
@@ -179,7 +228,7 @@ def main():
     car = pos[1] if len(pos) > 1 else (o2.pregunta('Carpeta de salida: ') if op.get('sin') else elige_carpeta())
     car = os.path.abspath(car)
     if os.path.basename(car) != SUB: car = os.path.join(car, SUB)
-    if os.path.abspath(g if carpeta_gd else os.path.dirname(g)) == car: raise SystemExit('la carpeta de salida no puede ser la del GD-ROM de entrada')
+    if os.path.normcase(os.path.abspath(g if carpeta_gd else os.path.dirname(g))) == os.path.normcase(car): raise SystemExit('la carpeta de salida no puede ser la del GD-ROM de entrada')
     W = os.path.join(car, 'trabajo'); D = os.path.join(W, 'datos')
     os.makedirs(os.path.join(W, 'registro'), exist_ok=True)
     o2._log[0] = os.path.join(W, 'registro', 'programa.txt')
@@ -204,6 +253,11 @@ def main():
     else: extrae(pista, base, tam, D, informe)
     for x in ('CURSO.DAT', 'COCHE07.DAT', 'EFECTOS.DAT'):
         if not os.path.isfile(os.path.join(D, x)): raise SystemExit('el GD-ROM no es de OutRun para Dreamcast (falta %s)' % x)
+    falta = [x for x in RETROCARS if not os.path.isfile(os.path.join(D, x))]
+    if falta:                                                       # (winfix: antes salia un disco que no arrancaba bien)
+        raise SystemExit('tu GD-ROM no es de Outrun RetroCars de la Rev 2.15.31 o posterior (le falta %s: el DeLorean, el '
+                         'Ecto-1 y el Pontiac Firebird no salen de la ISO). Parte de un GD-ROM de RetroCars' % ', '.join(falta))
+    tabla_coches(D, W, informe)                                     # (antes de quitar los Ferrari: lee el MENU.DAT de 15)
     if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))   # (Mod 2.3: sin reflejo)
     if os.path.isfile(os.path.join(D, 'COCHE15.DAT')):              # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el
         shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
@@ -213,8 +267,15 @@ def main():
     os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
     import subprocess
     informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')
-    for args in (['--datos', D, os.path.join(W, 'libros')],
-                 [os.path.join(D, p) for p in ('TRAF*.DAT', 'CHR[0-9]*.DAT', 'BAND*.DAT', 'BO[0-9]*.DAT')]):
+    # (winfix) las etapas y uniones solo si tu disco no lleva ya los pasos de la entrega (aligera.ya_hecho: las fachadas
+    # de PALM nitidas, VQ con el libro de 256). Despues de ellos libros.py reducia esos libros, aligera.ya_hecho dejaba
+    # de verlo y la entrega se aplicaba otra vez: otro -15 % de decoracion y las fachadas emborronadas en cada pasada
+    # (en la conversion desde la ISO, libros.py va antes de aligera.py y no despues)
+    import aligera
+    pasadas = [[os.path.join(D, p) for p in ('TRAF*.DAT', 'CHR[0-9]*.DAT', 'BAND*.DAT', 'BO[0-9]*.DAT')]]
+    if aligera.ya_hecho(D): informe('  etapas y uniones: ya llevan los pasos de la entrega (no se tocan)')
+    else: pasadas.insert(0, ['--datos', D, os.path.join(W, 'libros')])
+    for args in pasadas:
         r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'libros.py')] + args, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if r.returncode: raise SystemExit('fallo tools/libros.py:\n' + (r.stderr or r.stdout)[-2000:])
         for l in r.stdout.splitlines()[-4:]: informe('  ' + l)
@@ -265,6 +326,10 @@ def main():
 if __name__ == '__main__':
     try: main()
     except KeyboardInterrupt: raise SystemExit('cortado')
+    except PermissionError as e:                            # (winfix: en Windows, un fichero abierto por otro programa)
+        o2.informe('\nERROR: no se puede escribir o reemplazar %s (%s). Si lo tiene abierto otro programa (Flycast, el '
+                   'explorador, un antivirus, otra copia de este programa), cierralo y vuelve a lanzarlo: sigue donde se '
+                   'quedo.' % (e.filename or '', e.strerror or e)); sys.exit(1)
     except SystemExit as e:                                 # (Mod 2.15.14: el error tambien en programa.txt)
         if e.code not in (None, 0):
             o2.informe('\nERROR: %s' % e.code if isinstance(e.code, str) else '\nERROR (%s)' % e.code); sys.exit(1)
