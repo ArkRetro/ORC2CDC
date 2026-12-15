@@ -280,6 +280,16 @@ static void pinta(void)
         }
 }
 
+/* pantalla fija de aviso (el credito del port, comun/menu.c): dos lineas a media altura con esta letra (copiada; bfont
+   podria quedarse esperando al GD) sobre la imagen que se ve */
+void vmuesc_aviso(const char *a, const char *b)
+{
+    vmuesc_letra();
+    memset(lin, 0, 8 * sizeof lin[0]); n_lin = 8;
+    dice(BLANCO, "%s", a); dice(BLANCO, "%s", b);
+    pinta();
+}
+
 static const char *nom_maple(int r)
 {
     static char s[8];
