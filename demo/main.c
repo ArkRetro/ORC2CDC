@@ -6639,7 +6639,10 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
     eg_res = 0;
     for (s = c->s; s <= s1; s += PASO) {
         limites(s, &li, &ld);
-        if (CON_SUP && boost_calzada(franjas(s), NBANDA, ld, xr, &xa, &xb) && xb - xa >= 2.0f * ECTO_GUIA_BORDE + ECTO_GUIA_ANCHO_MIN) {
+        /* (Rev 2.15.42) por delante, si la calzada se estrecha y deja fuera la x de referencia, la franja del centro
+           del pasillo (antes caia a limites, mas ancho, y el estrechamiento no se veia hasta tenerlo al lado) */
+        if (CON_SUP && (boost_calzada(franjas(s), NBANDA, ld, xr, &xa, &xb) || (s > c->s && boost_calzada(franjas(s), NBANDA, ld, (lo + hi) * 0.5f, &xa, &xb)))
+            && xb - xa >= 2.0f * ECTO_GUIA_BORDE + ECTO_GUIA_ANCHO_MIN) {
             if (xr < xa + 0.2f) xr = xa + 0.2f;                 /* (la misma calzada en el punto siguiente) */
             if (xr > xb - 0.2f) xr = xb - 0.2f;
             xa += ECTO_GUIA_BORDE; xb -= ECTO_GUIA_BORDE;
@@ -6782,7 +6785,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
                         o_ = fmaxf(eg.x_lo - c->x, c->x - eg.x_hi);   /* (al enganchar, en la guia plena, en la suelta) */
                         if (t_ < 0.5f) { if (o_ > sal0_) sal0_ = o_; } else if (ef_) { if (o_ > sal_) sal_ = o_; } else if (o_ > sal2_) sal2_ = o_;
                     }
-                    t_ += dt; if (c->choque) mu_++;
+                    t_ += dt; if (c->choque && ef_) mu_++;
                 } else if (on_) {
                     on_ = 0;
                     DIAGLOG(DBG_INFO, "GUIA: fin s %d %d ms, salida max %d cm (al enganchar %d, en la suelta %d), muro %d, trafico %d, atraviesa %d\n", (int)c->s, (int)(t_ * 1000), (int)(sal_ * 100), (int)(sal0_ * 100), (int)(sal2_ * 100), mu_, eg_choca, eg_atr);
