@@ -105,6 +105,8 @@ void ecto_guia_paso(const ecto_guia_t *g, float *x, float *a, float *d, float a_
     if (!(p > 0.0f)) { *a = a_libre; *d = d_libre; return; }
     if (giro > 1.0f) giro = 1.0f; else if (giro < -1.0f) giro = -1.0f;
     giro = fabsf(giro) <= ECTO_GUIA_ZONA ? 0.0f : (giro - (giro > 0.0f ? ECTO_GUIA_ZONA : -ECTO_GUIA_ZONA)) / (1.0f - ECTO_GUIA_ZONA);
+    giro += g->aparta;                                      /* (Rev 2.15.42) hacia el hueco del trafico */
+    if (giro > 1.0f) giro = 1.0f; else if (giro < -1.0f) giro = -1.0f;
     ag = *a - *a * k;                                       /* hacia la carretera */
     *a = a_libre + (ag - a_libre) * p;
     *d = d_libre + (*d - *d * k - d_libre) * p;

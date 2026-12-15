@@ -91,9 +91,19 @@ float ecto_tramo(float u, float a, float b);
 #define ECTO_GUIA_T_SUELTA  0.75f   /* s: del todo guiado al control normal, sin tiron */
 #define ECTO_GUIA_ANCHO_MIN 1.0f    /* m: un pasillo mas estrecho no vale (se corta el aceleron) */
 
+#define ECTO_GUIA_PREVE     6.0f    /* (Rev 2.15.42) m/s: el pasillo de cada punto por delante se ensancha esto por s de
+                                       camino que falta (lo que el coche aun puede moverse de lado hasta alli): asi un
+                                       desplazamiento de la calzada se nota antes y el borde del pasillo no salta (4,9 m
+                                       fuera en la 2.15.34); menos que ECTO_GUIA_CORRIGE */
+#define ECTO_GUIA_HUECO     2.8f    /* (Rev 2.15.42) m de lado entre el centro del coche y el de uno de trafico para pasar
+                                       limpio (medio ancho 1,03 + 1,25 de un camion + holgura) */
+
+/* (Rev 2.15.42) la guia es comun al aceleron del taxi, del Firebird y del Ecto-1 (demo/main.c: mientras turbo_taxi
+   empuja o cae, con cualquier coche de turbo_taxi_es) */
 typedef struct {
     float peso;         /* 0 control normal .. 1 del todo guiado */
     float x_lo, x_hi;   /* el pasillo de este paso */
+    float aparta;       /* (Rev 2.15.42) -1..1: el volante que la guia anade para ir al hueco libre del trafico */
 } ecto_guia_t;
 
 /* el peso nuevo: con on, 1 en seguida; sin el, baja a 0 en ECTO_GUIA_T_SUELTA s */

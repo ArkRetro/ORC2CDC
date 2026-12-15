@@ -308,6 +308,10 @@ __attribute__((optimize("Os"))) int sfx_inicia(void)
 /* Rev 2.15.38 (voces de KITT, como el disco de 2026-12-08): mientras habla KITT el motor y el derrape bajan a 0,35 */
 static float duck = 1.0f;
 void sfx_motor_duck(int on) { duck = on ? 0.35f : 1.0f; }
+/* (Rev 2.15.42) el DeLorean en el aire (demo/main.c lo pone cada cuadro): el motor y el derrape a 0 del todo (en 0,1 s)
+   y, al tocar el suelo, de vuelta en 0,2 s (12 cuadros: sin chasquidos; pon_capa para el canal a 0 y lo arranca bajo) */
+int sfx_vuela;
+static float vuelo_g = 1.0f;
 
 void sfx_motor(float rpm, float acelerador, int marcha)
 {
@@ -315,6 +319,8 @@ void sfx_motor(float rpm, float acelerador, int marcha)
     int i;
     (void)marcha;
     if (!listo) return;
+    vuelo_g += sfx_vuela ? -1.0f / 6.0f : 1.0f / 12.0f;
+    if (vuelo_g < 0.0f) vuelo_g = 0.0f; else if (vuelo_g > 1.0f) vuelo_g = 1.0f;
     /* golpe: se apaga en 20 cuadros */
     if (golpe_x >= 0.0f) {
         pon_grupo(G_GOLPE, golpe_x * 127.0f, golpe_vol);
@@ -336,8 +342,16 @@ void sfx_motor(float rpm, float acelerador, int marcha)
     vb = b * powf(1.0f - c, 0.25f) * D_ORIG * 51.5f;
     if (va > 127.0f) va = 127.0f;
     if (vb > 127.0f) vb = 127.0f;
-    pon_grupo(G_MOTOR_ACEL, x, va * duck * (1.0f / CANAL_MAX));
-    pon_grupo(G_MOTOR_SUELTA, x, vb * duck * (1.0f / CANAL_MAX));
+    va *= duck * vuelo_g; vb *= duck * vuelo_g;
+#if defined(REG_DIAG) || defined(PRUEBA_AUTO)
+    {   static float g0 = 1.0f; static int n;
+        if (vuelo_g != g0 || (vuelo_g < 1.0f && !(++n & 31)))
+            DIAGLOG(DBG_INFO, "MOTOR: vuelo %d g %d acel %d suelta %d (de 127)\n", sfx_vuela, (int)(vuelo_g * 100), (int)va, (int)vb);
+        g0 = vuelo_g;
+    }
+#endif
+    pon_grupo(G_MOTOR_ACEL, x, va * (1.0f / CANAL_MAX));
+    pon_grupo(G_MOTOR_SUELTA, x, vb * (1.0f / CANAL_MAX));
 }
 
 /* (sonido2) el derrape ya no se enciende ni se apaga de golpe: antes, con intensidad <= 0,01 calla_grupo paraba los
@@ -360,7 +374,7 @@ void sfx_derrape(float intensidad)
     { static int ant; int on = der_g > 0.0f; if (on != ant) dbglog(DBG_INFO, "DIAGSND %u ms derrape %s\n", (unsigned)(timer_us_gettime64() / 1000), on ? "si" : "no"); ant = on; }
 #endif
     if (der_g <= 0.0f) { calla_grupo(G_DERRAPE); return; }
-    pon_grupo(G_DERRAPE, der_x, der_g * sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * duck * (1.0f / CANAL_MAX));
+    pon_grupo(G_DERRAPE, der_x, der_g * sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * duck * vuelo_g * (1.0f / CANAL_MAX));
 }
 
 void sfx_golpe(float fuerza)
