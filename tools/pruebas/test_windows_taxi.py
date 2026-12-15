@@ -116,6 +116,33 @@ class LibrosAntes(unittest.TestCase):
         ls = self.corre(False)
         self.assertEqual(len(ls), 2); self.assertEqual(ls[0][2], '--datos')
 
+
+class SueltasAntes(unittest.TestCase):
+    def test_sueltas_empaquetadas_antes_de_regenera(self):
+        """con un disco de antes de la 2.15.39 (BK498..508 sueltas, ORD7) y la ISO, las uniones van a UNIONES.PAK antes de
+        tools/regenera.py, cuya comprobacion pide descriptores PAKD (antes: "datos incompletos" y sin GD-ROM; medido en
+        Linux con el disco de la 2.15.38)"""
+        import aligera, regenera, test_espacio_gd as eg
+        vistos = {}
+        def regen(iso, D, W, jobs, **k):
+            vistos.update({f: open(os.path.join(D, f), 'rb').read(4) for f in os.listdir(D) if f.startswith('BK')})
+        with tempfile.TemporaryDirectory() as t:
+            g = os.path.join(t, 'gd'); os.makedirs(g); eg.uniones(g)
+            for f in ['CURSO.DAT', 'COCHE07.DAT', 'EFECTOS.DAT'] + outrun_taxi.RETROCARS:
+                with open(os.path.join(g, f), 'wb') as h: h.write(b'x')
+            with open(os.path.join(g, 'COCHES.DAT'), 'wb') as h: h.write(retrocars.coches_dat())
+            for f in ('1ST_READ.BIN', 'IP.BIN', 'or2.iso'):
+                with open(os.path.join(t, f), 'wb') as h: h.write(b'x')
+            argv = ['outrun_taxi.py', g, os.path.join(t, 'sal'), '--iso', os.path.join(t, 'or2.iso'), '--sin-dialogos',
+                    '--solo-datos', '--bin', os.path.join(t, '1ST_READ.BIN'), '--ip', os.path.join(t, 'IP.BIN')]
+            with mock.patch.object(sys, 'argv', argv), mock.patch.object(preflight, 'comprueba', lambda *a, **k: []), \
+                 mock.patch.object(outrun_taxi.o2, 'informe', lambda *a: None), mock.patch.object(outrun_taxi.o2, 'comprueba_iso', lambda i: {}), \
+                 mock.patch('subprocess.run', lambda cmd, **k: mock.Mock(returncode=0, stdout='', stderr='')), \
+                 mock.patch.object(aligera, 'ya_hecho', lambda D: True), mock.patch.object(regenera, 'regenera', regen), \
+                 mock.patch.object(regenera, 'limpia', lambda W: None), mock.patch.object(outrun_taxi, 'espacio_gd', lambda *a: None):
+                outrun_taxi.main()
+        self.assertEqual(vistos.get('BK498.DAT'), b'PAKD'); self.assertEqual(vistos.get('BK499.DAT'), b'PAKD')
+
 class Consola(unittest.TestCase):
     def test_consola(self):
         with mock.patch.dict(os.environ, {}, clear=False):

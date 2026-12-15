@@ -93,6 +93,15 @@ def tabla_coches(D, W, informe):
     informe('  %s rehechos' % ', '.join(TABLA))
     return True
 
+def sueltas_a_pak(D, informe):
+    """(1) de espacio_gd: las uniones del campeonato de Holly sueltas (BK498..508, ORD7) al final de UNIONES.PAK. (winfix)
+    Tambien antes de tools/regenera.py: su comprobacion final pide descriptores PAKD en todas las BKnn.DAT y, con un disco
+    de antes de la Rev 2.15.39 y la ISO, acababa en "datos incompletos" sin hacer el GD-ROM. Sin sueltas, nada"""
+    import pak_union
+    try: pak_union.anade_sueltas(D, informe=lambda l: informe('  ' + l))
+    except (RuntimeError, AssertionError, OSError) as e:
+        informe('AVISO: las uniones sueltas se quedan sueltas (%s)' % e)
+
 def espacio_gd(D, informe):
     """Mod 2.15.39: que el disco quepa en el GD-ROM (docs/DREAMCAST.md "Espacio del GD-ROM"; sin esto RetroCars pasaba
     de 1 008 236 KB y GDEMU no lo arrancaba). Con los ficheros de un disco de antes: (1) las uniones del campeonato de
@@ -100,11 +109,9 @@ def espacio_gd(D, informe):
     con la ISO ya salen dentro); (2) las canciones propias del Mod (MUS67, MUS72..77) sin remuestrear pasan a 22 050 Hz
     (tools/musica_frec.py, ~33 MB menos; comun/musica.c las toca a su frecuencia). Si aun asi no cabe, tools/gdi.py
     falla diciendo cuantos KB sobran (no escribe una imagen que no arranca)."""
-    import pak_union, musica_frec
+    import musica_frec
     informe('== espacio del GD-ROM: uniones sueltas a UNIONES.PAK y canciones del Mod a %d Hz' % musica_frec.FREC)
-    try: pak_union.anade_sueltas(D, informe=lambda l: informe('  ' + l))
-    except (RuntimeError, AssertionError, OSError) as e:
-        informe('AVISO: las uniones sueltas se quedan sueltas (%s)' % e)
+    sueltas_a_pak(D, informe)
     try: kb = musica_frec.datos(D, informe=informe)
     except (OSError, SystemExit, subprocess.SubprocessError) as e:     # (winfix: sin traceback; si no cabe, gdi.py lo dice)
         informe('AVISO: las canciones del Mod se quedan a 44 100 Hz (tools/musica_frec.py: %s)' % e); kb = 0
@@ -259,11 +266,14 @@ def main():
                          'Ecto-1 y el Pontiac Firebird no salen de la ISO). Parte de un GD-ROM de RetroCars' % ', '.join(falta))
     tabla_coches(D, W, informe)                                     # (antes de quitar los Ferrari: lee el MENU.DAT de 15)
     if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))   # (Mod 2.3: sin reflejo)
-    if os.path.isfile(os.path.join(D, 'COCHE15.DAT')):              # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el
+    import regenera
+    if os.path.isfile(os.path.join(D, 'COCHE15.DAT')) and not regenera.iguales(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT')):
+        # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el taxi en COCHE15; en RetroCars COCHE15 es una copia del taxi)
         shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
         informe('  el taxi de COCHE15.DAT vuelve a la ficha 7 (COCHE07.DAT)')
     for f in MOD_SIN:                                               # (el ligero de la 7 era del F50; los Ferrari, fuera)
         if os.path.isfile(os.path.join(D, f)): os.remove(os.path.join(D, f))
+    sueltas_a_pak(D, informe)                                       # (winfix: antes de regenera.py, ver sueltas_a_pak)
     os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
     import subprocess
     informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')
