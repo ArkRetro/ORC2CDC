@@ -972,7 +972,7 @@ estrechamientos y tráfico). Binarios de medida (REG_DIAG) del mismo código.
 |---|---|---|
 | Taxi | 1 acelerón (GUIA_ANTES): 16,4 m fuera del pasillo, 111 pasos contra el muro | 12: 0 muro, 0 choques, 23 coches atravesados; fuera del pasillo ≤ 0,23 m (un paso), salvo 1 que enganchó con el coche ya 7,4 m fuera (vuelve a 8 m/s) |
 | Firebird | 7 (GUIA_ANTES): 3,7-16,3 m fuera, 7-452 pasos de muro en todos, 1 choque con el tráfico (21 pasos) | 12: 1 paso de roce con el muro (sin golpe ni corte), 0 choques, 26 atravesados; ≤ 0,24 m |
-| Ecto-1 | 2.15.34: hasta 4,9 m fuera, 4 de 12 chocaron con el tráfico | 17 (10 + 7 con el reintento de la franja): 0 choques, 7 atravesados; ≤ 0,40 m, salvo 2 que engancharon desde la arena (11,2 y 6,0 m fuera; 1 paso de muro al volver) |
+| Ecto-1 | 2.15.34: hasta 4,9 m fuera, 4 de 12 chocaron con el tráfico | 17 (10 + 7 con el reintento de la franja): 0 choques, 11 atravesados; ≤ 0,40 m, salvo 2 que engancharon desde la arena (11,2 y 6,0 m fuera; 1 paso de muro al volver) |
 
 Control de vuelta: el peso baja de 1 a 0 en 734 ms en todos (10 016 ms -> 10 750 ms; el Ecto-1, 10 000 -> 10 733).
 
