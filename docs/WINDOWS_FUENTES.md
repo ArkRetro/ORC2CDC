@@ -177,3 +177,80 @@ outrun_taxi.py escriben en programa.txt tambien los errores inesperados con su t
 - WSL: solo por el codigo (pathlib, /mnt/c/Windows/Fonts en `fuentes.dirs_sistema`).
 - Una conversion entera de 17 h con los checkpoints: se ha probado el mecanismo (unitario y con el paso real de la
   matricula), no una entrega() completa de los 9 pasos sobre una copia de los datos (falta de tiempo y disco).
+
+## 7. RetroCars de punta a punta (rama `winfix`, 2026-12-15, sobre mod-integra e6a9e78, Rev 2.15.41)
+
+Pedido: "el programa de Windows debe funcionar perfectamente en Windows". Sin Windows ni Wine: el flujo Python de
+`windows/outrun_taxi.py` se ha ejecutado entero en Linux con un paquete montado como lo monta `windows/construye.sh`
+(programa/tools, programa/dc con el 1ST_READ.BIN de la HEAD compilado y sellado, sin programa/nativo: las partes en C
+compiladas para Linux desde tools/c), en carpetas con espacios y ñ, y se ha revisado el codigo de lo que corre en Windows.
+
+### Ejecuciones (Linux, 4 nucleos, la ISO PAL v1.02)
+
+| Entrada | ISO | Tiempo | GD-ROM libre | Igual que la entrega (datos_mod30 + 1ST_READ de la HEAD) |
+| --- | --- | --- | --- | --- |
+| GD-ROM de la entrega 2.15.41 (disc.gdi) | si | 772 s | 22 388 KB | 962 de 970 |
+| Carpeta del disco de la 2.15.38 (datos_mod25: Ferrari, BK498..508 sueltas, canciones a 44,1 kHz) | si | 817 s | 22 400 KB | 958 de 970 |
+| La misma | no | 268 s | 22 400 KB | 965 de 970 |
+
+Las tres imagenes arrancan en Flycast (las dos primeras probadas con `tools/prueba/nav.sh`): titulo con PORT BY
+ARKRETRO, ELEGIR COCHE con los cuatro coches de RetroCars y carrera de COAST 2 COAST con el Firebird, sin la pantalla de
+copia modificada ni "Out of memory".
+
+Lo que difiere, y por que:
+- `COCHE11.DAT` / `COCHE11L.DAT` (solo desde el disco de la 2.15.38): son del usuario (MOD_PROPIOS), y el Ecto-1 de la
+  entrega es el de la rama ecto6. `SPFE.DAT` y `RUTASP.DAT` llevan su foto (tools/retrocars_graf.py): con los
+  COCHEnn.DAT de la entrega salen iguales byte a byte.
+- `NOM5A..E.DAT`, `RC12.DAT`, `RC27.DAT` (con la ISO): `tools/vq.py` corta el k-means por tiempo (`tiempo=4.0` s):
+  con la maquina cargada (4 pasos a la vez) o mas lenta da otro libro VQ. Dos ejecuciones seguidas de conv_sp.py
+  dan NOM5x distintos. No es de Windows ni de este programa; sin arreglar aqui (cambiaria las salidas de todas las
+  conversiones y las marcas de la entrega): seria un tope por trabajo en vez de por reloj.
+- `SOMBRA.DAT`: el paso 8 de la entrega (sombra) se repite sobre datos que ya pasaron por el 11 (edificios), que cambia
+  su PVS. Repetido otra vez sale igual (determinista con 1 o 4 procesos). Los demas pasos de la entrega, repetidos
+  sobre la entrega, no cambian nada.
+
+### Fallos encontrados y arreglados
+
+1. **La entrega se aplicaba dos veces** (todas las ejecuciones con un disco ya convertido): la pasada inicial de
+   `libros.py --datos` reducia los libros VQ de las fachadas de PALM nitidas, `aligera.ya_hecho` dejaba de verlas y
+   `aligera.py` volvia a quitar un 15 % de la decoracion: 70 ficheros distintos de la entrega (SEGS.PAK -44 KB),
+   y otra vez en cada pasada. Ahora esa pasada no toca etapas ni uniones si el disco ya lleva la entrega.
+2. **Disco de antes de la 2.15.39 con la ISO: sin GD-ROM** ("datos incompletos"): las uniones BK498..508 sueltas se
+   metian en UNIONES.PAK despues de tools/regenera.py, cuya comprobacion pide descriptores. Ahora tambien antes.
+3. **Disco de la 2.15.31 a la 2.15.39: ELEGIR COCHE con los Ferrari ya fuera del disco** (MENU / COCHES.DAT de 15
+   coches en MOD_PROPIOS y los COCHE Ferrari en MOD_SIN). Ahora `tools/retrocars.py` rehace los siete ficheros de la
+   tabla (iguales a los de la entrega con los mismos COCHEnn.DAT). `retrocars.graficos` buscaba las fotos solo en la
+   salida (FileNotFoundError con la salida aparte). Disco sin COCHE10/11/12: error claro al empezar.
+4. **Preflight**: no comprobaba edificios.py (paso 11), retrocars*.py ni lo que importan (23 scripts); ahora si, y una
+   prueba compara su lista con el cierre de imports. Tambien en la clasica (rama `winfix_cl`, 14 scripts).
+5. **Rutas largas**: carpeta de salida o TEMP con rutas que pasarian de 260 caracteres: MAL en el preflight (los .exe de
+   mingw no las abren). Tambien en la clasica.
+6. Consola: salida con `errors='replace'` y subprocesos de Python en UTF-8 (con la salida redirigida, una ruta fuera
+   de la pagina ANSI daba UnicodeEncodeError); `PermissionError` (un fichero abierto por Flycast, el explorador o el
+   antivirus) con un mensaje en vez del traceback; la comprobacion de "misma carpeta" sin distinguir mayusculas;
+   musica_frec sin traceback si falla.
+
+Pruebas nuevas: `tools/pruebas/test_preflight_windows.py` (las dos ramas: cierre de imports del preflight,
+dependencias del paquete, nada de shell=True, /dev/null, 'python3', 'ffmpeg' o 'cc' a pelo, multiprocessing con su
+guarda, rutas largas) y `tools/pruebas/test_windows_taxi.py` (tabla de coches, disco sin los coches de RetroCars,
+libros antes de la entrega, uniones sueltas antes de regenera.py, consola).
+
+### Revisado sin encontrar problema
+
+`os.replace` siempre dentro de la carpeta de trabajo (los temporales del sistema solo se leen o se copian); los mmap
+de los PAK se cierran antes de reescribirlos (aligera, cielos_bk, remip, vallas, edificios); subprocesos con
+`sys.executable`, `nativo.ffmpeg()` y `nativo.programa()` (con `.exe` en Windows); multiprocessing (sombra_ruta,
+conv_video) con su guarda; `jobs` = min(CPUs, RAM / 1,5 GB, 16); dependencias: solo la biblioteca estandar, numpy,
+scipy, Pillow e imageio-ffmpeg; `windows/construye.sh` copia todos los tools/*.py, tools/ps2, las fuentes y los cuatro
+.c, compila musica.exe con el modo `adp` (es el mismo musica.c) y el 1ST_READ.BIN con `make` (que sella el credito).
+
+### Lo que sigue sin verificar (hace falta un Windows de verdad)
+
+- El Python embebido con su `._pth`, la carga de las dll (pvs, visible, reflejo) y los .exe de mingw (musica.exe en
+  modo `adp`, pvrtex.exe) con rutas en la pagina ANSI; los dialogos de PowerShell; la Segoe UI Emoji real (aqui
+  falta: el paso de la PAUSA de CONFIGURACION falla y se queda la del disco, que ya la lleva).
+- El ffmpeg de imageio-ffmpeg (7.x) frente al del sistema (6.1) en el remuestreo de las canciones: aqui salen iguales
+  que en la entrega; en Windows podrian no ser iguales byte a byte.
+- La PVS con pvs.dll (sin -march, sin FMA) frente a la de Linux (-march=native): aqui no se recalcula (las etapas y
+  uniones salen de tu disco), pero un disco que necesite rehacer etapas daria otros bytes.
+- Bloqueos de ficheros de Windows en vivo (antivirus, indexador) y el rendimiento con menos memoria.

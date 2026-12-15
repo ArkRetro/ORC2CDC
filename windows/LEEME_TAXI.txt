@@ -1,4 +1,4 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.31, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.41, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Que hace
@@ -16,8 +16,10 @@ de orc2cdc). Este paquete no lleva nada de ningun juego.
 Requisitos
 ----------
 - Windows 10 u 11 de 64 bits. No hay que instalar nada.
-- Tu GD-ROM de OutRun para Dreamcast con el taxi: disc.gdi, track01.iso, track02.raw y
-  track03.iso (o track03.bin de 2352 bytes) en la misma carpeta.
+- Tu GD-ROM de Outrun RetroCars de la Rev 2.15.31 o posterior (con el taxi, el DeLorean, el
+  Ecto-1 y el Pontiac Firebird): disc.gdi, track01.iso, track02.raw y track03.iso (o
+  track03.bin de 2352 bytes) en la misma carpeta. Con uno de antes (sin COCHE10, COCHE11 o
+  COCHE12) el programa se para al empezar y lo dice: esos coches no salen de la ISO.
 - Tu ISO de PS2 de OutRun 2006 Coast 2 Coast (PAL, SLES-53998, version 1.02): de ella salen
   los datos nuevos de esta revision (campeonatos de COAST 2 COAST, INFARTO, los recorridos de
   OUTRUN2SP, las uniones del campeonato de Holly, los mipmaps y el agua de las ruedas), con
@@ -28,9 +30,10 @@ Requisitos
   programa\logo\ si el paquete lo lleva), la matricula BL-05-TE en los coches del jugador y en
   el taxi, y la PAUSA con CONFIGURACION y CONTROLES en MENU.DAT (esta, solo con la ISO). Del
   taxi (ficha 7) solo cambia la matricula. Sin la ISO se quedan los ficheros de tu disco con solo esos
-  ultimos pasos (no necesitan la ISO). Ver LEEME.txt del programa clasico ("Que hace cada
-  version").
-- Unos 3 GB libres en la carpeta de salida.
+  ultimos pasos (no necesitan la ISO). (El LEEME.txt del programa clasico, "Que hace cada
+  version", lo cuenta paso a paso; no va en este paquete.)
+- Unos 3 GB libres en la carpeta de salida, y una carpeta de salida con una ruta corta (menos
+  de unos 150 caracteres, por ejemplo C:\OutRun): Windows no abre rutas de mas de 260.
 
 Uso
 ---
@@ -40,8 +43,9 @@ Uso
 3. Elige el disc.gdi de tu GD-ROM con el taxi, despues tu ISO de PS2 (Cancelar = sin los datos
    nuevos) y la carpeta de salida. Dentro se crea OutRunMod_Taxi.
    Desde una consola: OutRunTaxi.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" [--jobs 4]
-4. Con la ISO tarda de media hora a una hora (las 11 uniones nuevas y los mipmaps; las demas
-   uniones y etapas se sacan de tu disco); sin ella, menos de un minuto. Al final dice LISTO y
+4. Con la ISO y un disco de RetroCars reciente tarda alrededor de una hora (los pasos de la
+   entrega sobre las 62 etapas: sombra, luz horneada, edificios...; con un disco de antes de la
+   Rev 2.15.39, ademas las 11 uniones nuevas); sin ella, unos minutos. Al final dice LISTO y
    donde esta el disc.gdi nuevo. Los registros de cada paso, en OutRunMod_Taxi\trabajo\registro.
    Abrelo con Flycast o copia disc.gdi y las tres pistas a una carpeta de la SD del GDEMU.
 
@@ -55,14 +59,34 @@ ALL I WANT, y la lista "Elige la musica" de OUTRUN2SP una fila mas con ella.
 
 La carpeta de salida no puede ser la del GD-ROM de entrada (no se sobrescribe tu disco).
 
-Coches propios de RetroCars (Mod 2.15.31)
------------------------------------------
+Coches propios de RetroCars
+---------------------------
 El taxi (ficha 7), el DeLorean (ficha 10) y el Pontiac Firebird (ficha 12), con sus sonidos,
 canciones y datos de salto y de vuelo (SALTO.DAT, VUELO.DAT, DLSFX.DAT, MUS72..MUS77), y el
 Ecto-1 (ficha 11) con el sonido de su rayo (ECSFX.DAT), y las voces de KITT del Firebird
-(KITT.DAT, Mod 2.15.38), no
-estan en la ISO de PS2: el programa deja los de TU GD-ROM de RetroCars tal cual. Parte
-siempre de un GD-ROM de RetroCars de la Rev 2.15.31 o posterior para tenerlos todos.
+(KITT.DAT, Rev 2.15.38), no estan en la ISO de PS2: el programa deja los de TU GD-ROM de
+RetroCars tal cual. Tampoco salen de la ISO los ficheros con la tabla de coches de RetroCars
+(Rev 2.15.40 y 2.15.41: ELEGIR COCHE con solo esos cuatro coches, COCHES.DAT, el SALON, las
+tarjetas de OUTRUN2SP, los rotulos de los records y el coche del mapa de la ruta: MENU.DAT,
+COCHES.DAT, SALON.DAT, SPFE.DAT, TABLERO.DAT, RANKSP.DAT y RUTASP.DAT): se quedan los de tu
+disco. Los Ferrari del jugador (sus COCHEnn.DAT) no van en el disco nuevo.
+Segun la revision de tu GD-ROM:
+- 2.15.41 o posterior: todo como en tu disco.
+- 2.15.40: se quedan los de esa revision (las tarjetas de OUTRUN2SP y los rotulos de los
+  records de la 2.15.40).
+- 2.15.31 a 2.15.39 (con los Ferrari en ELEGIR COCHE): el programa rehace esos siete ficheros
+  con la tabla de coches de RetroCars (tools/retrocars.py), igual que los del disco de la
+  2.15.41.
+- Sin KITT.DAT (antes de la 2.15.38): el Firebird va sin las voces de KITT.
+- Anterior a la 2.15.31: el programa se para y lo dice (ver Requisitos).
+
+Espacio del GD-ROM
+------------------
+Al final, si tu disco es de antes de la Rev 2.15.39, las 11 uniones del campeonato de Holly
+van dentro de UNIONES.PAK y las canciones propias del Mod (ALL I WANT, KNIGHT RIDER, el
+DeLorean, GHOSTBUSTERS) pasan a 22 050 Hz (unos 33 MB menos): asi el disco cabe en el
+GD-ROM. Si aun asi no cabe, el programa no escribe la imagen y dice cuantos KB sobran (una
+imagen que no cabe no arranca en GDEMU). Con el disco de la 2.15.41 sobran unos 22 MB.
 
 Antes de empezar, reanudar y si algo falla (Mod 2.15.14)
 --------------------------------------------------------
@@ -71,6 +95,8 @@ ver LEEME.txt "Antes de empezar"): con la ISO, tambien la fuente Segoe UI Emoji 
 (seguiemj.ttf, la del taxi de la tarjeta ALL I WANT; no se puede llevar en el paquete: se busca
 en la carpeta Fonts de Windows, en cualquier unidad). Solo la comprobacion:
    OutRunTaxi.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" --solo-preflight
-Para reanudar, vuelve a lanzarlo con los mismos ficheros y la misma carpeta. Cada fallo queda en
+Para reanudar, vuelve a lanzarlo con los mismos ficheros y la misma carpeta. Si dice que no
+puede escribir o reemplazar un fichero, cierra el programa que lo tenga abierto (Flycast con el
+disco anterior, el explorador, el antivirus) y vuelve a lanzarlo. Cada fallo queda en
 OutRunMod_Taxi\trabajo\registro\errores.txt (paso, script, fichero o textura, y la ruta exacta si
 es una fuente).
