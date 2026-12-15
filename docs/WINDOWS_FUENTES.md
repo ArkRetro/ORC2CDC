@@ -177,3 +177,18 @@ outrun_taxi.py escriben en programa.txt tambien los errores inesperados con su t
 - WSL: solo por el codigo (pathlib, /mnt/c/Windows/Fonts en `fuentes.dirs_sistema`).
 - Una conversion entera de 17 h con los checkpoints: se ha probado el mecanismo (unitario y con el paso real de la
   matricula), no una entrega() completa de los 9 pasos sobre una copia de los datos (falta de tiempo y disco).
+
+## 7. Preflight completo y rutas largas (rama `winfix_cl`, 2026-12-15, sobre integra 433f9c2)
+
+Revision del compilador de Windows hecha para RetroCars (mod-integra, rama `winfix`; detalle alli, en esta misma
+seccion). Lo que tambien afecta a la clasica, arreglado igual:
+- `tools/preflight.py` no comprobaba `edificios.py` (paso 11 de `regenera.entrega`) ni 13 modulos que importan los
+  pasos (conv_tramo, grupos_nodos, lod_veg, cielo_tramado, conv_coli, conv_sprani, rehace_pvs, ps2/gs, ps2/mips,
+  ps2/stage, ps2/tex, ps2/vif y el propio preflight): si faltaba uno se sabia a las horas.
+- Rutas largas: carpeta de salida o TEMP con rutas que pasarian de 260 caracteres (los .exe de mingw no las abren): MAL
+  en el preflight.
+- `tools/pruebas/test_preflight_windows.py` (el mismo fichero que en mod-integra): la lista del preflight contra el
+  cierre de imports, dependencias del paquete, llamadas externas (shell=True, /dev/null, 'python3', 'ffmpeg' o 'cc' a
+  pelo), multiprocessing con su guarda y rutas largas.
+Visto en mod-integra y que tambien vale aqui: `tools/vq.py` corta el k-means por tiempo (4 s), asi que las texturas VQ
+grandes de una conversion no salen iguales de una maquina (o de una carga) a otra; no se ha cambiado.
