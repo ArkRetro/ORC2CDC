@@ -54,7 +54,10 @@ MOD_PROPIOS = ['COCHE07.DAT', 'COCHES.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT',
                'KITT.DAT',
                # (Mod 2.15.41, tools/retrocars.py) los rotulos de los records (TABLERO / RANKSP) y el coche del mapa de la
                # ruta (RUTASP) con los coches de RetroCars: los de la ISO llevan los Ferrari; se quedan los de tu disco.
-               'TABLERO.DAT', 'RANKSP.DAT', 'RUTASP.DAT']
+               'TABLERO.DAT', 'RANKSP.DAT', 'RUTASP.DAT',
+               # (Mod 2.15.43, tools/titulo_retrocars.py) la pelicula del titulo con el logotipo "OutRun2026 RetroCars"
+               # del usuario (el quieto va en MENU.DAT): la de la ISO lleva el de siempre; se queda la de tu disco.
+               'MVTS.VQV']
 
 # (winfix) los coches propios de RetroCars: sin ellos el 1ST_READ.BIN de ahora no arranca bien (la presentacion es el
 # Firebird, retrocars.FICHA_PRESENTACION) y retrocars.py no puede hacer la tabla

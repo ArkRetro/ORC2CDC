@@ -3,7 +3,7 @@
 (Rev 2.15.40, pedido del usuario: fuera los Ferrari del jugador en todos los modos; docs/RETROCARS.md, "Coches de
 RetroCars (tabla unica)").
 
-Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png]
+Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen]
   <datos de entrada>: una carpeta de datos con el MENU.DAT de 15 coches (el de la 2.15.39 o anterior, con los
   Ferrari): de su carrusel salen la ficha de prestaciones y el logotipo de cada coche (campo 'origen').
   Escribe en <datos de salida> (fichero nuevo; si alli hay un enlace, se quita el enlace, su destino no se toca):
@@ -15,6 +15,8 @@ Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maque
      abierto) y 0xFF en los sitios que sobran (comun/menu.c cuenta los coches por ahi: N_COCHES ya no es fijo).
    - COCHES.DAT: 'CCH1' y el modelo de cada ficha; 0xFF en las que no son de la tabla (sin COCHEnn.DAT).
   Repetible: la misma entrada da la misma salida. No vale un MENU.DAT ya compactado como entrada.
+  --titulo imagen (Rev 2.15.43): ademas, la pantalla de inicio con el logotipo del usuario (tools/titulo_retrocars.py:
+  la textura TITULO_LOGO de MENU.DAT y la pelicula MVTS.VQV; la imagen es del usuario y no va al repositorio).
 
 Anadir un coche: una linea en COCHES (ficha = su COCHEnn.DAT, modelo = la columna de fisica que usa, nombres,
 banderas del kit, color fijo, desbloqueo y 'origen' = el sitio del carrusel original cuya ficha de prestaciones lleva,
@@ -343,6 +345,8 @@ def graficos(ent, sal, Dm, mm):
 def main(a):
     maq = None
     if '--maqueta' in a: i = a.index('--maqueta'); maq = a[i + 1]; del a[i:i + 2]
+    tit = None                                              # (Rev 2.15.43) --titulo: tools/titulo_retrocars.py
+    if '--titulo' in a: i = a.index('--titulo'); tit = a[i + 1]; del a[i:i + 2]
     if len(a) != 2: sys.exit(__doc__)
     ent, sal = a; comprueba()
     import menu_musica as mm, menu_coche as mc
@@ -366,6 +370,10 @@ def main(a):
           'VRAM de la pantalla %dK -> %dK' % (n, r['coches'], r['modelos'], r['piezas'], r['sprites_atlas'],
                                                r['vram_antes'] >> 10, r['vram'] >> 10))
     print('COCHES.DAT: fichas %s' % ', '.join('%d=modelo %d' % (c.ficha, c.modelo) for c in COCHES))
+    if tit:
+        import titulo_retrocars
+        print('Pantalla de inicio (tools/titulo_retrocars.py, logotipo de %s):' % os.path.basename(tit))
+        titulo_retrocars.aplica(tit, ent, sal)
     if maq:
         from PIL import Image
         from conv_hud import dibuja_grupo

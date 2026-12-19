@@ -34,7 +34,8 @@ SCRIPTS = ['regenera.py', 'gdi.py', 'nativo.py', 'fuentes.py', 'marcas.py', 'con
            'fsp_musica.py', 'musica_frec.py', 'menu_config.py', 'vq.py', 'modelo.py', 'pvs.py', 'vram.py', 'ps2/iso.py', 'ps2/assets.py',
            # (winfix) el resto de lo que importan (tools/pruebas/test_preflight_windows.py comprueba el cierre) y los pasos
            # nuevos: edificios.py (paso 11 de regenera.entrega) y la tabla de coches de RetroCars (windows/outrun_taxi.py)
-           'edificios.py', 'retrocars.py', 'retrocars_graf.py', 'menu_coche.py', 'menu_allwant.py', 'salon_coche.py',
+           'edificios.py', 'retrocars.py', 'retrocars_graf.py', 'titulo_retrocars.py', 'menu_coche.py', 'menu_allwant.py',
+           'salon_coche.py',
            'conv_stl_coche.py', 'visor_coche_ord7.py', 'stl_malla.py', 'stl_interior.py', 'cielo_tramado.py', 'conv_coli.py',
            'conv_sprani.py', 'conv_tramo.py', 'grupos_nodos.py', 'lod_veg.py', 'rehace_pvs.py', 'preflight.py',
            'ps2/gs.py', 'ps2/mips.py', 'ps2/stage.py', 'ps2/tex.py', 'ps2/vif.py']
