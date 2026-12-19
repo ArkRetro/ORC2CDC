@@ -384,6 +384,49 @@ class Ecto1(unittest.TestCase):
             self.assertEqual([x for x in res if x[1] == 'parche'], [], r)
             print('ecto1 %s: %d rellenos, %d manchas oscuras en dos vistas' % (os.path.basename(r), len(rel), len(res)))
 
+    def test_malla_sintetico(self):
+        """(Rev 2.15.43) tools/ecto1_malla.py sin datos: una aguja y una astilla son degenerados, las uniones de tiras y
+        un triangulo plano no; las aristas abiertas de dos triangulos que forman un cuadro son sus 4 lados; y aplana deja
+        la aguja sin superficie moviendo la esquina en todas las tiras que la comparten"""
+        import ecto1_malla as em
+        T = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]],              # bueno
+                      [[0, 0, 0], [.2, 0, 0], [.1, .001, 0]],         # aguja: 1 mm de alto, 20 cm de largo
+                      [[0, 0, 0], [.0005, 0, 0], [0, .0005, 0]],      # astilla: 0,125 mm2
+                      [[0, 0, 0], [0, 0, 0], [1, 0, 0]],              # union de tiras
+                      [[0, 0, 0], [.5, 0, 0], [1, 0, 0]]], float)     # en linea
+        u = em.sin_area(T)
+        self.assertEqual(u.tolist(), [False, False, False, True, True])
+        self.assertEqual(sorted(em.degenerados(T[~u]).tolist()), [1, 2])
+        Q = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0], [0, 1, 0]]], float)
+        self.assertEqual(len(em.aristas_abiertas(Q)), 4)
+        # aplana, sobre un modelo en construccion de dos mallas que comparten la punta de la aguja
+        class M: pass
+        dt = np.dtype([('x', 'f4'), ('y', 'f4'), ('z', 'f4')])
+        def malla(P):
+            v = np.zeros(len(P), dt); v['x'], v['y'], v['z'] = np.array(P, float).T
+            return dict(v=v, tex=-1, nodo=0, lista=0)
+        mod = M(); mod.tex = []
+        mod.mallas = [malla([[0, 0, 0], [.2, 0, 0], [.1, .001, 0]]), malla([[.1, .001, 0], [.1, .2, 0], [0, .2, 0]])]
+        self.assertEqual(em.aplana(mod, dice=lambda *a: None), 1)
+        P0 = np.column_stack([mod.mallas[0]['v'][c] for c in 'xyz']).astype(float)
+        self.assertTrue(em.sin_area(P0[None])[0])
+        self.assertAlmostEqual(float(mod.mallas[1]['v']['y'][0]), 0.0, places=6)   # la otra tira, con la misma esquina
+
+    def test_malla(self):
+        """(Rev 2.15.43, "que no queden poligonos sueltos o mal estructurados") en el normal y el ligero: ningun triangulo
+        degenerado (agujas y astillas de la reduccion) y las aristas abiertas de la pintura que se ven, sin apoyo en otra
+        superficie (los bordes de los pasos de rueda, de los bajos y de las juntas), no mas que en la 2.15.43"""
+        import ecto1_malla as em
+        ruta = os.environ.get('ECTO1_DAT')
+        if not ruta:
+            self.skipTest('sin ECTO1_DAT (los datos no van al repositorio)')
+        for r, tope in ((ruta, 500), (ruta[:-4] + 'L.DAT', 510)):
+            res = em.revisa(native.lee_ord7(r))
+            print('ecto1 %s: %d triangulos, %d degenerados, %d aristas abiertas de pintura a la vista' % (
+                os.path.basename(r), res['triangulos'], len(res['degenerados']), len(res['visibles'])))
+            self.assertEqual(len(res['degenerados']), 0, r)
+            self.assertLessEqual(len(res['visibles']), tope, r)
+
     def test_flotantes_sintetico(self):
         """la comprobacion de flotantes sin datos: dos cajas que se tocan y una a 3 cm"""
         import ecto1_flotantes as ef

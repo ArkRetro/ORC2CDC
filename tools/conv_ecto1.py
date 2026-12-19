@@ -765,6 +765,9 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     import ecto1_flotantes
     ecto1_flotantes.pega(model, ecto1_flotantes.TOL * e_, max_tris=16, dice=dice)   # (Rev 2.15.41: 6 -> 16; un trozo del equipo del
     # techo, de 13, solo tocaba la baca por un parche negro)
+    # (Rev 2.15.43) los triangulos degenerados de la reduccion (agujas en abanico), sin area (tools/ecto1_malla.py)
+    import ecto1_malla
+    ecto1_malla.aplana(model, .004 * e_, dice=dice)
     # los huecos que quedan (rendijas entre piezas reducidas por separado), hasta cero. (Rev 2.15.41) Rellenos con la
     # chapa de alrededor (rellena), no con parches negros; y la prueba, sobre la CASCARA (sin el habitaculo ni el forro
     # del casco, caja HABITACULO): las rendijas por las que se veia el interior oscuro (el techo de la zaga, el canto
@@ -798,6 +801,7 @@ def export(carpeta, donor, ligero, ferrari, matricula='BLOSTE-1', emblema=None, 
     delorean_luz.hornea(model, pivots, aditivas, dentro=tuple(v * e_ for v in (.86, .20, 1.36, cab.Z_MAMP - .05, 3.40)))
     iguala_luz(model, pivots)
     cd.quita_texturas(model)
+    ecto1_malla.aplana(model, .004 * e_, dice=dice)      # (Rev 2.15.43) otra vez: los del cosido y los rellenos
     dice('antes de juntar: %d mallas, %d vertices' % (len(model.mallas), sum(len(m['v']) for m in model.mallas)))
     cd.junta_tiras(model, MALLAS[ligero])
     shadows = native.volumenes(bv, ruedas, F=bf)
