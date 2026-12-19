@@ -496,20 +496,34 @@ def nivel(B, objetivo, dice=print):
     dice('nivel de %d: %d triangulos (%d vistos; %d cuchillas volteadas, %d triangulos sueltos fuera)' % (objetivo, len(F) * 2, len(Fe), nv, ns))
     return Ve, Fe, Me
 
-def sueltos(V, F, Vt, Ft, maximo=12, tol=0.006):
+def sueltos(V, F, Vt, Ft, maximo=12, tol=0.006, paso=0.004):
     """(Rev 2.15.43) los triangulos de los trozos conexos de la carroceria de hasta `maximo` triangulos que no tocan (a
     menos de tol) ni el resto ni los forros y la placa (Vt, Ft): tiras de los bajos y bordes que el colapso separa y
-    se ven flotando (tools/coche_revisa.py)"""
-    import ecto1_flotantes as ef
+    se ven flotando (la misma comprobacion que tools/coche_revisa.py, aqui sin sus dependencias: muestras cada `paso`
+    sobre los triangulos)"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
     T = np.concatenate([V[F], Vt[Ft]]); n = len(F)
-    lab = ef.trozos(T); cnt = np.bincount(lab)
+    _, u = np.unique(np.round(T.reshape(-1, 3) / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+    u = u.reshape(-1, 3); nv = int(u.max()) + 1
+    g = coo_matrix((np.ones(2 * len(u), bool), (np.concatenate((u[:, 0], u[:, 1])), np.concatenate((u[:, 1], u[:, 2])))), shape=(nv, nv))
+    lab = connected_components(g, directed=False)[1][u[:, 0]]
+    cnt = np.bincount(lab)
     peq = [k for k in np.unique(lab[:n]) if cnt[k] <= maximo and not (lab[n:] == k).any()]
     if not peq: return np.zeros(n, bool)
-    h = ef.huecos(T, lab, tol)
-    cerca = set()
-    for (i, j), d in h.items():
-        if d <= tol: cerca |= {i, j}
-    fuera = [k for k in peq if k not in cerca]
+    def muestras(Q):
+        k = int(np.clip(np.ceil(np.linalg.norm(Q - np.roll(Q, 1, axis=1), axis=2).max() / paso), 1, 64))
+        a, b = np.meshgrid(np.arange(k + 1), np.arange(k + 1)); ok = a + b <= k; a, b = a[ok] / k, b[ok] / k
+        return (Q[:, 0, None] + (Q[:, 1] - Q[:, 0])[:, None] * a[None, :, None] + (Q[:, 2] - Q[:, 0])[:, None] * b[None, :, None]).reshape(-1, 3)
+    fuera = []
+    for k in peq:
+        sel = lab == k; Pk = muestras(T[sel])
+        lo, hi = Pk.min(0) - tol - paso, Pk.max(0) + tol + paso
+        cerca = ~sel & np.all((T.max(1) >= lo) & (T.min(1) <= hi), axis=1)
+        if not cerca.any(): fuera.append(k); continue
+        d, _ = cKDTree(muestras(T[cerca])).query(Pk)
+        if d.min() > tol + paso * 0.5: fuera.append(k)
     return np.isin(lab[:n], fuera)
 
 def normales_stl(B, P, N, radio=0.045, giro=0.5):
