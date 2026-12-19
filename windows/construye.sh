@@ -19,7 +19,7 @@ NOMBRE=${NOMBRE:-"OUTRUN DC PRUEBA"}                    # (el titulo del IP.BIN,
 # PROGRAMA=taxi: el de OutRun Mod con el taxi (windows/outrun_taxi.py: rehace el GD-ROM desde el del usuario con el
 # taxi, que no sale de la ISO de PS2); si no, el de siempre (windows/outrun2dc.py: todo desde la ISO)
 PROGRAMA=${PROGRAMA:-iso}
-if [ "$PROGRAMA" = taxi ]; then PAQ=OutRunMod_Taxi; BAT=OutRunTaxi.bat; LEEME=LEEME_TAXI.txt
+if [ "$PROGRAMA" = taxi ]; then PAQ=OR_RetroCars; BAT=OR_RetroCars.bat; LEEME=LEEME_TAXI.txt
 else PAQ=OutRun2DC; BAT=OutRun2DC.bat; LEEME=LEEME.txt; fi
 DL=$SAL/descargas; P=$SAL/$PAQ; G=$P/programa
 rm -rf "$P"; mkdir -p "$DL/ruedas" "$G/python" "$G/tools/ps2" "$G/nativo" "$G/dc"

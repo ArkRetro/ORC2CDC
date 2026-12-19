@@ -1,4 +1,4 @@
-"""outrun_taxi.py: el programa de Windows de OutRun Mod (la version con el taxi de Crazy Taxi; OutRunTaxi.bat lo lanza
+"""outrun_taxi.py: el programa de Windows de OutRun Mod (la version con el taxi de Crazy Taxi; OR_RetroCars.bat lo lanza
 con el Python del paquete; tambien funciona en Linux con python3).
 
 El taxi, Axel y sus canciones no estan en la ISO de PS2 (salen de Crazy Taxi de Dreamcast): este programa no los hace,
@@ -15,7 +15,7 @@ bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA; Re
 usuario de programa/logo/, la matricula BL-05-TE tambien en el taxi y, con la ISO, la PAUSA de CONFIGURACION y
 CONTROLES en MENU.DAT) y lo de antes; los propios del Mod (MOD_PROPIOS:
 el taxi, ALL I WANT, MENU / SPFE / C2C / PARAM / SALON del Mod) se quedan los de tu disco. Opcional, como en la
-clasica: con <carpeta>/OutRunMod_Taxi/extras/splash_wave_remaster.mp3 y supneo.jpg, la tarjeta SPLASH WAVE REMASTER
+clasica: con <carpeta>/OR_RetroCars/extras/splash_wave_remaster.mp3 y supneo.jpg, la tarjeta SPLASH WAVE REMASTER
 detras de ALL I WANT (tools/menu_musica.py y tools/fsp_musica.py, desde regenera.py; MUS70 / MUS71).
 Sin la ISO: solo los libros VQ reducidos (tools/libros.py), la version lejana de lo grande (tools/lod_grande.py) y los
 pasos de regenera.entrega sobre los ficheros de tu disco; los datos nuevos no se hacen (AVISO). El REFLEJO.DAT de tu disco se quita (Mod 2.3).
@@ -25,14 +25,14 @@ Antes de nada, el preflight (tools/preflight.py, segundos; Mod 2.15.14): modulos
 con la ISO, la Segoe UI Emoji de Windows (ALL I WANT, tools/menu_allwant.py), las partes nativas, los scripts, el logo,
 la ISO (SYSTEM.CNF) y la carpeta (espacio, escritura, nombres Unicode). --solo-preflight: solo eso.
 En vez del disc.gdi, una carpeta con los ficheros del GD-ROM (pruebas en Linux). Sin el disc.gdi o la carpeta, los pide con los dialogos de Windows (PowerShell) o, si no hay, por teclado.
---solo-datos: deja los datos en <carpeta>/OutRunMod_Taxi/trabajo/datos sin hacer el GD-ROM (para comprobarlos)."""
+--solo-datos: deja los datos en <carpeta>/OR_RetroCars/trabajo/datos sin hacer el GD-ROM (para comprobarlos)."""
 import os, shutil, struct, subprocess, sys, time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import outrun2dc as o2                                          # dialogos, informe y la comprobacion de la ISO
 
-SUB = 'OutRunMod_Taxi'
+SUB = 'OR_RetroCars'
 NO_COPIA = {'1ST_READ.BIN', '0.0'}                              # el programa (va el del paquete) y el relleno del disco
 # los ficheros del Mod que no salen de la ISO (o salen distintos): los de tu disco se quedan aunque regenera.py rehaga
 # su paso (COCHE07 el taxi de la ficha 7: nunca desde la ISO, el F50 de Mod 2.5.1..2.5.9; COCHE15 el taxi en esos
@@ -136,7 +136,7 @@ if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
 
 def elige_carpeta():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = 'Carpeta donde se crea el GD-ROM nuevo (unos 2 GB libres). Dentro se crea OutRunMod_Taxi.'
+$d.Description = 'Carpeta donde se crea el GD-ROM nuevo (unos 2 GB libres). Dentro se crea OR_RetroCars.'
 $d.ShowNewFolderButton = $true
 if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.SelectedPath }""")
     return r or o2.pregunta('Carpeta de salida (se crea dentro %s): ' % SUB)

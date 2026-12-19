@@ -37,21 +37,21 @@ Requisitos
 
 Uso
 ---
-1. Descomprime el zip entero en una carpeta (por ejemplo C:\OutRunTaxi).
-2. Doble clic en OutRunTaxi.bat. (Si Windows avisa, "Mas informacion" y "Ejecutar de todas
+1. Descomprime el zip entero en una carpeta (por ejemplo C:\OR_RetroCars).
+2. Doble clic en OR_RetroCars.bat. (Si Windows avisa, "Mas informacion" y "Ejecutar de todas
    formas": el programa no esta firmado.)
 3. Elige el disc.gdi de tu GD-ROM con el taxi, despues tu ISO de PS2 (Cancelar = sin los datos
-   nuevos) y la carpeta de salida. Dentro se crea OutRunMod_Taxi.
-   Desde una consola: OutRunTaxi.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" [--jobs 4]
+   nuevos) y la carpeta de salida. Dentro se crea OR_RetroCars.
+   Desde una consola: OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" [--jobs 4]
 4. Con la ISO y un disco de RetroCars reciente tarda alrededor de una hora (los pasos de la
    entrega sobre las 62 etapas: sombra, luz horneada, edificios...; con un disco de antes de la
    Rev 2.15.39, ademas las 11 uniones nuevas); sin ella, unos minutos. Al final dice LISTO y
-   donde esta el disc.gdi nuevo. Los registros de cada paso, en OutRunMod_Taxi\trabajo\registro.
+   donde esta el disc.gdi nuevo. Los registros de cada paso, en OR_RetroCars\trabajo\registro.
    Abrelo con Flycast o copia disc.gdi y las tres pistas a una carpeta de la SD del GDEMU.
 
 Tarjeta de musica extra (opcional, como en la version clasica)
 --------------------------------------------------------------
-Si antes de lanzarlo creas la carpeta <carpeta>\OutRunMod_Taxi\extras y pones en ella
+Si antes de lanzarlo creas la carpeta <carpeta>\OR_RetroCars\extras y pones en ella
    splash_wave_remaster.mp3   (la cancion)
    supneo.jpg                 (la imagen de su tarjeta)
 (y le das la ISO), el selector de musica lleva la tarjeta SPLASH WAVE REMASTER detras de la de
@@ -94,9 +94,9 @@ Antes de convertir, el programa comprueba en segundos que todo esta (como la ver
 ver LEEME.txt "Antes de empezar"): con la ISO, tambien la fuente Segoe UI Emoji de Windows
 (seguiemj.ttf, la del taxi de la tarjeta ALL I WANT; no se puede llevar en el paquete: se busca
 en la carpeta Fonts de Windows, en cualquier unidad). Solo la comprobacion:
-   OutRunTaxi.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" --solo-preflight
+   OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" --solo-preflight
 Para reanudar, vuelve a lanzarlo con los mismos ficheros y la misma carpeta. Si dice que no
 puede escribir o reemplazar un fichero, cierra el programa que lo tenga abierto (Flycast con el
 disco anterior, el explorador, el antivirus) y vuelve a lanzarlo. Cada fallo queda en
-OutRunMod_Taxi\trabajo\registro\errores.txt (paso, script, fichero o textura, y la ruta exacta si
+OR_RetroCars\trabajo\registro\errores.txt (paso, script, fichero o textura, y la ruta exacta si
 es una fuente).
