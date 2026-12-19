@@ -230,6 +230,51 @@ El coche de la presentacion (arranque, atraccion y respaldo si falla la carga) e
   SALON.DAT (sus texturas las comparten las filas que se ven: no hay ninguna que sea solo de ellos).
 - El nombre corto de las tarjetas pequenas de OUTRUN2SP es pequeno (la tarjeta siguiente tapa la mitad derecha).
 
+## Pantalla de inicio
+
+Rev 2.15.43 (pedido del usuario: "modifiques tambien la pantalla de inicio ... para la version RetroCars, manteniendo
+su animacion"): el logotipo "OutRun2006 / Coast 2 Coast" pasa a "OutRun2026 / RetroCars" (cromado, con una raya fina
+encima), el diseno del usuario. La animacion, el cielo y la banda azul son los de siempre.
+
+La pantalla de inicio son dos cosas, y cambian las dos:
+
+- **La pelicula del titulo, `MVTS.VQV`** (la que sale al encender y, por inactividad, antes de la de atraccion;
+  `comun/video.c`): 442 cuadros de 256x256 en VQ a 25 cuadros/s. El logotipo entra con estelas (copias a varias escalas
+  que se juntan, la fila de arriba y la de abajo por separado), sube mientras entra la banda con el cielo que se mueve y
+  al final se funde. Es lo que ensena la captura "actual" del usuario.
+- **El logotipo quieto, textura del grupo `TITULO_LOGO` de `MENU.DAT`** (el titulo con START parpadeante, encima del
+  blanco de `TITULO_FONDO`, y la pantalla de carga de `demo/pcarga.c`): 397x198 en una textura de 512x256 VQ ARGB1555,
+  opaca, en (123, 97).
+
+Los hace `tools/titulo_retrocars.py <imagen del usuario> <datos de entrada> <datos de salida>` (o
+`tools/retrocars.py ... --titulo <imagen>`, que lo llama al final). La imagen es del usuario (una captura de la pantalla
+entera con su logotipo, a cualquier tamano 4:3) y, como su logotipo de las vallas, va solo a los datos del disco: se
+pasa como parametro y **no entra en el repositorio**. Como lo hace:
+
+- Registra la imagen sobre la pantalla de 640x480 por la parte que no cambia ("OutRun" y las palmeras).
+- Fila de arriba: la original (nitida; la imagen del usuario es una captura reescalada y suavizada) con, en cada hueco
+  de "2006", la cifra original que mejor casa con la de la imagen (asi "2026" lleva el "2" original en el tercer
+  hueco). Fila de abajo: la de la imagen, reducida con filtro de area, el blanco de alrededor a blanco puro (sin
+  recuadro ni halos sobre el fondo blanco) y algo de nitidez.
+- Pelicula: cada cuadro se explica como suma de copias del logotipo original (escala x / y, desplazamiento y peso de
+  cada fila; las de la entrada buscadas con FFT y afinadas, las del logotipo quieto directas; el fondo, blanco o el gris
+  del fundido, medido en las filas de arriba) y con las mismas copias del logotipo nuevo se rehace solo la zona donde
+  los dos difieren (la tercera cifra y la fila de abajo); lo que el modelo no explica (el cielo) se queda. Los grupos de
+  cuadros que cambian se recodifican con un libro nuevo (`conv_video.codifica_trozo`); el audio, los demas grupos y el
+  tamano del fichero quedan igual. Mismos cuadros y tiempos: la animacion no cambia.
+
+Ni codigo ni VRAM: misma textura y mismo tamano (`MENU.DAT` igual de largo, `MVTS.VQV` igual de largo). La clasica no
+cambia (no lleva esta herramienta).
+
+Windows (`OR_RetroCars`, `windows/outrun_taxi.py`): `MENU.DAT` ya era propio del Mod; `MVTS.VQV` entra en
+`MOD_PROPIOS` (la de la ISO lleva el logotipo de siempre): los dos se quedan los del disco de RetroCars de la 2.15.43.
+Con un disco de antes de la 2.15.40 (`tabla_coches` rehace `MENU.DAT` con `tools/retrocars.py` sin la imagen del
+usuario, que no viaja) queda el logotipo de siempre.
+
+Lo que no es igual: en los cuadros de la entrada (las estelas, ~2 s) el modelo de copias no explica todo el original
+(queda algo de lo que no es una copia escalada del logotipo); alli la fila de abajo y la tercera cifra son las del
+modelo, algo mas limpias que el resto. El icono de la VMU (`tools/conv_vmu.py`) sigue con el logotipo de siempre.
+
 ## Revisiones
 
 | Revision | Cambios |
