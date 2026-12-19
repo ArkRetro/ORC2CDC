@@ -6749,9 +6749,12 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
             if (!turbo_auto_armado) turbo_taxi_corta(&turbo_taxi);   /* la prueba no deja que el piloto lo encienda solo */
             else
 #endif
-            {   const int ac0_ = turbo_taxi.activo;
+            {   /* (Rev 2.15.43) KITT al encenderse: con cada disparo (de la secuencia freno y gas), no con cada vuelta de
+                   activo a 1, que en la cola (estado 4, velocidad a ras de la punta) va y viene cada pocos cuadros y repetia
+                   la frase del aceleron hasta 15 veces al acabar */
+            const int d0_ = turbo_taxi.disparos;
             turbo_taxi_paso(&turbo_taxi, gas, te_ == 2 ? 0.0f : freno, fis.velocidad, dt);
-            if (!ac0_ && turbo_taxi.activo && voz_ok && es_kitt()) voces_kitt_aceleron();   /* (Rev 2.15.38) KITT al encenderse */
+            if (turbo_taxi.disparos != d0_ && voz_ok && es_kitt()) voces_kitt_aceleron();   /* (Rev 2.15.38) */
             }
             if (fis.t_choque > 0.0f || fis.grua > 0) turbo_taxi_corta(&turbo_taxi);   /* un golpe lo corta */
             e.turbo_acel = turbo_taxi.activo ? turbo_taxi.acel : 0.0f;

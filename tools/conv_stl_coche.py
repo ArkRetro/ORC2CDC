@@ -6,7 +6,7 @@ fantastico, un Pontiac Firebird de 3a generacion): docs/PARIDAD.md "KITT".
 Uso:
   conv_stl_coche.py <stl> <salida> --ficha N --donante <dir> [--zonas zonas.json] [--largo 4.87] [--ancho 1.84]
                     [--alto 1.27] [--uniforme] [--tri 3400] [--tri-ligero 2350] [--sin-interior] [--sin-tapacubos] [--llantas 0.45] [--param PARAM.DAT]
-                    [--sin-salto] [--sin-aceleron]
+                    [--sin-salto] [--sin-aceleron] [--sin-limpieza]
     <stl>      STL binario: largo en Y (el morro hacia -Y), alto en Z, ancho en X (--gira: el morro hacia +Y)
     <salida>   carpeta donde se escriben COCHEnn.DAT y (si el donante tiene ligero) COCHEnnL.DAT
     --ficha    ficha del menu que se sustituye (0..14; nunca la 7, el taxi del Mod). Es el UNICO sitio donde se elige
@@ -20,6 +20,8 @@ Uso:
                interior del modelo, alrededor del cual se hace el habitaculo (--sin-interior: sin el)
     --sin-salto  sin el turbo boost (la bandera 16 de KIT1 y el rotulo del HUD): el fichero de antes de la rama kitt-sal
     --sin-aceleron  sin el aceleron del taxi (la bandera 32 de KIT1): el fichero de antes de ella, byte a byte
+    --sin-limpieza  (Rev 2.15.43) sin las cuchillas volteadas, sin quitar los trozos sueltos de la carroceria y con la
+               matricula a 1 cm (los ficheros de la 2.15.42; el retrovisor y la palanca del habitaculo siguen arreglados)
   Repetible byte a byte: sin azar, sin fechas, sin orden de diccionarios dependiente de la ejecucion.
 
 Que hace (todo sale del STL y del donante; aqui no hay datos del juego ni del STL):
@@ -480,12 +482,49 @@ def prepara(ruta, cfg, largo=4.87, ancho=1.84, alto=1.27, uniforme=False, gira=F
 def nivel(B, objetivo, dice=print):
     """la carroceria entera (las dos mitades) con `objetivo` triangulos: V, F, M"""
     V, F, M = sm.simplifica(B['V'], B['F'], B['M'], max(4, objetivo // 2), peso={MAT_CRISTAL: 0.5})
+    nv = 0
+    if B.get('limpia', True):                                   # (Rev 2.15.43) las cuchillas del colapso: volteadas
+        F, M, nv = sm.voltea_cuchillas(V, F, M)
     # lo que tras simplificar ya no se ve (caras de dentro de los huecos): fuera, con un anillo de margen
     Ve, Fe, Me = sm.espejo(V, F, M); Vt, Ft = sm.espejo(B['Vn'], B['Fn'])
     vis = crece(Fe, visibles(Ve, Fe, Vt, Ft), 1)
-    Fe = Fe[vis]; Me = Me[vis]; Ve, Fe = sm.compacta(Ve, Fe)
-    dice('nivel de %d: %d triangulos (%d vistos)' % (objetivo, len(F) * 2, len(Fe)))
+    Fe = Fe[vis]; Me = Me[vis]
+    ns = 0
+    if B.get('limpia', True):                                   # (Rev 2.15.43) los trozos sueltos que el colapso deja flotando
+        sel = sueltos(Ve, Fe, Vt, Ft); ns = int(sel.sum()); Fe = Fe[~sel]; Me = Me[~sel]
+    Ve, Fe = sm.compacta(Ve, Fe)
+    dice('nivel de %d: %d triangulos (%d vistos; %d cuchillas volteadas, %d triangulos sueltos fuera)' % (objetivo, len(F) * 2, len(Fe), nv, ns))
     return Ve, Fe, Me
+
+def sueltos(V, F, Vt, Ft, maximo=12, tol=0.006, paso=0.004):
+    """(Rev 2.15.43) los triangulos de los trozos conexos de la carroceria de hasta `maximo` triangulos que no tocan (a
+    menos de tol) ni el resto ni los forros y la placa (Vt, Ft): tiras de los bajos y bordes que el colapso separa y
+    se ven flotando (la misma comprobacion que tools/coche_revisa.py, aqui sin sus dependencias: muestras cada `paso`
+    sobre los triangulos)"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    T = np.concatenate([V[F], Vt[Ft]]); n = len(F)
+    _, u = np.unique(np.round(T.reshape(-1, 3) / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+    u = u.reshape(-1, 3); nv = int(u.max()) + 1
+    g = coo_matrix((np.ones(2 * len(u), bool), (np.concatenate((u[:, 0], u[:, 1])), np.concatenate((u[:, 1], u[:, 2])))), shape=(nv, nv))
+    lab = connected_components(g, directed=False)[1][u[:, 0]]
+    cnt = np.bincount(lab)
+    peq = [k for k in np.unique(lab[:n]) if cnt[k] <= maximo and not (lab[n:] == k).any()]
+    if not peq: return np.zeros(n, bool)
+    def muestras(Q):
+        k = int(np.clip(np.ceil(np.linalg.norm(Q - np.roll(Q, 1, axis=1), axis=2).max() / paso), 1, 64))
+        a, b = np.meshgrid(np.arange(k + 1), np.arange(k + 1)); ok = a + b <= k; a, b = a[ok] / k, b[ok] / k
+        return (Q[:, 0, None] + (Q[:, 1] - Q[:, 0])[:, None] * a[None, :, None] + (Q[:, 2] - Q[:, 0])[:, None] * b[None, :, None]).reshape(-1, 3)
+    fuera = []
+    for k in peq:
+        sel = lab == k; Pk = muestras(T[sel])
+        lo, hi = Pk.min(0) - tol - paso, Pk.max(0) + tol + paso
+        cerca = ~sel & np.all((T.max(1) >= lo) & (T.min(1) <= hi), axis=1)
+        if not cerca.any(): fuera.append(k); continue
+        d, _ = cKDTree(muestras(T[cerca])).query(Pk)
+        if d.min() > tol + paso * 0.5: fuera.append(k)
+    return np.isin(lab[:n], fuera)
 
 def normales_stl(B, P, N, radio=0.045, giro=0.5):
     """las normales de la malla decimada (P posiciones, N normales por esquina) cambiadas por las del STL original:
@@ -660,13 +699,13 @@ def luces(Sa, V, F, cfg, B, bits_delante=0):
                     q = [p + (0, 0, -0.004) for p in q]
                     _cuad(Sa, 2, t_luz, q, 0xFFFFF4D0, np.zeros((4, 2)), grupo=G_FARO, bits=bits_delante)
     mt = cfg.get('matricula')
-    if mt:                                                      # placa plana, vertical, 1 cm por fuera de su hueco
+    if mt:                                                      # placa plana, vertical, 4 mm por fuera de su hueco (1 cm hasta la 2.15.42: se veia flotar)
         vista = mt['vista']; eh, ev, ee, sg = sm.EJES[vista]; ch, cv = m(vista, *mt['centro'])
         a2, h2 = float(mt['ancho']) * 0.5, float(mt['alto']) * 0.5
         ds = [profundidad(V, F, vista, ch + i * a2, cv + j * h2) for i in (-0.9, 0, 0.9) for j in (-0.9, 0, 0.9)]
         ds = [x for x in ds if x is not None]
         if ds:
-            dp = max(x * sg for x in ds) * sg + sg * 0.010; q = []
+            dp = max(x * sg for x in ds) * sg + sg * (0.004 if B.get('limpia', True) else 0.010); q = []
             for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                 pp = np.zeros(3); pp[eh] = ch + i * a2; pp[ev] = cv + j * h2; pp[ee] = dp; q.append(pp)
             t_mat = Sa.textura_rgba('matricula', placa_rgba(mt), 0, 1)
@@ -920,7 +959,7 @@ def main():
         return False
     ficha = op('--ficha'); don = op('--donante'); zon = op('--zonas'); largo = float(op('--largo', 4.87)); ancho = float(op('--ancho', 1.84))
     alto = float(op('--alto', 1.27)); tri = int(op('--tri', 3400)); tril = int(op('--tri-ligero', 2350));
-    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos'); sin_salto = si('--sin-salto'); sin_acel = si('--sin-aceleron')
+    llantas = float(op('--llantas', 0.45)); param = op('--param'); rue = op('--ruedas'); uniforme = si('--uniforme'); gira = si('--gira'); sin_int = si('--sin-interior'); sin_tap = si('--sin-tapacubos'); sin_salto = si('--sin-salto'); sin_acel = si('--sin-aceleron'); sin_limpia = si('--sin-limpieza')
     if len(a) != 2 or ficha is None or don is None: print(__doc__); raise SystemExit(1)
     ficha = int(ficha)
     if not 0 <= ficha <= 14 or ficha == TAXI: raise SystemExit('--ficha: 0..14 y nunca la %d (el taxi del Mod)' % TAXI)
@@ -935,6 +974,7 @@ def main():
     D = lee_ord7(os.path.join(don, nom))
     zc = float(D['pz'][P_RUEDA][2] + D['pz'][P_RUEDA + 2][2]) * 0.5
     B = prepara(stl, cfg, largo, ancho, alto, uniforme, gira, ruedas=None if rue is None else [float(x) for x in rue.split(',')], zc_donante=zc)
+    B['limpia'] = not sin_limpia
     os.makedirs(sal, exist_ok=True)
     inte = None
     if not sin_int:

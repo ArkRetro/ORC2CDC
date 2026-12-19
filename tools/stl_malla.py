@@ -419,3 +419,50 @@ def tiras(tris, maximo=256, giro=True):
                     if libre[h]: heapq.heappush(orden, (grado(h), h))
         res.append(mejor[0])
     return res
+
+# ------------------------------------------------------------------ (Rev 2.15.43) cuchillas
+def _ang_min(P):
+    """el angulo menor (grados) de cada triangulo (n, 3, 3)"""
+    L = np.stack([np.linalg.norm(P[:, (i + 1) % 3] - P[:, i], axis=1) for i in range(3)], 1)
+    o = np.sort(L, 1)
+    a2 = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+    return np.degrees(np.arcsin(np.clip(a2 / np.maximum(o[:, 1] * o[:, 2], 1e-12), 0, 1)))
+
+def voltea_cuchillas(V, F, M=None, angulo=1.5, largo=0.06, giro=30.0, pasadas=6):
+    """(Rev 2.15.43) las cuchillas de un colapso (triangulos de mas de `largo` de lado con un angulo menor de `angulo`
+    grados: casi una recta, con la luz por vertice hacen rayas) se arreglan volteando su lado largo con el vecino del
+    mismo material, si el angulo menor de los dos nuevos mejora, sus normales no se separan mas de `giro` grados de
+    las de antes y la arista nueva no existe ya. Los bordes (el plano de simetria, los cortes) no se tocan. Mismos
+    vertices; devuelve (F, M) y cuantas se voltearon"""
+    F = F.copy(); M = np.zeros(len(F), np.int64) if M is None else M.copy()
+    cg = np.cos(np.radians(giro)); hechas = 0
+    for _ in range(pasadas):
+        P = V[F]; am = _ang_min(P)
+        L = np.stack([np.linalg.norm(P[:, (i + 1) % 3] - P[:, i], axis=1) for i in range(3)], 1)
+        malas = np.flatnonzero((am < angulo) & (L.max(1) > largo))
+        if not len(malas): break
+        ar = {}
+        for f, t in enumerate(F.tolist()):
+            for i in range(3): ar[(t[i], t[(i + 1) % 3])] = f
+        n0 = hechas; usada = set()
+        for f in malas[np.argsort(am[malas])]:
+            if f in usada: continue
+            t = F[f].tolist(); i = int(np.argmax(L[f])); a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]
+            g = ar.get((b, a))
+            if g is None or g in usada or M[g] != M[f]: continue
+            d = [x for x in F[g].tolist() if x != a and x != b]
+            if len(d) != 1: continue
+            d = d[0]
+            if (c, d) in ar or (d, c) in ar or c == d: continue
+            n1 = np.array([[c, a, d], [c, d, b]])
+            Q = V[n1]; Nn = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]); ln = np.linalg.norm(Nn, axis=1)
+            if (ln < 1e-14).any(): continue
+            Nv = np.cross(V[F[g]][1] - V[F[g]][0], V[F[g]][2] - V[F[g]][0]); Nv /= max(np.linalg.norm(Nv), 1e-14)
+            if ((Nn / ln[:, None]) @ Nv < cg).any(): continue
+            if _ang_min(Q).min() <= min(am[f], _ang_min(V[F[g]][None])[0]): continue
+            F[f] = n1[0]; F[g] = n1[1]; usada |= {f, g}; hechas += 1
+            for x in ((a, b), (b, c), (c, a), (b, a), (a, d), (d, b)): ar.pop(x, None)
+            for k, tt in ((f, n1[0]), (g, n1[1])):
+                for i in range(3): ar[(int(tt[i]), int(tt[(i + 1) % 3]))] = k
+        if hechas == n0: break
+    return F, M, hechas
