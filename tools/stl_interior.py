@@ -115,7 +115,7 @@ def exterior(Sa, V, F, B, cfg, prof, ligero=False):
         Sa.malla(0, at, np.array([pt(0.88, xa), pt(0.88, xb), pt(0.22, xa), pt(0.22, xb)]), 0xFFFFFFFF,
                  np.array([(r[0] / 256, r[3] / 128), (r[2] / 256, r[3] / 128), (r[0] / 256, r[1] / 128), (r[2] / 256, r[1] / 128)]))
     zp = zs - 0.19                                              # la palanca: un vastago y su pomo
-    lisa([(-0.012, 0.47, zp), (0.012, 0.47, zp), (-0.012, 0.565, zp - 0.02), (0.012, 0.565, zp - 0.02)], N3)
+    lisa([(-0.012, 0.47, zp), (0.012, 0.47, zp), (-0.012, 0.57, zp - 0.03), (0.012, 0.57, zp - 0.03)], N3)   # (Rev 2.15.43: hasta el pomo, sin hueco)
     lisa([(-0.028, 0.555, zp - 0.045), (0.028, 0.555, zp - 0.045), (-0.028, 0.60, zp), (0.028, 0.60, zp)], [N2, N2, gris(70, 6), gris(70, 6)])
     # ---------------- asientos de respaldo alto con el reposacabezas integrado
     wa, wl = 0.25, 0.19                                         # media anchura, y la del panel central (lo demas, los laterales)
@@ -188,6 +188,7 @@ def exterior(Sa, V, F, B, cfg, prof, ligero=False):
     zm = -0.055; ym = min(techo(zm, 0.0), techo(zm - 0.03, 0.12)) - 0.045
     lisa([(-0.11, ym - 0.05, zm), (0.11, ym - 0.05, zm), (-0.11, ym, zm - 0.012), (0.11, ym, zm - 0.012)], [N1, N1, N3, N3])
     lisa([(-0.10, ym - 0.045, zm + 0.004), (0.10, ym - 0.045, zm + 0.004), (-0.10, ym - 0.005, zm - 0.008), (0.10, ym - 0.005, zm - 0.008)], [gris(46, 14), gris(46, 14), gris(96, 26), gris(96, 26)])
+    lisa([(-0.012, ym - 0.012, zm - 0.007), (0.012, ym - 0.012, zm - 0.007), (-0.012, ym + 0.06, zm - 0.012), (0.012, ym + 0.06, zm - 0.012)], N3)   # (Rev 2.15.43) su brazo hasta el techo: no flota
     return dict(alfa=float(cfg.get('alfa', 0.6)), asiento=cfg.get('asiento', (0.0, 0.0, 0.0, 1.0)), ocupantes=bool(cfg.get('ocupantes')),
                 animacion=cfg.get('animacion'), brillo=cfg.get('brillo'), brillo_noche=cfg.get('brillo_noche'),
                 meta_sentados=bool(cfg.get('meta_sentados')))
