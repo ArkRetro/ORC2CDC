@@ -990,3 +990,72 @@ Consola real; el mando analógico (solo teclas); el acelerón del Firebird justo
 guía sigue tras aterrizar si el turbo aún cae; no probado); OUTRUN2SP, COAST 2 COAST e INFARTO; el sonido escuchado
 (Flycast con audio nulo: solo los volúmenes del registro); el "roce" de un paso del Firebird (no se ha identificado el
 muro: sin golpe ni corte de la guía).
+
+## Rev 2.15.43: polígonos mal estructurados, la limpieza de malla (solo Flycast)
+
+Rama ecto7 desde 43c6c84 (2.15.42). Petición del usuario: «hay que corregir estética … del ecto 1 para que sea más fiel y
+que no queden polígonos sueltos o mal estructurados». Solo datos y herramientas: el código C no cambia. El Firebird va
+en otra rama.
+
+### Inventario (datos_mod30)
+
+Herramienta nueva, `tools/ecto1_malla.py COCHE11.DAT [COCHE11L.DAT] [--lista n] [--sin-vistas]`, sobre los triángulos
+de las tiras que se dibujan (sin lo aditivo ni la pieza 13):
+- **uniones**: triángulos sin área (dos esquinas en el mismo sitio, o las tres en línea a menos de `PLANO` = 20 µm): las
+  uniones de tiras de `junta_tiras` y los giros de tira. No se dibujan y no cuentan;
+- **degenerados**: área menor que `AREA_MIN` (2 mm²) o agujas (altura < 1,5 mm con el lado mayor ≥ 3 cm). Son los
+  abanicos que deja la reducción y se ven como rayas o puntas sueltas al girar el coche;
+- **aristas abiertas de la pintura** que no se apoyan en otra superficie (a más de `APOYO` = 6 mm) y que se ven desde las
+  9 vistas de `ecto1_rendijas`. Las molduras, el equipo del techo y las piezas finas, que son de una cara, tienen el
+  borde abierto por construcción y no cuentan.
+
+| Defecto | Normal | Ligero | Dónde | Gravedad |
+|---|---|---|---|---|
+| Triángulos degenerados | 40 | 16 | la zaga (pilotos y paragolpes, z 2,55-2,67), el borde del techo sobre las puertas (y 1,05-1,09), la baliza trasera, el labio de los faros y el paso de rueda delantero, el canto bajo de las puertas | media: rayas y puntas de 1 a 2 píxeles que parpadean en el carrusel |
+| Aristas abiertas de pintura a la vista | 495 | 505 | la mayoría, los bordes de los pasos de rueda y de los bajos (estribo, faldón de las aletas), donde la chapa acaba sobre el forro o el casco; unas 140 son grietas de 6 mm a 3 cm entre dos piezas reducidas por separado (aletas traseras, juntas de las puertas, paragolpes trasero) | baja: detrás está el casco blanco (0 huecos de 32 vistas) |
+| Rendijas y manchas (`ecto1_rendijas`) | 86 (35 manchas, 51 rendijas) | – | casi todas son lo oscuro de verdad de la 2.15.41 (baca y equipo del techo, pasos de rueda) | baja |
+| Flotantes / puerta | 0 / 0 | 0 en los 7 puntos de `RECORRIDO` / 0 | – | – |
+
+### Cómo se cerró
+
+- **Degenerados** (`ecto1_malla.aplana`, en `conv_ecto1.export` después de `pega` y otra vez antes de `junta_tiras`,
+  para los que salen del cosido y de los rellenos): en cada triángulo degenerado, la esquina más cercana a la recta del
+  lado opuesto se lleva a esa recta (sin recortar al segmento: en las agujas obtusas la esquina queda fuera), como mucho
+  4 mm, y con ella todas las esquinas de la misma pieza en ese sitio (las tiras comparten vértices por posición, así que
+  no se abre ninguna junta). El triángulo queda sin superficie y los vecinos se mueven menos de 4 mm. Normal: 56
+  esquinas; ligero: 20. Resultado: **0 degenerados** en los dos.
+- **Grietas entre piezas de chapa**: se probó un cosido después de la reducción (llevar cada vértice de una arista
+  abierta sin apoyo al borde vecino de otra malla de chapa a menos de 2 cm). Bajaba las grietas de 141 a 122 pero los
+  rellenos nuevos subían el normal a 10504 vértices (más que el tope de 10500), así que se dejó fuera. Las grietas siguen
+  tapadas por el casco blanco, como en la 2.15.41.
+- Pruebas nuevas en `tools/pruebas/test_ecto1.py`: `test_malla_sintetico` (sin datos: aguja, astilla, unión y
+  triángulo en línea; las aristas abiertas de un cuadro; `aplana` mueve la esquina en las dos tiras que la comparten) y
+  `test_malla` (con `ECTO1_DAT`: 0 degenerados en el normal y en el ligero, y como mucho 500 y 510 aristas abiertas de
+  pintura a la vista, lo de ahora).
+
+### Presupuestos y pruebas
+
+| Modelo | Vértices | Mallas | Degenerados | Huecos | Flotantes |
+|---|---|---|---|---|---|
+| COCHE11.DAT (normal) | 10486 / 10500 | 1095 / 1100 | 0 (antes 40) | 0 de 32 | 0 |
+| COCHE11L.DAT (ligero) | 7986 / 8000 | 995 / 1000 | 0 (antes 16) | 0 de 32 | 0 cerrado y en los 7 puntos de `RECORRIDO`; la puerta no atraviesa nada |
+
+No cambian el blanco, BLOSTE-1, la piña del usuario, la caza (puerta corredera, asiento negro, arma, rayo), los
+antiniebla ni la vista de capó.
+
+### Datos
+
+datos_mod32 (`cp -al` de datos_mod30; los dos COCHE11 se quitan con `rm` y se copian, y `retrocars.py` sustituye los
+ficheros que escribe, así que datos_mod30 no cambia). Receta en datos_mod32.md5.txt. Regenerados dos veces con el mismo
+md5: COCHE11.DAT 00160c2ebc54aaac48e4478fdd81a409 (426560 B), COCHE11L.DAT 6c3861d71251f7e8e6e75a5571cfd825
+(356256 B).
+
+### No hecho / lo que queda
+
+- Lo de «más fiel» (silueta, frente, techo, franja y cromados) no se tocó: el modelo sigue siendo el kit del usuario
+  convertido, y en esta revisión solo se limpió su malla. Siguen los límites de antes: la plataforma y las cajas del
+  techo son bloques, el canal entre el capó y la aleta y los cantos laterales salen de la reducción, por la junta frontal
+  del guardabarros se ve el forro negro, y la puerta corredera queda a 24,5 cm del costado.
+- Unas 120-140 grietas de chapa (de 6 mm a 3 cm) con el casco blanco detrás; cerrarlas pide unos 20 vértices más de lo
+  que da el presupuesto del normal.
+- Consola real.
