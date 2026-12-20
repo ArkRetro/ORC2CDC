@@ -66,8 +66,8 @@ echo "== codigo"
 cp "$REPO"/tools/*.py "$G/tools/"; cp "$REPO"/tools/ps2/*.py "$G/tools/ps2/"
 cp "$REPO/demo/decor_tabla.h" "$G/tools/"                       # (tools/aligera.py: la tabla de la demo)
 # (Rev 2.15.45) la vaina de carreras: solo el CODIGO (la de serie y el conversor del disco de Racer del usuario); ningun
-# modelo, textura ni tabla del juego va en el paquete
-for f in vaina_comun.py vaina_serie.py conv_vaina.py; do [ -f "$G/tools/$f" ] || { echo "falta tools/$f" >&2; exit 1; }; done
+# modelo, textura ni tabla del juego va en el paquete; (Rev 2.15.46) ni el audio del usuario ni VSFX.DAT: solo tools/vaina_sonido.py
+for f in vaina_comun.py vaina_serie.py conv_vaina.py vaina_sonido.py delorean_sonido.py conv_sonido.py; do [ -f "$G/tools/$f" ] || { echo "falta tools/$f" >&2; exit 1; }; done
 # Rev 3.9.14 (win_fuentes): las fuentes del paquete (tools/fuentes.py; la DejaVu Sans Bold de la matricula, con su licencia): sin
 # ellas, tools/matricula.py buscaba /usr/share/fonts y fallaba en Windows a las ~17 h (docs/WINDOWS_FUENTES.md)
 mkdir -p "$G/tools/fuentes"; cp "$REPO"/tools/fuentes/* "$G/tools/fuentes/"

@@ -6720,7 +6720,11 @@ static struct {
    Con el, el motor de OutRun calla (sfx_vuela, como el DeLorean en el aire); sin el, el sonido de siempre */
 static struct { uint32_t a[4], n[4], hz[4]; int ok, c[2], on, t, fr, ga; uint32_t hz_act; int vol_act; } vsf;
 static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); vsf.on = 0; } }
-static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); DIAGLOG(DBG_INFO, "VSFX: toca %d\n", k); }
+static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); 
+#if defined(PRUEBA_VAINA)
+    dbglog(DBG_INFO, "VSFX: toca %d a %d km/h\n", k, (int)fis.velocidad_hud);
+#endif
+}
 FRIO static void vsf_empieza(int vaina)
 {
     int k;

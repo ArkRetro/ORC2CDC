@@ -31,7 +31,8 @@ PICO = 10 ** (-3 / 20)
 
 
 def lee(ruta):
-    r = subprocess.run(['ffmpeg', '-v', 'error', '-i', ruta, '-ac', '1', '-ar', str(HZ), '-f', 's16le', '-'],
+    import nativo                                     # (Rev 2.15.46) el ffmpeg del paquete en Windows (imageio-ffmpeg)
+    r = subprocess.run([nativo.ffmpeg(), '-v', 'error', '-i', ruta, '-ac', '1', '-ar', str(HZ), '-f', 's16le', '-'],
                        capture_output=True, check=True)
     return np.frombuffer(r.stdout, np.int16).astype(np.float64) / 32768.0
 
