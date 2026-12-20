@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -217,8 +217,8 @@ VSFX.DAT, el sonido de siempre.
 2.15.40 o posteriores): los coches que ya tiene salen de su sitio, el nuevo con la ficha de prestaciones del Firebird y
 su logotipo (192 x 25), y el atlas prueba varios ordenes de empaquetado; SALON, SPFE, TABLERO, RANKSP y RUTASP no
 cambian. Se elige en OutRun, Coast 2 Coast, INFARTO y contrarreloj (la misma pantalla). En OUTRUN2SP no: su mapa de la
-ruta (RUTASP) solo tiene 4 cuadros de coche que tomar y el frontal pide redibujar sus tarjetas; queda pendiente. Los
-records de la vaina salen con el rotulo FERRARI (no hay cuadro para un quinto rotulo en TABLERO/RANKSP).
+ruta (RUTASP) solo tiene 4 cuadros de coche que tomar y el frontal pide redibujar sus tarjetas; queda pendiente. (Rev
+2.15.48) Los records de la vaina, con su rotulo (TABLERO tiene 15 cuadros; RANKSP es de OUTRUN2SP, donde no esta).
 
 ## Rev 2.15.47: arco, cables, sombra, fuego, frenos aerodinamicos y camara
 
@@ -282,6 +282,87 @@ grandes) y 1,2 / 2,6 mirando 1,8 (la cabina se corta abajo en los derrapes): la 
 entraban el escaner de formatos y strtod de newlib (-29 KB de .text). `.init` baja de 0x8c0da000 a 0x8c0d4000 (tres
 bloques de 8 KB). VRAM: 0 (sin texturas nuevas; la de serie suma 4 + 4 mallas, 146 vertices). TA: 114 vertices
 del fuego y 84 triangulos de volumen por cuadro, solo con la vaina.
+
+## Rev 2.15.48: flaps y tamano de la vaina del disco, sonido, humo, camara de la salida y revision
+
+Pedidos del usuario: «revisa errores, haz los flaps y tamano de vaina» y, tras probar la 2.15.47, «el sonido de la vaina
+esta mal, se oye todavia el Ferrari al derrapar al inicio, quita el humo al derrapar, hay fallos de camara al iniciar
+carrera, el sonido de la vaina al acelerar y frenar se oyen pitidos molestos».
+
+**Flaps de la vaina del disco** (`flaps_motor` de `tools/conv_vaina.py`). De la geometria del propio disco, sin cambiar
+su forma ni anadir nada: en cada motor, las mallas con textura que empiezan en el borde de delante (la toma), miden mas
+del 25 % y acaban antes del 60 % del largo, son placas finas y estan por fuera del cuerpo del motor (su centro a mas del
+70 % del radio del cuerpo medido detras), de la textura que mas se repite entre ellas. En la primera vaina del disco
+son tres placas por motor alrededor de la toma (arriba, abajo por fuera y abajo por dentro, a 0, +-115 grados), de 1,3 m
+(1,7 m en carrera), sujetas por detras con un brazo cada una (el brazo se queda en el motor). La bisagra, el centro de su
+borde de atras; se abren girando el borde de delante hacia fuera alrededor de la tangente. Las de arriba van en las
+piezas 6 / 7 de ANI1 y las otras dos de cada motor en las piezas de las ruedas, que la vaina no usa (8, 9 el izquierdo,
+10, 11 el derecho; `vaina_comun.P_FLAP_MAS`); en la tabla de ANI1, ademas de la bisagra, phi (la direccion en la que se
+abre) y el sentido (+1: bisagra detras; 0 / -1: delante, la de serie, cuyo fichero no cambia). `vaina_matrices` las
+cuelga de la matriz de su motor y las gira T(bisagra) Rz(-phi) Rx(+-60 grados x abertura) Rz(phi) T(-bisagra); las piezas
+de ruedas sin sentido (la de serie) se aplastan como antes. La logica es la de la 2.15.47: cerrados al acelerar, abiertos
+los dos al frenar y el del lado del giro en proporcion al volante, con constante de 0,1 s. Comprobado en Flycast
+(`tools/prueba/vaina_flaps.sh`: acelerando, frenando en recta, a la izquierda y a la derecha) y en el anfitrion con
+los flaps cerrados y a 60 grados: el borde de la bisagra queda a la misma distancia del motor en los dos extremos (la del
+disco: no flotan mas que alli) y ningun vertice entra en el cuerpo del motor.
+
+**Tamano de la vaina del disco.** Medida en su disco (1 unidad = 1 cm, como la escala de la rama de los motores): motores
+de 5,47 x 1,01 x 1,08 m (con los flaps), cabina de 2,70 x 1,60 x 0,73 m, 10,6 m de largo total y 3,5 m de ancho. La
+2.15.47 la dejaba a 0,68: motores de 3,72 x 0,69 m y cabina de 1,84 x 1,09 x 0,50 m (7,2 x 2,4 m en total), mas pequena que
+la de serie (motores de 3,7 x 0,84 m, cabina de 2,1 x 1,24 m, 7,3 x 2,6 m) y con los motores mas cortos que un coche de
+OutRun (unos 4,5 m). Ahora el modelo de carrera entero, mallas y pivotes, va x 0,88 / 0,68 (`ESCALA_CARRERA`; el marco
+comun crece igual alrededor del coche fisico): motores de 4,82 x 0,89 x 0,95 m (un coche grande), cabina de 2,38 x 1,41 x
+0,64 m, 9,3 m de largo y 3,1 m de ancho (1,34 m de hueco entre motores), que cabe de sobra en la calzada. El modelo del
+menu sigue a 0,62 del marco (mismo encuadre en ELEGIR COCHE). La demo lee la escala de la cabina en ANI1
+(`vaina_escala`, 1 la de serie) y con ella: la geometria real (`vaina_geo`: tolerancias y valores por defecto x escala;
+el arco, los cables, el fuego y la sombra salen de ahi), la camara (desplazamiento x escala) y la pared blanda (el pasillo
+2,2 m mas estrecho a cada lado por cada 1 de escala de mas: 0,65 m la del disco). La colision sigue siendo la del modelo 5.
+
+**Sonido.**
+- *El Ferrari en la salida.* Registro de los canales del AICA (binario `-DPRUEBA_VAINA`: `AICA <cuadro> canal <c>
+  empieza <muestra>` en `comun/sfx.c`, en los ICS y en los SE) desde la cuenta atras, `tools/prueba/vaina_salida.sh`.
+  Antes: en el primer cuadro de la carrera empezaban `ics14` / `ics15` (el motor con y sin gas) e `ics42` (el derrape):
+  `sfx_vuela` = 1 los bajaba a 0 en 6 cuadros (0,1 s) y se oia el patinazo de la salida. Ahora la vaina pone
+  `sfx_vuela` = 2: el motor y el derrape de OutRun a 0 desde el primer cuadro. Despues: ninguna muestra `ics` en toda la
+  pasada (salida, derrape, REINTENTAR y su salida); quedan los SE de los choques (`se04a`, `se04b`, `se04c`, `se05e`: el
+  golpe con el trafico y el muro, no son del coche) y los del menu (`se001`, `se040`, `se217`). El cambio de marcha no
+  tiene sonido propio en el port; el turbo de la vaina usa sus voces (o el pitido 0x4d).
+- *Pitidos de VSFX.* Analisis de los WAV (espectro en ventanas de 2048, picos estrechos sobre la mediana de su entorno):
+  el bucle de 88,8-90,6 s tenia un tono puro de 2,2 kHz a +47 dB sobre su entorno (y 1,5 kHz), que con el tono subido
+  hasta x 1,66 era un silbido de 1,5-3,6 kHz; la aceleracion (1,8 kHz, +42 dB) y la frenada (1,9 kHz, +36 dB) tambien
+  tenian el suyo; y las sueltas sonaban en cada pulsacion del pedal (con el teclado, rafagas). Ahora
+  `tools/vaina_sonido.py` (`sin_pitidos`) baja en cada ventana los picos estrechos por encima de 700 Hz a 6 dB sobre
+  su entorno y apaga en rampa lo de mas de 5,5 kHz; el bucle es otro tramo, 75,5-78,5 s (3 s, el tramo de 3 s menos tonal
+  del audio: maximo 8,5 dB por ventana de 0,5 s, frente a 18-23 dB el de antes); arranque 34,9-37,3, aceleracion
+  47,9-50,2 y frenada 2,6-5,0 s se quedan (son los que tienen la subida y la bajada), ya sin el tono puro (picos de
+  26-29 dB sobre su entorno, en ventanas sueltas). VSFX.DAT: 80.896 bytes. En `vsf_paso`: tono del bucle como mucho
+  x 1,45 (`VSF_TONO_MAX`; 23 kHz) y siguiendo al objetivo con un filtro de ~0,1 s (el volumen igual), la frenada baja
+  el bucle (-0,10) y las sueltas suenan una vez por accion (el pedal suelto 0,5 s antes y la anterior acabada).
+
+**Sin humo.** La vaina flota: `efectos_paso` no hace humo, marcas, tierra ni agua de ruedas con ella, tampoco en la
+escena de la salida (`efectos_posado`, que va con una copia del coche y no pasaba por el corte del vuelo). Las chispas
+de los roces con el muro se quedan.
+
+**Camara de la salida.** Capturas cada 0,2 s desde la escena de la salida (`tools/prueba/vaina_salida.sh`, hoja48):
+antes, la camara del guion de la salida (hecha para un coche de 4,5 m) se metia en los motores durante la cuenta (el
+motor llenaba la pantalla) y al acabar la escena el desplazamiento de la vaina entraba de golpe (+1,4 m arriba, 3,0 m
+atras). Ahora el guion, con la vaina, va x 1,6 x escala alrededor del coche (`VAINA_GUION`: los motores enteros de
+lado), el desplazamiento entra y sale con un filtro de ~0,25 s (en cada carrera ya puesto desde el primer cuadro) y
+tambien vale fuera del guion en la salida; el lado hacia la curva no se mueve en la salida. La del disco mira 1,5 m
+detras del punto de los coches en vez de 2 m delante (`VAINA_CAM_MIRA_E`: su cabina, mas grande y mas atras, se cortaba
+abajo en las curvas y los derrapes; probado 0 y -1,5 m). REINTENTAR: la misma salida.
+
+**ELEGIR COCHE y records.** `tools/retrocars.py --vaina-disco` (el compilador de Windows lo pasa con `--racer`): la
+tarjeta de la del disco con el rotulo neutro «VAINA» (la de serie sigue con «VAINA RC»); las dos con ficha de
+prestaciones propia (`barras` de la tabla: manejo 7, velocidad maxima 10, aceleracion 6 puntos de 10, en lugar de los
+del Firebird: los mismos sprites de punto en su sitio). Sobre un MENU.DAT ya compactado tambien rehace TABLERO.DAT
+(`retrocars_graf.tablero_anade`): el modelo de la vaina toma un cuadro libre de la escena de los rotulos (tiene 15; la
+tabla usa 5) con su nombre, en vez del de los Ferrari de antes.
+
+**Pruebas.** `tools/prueba/vaina_deriva.py` y `vaina_mide.py` ignoran las lineas VNF / VNA que la consola serie de
+Flycast corta o junta (solo las que traen todos sus campos). Nuevas: `vaina_salida.sh` (salida cuadro a cuadro, derrape,
+REINTENTAR; registro del AICA), `vaina_flaps.sh` (flaps y camara en curva y derrape) y `vaina_pasada.sh` (una carrera,
+ABANDONAR y la siguiente con otro coche). `test_vaina.py`: los flaps de un motor sintetico (tres placas).
 
 ## Medidas en Flycast
 
@@ -361,7 +442,4 @@ La vaina del disco da lo mismo: enderezado 0,15-0,20 s sin sobrepaso ni eses al 
 calzada; el trafico cambia en cada pasada), no de la curva. RAM en carrera 800 K (serie) / 794 K (disco), al arrancar
 551 K, "VOZ: VOCES.DAT, 35 muestras", 0 "Out of memory".
 
-Pendiente: la vaina del disco se ve pequena (escala 0,68: motores de 3,7 m como los de la de serie, pero su cabina mide
-1,09 x 0,50 x 1,84 m frente a 2,10 x 1,24 m); en ELEGIR COCHE la del disco lleva el logotipo «VAINA RC» y las dos la ficha
-de prestaciones del Firebird. No se ha podido rehacer en esta revision: el disco de Racer del usuario y el MENU.DAT de la
-2.15.43 (la entrada de `tools/retrocars.py`) ya no estaban en el contenedor (se reinicio).
+(Lo que quedaba pendiente aqui, el tamano de la del disco, su rotulo y la ficha de prestaciones: hecho en la 2.15.48.)

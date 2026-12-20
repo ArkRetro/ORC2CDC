@@ -12,6 +12,7 @@ Por maniobra, desde que se suelta el volante (la ultima pulsacion) hasta 2 s des
 import os, sys, math
 
 F = 's x a mor der w giro temp kmh via lat'.split()
+N_VNF, N_VNA = len(F), 18                # campos de las lineas VNF y VNA (demo/main.c vaina_carrera)
 S, X, A, MOR, DER, W, GIRO, TEMP, KMH, VIA, LAT = range(11)
 
 
@@ -19,11 +20,14 @@ def lee(d):
     L = open(os.path.join(d, 'flycast.txt'), 'rb').read().decode('latin1').splitlines()
     vnf, vna = [], []
     for i, l in enumerate(L):
-        for tag, dst in ((' VNF ', vnf), (' VNA ', vna)):
+        for tag, dst, n in ((' VNF ', vnf, N_VNF), (' VNA ', vna, N_VNA)):
             k = l.find(tag[1:])
             if k >= 0 and (k == 0 or l[k - 1] == ' '):
-                try: dst.append((i + 1, [int(x) for x in l[k + 4:].split()]))
-                except ValueError: pass
+                # (Rev 2.15.48) la consola serie de Flycast corta a veces una linea (o la junta con la siguiente): solo las
+                # que traen todos sus campos y enteros; las demas se ignoran
+                try: v = [int(x) for x in l[k + 4:].split()]
+                except ValueError: continue
+                if len(v) == n: dst.append((i + 1, v))
     ev = []
     for l in open(os.path.join(d, 'giros.txt')):
         p = l.split()

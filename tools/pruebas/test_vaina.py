@@ -168,6 +168,30 @@ class Disco(unittest.TestCase):
         with self.assertRaises(SystemExit): conv_vaina.lee_disco(self.d)
 
 
+class Flaps(unittest.TestCase):
+    """(Rev 2.15.48) los flaps del frontal de un motor, de su geometria: placas con textura delante, por fuera del cuerpo"""
+    def test_tres_placas(self):
+        import conv_vaina
+        def malla(P, tex): return ({'tex': tex}, np.array(P, float).reshape(-1, 3, 3))
+        c = np.array([vc.MOTOR_X, vc.MOTOR_Y]); T = []
+        # el cuerpo: una caja de 0,7 m de lado de z = -1,5 a 1,0
+        q = [(c[0] + dx, c[1] + dy, z) for z in (-1.5, 1.0) for dx in (-0.35, 0.35) for dy in (-0.35, 0.35)]
+        T.append(malla([q[0], q[1], q[4], q[2], q[3], q[6], q[0], q[2], q[5]], (1, 0, 0, 8, 8)))
+        for ang in (0.0, 2.1, -2.1):                            # tres placas a 0,5 m del eje, de z = -2,7 a -1,4
+            r = np.array([np.sin(ang), np.cos(ang)]) * 0.5; t = np.array([np.cos(ang), -np.sin(ang)]) * 0.08
+            a, b = c + r - t, c + r + t
+            T.append(malla([(a[0], a[1], -2.7), (b[0], b[1], -2.7), (a[0], a[1], -1.4), (b[0], b[1], -2.7), (b[0], b[1], -1.4), (a[0], a[1], -1.4)], (7, 0, 0, 8, 8)))
+        T.append(malla([(c[0], c[1] + 0.36, -1.0), (c[0] + 0.1, c[1] + 0.36, -1.0), (c[0], c[1] + 0.36, -0.9)], None))   # (sin textura: fuera)
+        fl = conv_vaina.flaps_motor(T, 1)
+        self.assertEqual(sorted(fl), [1, 2, 3])
+        self.assertEqual(fl[1][0], vc.P_FLAP_D); self.assertEqual({fl[2][0], fl[3][0]}, set(vc.P_FLAP_MAS[1]))
+        x, y, z, phi, sg = fl[1][1]
+        self.assertAlmostEqual(z, -1.4, 2); self.assertAlmostEqual(phi, 0.0, 2); self.assertEqual(sg, 1.0)
+        self.assertAlmostEqual(abs(fl[2][1][3]), 2.1, 1)
+        pz = vc.pivotes({k: v for k, v in fl.values()})
+        self.assertEqual(float(pz[10, 4]) + float(pz[11, 4]), 2.0); self.assertEqual(float(pz[8, 4]), 0.0)
+
+
 class Ley(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

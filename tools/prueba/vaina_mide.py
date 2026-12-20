@@ -24,8 +24,9 @@ def lee(d):
     for i, l in enumerate(L):
         if l.startswith('VNA ') or ' VNA ' in l:
             p = l[l.index('VNA ') + 4:].split()
-            try: vna.append((i + 1, [int(x) for x in p]))
-            except ValueError: pass
+            try: v = [int(x) for x in p]
+            except ValueError: continue
+            if len(v) == 18: vna.append((i + 1, v))            # (Rev 2.15.48: las cortadas por la consola serie, fuera)
     ev = []
     for l in open(os.path.join(d, 'giros.txt')):
         p = l.split()
