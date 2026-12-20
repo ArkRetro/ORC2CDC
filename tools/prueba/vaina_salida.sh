@@ -14,7 +14,7 @@ tanda() {   # tanda prefijo linea: capturas cada 0,2 s desde la escena de la sal
     echo "TANDA $1 $(grep -a -c . "$SAL/flycast.txt")" >> "$SAL/giros.txt"
     xdotool keydown x
     for i in $(seq -w 0 69); do foto ${1}_$i; sleep 0.2; done
-    montage "$SAL"/${1}_0[0-6]?.png -tile 10x7 -geometry 192x144+1+1 "$SAL/hoja_$1.png" 2> /dev/null || true
+    montage "$SAL"/${1}_[0-6]?.png -tile 10x7 -geometry 192x144+1+1 "$SAL/hoja_$1.png" 2> /dev/null || true
 }
 : > "$SAL/giros.txt"
 tanda a 0
