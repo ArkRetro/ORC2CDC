@@ -43,6 +43,7 @@ Uso
 3. Elige el disc.gdi de tu GD-ROM con el taxi, despues tu ISO de PS2 (Cancelar = sin los datos
    nuevos) y la carpeta de salida. Dentro se crea OR_RetroCars.
    Desde una consola: OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" [--jobs 4]
+   [--racer "D:\dc\racer.cdi"]
 4. Con la ISO y un disco de RetroCars reciente tarda alrededor de una hora (los pasos de la
    entrega sobre las 62 etapas: sombra, luz horneada, edificios...; con un disco de antes de la
    Rev 2.15.39, ademas las 11 uniones nuevas); sin ella, unos minutos. Al final dice LISTO y
@@ -56,6 +57,16 @@ Si antes de lanzarlo creas la carpeta <carpeta>\OR_RetroCars\extras y pones en e
    supneo.jpg                 (la imagen de su tarjeta)
 (y le das la ISO), el selector de musica lleva la tarjeta SPLASH WAVE REMASTER detras de la de
 ALL I WANT, y la lista "Elige la musica" de OUTRUN2SP una fila mas con ella.
+
+Vaina de carreras (Rev 2.15.45, opcional)
+-----------------------------------------
+El disco lleva siempre una vaina de carreras en ELEGIR COCHE (la quinta ficha, VAINA RC). Sin
+mas, es la de serie: dibujada por el programa, original de RetroCars. Si tienes tu disco de
+Star Wars Episode I Racer para Dreamcast (imagen .cdi), el programa te lo pide despues de la ISO
+(Cancelar = la de serie) y saca de el la vaina con su piloto, aqui, en tu PC (tools/conv_vaina.py;
+en el paquete solo va el conversor, nada del juego). Desde una consola: --racer "D:\dc\racer.cdi".
+Las voces y la musica de la vaina no salen de ese disco: el sistema esta preparado para un
+fichero tuyo (docs/VAINA.md, "Sonido").
 
 La carpeta de salida no puede ser la del GD-ROM de entrada (no se sobrescribe tu disco).
 

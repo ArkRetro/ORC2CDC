@@ -96,6 +96,40 @@ def tabla_coches(D, W, informe):
     informe('  %s rehechos' % ', '.join(TABLA))
     return True
 
+VAINA = ['COCHE09.DAT', 'COCHE09L.DAT']                         # (Rev 2.15.45) la vaina de carreras (ficha 9)
+
+def vaina(D, W, racer, informe):
+    """(Rev 2.15.45, docs/VAINA.md) la vaina de carreras en la ficha 9: con --racer (tu disco de Star Wars Episode I
+    Racer para Dreamcast: el .cdi, una ISO de su pista de datos o la carpeta con sus ficheros) la de tu disco
+    (tools/conv_vaina.py, aqui, en tu PC: no va en el paquete); sin el, la de serie (tools/vaina_serie.py, original). Despues,
+    si ELEGIR COCHE aun no la tiene (COCHES.DAT con 0xFF en la ficha 9), tools/retrocars.py la anade al MENU.DAT"""
+    import subprocess
+    don = os.path.join(D, 'COCHE12.DAT')
+    reg = os.path.join(W, 'registro', 'vaina.txt')
+    if racer:
+        informe('== vaina de carreras de tu disco de Star Wars Episode I Racer (tools/conv_vaina.py): %s' % racer)
+        cmd = [sys.executable, os.path.join(o2.TOOLS, 'conv_vaina.py'), racer, D, '--donante', don]
+    else:
+        informe('== vaina de carreras de serie (tools/vaina_serie.py; --racer <disco> para la de tu disco de Racer)')
+        cmd = [sys.executable, os.path.join(o2.TOOLS, 'vaina_serie.py'), D, '--donante', don]
+    with open(reg, 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode or not all(os.path.isfile(os.path.join(D, f)) for f in VAINA):
+        raise SystemExit('fallo la vaina (%s; ver %s)' % (os.path.basename(cmd[1]), reg))
+    informe('  %s' % ', '.join('%s %d KB' % (f, os.path.getsize(os.path.join(D, f)) >> 10) for f in VAINA))
+    with open(os.path.join(D, 'COCHES.DAT'), 'rb') as f: cc = f.read()
+    if len(cc) > 4 + 9 and cc[4 + 9] != 0xFF:
+        informe('  ELEGIR COCHE ya la tiene'); return
+    t = os.path.join(W, 'retrocars_vaina')
+    if os.path.isdir(t): shutil.rmtree(t)
+    os.makedirs(t)
+    with open(os.path.join(W, 'registro', 'retrocars_vaina.txt'), 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'retrocars.py'), D, t], stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode: raise SystemExit('fallo tools/retrocars.py al anadir la vaina a ELEGIR COCHE (ver registro/retrocars_vaina.txt)')
+    for f in ('MENU.DAT', 'COCHES.DAT'): os.replace(os.path.join(t, f), os.path.join(D, f))
+    shutil.rmtree(t, ignore_errors=True)
+    informe('  la vaina, en ELEGIR COCHE (MENU.DAT y COCHES.DAT)')
+
 def sueltas_a_pak(D, informe):
     """(1) de espacio_gd: las uniones del campeonato de Holly sueltas (BK498..508, ORD7) al final de UNIONES.PAK. (winfix)
     Tambien antes de tools/regenera.py: su comprobacion final pide descriptores PAKD en todas las BKnn.DAT y, con un disco
@@ -134,6 +168,17 @@ $d.Filter = 'Imagen ISO (*.iso)|*.iso|Todos los ficheros (*.*)|*.*'
 if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
     if r or o2.WIN: return r
     try: r = input('Ruta de tu ISO de PS2 para los datos nuevos (Intro: sin ella): ').strip().strip('"')
+    except EOFError: r = ''
+    return r or None
+
+def elige_racer_opcional():
+    """(Rev 2.15.45) tu disco de Star Wars Episode I Racer para Dreamcast (opcional): la vaina de carreras de tu disco"""
+    r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
+$d.Title = 'Tu disco de Star Wars Episode I Racer de Dreamcast (.cdi) para la vaina de carreras. Cancelar = la vaina de serie'
+$d.Filter = 'Imagen de disco (*.cdi;*.iso)|*.cdi;*.iso|Todos los ficheros (*.*)|*.*'
+if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
+    if r or o2.WIN: return r
+    try: r = input('Ruta de tu disco de Star Wars Episode I Racer (.cdi) para la vaina (Intro: la de serie): ').strip().strip('"')
     except EOFError: r = ''
     return r or None
 
@@ -208,7 +253,7 @@ def main():
     consola()
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
-        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras'): op[a[k][2:]] = a[k + 1]; k += 2
+        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer'): op[a[k][2:]] = a[k + 1]; k += 2
         elif a[k] == '--sin-iso': op['sin_iso'] = True; k += 1
         elif a[k] == '--solo-datos': op['solo_datos'] = True; k += 1
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
@@ -235,6 +280,12 @@ def main():
     else:
         informe('AVISO: sin ISO de PS2 no se hacen los datos nuevos (campeonatos de COAST 2 COAST, INFARTO, recorridos de')
         informe('OUTRUN2SP, mipmaps, el agua de las ruedas): se quedan los ficheros de tu disco tal cual')
+    racer = op.get('racer') or (None if op.get('sin') else elige_racer_opcional())   # (Rev 2.15.45) la vaina de tu disco
+    if racer:
+        racer = os.path.abspath(racer)
+        if not os.path.exists(racer): raise SystemExit('no esta el disco de Star Wars Episode I Racer: %s' % racer)
+        informe('Disco de Star Wars Episode I Racer (la vaina de carreras): %s' % racer)
+    else: informe('Sin disco de Star Wars Episode I Racer: la vaina de carreras de serie')
     car = pos[1] if len(pos) > 1 else (o2.pregunta('Carpeta de salida: ') if op.get('sin') else elige_carpeta())
     car = os.path.abspath(car)
     if os.path.basename(car) != SUB: car = os.path.join(car, SUB)
@@ -320,6 +371,7 @@ def main():
         regenera.descriptores_rotos(D, informe)
         try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe, logo=logo)
         except SystemExit as e: informe('AVISO: %s (se quedan los ficheros de tu disco)' % e)
+    vaina(D, W, racer, informe)                                     # (Rev 2.15.45) la vaina de carreras
     espacio_gd(D, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return

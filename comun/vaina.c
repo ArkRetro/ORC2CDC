@@ -18,6 +18,7 @@ void vaina_pend_paso(vaina_pend_t *p, float rumbo, float v, float giro, int derr
     wv0 = p->wv;
     p->wv += (wv - p->wv) * lim(dt / VAINA_T_ALAT, 0.0f, 1.0f);
     a = v * p->wv;                                              /* centripeta: + hacia la derecha al girar a la derecha */
+    a = VAINA_A_SAT * tanhf(a / VAINA_A_SAT);
     p->alat += (a - p->alat) * lim(dt / VAINA_T_ALAT, 0.0f, 1.0f);
     kc = VAINA_KC * (derrape ? VAINA_KC_DERRAPE : 1.0f);
     /* la cabina, hacia fuera: con a_lat a la izquierda (< 0), th crece (a la derecha) */

@@ -14640,9 +14640,9 @@ static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
 static void vaina_carrera(int boton, float giro, float dt)
 {
     float p_[3], th; ruta_en(yo.s, p_, &th, NULL, NULL);
-    /* (el rumbo de la carretera de ruta_en crece hacia la izquierda en el marco de la vaina: se le cambia el signo; la
-       velocidad, la del velocimetro: la lateral que se siente, no la del mundo escalado de la fisica) */
-    vaina_pend_paso(&vna.p, -(th + yo.a), (fis_ok ? fis.velocidad_hud : yo.v * 3.6f) * (1.0f / 3.6f), giro, yo.t_derrape != 0, dt);
+    /* (rumbo de la velocidad, + derecha; la velocidad, la del velocimetro: la lateral que se siente, no la del mundo
+       escalado de la fisica) */
+    vaina_pend_paso(&vna.p, th + yo.a, (fis_ok ? fis.velocidad_hud : yo.v * 3.6f) * (1.0f / 3.6f), giro, yo.t_derrape != 0, dt);
     vna.giro = giro;
     if (turbo_taxi.activo) vna.carga = 0.0f;
     else vna.carga = vaina_carga(vna.carga, dt, !yo.choque && !vna.fuera && !yo.t_derrape && fabsf(yo.deriva) < 0.08f && fis_ok && fis.velocidad_hud > 180.0f,
