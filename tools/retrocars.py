@@ -41,9 +41,15 @@ COCHES = [
     Coche(10, 11, 'DELOREAN DMC-12', 'DELOREAN', 'KIT_DELOREAN', True, -1, 8, None, 1),
     Coche(11, 3, 'ECTO-1', 'ECTO-1', 'KIT_ECTO', True, None, 10, None, 3),
     Coche(7, 0, 'CRAZY TAXI', 'TAXI', '', False, None, 2, None, 0, False),   # (desbloqueo en el codigo: comprado en el Salon)
+    # (Rev 2.15.45) la vaina de carreras (docs/VAINA.md): la de serie (tools/vaina_serie.py) o la del disco del usuario
+    # (tools/conv_vaina.py); la ficha de prestaciones del Enzo (sitio 14, modelo 5). Sin hueco en OUTRUN2SP (sp None:
+    # su mapa de la ruta, RUTASP, solo tiene 4 cuadros de coche que tomar)
+    Coche(9, 5, 'VAINA RC', 'VAINA', 'KIT_VAINA', True, -1, 14, 'VAINA RC', None),
 ]
 N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
 N_FICHAS = 15                       # fichas de COCHES.DAT
+LOGO_NUEVO = (192, 25)               # (Rev 2.15.45) el logotipo de un coche nuevo en un MENU.DAT compactado (cabe en el atlas)
+PLANTILLA = 13                      # (Rev 2.15.45) modelo cuya ficha de prestaciones lleva un coche nuevo en un MENU.DAT compactado
 FICHA_PRESENTACION = 12             # demo/main.c FICHA_INI: el coche del arranque y de la atraccion
 PASO = 20                           # cuadros entre sitios del carrusel (sitio k quieto en el cuadro 20 (k + 1))
 LISTA_Y = (355.0, 377.0)            # piezas de la lista de nombres (y)
@@ -115,28 +121,46 @@ def escudo(w, h):
 
 def empaqueta(trozos, W, H):
     """horizonte (skyline), de mayor a menor area: {clave: (w, h)} -> {clave: (x, y)}; la fila 0 libre hasta x = 2
-    1 texel de separacion"""
-    alto = np.zeros(W, int); pos = {}
-    for k in sorted(trozos, key=lambda k: (-trozos[k][0] * trozos[k][1], str(k))):
-        w, h = trozos[k]; mejor = None
-        for x in range(0, W - w + 1):
-            y = int(alto[x:x + w].max())
-            if y + h <= H and (mejor is None or y < mejor[1]): mejor = (x, y)
-        if mejor is None: raise SystemExit('el atlas de ELEGIR COCHE no cabe en %dx%d' % (W, H))
-        x, y = mejor; pos[k] = mejor; alto[x:x + w] = y + h + 1
-    return pos
+    1 texel de separacion. (Rev 2.15.45) Si no cabe en ese orden, prueba de mas alto a mas bajo, de mas ancho a mas
+    estrecho y por el lado mayor (el primer orden que quepa; con los 4 coches de la 2.15.41 cabe en el primero: mismos
+    bytes)"""
+    ordenes = (lambda k: (-trozos[k][0] * trozos[k][1], str(k)), lambda k: (-trozos[k][1], -trozos[k][0], str(k)),
+               lambda k: (-trozos[k][0], -trozos[k][1], str(k)), lambda k: (-max(trozos[k]), -min(trozos[k]), str(k)))
+    for orden in ordenes:
+        alto = np.zeros(W, int); pos = {}; falla = None
+        for k in sorted(trozos, key=orden):
+            w, h = trozos[k]; mejor = None
+            for x in range(0, W - w + 1):
+                y = int(alto[x:x + w].max())
+                if y + h <= H and (mejor is None or y < mejor[1]): mejor = (x, y)
+            if mejor is None: falla = (k, w, h); break
+            x, y = mejor; pos[k] = mejor; alto[x:x + w] = y + h + 1
+        if falla is None: return pos
+    raise SystemExit('el atlas de ELEGIR COCHE no cabe en %dx%d (%s de %dx%d; %d de %d texeles en uso)'
+                     % (W, H, falla[0], falla[1], falla[2], sum(w * h for w, h in trozos.values()), W * H))
 
 
 def menu(D, coches=COCHES, mm=None, mc=None):
     """el MENU.DAT leido (15 coches) con el carrusel de los coches de la tabla; devuelve un resumen"""
     import modelo as mo
     pc = D.p('COCHE'); t0, nt = D.pan[pc][5], D.pan[pc][6]
-    assert nt == 2, 'MENU.DAT: la pantalla COCHE no tiene las dos texturas del original (ya compactado?)'
     h = struct.unpack_from('<8I', D.mnu2, 0); o = h[4]
     mod = list(D.mnu2[o:o + 30])
-    assert 0xFF not in mod, 'MENU.DAT ya compactado: hace falta el de 15 coches'
-    for c in coches:
-        assert mod[c.origen] == c.modelo, 'sitio %d: modelo %d, la tabla dice %d' % (c.origen, mod[c.origen], c.modelo)
+    compacto = 0xFF in mod                                    # (Rev 2.15.45) un MENU.DAT ya compactado (2.15.40 o posterior)
+    if compacto:
+        # anadir coches a uno ya compactado: los coches que ya tiene salen de su sitio (por el modelo); uno nuevo, con la
+        # ficha de prestaciones de PLANTILLA (el Firebird) y su logotipo dibujado ('logo' obligatorio)
+        assert nt == 1, 'MENU.DAT compactado con %d texturas en ELEGIR COCHE' % nt
+        tiene = [m for m in mod[:N_SITIOS] if m != 0xFF]
+        plantilla = tiene.index(PLANTILLA) if PLANTILLA in tiene else 0
+        def src(c): return tiene.index(c.modelo) if c.modelo in tiene else plantilla
+        for c in coches:
+            assert c.modelo in tiene or c.logo, '%s: coche nuevo sin logotipo propio' % c.nombre
+    else:
+        assert nt == 2, 'MENU.DAT: la pantalla COCHE no tiene las dos texturas del original'
+        def src(c): return c.origen
+        for c in coches:
+            assert mod[c.origen] == c.modelo, 'sitio %d: modelo %d, la tabla dice %d' % (c.origen, mod[c.origen], c.modelo)
     N = len(coches); F = D.fuente(); gl = mm.glifos(D, F)
     rgba = {t: D.rgba(t) for t in range(t0, t0 + nt)}
     def recorte(si):
@@ -152,13 +176,13 @@ def menu(D, coches=COCHES, mm=None, mc=None):
     for i, c in enumerate(coches): nuevos[('nom', i)] = _nombre(c.lista, tinta, gl, F, mm)
     logos = {}
     for i, c in enumerate(coches):
-        if c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), 254, 33)
+        if c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_NUEVO))
     piezas = []; usados = set()
     for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
         g = D.lay[D.u(nomg)][1]
         fichas = []
         for i, c in enumerate(coches):
-            fp = ficha_de_sitio(D, g, c.origen)
+            fp = ficha_de_sitio(D, g, src(c))
             if c.logo:                                        # (el logotipo propio en vez del del sitio)
                 fp = [p for p in fp if p[5] >= LOGO_Y] + [(g, 0, ('logo', i), 0, 130.0, 130.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)]
             fichas.append(fp)
@@ -241,12 +265,14 @@ def menu(D, coches=COCHES, mm=None, mc=None):
     D.spr = spr
     D.pie = [p if not isinstance(p[2], tuple) else (p[0], p[1], idx[p[2]]) + tuple(p[3:]) for p in D.pie]
     # fuera la segunda textura de la pantalla
-    q = t0 + 1; tam_q = len(D.tex[q][4])
-    del D.tex[q]
-    D.spr = [tuple([s[0] - 1 if s[0] > q else s[0]] + list(s[1:])) for s in D.spr]
-    for i, pp in enumerate(D.pan):
-        if i == pc: pp[6] = 1; pp[7] = len(datos)
-        elif pp[5] > q: pp[5] -= 1
+    tam_q = 0
+    if nt == 2:
+        q = t0 + 1; tam_q = len(D.tex[q][4])
+        del D.tex[q]
+        D.spr = [tuple([s[0] - 1 if s[0] > q else s[0]] + list(s[1:])) for s in D.spr]
+        for i, pp in enumerate(D.pan):
+            if i == pc: pp[6] = 1; pp[7] = len(datos)
+            elif pp[5] > q: pp[5] -= 1
     import menu_musica
     menu_musica._reordena(D)
     # MNU2: los coches por sitio
@@ -256,14 +282,15 @@ def menu(D, coches=COCHES, mm=None, mc=None):
     nmod = [0xFF] * 30; ndes = [0] * 30; ncb = [-2] * 240; nci = [0] * 30
     for i, c in enumerate(coches):
         for v in (0, 1):
-            s, d = c.origen + 15 * v, i + 15 * v
-            nmod[d] = mod[s]; ndes[d] = des[s] if (c.desbloqueo is None or v) else c.desbloqueo
+            s, d = src(c) + 15 * v, i + 15 * v
+            nmod[d] = mod[s] if not compacto or c.modelo in tiene else c.modelo + 15 * v;   # (la variante: modelo + 15)
+            ndes[d] = des[s] if (c.desbloqueo is None or v) else c.desbloqueo
             ncb[8 * d:8 * d + 8] = cb[8 * s:8 * s + 8]; nci[d] = ci[s]
             if c.fijo: ncb[8 * d:8 * d + 8] = [-1] + [-3] * 7; nci[d] = 0
     b[o:o + 30] = bytes(nmod); struct.pack_into('<30h', b, o + 30, *ndes)
     struct.pack_into('<240h', b, o + 90, *ncb); struct.pack_into('<30b', b, o + 570, *nci)
     D.mnu2 = bytes(b)
-    return {'coches': N, 'sprites_atlas': len(pos), 'vram_antes': len(datos) + tam_q, 'vram': len(datos),
+    return {'compacto': compacto, 'coches': N, 'sprites_atlas': len(pos), 'vram_antes': len(datos) + tam_q, 'vram': len(datos),
             'piezas': len(piezas), 'modelos': nmod[:N] + nmod[15:15 + N]}
 
 
@@ -342,6 +369,25 @@ def graficos(ent, sal, Dm, mm):
     B = rg.Banco(os.path.join(sal, 'SALON.DAT')); rg.salon(B, COCHES, fotos, Dm); B.escribe(os.path.join(sal, 'SALON.DAT'))
 
 
+def maqueta(ruta, maq):
+    """la hoja de ELEGIR COCHE (los coches quietos y a medio camino, de dia y de noche)"""
+    import menu_musica as mm
+    from PIL import Image
+    from conv_hud import dibuja_grupo
+    D2 = mm.Dat(ruta); V = mm.Vista(D2); N = len(COCHES); ims = []
+    cs = [PASO * (k + 1) for k in range(N)] + [PASO * (k + 1) + PASO // 2 for k in range(N - 1)]
+    for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
+        for c in cs:
+            img = Image.new('RGBA', (640, 480), (236, 236, 236, 255))
+            for n_ in ('CABECERA_COCHE', nomg):
+                u = D2.lay[D2.u(n_)]; G = V.grp[u[1]]; dibuja_grupo(img, V, u[1], min(c if n_ == nomg else 60, G['n'] - 1), u[3], u[4])
+            ims.append(img)
+    cols = len(cs); hoja = Image.new('RGBA', (320 * cols, 240 * 2))
+    for i, im in enumerate(ims): hoja.paste(im.resize((320, 240)), ((i % cols) * 320, (i // cols) * 240))
+    hoja.save(maq)
+
+
+
 def main(a):
     maq = None
     if '--maqueta' in a: i = a.index('--maqueta'); maq = a[i + 1]; del a[i:i + 2]
@@ -359,6 +405,13 @@ def main(a):
     if os.path.islink(ruta): os.unlink(ruta)
     tmp = ruta + '.tmp'; n = D.escribe(tmp); os.replace(tmp, ruta)
     _escribe(os.path.join(sal, 'COCHES.DAT'), coches_dat())
+    if r['compacto']:                                       # (Rev 2.15.45) coches anadidos a un disco de la 2.15.40 o posterior
+        print('MENU.DAT (ya compactado: coches nuevos anadidos al final): %d bytes; %d coches en ELEGIR COCHE (modelos %s); '
+              'SALON, SPFE, TABLERO, RANKSP y RUTASP sin cambios (los coches de antes siguen en su sitio)' % (n, r['coches'], r['modelos']))
+        print('COCHES.DAT: fichas %s' % ', '.join('%d=modelo %d' % (c.ficha, c.modelo) for c in COCHES))
+        if tit: print('AVISO: --titulo no se aplica sobre un MENU.DAT ya compactado (ya lleva su pantalla de inicio)')
+        if maq: maqueta(ruta, maq)
+        return
     sd, ns = salon(open(os.path.join(ent, 'SALON.DAT'), 'rb').read())
     _escribe(os.path.join(sal, 'SALON.DAT'), sd)
     fd, hs = spfe(open(os.path.join(ent, 'SPFE.DAT'), 'rb').read())
@@ -374,21 +427,7 @@ def main(a):
         import titulo_retrocars
         print('Pantalla de inicio (tools/titulo_retrocars.py, logotipo de %s):' % os.path.basename(tit))
         titulo_retrocars.aplica(tit, ent, sal)
-    if maq:
-        from PIL import Image
-        from conv_hud import dibuja_grupo
-        D2 = mm.Dat(ruta); V = mm.Vista(D2); N = len(COCHES); ims = []
-        cs = [PASO * (k + 1) for k in range(N)] + [PASO * (k + 1) + PASO // 2 for k in range(N - 1)]
-        for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
-            for c in cs:
-                img = Image.new('RGBA', (640, 480), (236, 236, 236, 255))
-                for n_ in ('CABECERA_COCHE', nomg):
-                    u = D2.lay[D2.u(n_)]; G = V.grp[u[1]]; dibuja_grupo(img, V, u[1], min(c if n_ == nomg else 60, G['n'] - 1), u[3], u[4])
-                ims.append(img)
-        cols = len(cs); hoja = Image.new('RGBA', (320 * cols, 240 * 2))
-        for i, im in enumerate(ims): hoja.paste(im.resize((320, 240)), ((i % cols) * 320, (i // cols) * 240))
-        hoja.save(maq)
-
+    if maq: maqueta(ruta, maq)
 
 if __name__ == '__main__':
     main(sys.argv[1:])

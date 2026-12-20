@@ -838,7 +838,7 @@ void hud_dibuja(const hud_estado_t *e)
     }
     /* capa 2: mapa de ruta (0x1be240: el fondo en la capa 2) y tacometro */
     if (e->ruta) dibuja(e->ruta == 2 ? "RUTA15_FONDO" : "RUTA5_FONDO", 0, 0, 1);
-    if (H->taco >= 0) {
+    if (H->taco >= 0 && !e->velo_propio) {
         cuadro = (int)(e->rpm * 180.0f / 10000.0f); if (cuadro < 0) cuadro = 0; if (cuadro > 179) cuadro = 179;
         grupo(H->taco, cuadro, -219, 127, 1);
     }
@@ -863,13 +863,13 @@ void hud_dibuja(const hud_estado_t *e)
     if (e->manual) { dibuja("REV_TEXTO", 0, 0, 1); dibuja("REV_LUZ", 0, 0, 1); if (e->rev_on && (e->cuadro & 8)) dibuja("REV_ON", 0, 0, 1); }
     zcapa = 50.0f;
     /* capa 5: unidades y rebufo */
-    dibuja(e->mph && busca_uso("MPH") >= 0 ? "MPH" : "KMH", e->rebufo, 0, 1);   /* 0x1bd0e4 */
+    if (!e->velo_propio) dibuja(e->mph && busca_uso("MPH") >= 0 ? "MPH" : "KMH", e->rebufo, 0, 1);   /* 0x1bd0e4 */
     if (e->rebufo && (e->cuadro % 30) <= 20) dibuja("REBUFO", 0, 0, 1);
     zcapa = 80.0f;
-    dibuja("CAJA", e->seis, 0, 1);
+    if (!e->velo_propio) dibuja("CAJA", e->seis, 0, 1);
     zcapa = 90.0f;
     m = e->marcha; if (m < 1) m = 1; if (m > 6) m = 6;
-    dibuja("MARCHA", 0, m, 1);
+    if (!e->velo_propio) dibuja("MARCHA", 0, m, 1);
     /* capa 9: numeros */
     t = e->tiempo < 0 ? 0 : e->tiempo; if (t > 999) t = 999;
     if (t >= 100) { sprintf(b, "%03d", t); numero("TIEMPO", 0, b, 276); }
@@ -881,7 +881,7 @@ void hud_dibuja(const hud_estado_t *e)
                   cifras(t, grupo_puntos(t, e->puntos_estilo), b, H->uso[t].x, H->uso[t].y, 1); }
     t = e->mph ? (int)(e->kmh * 0.6215f) : e->kmh;         /* 0x1bd114: 0x3F1F1AA0 con millas, 1,0 con km/h */
     t = t < 0 ? 0 : t > 999 ? 999 : t;
-    sprintf(b, "%03d", t); numero("VELOCIDAD", e->rebufo, b, -9999);
+    if (!e->velo_propio) { sprintf(b, "%03d", t); numero("VELOCIDAD", e->rebufo, b, -9999); }
 }
 
 /* avisos animados (cuenta atras, GOAL, EXTEND TIME...): llamar despues de hud_dibuja; dibuja el cuadro dado del uso */

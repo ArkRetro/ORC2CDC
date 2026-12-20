@@ -6683,6 +6683,9 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
    guia de los acelerones). La cabina colgada (vaina_pend_paso) es solo visual */
 static int es_vaina(void);
 #define VAINA_AGARRE 1.18f
+#define VAINA_CAM_ALTO 1.3f                                     /* m que sube la camara de persecucion */
+#define VAINA_CAM_ATRAS 3.2f                                    /* m que se va atras */
+#define VAINA_CAM_MIRA 6.0f                                     /* m que se adelanta el punto al que mira */
 #define VAINA_FUERA 0.60f                                       /* fuera del asfalto: la punta x esto */
 #define VAINA_FUERA_FRENO 0.9f                                  /* 1/s: lo que frena por encima de esa punta */
 static struct {
@@ -7176,6 +7179,16 @@ static void camara_paso(int boton, int salida, int agotado)
         e.guion = sal_cam;
     }
     cam_paso(&cam, &cam_tab, &e);
+    if (es_vaina() && cam.vista >= 2 && !e.guion && !salida) {   /* (Rev 2.15.45) la vaina (7,5 m): la persecucion mas alta y mas
+           atras y mirando hacia dentro de la curva (la cabina, colgada detras, no tapa la carretera) */
+        static float ld_; float r_[3]; int k_;
+        r_[0] = -yo.fw[2]; r_[1] = 0; r_[2] = yo.fw[0];
+        ld_ += (fmaxf(-1.0f, fminf(1.0f, vna.p.alat * 0.08f)) - ld_) * 0.05f;   /* hacia dentro de la curva, suave */
+        for (k_ = 0; k_ < 3; k_++) {
+            cam.ojo[k_] += yo.up[k_] * VAINA_CAM_ALTO - yo.fw[k_] * VAINA_CAM_ATRAS - r_[k_] * ld_ * 0.6f;
+            cam.mira[k_] += yo.up[k_] * (VAINA_CAM_ALTO * 0.35f) + yo.fw[k_] * VAINA_CAM_MIRA + r_[k_] * ld_ * 2.2f;
+        }
+    }
 #ifdef PRUEBA_CAM_FIJA
     {   /* prueba: camara fija en el mundo (PV_X, PV_Y, PV_Z y la direccion PV_DX, PV_DZ), para repetir una captura */
         static const float V_[5] = { PV_X, PV_Y, PV_Z, PV_DX, PV_DZ };
@@ -15185,6 +15198,56 @@ static void boost_hud_dibuja(uint32_t cuadro_)
     }
 }
 
+/* (Rev 2.15.45) el velocimetro de la vaina (en lugar del tacometro y las cifras de OutRun; hud_estado_t.velo_propio):
+   la esfera de la textura kit.rot del coche (tools/vaina_comun.py velocimetro_rgba: de 0 a 400 km/h entre 225 y -45
+   grados), encima el anillo de segmentos encendidos hasta la velocidad (cian, magenta por encima de la punta, rojo en
+   el turbo), por dentro el arco de la barra del turbo (ambar; llena, parpadea; en el turbo, lo que queda) y las cifras.
+   Dentro de la lista TR, despues de hud_dibuja */
+#define VVEL_X 104.0f
+#define VVEL_Y 376.0f
+#define VVEL_R 88.0f                                            /* radio de la textura en pantalla (128 px -> 176) */
+static void vvel_seg(float a0, float a1, float r0, float r1, uint32_t c, float z)
+{
+    pvr_vertex_t v; const float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+    v.oargb = 0; v.z = z; v.u = v.v = 0; v.argb = c;
+    v.flags = PVR_CMD_VERTEX; v.x = VVEL_X + r1 * c0; v.y = VVEL_Y - r1 * s0; pvr_prim(&v, sizeof v);
+    v.x = VVEL_X + r1 * c1; v.y = VVEL_Y - r1 * s1; pvr_prim(&v, sizeof v);
+    v.x = VVEL_X + r0 * c0; v.y = VVEL_Y - r0 * s0; pvr_prim(&v, sizeof v);
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = VVEL_X + r0 * c1; v.y = VVEL_Y - r0 * s1; pvr_prim(&v, sizeof v);
+}
+static void vaina_velo_dibuja(uint32_t cuadro_)
+{
+    pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; pvr_vertex_t v; char b[8]; int i, kmh = fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f);
+    const float A0 = 225.0f * 0.0174533f, A1 = -45.0f * 0.0174533f; float f, q, carga;
+    if (kit.rot && kit.rot <= coche.ntex && coche.tv && coche.tv[kit.rot - 1]) {
+        const tex_t *t = coche.texs + (kit.rot - 1);
+        pvr_poly_cxt_txr(&cx, PVR_LIST_TR_POLY, FMT[t->fmt & 0xff] | PVR_TXRFMT_TWIDDLED, t->w, t->h, coche.tv[kit.rot - 1], PVR_FILTER_BILINEAR);
+        cx.gen.fog_type = PVR_FOG_DISABLE; cx.txr.env = PVR_TXRENV_MODULATEALPHA;
+        pvr_poly_compile(&hd, &cx); pvr_prim(&hd, sizeof hd);
+        v.oargb = 0; v.z = 20.0f; v.argb = 0xffffffffu;
+        v.flags = PVR_CMD_VERTEX; v.x = VVEL_X - VVEL_R; v.y = VVEL_Y - VVEL_R; v.u = 0; v.v = 0; pvr_prim(&v, sizeof v);
+        v.x = VVEL_X + VVEL_R; v.u = 1; pvr_prim(&v, sizeof v);
+        v.x = VVEL_X - VVEL_R; v.y = VVEL_Y + VVEL_R; v.u = 0; v.v = 1; pvr_prim(&v, sizeof v);
+        v.flags = PVR_CMD_VERTEX_EOL; v.x = VVEL_X + VVEL_R; v.u = 1; pvr_prim(&v, sizeof v);
+    }
+    pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY); cx.gen.fog_type = PVR_FOG_DISABLE; pvr_poly_compile(&hd, &cx); pvr_prim(&hd, sizeof hd);
+    f = (float)kmh * (40.0f / 400.0f);
+    for (i = 0; i < 40; i++) {                                  /* el anillo: 40 segmentos de 10 km/h */
+        const float a0 = A0 + (A1 - A0) * ((float)i + 0.12f) / 40.0f, a1 = A0 + (A1 - A0) * ((float)i + 0.88f) / 40.0f;
+        uint32_t c = (float)i < f ? (turbo_taxi.activo ? 0xffff4030u : i >= 33 ? 0xffff40e0u : boost_mezcla(0xff30e0ffu, 0xff80ffffu, (float)i / 33.0f)) : 0x60204050u;
+        vvel_seg(a0, a1, VVEL_R * 0.70f, VVEL_R * 0.84f, c, 20.1f);
+    }
+    carga = turbo_taxi.activo ? (turbo_taxi.estado == 2 ? 1.0f - turbo_taxi.t / (VAINA_TURBO_EMPUJE + 4.0f) : turbo_taxi.estado == 3 ? (4.0f - turbo_taxi.t) / (VAINA_TURBO_EMPUJE + 4.0f) : 0.0f) : vna.carga;
+    q = carga * 20.0f;
+    for (i = 0; i < 20; i++) {                                  /* la barra del turbo, por dentro */
+        const float a0 = A0 + (A1 - A0) * ((float)i + 0.15f) / 20.0f, a1 = A0 + (A1 - A0) * ((float)i + 0.85f) / 20.0f;
+        uint32_t c = (float)i < q ? (turbo_taxi.activo ? 0xffff6020u : vna.carga >= 1.0f && (cuadro_ % 24u) < 12u ? 0xffffffa0u : 0xffffb020u) : 0x50303018u;
+        vvel_seg(a0, a1, VVEL_R * 0.60f, VVEL_R * 0.66f, c, 20.2f);
+    }
+    sprintf(b, "%03d", kmh < 0 ? 0 : kmh > 999 ? 999 : kmh);
+    hud_cifras("VELOCIDAD", b, VVEL_X - 30.0f, VVEL_Y + 18.0f, turbo_taxi.activo ? 0xff6040u : 0xc0f4ffu);
+}
+
 #ifdef PRUEBA_BOOST
 /* prueba del turbo boost (con -DPRUEBA_AUTO: conduce el piloto; fuera del binario normal). PRUEBA_BOOST = suma de:
      1 la barra se llena sola en PRUEBA_BOOST_T s (ademas de con los derrapes);
@@ -19765,7 +19828,7 @@ int main(int argc, char **argv)
             /* (Rev 2.15.38) con el Firebird y sus voces, en lugar de la bocina una frase de KITT (en todos los modos) */
             int k_ = voz_ok && es_kitt() && voces_kitt_hay();
             sfx_bocina(on && !k_);
-            if (on && !ant_x && voz_ok && estado == CARRERA) { if (k_) voces_kitt_claxon(); else if (variante == 1) voces_bocina(); }
+            if (on && !ant_x && voz_ok && estado == CARRERA && !es_vaina()) { if (k_) voces_kitt_claxon(); else if (variante == 1) voces_bocina(); }   /* (Rev 2.15.45: la vaina, sin copiloto: X es el turbo) */
             ant_x = on;
         }
 
@@ -19983,7 +20046,7 @@ int main(int argc, char **argv)
                     r2 = robot_pareja(juego_sp, variante, foto, &pp, &aa);
                     if (r2) { dbglog(DBG_ERROR, "CHR: sin pareja (%d: juego %s, variante %d, foto %d)\n", r2, juego_sp ? "OUTRUN2SP" : "consola", variante, foto); robot_suelta(); }
                     else if ((r2 = robot_carga(pp, aa))) dbglog(DBG_ERROR, "CHR: sin la pareja %d / %d (%d)\n", pp, aa, r2);
-                    if (voz_ok) voces_acompanante(aa);               /* 489A90: la lista de "aire" (9 y 10) */
+                    if (voz_ok && !es_vaina()) voces_acompanante(aa);               /* 489A90: la lista de "aire" (9 y 10) */
                 }
                 pcarga_avance(0.45f);
                 ram_mapa("menu");
@@ -20363,7 +20426,8 @@ int main(int argc, char **argv)
                     vc.derrape = yo.t_derrape != 0; vc.choque = fis_ok ? fis.choque : 0;
                     vc.t_choque = fis_ok ? fis.t_choque : 0; vc.t_recup = fis_ok ? fis.t_recup : 0;
                     vc.contacto = voz_contacto; vc.en_etapa = (yo.s - s_etapa) / m_pos; vc.zona = curso[cur_nodo].nivel; vc.susto = voz_susto;
-                    voces_paso(&vc); voces_tiempo(tim_cuadros);
+                    if (!es_vaina()) voces_paso(&vc);           /* (Rev 2.15.45) la vaina no lleva copiloto */
+                    voces_tiempo(tim_cuadros);
                 }
                 voz_contacto = 0; voz_susto = 0;
                 if (crono < 0x57e3f) crono++; else crono = 0x57e3f;   /* 7D39DC: tope 0x57E3F (race_manager 4508xx) */
@@ -21087,7 +21151,9 @@ int main(int argc, char **argv)
                        baja de 0x3FC); en la meta de las otras variantes y en el fin del tiempo, nada (4B8E20) */
                     he.solo_puntos = estado == META;
                     navi = estado == CUENTA || estado == CARRERA || (estado == META && variante == 1 && t_estado < META_CUADROS - 0x3fc);
+                    he.velo_propio = es_vaina();
                     if (navi) hud_dibuja(&he);
+                    if (navi && he.velo_propio && !he.solo_puntos) vaina_velo_dibuja((uint32_t)cuadro);   /* (Rev 2.15.45) */
                     if (navi && bst.on && (estado == CUENTA || estado == CARRERA)) BMS(1, boost_hud_dibuja((uint32_t)cuadro));   /* (turbo boost) la barra */
                     if (navi && variante == 6 && estado == CARRERA && !pausa) c2c_dibuja();   /* NAVI_PUB 0x1bd6f4 */
                     if (navi && variante != 2 && variante != 5 && variante != 6) {

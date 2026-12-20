@@ -15,6 +15,7 @@ typedef struct {
        ([0x5a3ce8], -1 ninguna) y la de cada nivel ([0x5a3ca8 + 4 n], -1 sin llegar; 0x1bd2a8) */
     int ruta, casilla;
     int8_t casillas[15];
+    int velo_propio;        /* (Rev 2.15.45) la vaina: sin el tacometro, KMH, marcha ni cifras de la velocidad (el suyo, demo/main.c) */
     int mph;                /* velocimetro en millas (licencia +DC = 1; 0x1bd0e4: KMH 0x2C00A9 / MPH 0x2C00AB y la
                                velocidad x 0,6215) */
 } hud_estado_t;
