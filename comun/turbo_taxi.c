@@ -55,6 +55,7 @@ void turbo_taxi_inicia(turbo_taxi_t *t, float punta, float objetivo)
     t->disparos = disparos;
     t->secuencias = secuencias;
     t->chispa_t = 0.0f;
+    t->empuje = 0.0f;
 }
 
 void turbo_taxi_corta(turbo_taxi_t *t)
@@ -118,7 +119,7 @@ void turbo_taxi_paso(turbo_taxi_t *t, float gas, float freno, float velocidad, f
 
     if (t->estado == 2) {                   /* empuje */
         t->t += dt;
-        if (t->t < TT_EMPUJE) {
+        if (t->t < (t->empuje > 0.0f ? t->empuje : TT_EMPUJE)) {
             float u = limita(t->t / TT_SUBE, 0.0f, 1.0f);
             float s = u * u * (3.0f - 2.0f * u);          /* rampa suave de la velocidad */
             float vr = t->v0 + (t->objetivo - t->v0) * s; /* velocidad pedida en este instante */

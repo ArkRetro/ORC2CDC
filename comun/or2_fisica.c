@@ -1177,6 +1177,7 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
         int32_t a;
         /* tire_grip: sin agarre durante el rebote (+283) */
         q->agarre = (e->en_suelo && c->c283 <= 0) ? q->carga * q->mu * coef : 0.0f;
+        if (e->agarre > 0.0f) q->agarre *= e->agarre;      /* (Rev 2.15.45) la vaina: algo mas de agarre */
         /* cornering_power: por debajo de 20 km/h del modelo y con +D90 (60 cuadros tras el rebote o el choque)
            la rigidez de deriva baja a la centesima */
         x = p->rigidez[ax];

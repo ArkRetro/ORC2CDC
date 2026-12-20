@@ -35,6 +35,7 @@ typedef struct {
     int   disparos;     /* contador de turbos (diagnostico)                    */
     int   secuencias;   /* secuencias validas (diagnostico)                    */
     float chispa_t;     /* segundos que quedan de chispas traseras (0 = no)    */
+    float empuje;       /* (Rev 2.15.45) s de empuje (0: TT_EMPUJE; la vaina, 16) */
 } turbo_taxi_t;
 
 /* punta: velocidad maxima normal en m/s; objetivo: tope del turbo en m/s. */

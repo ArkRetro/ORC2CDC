@@ -263,6 +263,7 @@ typedef struct {
        (+ empuja, - frena) y tope en m/s (0 = el tope normal de la fisica). */
     float turbo_acel;
     float turbo_tope;
+    float agarre;           /* (Rev 2.15.45) x el agarre de los neumaticos (0 = 1: todos menos la vaina) */
 } or2_entrada_t;
 
 /* materiales de tierra/arena/hierba (2, 3, 4 y 15): mu 0,7 y resistencia de rodadura (SetRunningResistance) */

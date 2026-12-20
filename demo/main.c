@@ -34,6 +34,7 @@ KOS_INIT_FLAGS(INIT_IRQ | INIT_FS_NULL | INIT_FS_PTY | INIT_CDROM | INIT_CONTROL
 #include "../comun/or2_fisica.h"
 #include "../comun/turbo_taxi.h"
 #include "../comun/ecto.h"
+#include "../comun/vaina.h"
 #include "../comun/boost.h"
 #include "../comun/hud.h"
 #include "../comun/sfx.h"
@@ -4221,6 +4222,9 @@ static int fisica_modelo(int m)
    hud de la tabla (400 / (hud * 3.6)). */
 static int turbo_taxi_es(void);                                 /* (mas abajo, detras de kit: el taxi o un coche con KIT_TURBO) */
 static int es_kitt(void);                                       /* (Rev 2.15.38, detras de kit) el Firebird: las voces de KITT */
+#define VAINA_PUNTA_KMH 330.0f                                  /* el Firebird 301: +10 % (justificacion en docs/VAINA.md) */
+#define VAINA_TURBO_EMPUJE 16.0f                                /* s de empuje (+ 4 de caida del taxi = 20 s guiados) */
+static float vaina_v(float kmh);
 FRIO static void turbo_taxi_prepara(void)                      /* (una vez por carrera: -Os) */
 {
     float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f;
@@ -4228,9 +4232,11 @@ FRIO static void turbo_taxi_prepara(void)                      /* (una vez por c
     float objetivo = 400.5f / (hud * 3.6f);   /* 400,5 para que el velocimetro (truncado) marque 400 */
     if (!(punta > 20.0f)) punta = 130.0f;
     if (turbo_taxi_es() == 2) objetivo = punta * ECTO_ACELERON;  /* (Rev 2.15.34) el Ecto-1, con guia: la punta + 18 % */
+    if (turbo_taxi_es() == 3) punta = vaina_v(VAINA_PUNTA_KMH);  /* (Rev 2.15.45) la vaina: su punta; el objetivo, 400 */
     if (!(objetivo > punta + 5.0f)) objetivo = punta * 1.10f;
     if (objetivo > 195.0f) objetivo = 195.0f;
     turbo_taxi_inicia(&turbo_taxi, punta, objetivo);
+    if (turbo_taxi_es() == 3) turbo_taxi.empuje = VAINA_TURBO_EMPUJE;
     turbo_taxi_ok = 1;
     turbo_taxi_modelo = modelo_jug;
     dbglog(DBG_INFO, "TURBO taxi: hud %.4f punta %.2f m/s (%.0f km/h fisicos, %.0f de velocimetro), "
@@ -6669,6 +6675,62 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
     }
     return 1;
 }
+/* ---- (Rev 2.15.45) la vaina de carreras (KIT_VAINA en KIT1; comun/vaina.h, docs/VAINA.md; DESVIACION pedida) ----
+   Hibrido Star Wars Racer + OutRun: la fisica de carretera es or2_paso (la de los coches del port) con algo mas de agarre
+   (VAINA_AGARRE), una punta mas alta (VAINA_PUNTA_KMH: una capa como la del aceleron del taxi), la pared blanda del borde
+   (vaina_pared: el rumbo de la velocidad se lleva hacia dentro cerca del borde del pasillo de ecto_guia_pasillo, tambien
+   sin aceleron), fuera del asfalto la punta al VAINA_FUERA y el turbo de 20 s guiado (el del taxi con 16 s de empuje y la
+   guia de los acelerones). La cabina colgada (vaina_pend_paso) es solo visual */
+static int es_vaina(void);
+#define VAINA_AGARRE 1.18f
+#define VAINA_FUERA 0.60f                                       /* fuera del asfalto: la punta x esto */
+#define VAINA_FUERA_FRENO 0.9f                                  /* 1/s: lo que frena por encima de esa punta */
+static struct {
+    vaina_pend_t p;
+    float carga;                                                /* la barra del turbo (0..1) */
+    int fuera;                                                  /* el centro fuera del asfalto */
+    int pas_n;                                                  /* el pasillo se recalcula cada 3 pasos */
+    float lo, hi;                                               /* el pasillo de la pared blanda */
+    float giro;                                                 /* el volante del ultimo paso */
+    int boton, boton_prueba;                                    /* X recien pulsado (y el de la prueba) */
+#if defined(PRUEBA_VAINA)
+    float log_t;
+#endif
+} vna;
+static float vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; return kmh / (hud * 3.6f); }
+/* antes de or2_paso: agarre y la capa de la punta (sin turbo: el gas empuja hasta VAINA_PUNTA_KMH) */
+static void vaina_entrada(or2_entrada_t *e, float gas)
+{
+    e->agarre = VAINA_AGARRE;
+    if (e->turbo_acel == 0.0f) {
+        const float vp = vaina_v(VAINA_PUNTA_KMH) * (vna.fuera ? VAINA_FUERA : 1.0f), v = fis.velocidad, v0 = vp * 0.62f;
+        if (v > v0 && v < vp && gas > 0.1f) e->turbo_acel = gas * 9.0f * fminf(1.0f, (vp - v) / (vp - v0) * 3.0f);
+        e->turbo_tope = vp;
+    }
+}
+/* despues de or2_paso, sin la guia del aceleron: la pared blanda del borde y fuera del asfalto. Gira el rumbo de la
+   velocidad (fis.vx, fis.vy) y el cuerpo (fis.psi) lo mismo: la deriva no cambia */
+static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c);
+static void vaina_pared_paso(coche_t *c, float th0, float dt)
+{
+    float d, cs, sn, vx;
+    vna.fuera = or2_mu_superficie(sup_cen) < 0.9f;
+    if (vna.pas_n-- <= 0 || vna.hi <= vna.lo) {
+        vna.pas_n = 2;
+        if (ecto_guia_pasillo(c)) { vna.lo = eg.x_lo; vna.hi = eg.x_hi; }
+        else { float li, ld; limites(c->s, &li, &ld); vna.lo = -li + ECTO_GUIA_BORDE; vna.hi = ld - ECTO_GUIA_BORDE; }
+    }
+    d = vaina_pared(c->x, vna.lo, vna.hi, fis.velocidad, dif_ang(fis.rumbo_vel - th0), dt);
+    if (d != 0.0f) {
+        cs = cosf(d); sn = sinf(d); vx = fis.vx;
+        fis.vx = vx * cs + fis.vy * sn; fis.vy = -vx * sn + fis.vy * cs; fis.psi = dif_ang(fis.psi - d);
+        fis.rumbo_vel = atan2f(fis.vx, fis.vy);
+    }
+    if (vna.fuera) {                                            /* fuera del asfalto: frena hasta la punta x VAINA_FUERA */
+        const float vp = vaina_v(VAINA_PUNTA_KMH) * VAINA_FUERA;
+        if (fis.velocidad > vp) { float k = 1.0f - VAINA_FUERA_FRENO * dt * (fis.velocidad - vp) / vp * 4.0f; if (k < 0.9f) k = 0.9f; fis.vx *= k; fis.vy *= k; fis.velocidad *= k; }
+    }
+}
 #define DERIVA_MAX 1.276f                                       /* 0x3400 = 73 grados */
 static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
 {
@@ -6753,7 +6815,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
                    activo a 1, que en la cola (estado 4, velocidad a ras de la punta) va y viene cada pocos cuadros y repetia
                    la frase del aceleron hasta 15 veces al acabar */
             const int d0_ = turbo_taxi.disparos;
-            turbo_taxi_paso(&turbo_taxi, gas, te_ == 2 ? 0.0f : freno, fis.velocidad, dt);
+            turbo_taxi_paso(&turbo_taxi, gas, te_ >= 2 ? 0.0f : freno, fis.velocidad, dt);
             if (turbo_taxi.disparos != d0_ && voz_ok && es_kitt()) voces_kitt_aceleron();   /* (Rev 2.15.38) */
             }
             if (fis.t_choque > 0.0f || fis.grua > 0) turbo_taxi_corta(&turbo_taxi);   /* un golpe lo corta */
@@ -6805,7 +6867,9 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
             }
 #endif
         }
+        if (es_vaina()) vaina_entrada(&e, gas);              /* (Rev 2.15.45) agarre y punta de la vaina */
         or2_paso(&fis, &fpar, &e, 0.0f);
+        if (es_vaina() && eg.peso <= 0.0f) vaina_pared_paso(c, th0, dt);   /* (Rev 2.15.45) la pared blanda */
 #ifdef DIAG_TURBO
         if (turbo_taxi_es()) {
             static int n_turbo;
@@ -14529,6 +14593,7 @@ static uint32_t *refl_ofs0, *refl_pos;                          /* la pintura (d
 #define KIT_DELOREAN 64
 #define KIT_ECTO 128                                            /* la caza del Ecto-1 (comun/ecto.c): puerta (pieza 2), copiloto (pieza 3), rayo y premio */
 #define KIT_CAN 128
+#define KIT_VAINA 256                                           /* (Rev 2.15.45) la vaina de carreras (vaina_*; comun/vaina.h) */
 typedef struct { uint32_t malla, v0, on, off; } kit_m_t;
 static struct {
     int ok; uint32_t ban, nm, nv, ncol; float per, brillo, f0; const kit_m_t *m; const uint8_t *v;
@@ -14549,12 +14614,43 @@ static int color_jug(void) { return kit.ok && (kit.ban & KIT_COLOR_FIJO) ? 1 : m
    ley y los tiempos son los mismos; la punta y el objetivo salen de la fisica del coche (turbo_taxi_prepara) */
 static int turbo_taxi_es(void)
 {
+    if (kit.ok && (kit.ban & KIT_VAINA)) return 3;              /* (Rev 2.15.45) la vaina: lo dispara la barra con X */
     if (kit.ok && (kit.ban & KIT_ECTO)) return 2;
     return (coche_ficha == TURBO_TAXI_FICHA && modelo_jug == TURBO_TAXI_MODELO) || (kit.ok && (kit.ban & KIT_TURBO));
 }
 /* (Rev 2.15.38) el Firebird: turbo boost sin el vuelo largo del DeLorean ni la caza del Ecto-1. Con el hablan las voces
    de KITT (KITT.DAT, comun/voces.c) */
 static int es_kitt(void) { return kit.ok && (kit.ban & KIT_SALTO) && !(kit.ban & (KIT_DELOREAN | KIT_ECTO)); }
+/* (Rev 2.15.45) la vaina de carreras (KIT_VAINA; comun/vaina.h): sin ocupantes de OutRun, sin copiloto ni sus voces */
+static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
+/* un paso de carrera de la vaina (detras de coche_paso): la cabina colgada, la barra del turbo y su disparo con X */
+static void vaina_carrera(int boton, float giro, float dt)
+{
+    float p_[3], th; ruta_en(yo.s, p_, &th, NULL, NULL);
+    vaina_pend_paso(&vna.p, th + yo.a, yo.v, giro, yo.t_derrape != 0, dt);
+    vna.giro = giro;
+    if (turbo_taxi.activo) vna.carga = 0.0f;
+    else vna.carga = vaina_carga(vna.carga, dt, !yo.choque && !vna.fuera && !yo.t_derrape && fabsf(yo.deriva) < 0.08f && fis_ok && fis.velocidad_hud > 180.0f,
+                                 fis_ok && fis.rebufo > 0.18f);
+    if (boton && vna.carga >= 1.0f && turbo_taxi_ok && !turbo_taxi.activo && fis_ok && fis.t_choque <= 0.0f) {
+        turbo_taxi_dispara(&turbo_taxi, fis.velocidad); vna.carga = 0.0f;
+        if (sfx_ok) sfx_menu(0x4d);
+        DIAGLOG(DBG_INFO, "VAINA: turbo a %d km/h\n", (int)fis.velocidad_hud);
+    }
+#if defined(PRUEBA_VAINA)
+    {   /* medida (tools/prueba/vaina.sh): cada 0,1 s s, x, borde de la calzada, km/h, volante, cabina (cm, grados x 10),
+           deriva (grados x 10), derrape, fuera, muro y turbo */
+        float li, ld, xa, xb; int en_ = 0;
+        if ((vna.log_t -= dt) <= 0.0f) {
+            vna.log_t = 0.1f; limites(yo.s, &li, &ld); xa = -li; xb = ld;
+            if (CON_SUP && boost_calzada(franjas(yo.s), NBANDA, ld, yo.x, &xa, &xb)) en_ = 1;
+            dbglog(DBG_INFO, "VNA %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", (int)yo.s, (int)(yo.x * 100), (int)(xa * 100), (int)(xb * 100), en_,
+                   (int)fis.velocidad_hud, (int)(giro * 100), (int)(vaina_lateral(&vna.p) * 100), (int)(vna.p.th * 573.0f), (int)(yo.deriva * 573.0f),
+                   yo.t_derrape != 0, vna.fuera, yo.choque, turbo_taxi.activo, (int)(vna.carga * 100));
+        }
+    }
+#endif
+}
 /* ---- la caza del Ecto-1 (KIT_ECTO; la ley, en comun/ecto.c) ----
    Un paso de carrera: con el claxon recien pulsado elige el coche de trafico mas cercano por delante (ni coches de
    carreras, ni de mision, ni los que ya se cierran o estan golpeados); mientras dura, el objetivo parpadea como los
@@ -17133,6 +17229,79 @@ static void coche_anima_paso(int titulo)
     ani.caliente = (gm ? meta.freno : fis_ok ? fis.freno_op : 0) > 200 && kmh != 0;   /* disco +94 (46AE70) */
 }
 /* matrices de las piezas para el cuadro (46AE70 / 469600 con el estado de coche_anima_paso) */
+/* las piezas de la vaina en coche_anima_matrices (titulo: en el menu, quieta con un bamboleo lento): los motores (4 y
+   5) inclinados hacia la curva, la cabina (2) girada alrededor de la bisagra (el pendulo) y sobre su centro, y nada en
+   las piezas de las ruedas */
+static void vaina_matrices(matrix_t *M, int titulo)
+{
+    static float t_; const float th = titulo ? 0.0f : vna.p.th, ph = titulo ? 0.0f : vna.p.ph, ti = titulo ? 0.0f : vna.p.tilt;
+    const float *pc = ani.pz[PZ_ALERON]; float e_ = pc[2] > 0.1f ? pc[2] / VAINA_CABINA_Z : 1.0f, bob; int k, j;
+    t_ += 1.0f / 60; bob = 0.03f * e_ * sinf(t_ * 2.3f);
+    memcpy(M[PZ_ALERON], M[0], sizeof(matrix_t));
+    m_tras(M[PZ_ALERON], 0, VAINA_BISAGRA_Y * e_ + bob, VAINA_BISAGRA_Z * e_);
+    m_ry(M[PZ_ALERON], th);
+    m_tras(M[PZ_ALERON], 0, -VAINA_BISAGRA_Y * e_, -VAINA_BISAGRA_Z * e_);
+    m_tras(M[PZ_ALERON], pc[0], pc[1], pc[2]);
+    m_ry(M[PZ_ALERON], ph); m_rz(M[PZ_ALERON], -0.45f * th);
+    m_tras(M[PZ_ALERON], -pc[0], -pc[1], -pc[2]);
+    for (k = 0; k < 2; k++) {
+        const float *p = ani.pz[PZ_PINZA + k];
+        memcpy(M[PZ_PINZA + k], M[0], sizeof(matrix_t));
+        m_tras(M[PZ_PINZA + k], p[0], p[1] + 0.6f * bob * (k ? -1.0f : 1.0f), p[2]);
+        m_rz(M[PZ_PINZA + k], -ti); m_ry(M[PZ_PINZA + k], titulo ? 0.0f : -0.25f * ti);
+        m_tras(M[PZ_PINZA + k], -p[0], -p[1], -p[2]);
+    }
+    for (k = PZ_PINZA + 2; k < PZ_RUEDA + 4; k++) for (j = 0; j < 12; j++) M[k][j >> 2][j & 3] *= 1e-4f;
+}
+/* los cables: de cada motor a la cabina, en su sitio real (piezas 4 / 5 y 2), con una comba de 6 cm; cintas de cara a
+   la camara, grafito. En la lista TR (24 vertices) */
+static void vaina_cables_dibuja(void)
+{
+    static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
+    const float *pc = ani.pz[PZ_ALERON]; const float e_ = pc[2] > 0.1f ? pc[2] / VAINA_CABINA_Z : 1.0f;
+    float rr[3]; int k, i, j;
+    if (!es_vaina() || !ani.ok || !ta_cabe(24)) return;
+    if (!cab_ok) {
+        pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
+        cx.gen.culling = PVR_CULLING_NONE; cx.gen.alpha = PVR_ALPHA_ENABLE;
+        pvr_poly_compile(&cab, &cx); cab_ok = 1;
+    }
+    rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];
+    mat_load(&vista); pvr_prim(&cab, sizeof cab);
+    for (k = 0; k < 2; k++) {
+        const float sx = k ? 1.0f : -1.0f, a0[3] = { sx * VAINA_CABLE_MX * e_, VAINA_CABLE_MY * e_, VAINA_CABLE_MZ * e_ },
+                    b0[3] = { sx * VAINA_CABLE_CX * e_, VAINA_CABLE_CY * e_, VAINA_CABLE_CZ * e_ };
+        const matrix_t *Ma = &ani_m[PZ_PINZA + k], *Mb = &ani_m[PZ_ALERON];
+        float a[3], b[3], d[3], q[3], n[3], l; pvr_vertex_t vb[12];
+        for (j = 0; j < 3; j++) {
+            float al = a0[0] * (*Ma)[0][j] + a0[1] * (*Ma)[1][j] + a0[2] * (*Ma)[2][j] + (*Ma)[3][j];
+            float bl = b0[0] * (*Mb)[0][j] + b0[1] * (*Mb)[1][j] + b0[2] * (*Mb)[2][j] + (*Mb)[3][j];
+            a[j] = al; b[j] = bl;
+        }
+        for (j = 0; j < 3; j++) {                               /* al mundo: x a la derecha, y arriba, z atras */
+            float A = yo.pos[j] + rr[j] * a[0] + yo.up[j] * a[1] - yo.fw[j] * a[2], B = yo.pos[j] + rr[j] * b[0] + yo.up[j] * b[1] - yo.fw[j] * b[2];
+            a[j] = A; b[j] = B;
+        }
+        for (j = 0; j < 3; j++) d[j] = b[j] - a[j];
+        for (i = 0; i < 6; i++) {
+            const float u = (float)i / 5.0f, sag = 0.06f * e_ * 4.0f * u * (1.0f - u);
+            float p[3], w;
+            for (j = 0; j < 3; j++) { p[j] = a[j] + d[j] * u - yo.up[j] * sag; q[j] = p[j] - ojo[j]; }
+            n[0] = d[1] * q[2] - d[2] * q[1]; n[1] = d[2] * q[0] - d[0] * q[2]; n[2] = d[0] * q[1] - d[1] * q[0];
+            l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); l = l > 1e-6f ? 0.022f * e_ / l : 0.0f;
+            for (j = 0; j < 2; j++) {
+                float X = p[0] + (j ? -n[0] : n[0]) * l, Y = p[1] + (j ? -n[1] : n[1]) * l, Z = p[2] + (j ? -n[2] : n[2]) * l; pvr_vertex_t *v = vb + 2 * i + j;
+                mat_trans_single3_nodivw(X, Y, Z, w);
+                if (!(w > cerca)) w = cerca;
+                v->argb = j ? 0xff2a2c30u : 0xff60646cu; v->flags = PVR_CMD_VERTEX; v->x = X / w; v->y = Y / w; v->z = 1.0f / w;
+                v->u = v->v = 0; v->oargb = 0;
+            }
+        }
+        vb[11].flags = PVR_CMD_VERTEX_EOL;
+        for (i = 0; i < 12; i++) pvr_prim(vb + i, sizeof(pvr_vertex_t));
+    }
+    vtx_env += 24;
+}
 static void coche_anima_matrices(int titulo)
 {
     const float U = 9.58738019e-05f;
@@ -17250,6 +17419,7 @@ static void coche_anima_matrices(int titulo)
         memcpy(*R, *P, sizeof(matrix_t));
         if (ani.giro[k] != 0) m_rx(*R, ani.giro[k]);
     }
+    if (kit.ok && (kit.ban & KIT_VAINA)) vaina_matrices(ani_m, titulo);   /* (Rev 2.15.45) motores y cabina colgada */
     /* sombra plana +0C (0x114630, en carrera desde 0x1886e0 y en la seleccion desde 0x18a138): car+B0 del coche del
        jugador ([0x557108] + 0xB0, aqui mod_coche) y T(0, 0,05, 0), fuera de car+F0: no sigue la suspension ni la
        subida de 4A2910 */
@@ -19828,7 +19998,7 @@ int main(int argc, char **argv)
                 }
                 fisica_modelo(modelo_jug);                      /* peso, agarre, motor y marchas de ese coche */
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
-                ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f;
+                ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
                 if (sfx_ok && !auto_ && es_kitt()) sfx_kitt_carga();   /* (Rev 2.15.38) las voces de KITT, solo con el Firebird;
                                                                    (2.15.40) no en la atraccion, que ahora es con el Firebird */
@@ -20149,12 +20319,21 @@ int main(int argc, char **argv)
 #endif
                     x_ant_ = bocina_x; ecto_carrera(b_);
                 }
+                {   /* (Rev 2.15.45) la vaina: X (el claxon) recien pulsado dispara el turbo con la barra llena */
+                    static int vx_ant_; const int b_ = !auto_ && bocina_x && !vx_ant_;
+                    vx_ant_ = bocina_x;
+#ifdef PRUEBA_VAINA_TURBO
+                    {   static int c_; if (es_vaina() && vna.carga >= 1.0f && ++c_ > 60) { c_ = 0; vna.boton_prueba = 1; } }
+#endif
+                    vna.boton = b_;
+                }
                 BMS(0, boost_paso(!auto_ && bst.boton && (nuevo & bst.boton) != 0
 #ifdef PRUEBA_BOOST
                            || (nuevo & 0x80000000u) != 0        /* (el boton del guion) */
 #endif
                            ));                                  /* (turbo boost) la barra y el disparo */
                 {   int f_ = bst.v.fase == 1 ? 3 : 2; (void)f_; BMS(f_, coche_paso(&yo, giro, gas, freno, 1.0f / 60)); }
+                if (es_vaina()) { vaina_carrera(vna.boton || vna.boton_prueba, giro, 1.0f / 60); vna.boton_prueba = 0; }
                 mando.usa = 0;
                 bst.rueda += ((bst.v.fase && bst.v.fase != 4 && !bst.v.apoyado ? fminf(bst.v.h * 4.0f, 1.0f) : 0.0f) - bst.rueda) * 0.3f;   /* las ruedas cuelgan en el aire (no sobre un techo; plegadas no) */
                 if (bst.v.fase != 4 && bst.v.pliegue > 0.0f) bst.v.pliegue = fmaxf(0.0f, bst.v.pliegue - 1.0f / (60.0f * 0.35f));   /* (golpe en el vuelo largo: se despliegan al caer) */
@@ -20826,6 +21005,7 @@ int main(int argc, char **argv)
             }   /* el fantasma (Contrarreloj) */
             if (gh_ve) gh_dibuja(l);
             if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }
+            if (l == 2 && (estado == CUENTA || estado == CARRERA || estado == META) && (kit.ban & KIT_VAINA)) vaina_cables_dibuja();   /* (Rev 2.15.45) los cables de la vaina */
             if (l == 2 && estado == CARRERA && (kit.ban & KIT_ECTO)) ecto_rayo_dibuja();   /* el rayo de la caza */   /* (C2C) la zona del 5, las lineas del 20 */
             POP_CAT(2);
             PRF(5);
