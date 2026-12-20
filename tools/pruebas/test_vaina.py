@@ -119,7 +119,7 @@ class Serie(unittest.TestCase):
             data, st = vaina_serie.construye(None, ligero, dice=lambda *a: None)
             ban, piezas, nt = lee_kit(data)
             self.assertTrue(ban & vc.KIT_VAINA and ban & vc.KIT_OCULTA)
-            self.assertEqual(set(piezas), {vc.P_CABINA, vc.P_MOTOR_I, vc.P_MOTOR_D})
+            self.assertEqual(set(piezas), {vc.P_CABINA, vc.P_MOTOR_I, vc.P_MOTOR_D, vc.P_FLAP_I, vc.P_FLAP_D})   # (Rev 2.15.47: los frenos)
             self.assertLess(st['vertices'], 4000); self.assertLess(len(data), 400 * 1024)
             self.assertIn(b'KT2\0', data)
             # repetible byte a byte
