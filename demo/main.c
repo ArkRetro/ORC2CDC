@@ -14829,7 +14829,11 @@ FRIO static void boost_carrera(int piloto_)
     bst.hover = (kit.ban & KIT_DELOREAN) != 0; bst.alto = kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE;
     /* (Rev 2.15.38) el salto del Firebird un 10 % mas alto y con 0,10 m de holgura bajo lo libre de SALTO.DAT, como el
        disco del 2026-12-08 (cima 4,40 m y vuelo 1,50 s con el autobus; la 2.15.37 volvia a 4,00 m y 1,43 s) */
-    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo) * (bst.hover ? 1.0f : 1.1f); bst.crucero_max = 0.0f;   /* (el crucero de la rama: lo sustituye el vuelo largo) */
+    /* (Rev 2.15.44, pedido: "he intentado saltar autobuses y siempre me choco") el Firebird un 30 % sobre la cima de
+       boost_cima (5,20 m con el autobus: sube mas deprisa y pasa su techo antes), sin pasar nunca de lo libre de SALTO.DAT */
+    bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo);
+    if (!bst.hover) bst.cima = fminf(bst.cima * 1.3f, bst.z.libre - bst.alto - 0.10f);
+    bst.crucero_max = 0.0f;   /* (el crucero de la rama: lo sustituye el vuelo largo) */
     if (bst.hover) { vuelo_carga(); dls_carga(); }
     bst.t_base = boost_tiempo(bst.cima); boost_ley(1);
     bst.medio = fpar.modelo >= 0 && fpar.modelo < 30 ? fmaxf(fabsf(cjm[fpar.modelo].caja[2]), fabsf(cjm[fpar.modelo].caja[5])) : 2.4f;
