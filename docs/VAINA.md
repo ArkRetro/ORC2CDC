@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -219,6 +219,69 @@ su logotipo (192 x 25), y el atlas prueba varios ordenes de empaquetado; SALON, 
 cambian. Se elige en OutRun, Coast 2 Coast, INFARTO y contrarreloj (la misma pantalla). En OUTRUN2SP no: su mapa de la
 ruta (RUTASP) solo tiene 4 cuadros de coche que tomar y el frontal pide redibujar sus tarjetas; queda pendiente. Los
 records de la vaina salen con el rotulo FERRARI (no hay cuadro para un quinto rotulo en TABLERO/RANKSP).
+
+## Rev 2.15.47: arco, cables, sombra, fuego, frenos aerodinamicos y camara
+
+Pedidos del usuario: «el rayo queda mal integrado y recortado, no llega a tocar los propulsores y hay un recuadro gris
+que lo rodea»; «la camara debe estar mas cerca»; «tambien estan mal los cables que unen la vaina y las sombras»;
+«revisa el efecto de fuego de los propulsores atras, y los flaps ... deben animarse, cerrados al acelerar y abiertos al
+frenar, si se gira a la izquierda queda abierto el izquierdo y viceversa». Solo dibujo y modelo: ni la fisica ni el
+sonido cambian.
+
+**Geometria real** (`vaina_geo`, una vez por cada carga del coche, `FRIO`): de los vertices de la vaina cargada (listas
+opaca y recortada, motor derecho y cabina; el izquierdo es su espejo) salen el extremo del arco (la cara de dentro del
+motor a la altura del eje en `VAINA_ARCO_Z`, 3 cm hacia dentro), el anclaje del cable en el motor (la cara de dentro, de
+0,10 a 0,45 m antes de la tobera), el de la cabina (lo alto del morro, a 0,22 m de la punta y al 32 % del ancho), el
+centro y el radio de la boca de la tobera y la planta de cada pieza para la sombra. Con la de serie: arco a |x| 0,50,
+cable de (0,58, 0,80, 0,75) a (0,40, 0,75, 2,72). La 2.15.46 usaba las medidas fijas del marco comun, que en la del
+disco no tocan nada (motores mas finos, cabina mas baja y estrecha).
+
+**Arco.** El recuadro gris era la cinta del resplandor (la primera de `rayo_dibuja`): una cinta de color plano de 14 cm
+a cada lado del eje, aditiva; de cerca, con la camara nueva, ocupaba un rectangulo de ~0,84 x 0,28 m que aclaraba el
+asfalto de forma uniforme y con los bordes rectos. La vaina la apaga (color 0: `rayo_dibuja` no manda las cintas con
+color 0; la caza del Ecto-1 no cambia, sus cuatro colores no son 0). Queda el nucleo cian blanco (mas vivo) y los dos
+hilos violeta y azul con la onda al doble (amplitud 0,65; 0,85 en el turbo), que se regenera cada 3 cuadros. Los
+extremos van 3 cm dentro de la cara real de cada motor, en la faja naranja de la de serie (`VAINA_ARCO_Z` = -1,24,
+antes -1,60) y con las matrices de los motores (inclinacion y balanceo): lo que queda dentro lo tapa el propio motor, y
+el rayo nace y muere justo en su piel. No lo recorta el plano cercano (la camara queda a mas de 2 m).
+
+**Cables.** De los anclajes reales (arriba), con 8 cm de comba (antes 6), 3 cm de ancho (antes 2,2) y oscuros con un
+canto claro. En la del disco quedaban sueltos en el aire, sin llegar a la cabina. (Arreglo de paso: la geometria se
+vuelve a medir en cada carga del coche; el modelo del menu, a escala 0,62, y el de carrera pueden ocupar la misma
+direccion y la primera medida se quedaba con las del menu: cables cruzados en las curvas.)
+
+**Sombra.** La de la 2.15.45-46 eran los volumenes SVL1 del coche (envolventes de motores y cabina en 3 franjas cada uno,
+extruidas 25 m por el sol, en la matriz del cuerpo): bloques escalonados sueltos al lado de los motores y la de la
+cabina quieta en su sitio aunque la cabina se mueva. Ahora `vaina_sombra_dibuja`: un prisma vertical cerrado (planta de
+8 lados, de 0,3 m sobre el suelo a 1,5 m por debajo, en la lista OP_MOD como la del coche) bajo cada motor y bajo la
+cabina, con la planta de su caja real y su matriz (los motores inclinados, la cabina con el pendulo). 84 triangulos de
+volumen. Los demas coches siguen con la suya.
+
+**Fuego de las toberas** (`vaina_fuego_dibuja`, las dos vainas): en la boca de cada tobera (centro y radio reales,
+matriz del motor) un resplandor en abanico y dos llamas hacia atras por el eje del motor, una naranja y un nucleo
+amarillo blanco; todo aditivo con el centro de color y los bordes a 0 (sin recuadros). Largo 0,25 + 0,9 gas + 0,5 v/330
+(+1,1 en el turbo) m, brillo 0,30 + 0,45 gas + 0,25 v/330 (+0,4), azul en el turbo, parpadeo de +-18 % cada 2 cuadros.
+114 vertices en la lista TR. El brillo ambar fijo del modelo de serie se queda.
+
+**Frenos aerodinamicos** (piezas 6 y 7 de ANI1, antes vacias y aplastadas). Logica comun (`vaina_carrera`, solo visual):
+abertura = min(1, freno + volante hacia ese lado) por motor, con constante de 0,1 s, por `VAINA_FLAP_MAX` = 1,05 rad
+(60 grados): cerrados al acelerar, los dos abiertos al frenar, el izquierdo al girar a la izquierda y el derecho a la
+derecha. `vaina_matrices` los cuelga de la matriz de su motor y los gira en su bisagra (el pivote de ANI1, borde de
+delante) hacia arriba. La de serie lleva un freno propio en cada motor (`freno_aero` de `tools/vaina_serie.py`, diseno de
+RetroCars): una placa curva de grafito sobre lo alto del motor detras del labio de la toma, con el canto de atras
+naranja y la cara de abajo oscura (bisagra en (+-0,86, 1,23, -2,42), hasta z = -1,70). La del disco: pendiente (hay que
+separar en `tools/conv_vaina.py` los flaps de su modelo como piezas 6 / 7 con el pivote en la bisagra, y el disco no
+estaba en el contenedor); sin esas piezas no se mueve nada.
+
+**Camara.** 1,4 m arriba y 3,0 m atras, mirando 2 m adelante (antes 1,8 / 3,8). Probadas en Flycast con capturas en
+recta, curva a cada lado y derrape a cada lado: 1,8 / 3,8 (la de antes), 1,4 / 3,0 (entera, motores y cabina mas
+grandes) y 1,2 / 2,6 mirando 1,8 (la cabina se corta abajo en los derrapes): la del medio.
+
+**Coste.** .text +4 KB, compensados con `sscanf` y `siscanf` propios y vacios (`comun/registro.c`): solo los pedian
+`fs_pty` de KallistiOS (al abrir /pty/xx) y `tzset_r` de newlib (con la variable TZ), que el juego no usa, y con ellos
+entraban el escaner de formatos y strtod de newlib (-29 KB de .text). `.init` baja de 0x8c0da000 a 0x8c0d4000 (tres
+bloques de 8 KB). VRAM: 0 (sin texturas nuevas; la de serie suma 4 + 4 mallas, 146 vertices). TA: 114 vertices
+del fuego y 84 triangulos de volumen por cuadro, solo con la vaina.
 
 ## Medidas en Flycast
 
