@@ -19,7 +19,7 @@ for t in "Left 0.3" "Right 0.3" "Left 1.0" "Right 1.0" "Left 2.0" "Right 2.0" "L
   foto $(printf 'v_%02db' $i); i=$((i+1))
 done
 for l in Left Right; do
-  espera 3; apunta DERRAPE $l; xdotool keydown $l; xdotool keydown c; sleep 0.4; xdotool keyup c; sleep 0.5; foto $(printf 'v_%02dd' $i)
+  espera 3; apunta DERRAPE $l; xdotool keydown $l; xdotool keydown c; sleep 0.15; xdotool keyup c; sleep 0.75; foto $(printf 'v_%02dd' $i)
   sleep 0.8; xdotool keyup $l; apunta SUELTA; i=$((i+1))
 done
 espera 3; apunta FUERA Left; xdotool keydown Left; sleep 5; foto v_fuera; xdotool keyup Left; apunta SUELTA; espera 4; foto v_vuelve

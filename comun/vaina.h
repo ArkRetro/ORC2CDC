@@ -45,6 +45,8 @@ extern "C" {
 #define VAINA_Z1        0.40f
 #define VAINA_K1        0.05f
 #define VAINA_PH_MAX    0.17f
+#define VAINA_K_MUNDO   0.40f   /* peso de la lateral de la trayectoria */
+#define VAINA_K_GIRO   36.0f   /* m/s2 equivalentes del volante a fondo a 290 km/h (80 m/s) */
 #define VAINA_A_SAT     60.0f   /* m/s2: la lateral se satura suave (tanh) por encima */
 #define VAINA_T_ALAT    0.08f   /* s: filtro de la aceleracion lateral */
 #define VAINA_TILT_GIRO 0.20f   /* rad de inclinacion de los motores con el volante a fondo (solo visual) */

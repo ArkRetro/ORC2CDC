@@ -18,6 +18,10 @@ void vaina_pend_paso(vaina_pend_t *p, float rumbo, float v, float giro, int derr
     wv0 = p->wv;
     p->wv += (wv - p->wv) * lim(dt / VAINA_T_ALAT, 0.0f, 1.0f);
     a = v * p->wv;                                              /* centripeta: + hacia la derecha al girar a la derecha */
+    /* lo que tira de la cabina: la lateral de los motores (la curva de la carretera) y, sobre todo, el giro que piden los
+       propulsores (el volante): con el volante a la izquierda los motores tiran a la izquierda y la cabina, colgada de
+       los cables, se va a la derecha aunque la carretera ya gire */
+    a = VAINA_K_MUNDO * a + VAINA_K_GIRO * giro * lim(v / 80.0f, 0.0f, 1.2f);
     a = VAINA_A_SAT * tanhf(a / VAINA_A_SAT);
     p->alat += (a - p->alat) * lim(dt / VAINA_T_ALAT, 0.0f, 1.0f);
     kc = VAINA_KC * (derrape ? VAINA_KC_DERRAPE : 1.0f);
