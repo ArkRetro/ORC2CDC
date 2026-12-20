@@ -167,6 +167,9 @@ void voces_kitt_claxon(void)
 void voces_kitt_turbo(void) { if (listo && sfx_voz_hay(0x1af)) kitt_di(0x1af, "turbo"); }
 void voces_kitt_aceleron(void) { if (listo && sfx_voz_hay(0x1b1)) kitt_di(0x1b1, "aceleron"); }
 int voces_kitt_hay(void) { return listo && sfx_voz_hay(kitt_claxon_id[0]); }
+/* (Rev 2.15.45) las voces de la vaina (VAINA.DAT, tools/kitt_voces.py --vaina; las pone el usuario): 0x1c0 al encender el
+   turbo, 0x1c1 en la salida, 0x1c2 tras un golpe de muro y 0x1c3..0x1c7 al azar al trazar bien; sin el fichero, nada */
+void voces_vaina(int k) { if (listo && k >= 0 && k < 8 && sfx_voz_hay(0x1c0 + k) && kitt_espera <= 0) kitt_di(0x1c0 + k, "vaina"); }
 static void kitt_paso(void)
 {
     if (kitt_espera > 0 && !--kitt_espera) {

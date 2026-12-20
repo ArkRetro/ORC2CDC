@@ -28,6 +28,7 @@ void voces_kitt_claxon(void);
 void voces_kitt_turbo(void);
 void voces_kitt_aceleron(void);
 int  voces_kitt_hay(void);
+void voces_vaina(int k);                 /* (Rev 2.15.45) 0 turbo, 1 salida, 2 muro, 3..7 al azar (VAINA.DAT) */
 void voces_meta(void);              /* GOAL */
 void voces_tiempo_fuera(void);      /* TIME OVER */
 void voces_para(void);

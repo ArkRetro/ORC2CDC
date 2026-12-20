@@ -14644,12 +14644,18 @@ static void vaina_carrera(int boton, float giro, float dt)
        escalado de la fisica) */
     vaina_pend_paso(&vna.p, th + yo.a, (fis_ok ? fis.velocidad_hud : yo.v * 3.6f) * (1.0f / 3.6f), giro, yo.t_derrape != 0, dt);
     vna.giro = giro;
+    if (voz_ok) {                                               /* (VAINA.DAT, si lo hay) el golpe de muro y, al trazar bien, una al azar */
+        static int ch_ant; static float t_frase;
+        if (yo.choque && !ch_ant) voces_vaina(2);
+        ch_ant = yo.choque;
+        if ((t_frase += dt) > 25.0f && !yo.choque && !yo.t_derrape) { t_frase = 0.0f; voces_vaina(3 + rand() % 5); }
+    }
     if (turbo_taxi.activo) vna.carga = 0.0f;
     else vna.carga = vaina_carga(vna.carga, dt, !yo.choque && !vna.fuera && !yo.t_derrape && fabsf(yo.deriva) < 0.08f && fis_ok && fis.velocidad_hud > 180.0f,
                                  fis_ok && fis.rebufo > 0.18f);
     if (boton && vna.carga >= 1.0f && turbo_taxi_ok && !turbo_taxi.activo && fis_ok && fis.t_choque <= 0.0f) {
         turbo_taxi_dispara(&turbo_taxi, fis.velocidad); vna.carga = 0.0f;
-        if (sfx_ok) sfx_menu(0x4d);
+        if (voz_ok && sfx_voz_hay(0x1c0)) voces_vaina(0); else if (sfx_ok) sfx_menu(0x4d);
         DIAGLOG(DBG_INFO, "VAINA: turbo a %d km/h\n", (int)fis.velocidad_hud);
     }
 #if defined(PRUEBA_VAINA)
@@ -20065,6 +20071,7 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
+                if (sfx_ok && !auto_ && es_vaina()) sfx_voces_coche_carga("VAINA.DAT");   /* (Rev 2.15.45) las voces de la vaina, si estan */
                 if (sfx_ok && !auto_ && es_kitt()) sfx_kitt_carga();   /* (Rev 2.15.38) las voces de KITT, solo con el Firebird;
                                                                    (2.15.40) no en la atraccion, que ahora es con el Firebird */
                 if (chr_ok == 1) robot_carga(chr_par / 100, chr_par % 100);   /* (Ecto-1) la pareja se cargo antes que el coche: se relee si cambia el traje */
@@ -20191,7 +20198,7 @@ int main(int argc, char **argv)
                 int n = 3 - (int)((t_estado - 60) / 60);
                 sprintf(s1, t_estado < 60 ? "" : n > 0 ? "%d" : "GO!", n);
                 if (strcmp(s1, msg)) { strcpy(msg, s1); texto_centro(msg); }
-                if (t_estado >= 300) { estado = CARRERA; t_estado = 0; if (voz_ok) voces_salida(); }   /* GO!: temporizador 60 */
+                if (t_estado >= 300) { estado = CARRERA; t_estado = 0; if (voz_ok) { voces_salida(); if (es_vaina()) voces_vaina(1); } }   /* GO!: temporizador 60 */
             }
 #ifdef PRUEBA_S0                                                /* prueba: la carrera empieza a PRUEBA_S0 m del final de la etapa */
             if (estado == CARRERA) {

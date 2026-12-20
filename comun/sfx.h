@@ -49,6 +49,7 @@ void sfx_muestra_bucle_en(int canal, uint32_t a, uint32_t muestras, uint32_t hz,
 /* (Rev 2.15.38) las voces de KITT (Firebird): KITT.DAT a su bloque del AICA (0 = bien) y fuera; si hay voz para un id
    y cuantos cuadros de 60 Hz dura; el motor y el derrape a 0,35 mientras habla (duck) */
 int  sfx_kitt_carga(void);
+int  sfx_voces_coche_carga(const char *fich);       /* (Rev 2.15.45) VAINA.DAT: las voces de la vaina, como KITT.DAT */
 void sfx_kitt_suelta(void);
 int  sfx_voz_hay(int id);
 int  sfx_voz_cuadros(int id);

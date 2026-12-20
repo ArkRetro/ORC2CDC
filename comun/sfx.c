@@ -589,12 +589,14 @@ int sfx_voz_cuadros(int id) { const voz_dat_t *r = voz_fila(id); return r && r->
 /* KITT.DAT (un VOZ1 de tools/kitt_voces.py con los datos desde el sector 1): a su bloque del AICA en trozos de 32 KB
    (en la carrera no hay RAM para leerlo de una vez); solo con el Firebird (demo/main.c). 0 = bien */
 #define KITT_TROZO 16
-__attribute__((optimize("Os"))) int sfx_kitt_carga(void)
+/* (Rev 2.15.45) lo mismo con otro fichero de voces del coche: VAINA.DAT de la vaina (tools/kitt_voces.py --vaina; las
+   pone el usuario), en el mismo bloque (solo hay un coche en carrera) */
+__attribute__((optimize("Os"))) int sfx_voces_coche_carga(const char *fich)
 {
     uint32_t lba, tam, h[8], q = 0, n, td = 0; uint8_t *t; int e = 0;
     if (!listo) return -1;
     if (n_kitt) return 0;
-    if (gd_busca("KITT.DAT", &lba, &tam)) { dbglog(DBG_INFO, "KITT: sin KITT.DAT\n"); return -1; }
+    if (gd_busca(fich, &lba, &tam)) { dbglog(DBG_INFO, "VOCES: sin %s\n", fich); return -1; }
     if (!(t = memalign(32, KITT_TROZO * 2048))) return -2;
     if (gd_lee(lba, 1, t)) e = 3;
     else {
@@ -613,10 +615,11 @@ __attribute__((optimize("Os"))) int sfx_kitt_carga(void)
         }
     }
     free(t);
-    if (e) { dbglog(DBG_ERROR, "KITT: KITT.DAT no (%d; AICA libre %u KB)\n", e, (unsigned)(snd_mem_available() >> 10)); return -e; }
-    dbglog(DBG_INFO, "KITT: KITT.DAT, %d voces, %u KB en el AICA (libre %u KB)\n", n_kitt, (unsigned)(td >> 10), (unsigned)(snd_mem_available() >> 10));
+    if (e) { dbglog(DBG_ERROR, "VOCES: %s no (%d; AICA libre %u KB)\n", fich, e, (unsigned)(snd_mem_available() >> 10)); return -e; }
+    dbglog(DBG_INFO, "VOCES: %s, %d voces, %u KB en el AICA (libre %u KB)\n", fich, n_kitt, (unsigned)(td >> 10), (unsigned)(snd_mem_available() >> 10));
     return 0;
 }
+int sfx_kitt_carga(void) { return sfx_voces_coche_carga("KITT.DAT"); }
 void sfx_kitt_suelta(void)
 {
     if (!kitt_spu) return;

@@ -13,7 +13,8 @@ sector 1 (byte 2048), que es lo que espera sfx_kitt_carga (comun/sfx.c: lo sube 
 Firebird). Con --junta VOCES.DAT, en lugar de eso, ese VOCES.DAT con las voces de KITT anadidas (como el disco del
 2026-12-08; no hace falta con KITT.DAT y gasta 353 KB de AICA en todos los coches).
 
-Uso: kitt_voces.py <VOCES.DAT viejo | carpeta de WAV> <salida> [--junta VOCES.DAT] [--hz 12000] [--ganancia 1.0]
+Uso: kitt_voces.py <VOCES.DAT viejo | carpeta de WAV> <salida> [--junta VOCES.DAT] [--hz 12000] [--ganancia 1.0] [--vaina]
+  --vaina (Rev 2.15.45): VAINA.DAT, las voces de la vaina de carreras (ids 0x1c0..0x1c7, docs/VAINA.md "Sonido")
 """
 import argparse, os, re, struct, sys, wave
 
@@ -112,13 +113,22 @@ def junta(voces_dat, voces):
     return bytes(out)
 
 
+def vaina():
+    """(Rev 2.15.45, --vaina) las voces de la vaina de carreras (VAINA.DAT; comun/voces.c voces_vaina): ids 0x1c0 el turbo,
+    0x1c1 la salida, 0x1c2 tras un golpe de muro, 0x1c3..0x1c7 al azar. Las pone el usuario (WAV con el id en el nombre)"""
+    global IDS, CLAXON, TURBO, ACELERON
+    IDS = tuple(range(0x1c0, 0x1c8)); CLAXON = tuple(range(0x1c3, 0x1c8)); TURBO, ACELERON = 0x1c0, 0x1c1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('entrada'); p.add_argument('salida')
     p.add_argument('--junta', metavar='VOCES.DAT')
     p.add_argument('--hz', type=int, default=12000)
     p.add_argument('--ganancia', type=float, default=1.0)
+    p.add_argument('--vaina', action='store_true', help='(Rev 2.15.45) VAINA.DAT: las voces de la vaina (ids 0x1c0..0x1c7)')
     a = p.parse_args(argv)
+    if a.vaina: vaina()
     voces = de_wav(a.entrada, a.hz, a.ganancia) if os.path.isdir(a.entrada) else de_voces(a.entrada)
     falta = [i for i in IDS if i not in voces]
     if not voces: raise SystemExit('ninguna voz de KITT en %s' % a.entrada)
