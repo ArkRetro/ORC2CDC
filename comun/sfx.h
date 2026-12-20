@@ -55,7 +55,7 @@ void sfx_kitt_suelta(void);
 int  sfx_voz_hay(int id);
 int  sfx_voz_cuadros(int id);
 void sfx_motor_duck(int on);
-extern int sfx_vuela;                      /* (Rev 2.15.42) 1: el DeLorean en el aire (motor y derrape a 0) */
+extern int sfx_vuela;                      /* (Rev 2.15.42) 1: el DeLorean en el aire (motor y derrape a 0); (Rev 2.15.48) 2: la vaina, a 0 desde el primer cuadro */
 void sfx_bocina(int on);                   /* Rev 2.9.3: la bocina (boton X; sonido propio en bucle mientras on) */
 
 #endif

@@ -141,7 +141,8 @@ class Disco(unittest.TestCase):
         datos = conv_vaina.lee_disco(os.path.join(self.d, 'disco'))
         B = conv_vaina.Bloque(datos['OUT_MODELBLOCK.BIN'])
         self.assertEqual(conv_vaina.vaina_registros(B, 0), (0, 1))
-        pz = conv_vaina.monta(B, 0, dice=lambda *a: None)
+        pz, fl = conv_vaina.monta(B, 0, dice=lambda *a: None)
+        self.assertEqual(fl, {})                                # (el disco de prueba no tiene flaps)
         mot = [P for p, P, _ in pz if p == vc.P_MOTOR_I]; der = [P for p, P, _ in pz if p == vc.P_MOTOR_D]
         self.assertTrue(mot and der)
         self.assertAlmostEqual(float(np.concatenate(mot)[:, 0].mean()), -vc.MOTOR_X, 2)

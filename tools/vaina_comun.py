@@ -36,19 +36,26 @@ ESCALA_MENU = 0.62                  # el modelo normal (ELEGIR COCHE, Salon) enc
 
 P_CABINA, P_MOTOR_I, P_MOTOR_D = 2, 4, 5
 P_FLAP_I, P_FLAP_D = 6, 7           # (Rev 2.15.47) el freno aerodinamico de cada motor (demo/main.c vaina_matrices)
+P_FLAP_MAS = ((8, 9), (10, 11))     # (Rev 2.15.48) mas flaps por motor (izquierdo, derecho): las piezas de las ruedas, que
+                                    # la vaina no usa (sin flap en ANI1, quinto valor 0: aplastadas como antes)
 FLAP_Z0, FLAP_Z1 = -2.42, -1.70     # de la bisagra (delante) al borde de atras, sobre lo alto del motor
 FLAP_Y = MOTOR_Y + 0.43             # la bisagra: 1-3 cm por encima de la piel del motor
 LUZ = np.array([0.3, 0.8, 0.5]) / np.linalg.norm([0.3, 0.8, 0.5])
 
 
-def pivotes():
-    """la tabla de piezas de ANI1 (12 x 5): 2 la cabina (su centro), 4 / 5 los motores (su centro); el resto en 0"""
+def pivotes(flaps=None):
+    """la tabla de piezas de ANI1 (12 x 5): 2 la cabina (su centro), 4 / 5 los motores (su centro); el resto en 0.
+    Los flaps (6 / 7 y, con mas de uno por motor, 8-11): x, y, z de la bisagra, phi (rad: la direccion en la que se
+    abre, alrededor del eje z, 0 = arriba, + hacia x+) y el sentido (-1 o 0: bisagra en el borde de delante, se abre la cola;
+    +1: bisagra detras, se abre el borde de delante). flaps: {pieza: (x, y, z, phi, sentido)}; sin el, los de la de
+    serie (6 / 7 arriba, bisagra delante)"""
     pz = np.zeros((12, 5), np.float32)
     pz[P_CABINA, :3] = CABINA_C
     zc = (MOTOR_Z0 + MOTOR_Z1) * 0.5
     pz[P_MOTOR_I, :3] = (-MOTOR_X, MOTOR_Y, zc); pz[P_MOTOR_D, :3] = (MOTOR_X, MOTOR_Y, zc)
     pz[3, :3] = BISAGRA                                         # (pieza 3: sin mallas; la bisagra, informativa)
-    pz[P_FLAP_I, :3] = (-MOTOR_X, FLAP_Y, FLAP_Z0); pz[P_FLAP_D, :3] = (MOTOR_X, FLAP_Y, FLAP_Z0)   # (bisagras de los frenos)
+    if flaps is None: flaps = {P_FLAP_I: (-MOTOR_X, FLAP_Y, FLAP_Z0, 0.0, 0.0), P_FLAP_D: (MOTOR_X, FLAP_Y, FLAP_Z0, 0.0, 0.0)}   # (sentido 0 = -1: los ficheros de la 2.15.47 igual)
+    for k, v in flaps.items(): pz[k] = v
     return pz
 
 
@@ -103,15 +110,17 @@ def textura_velocimetro(model):
 
 
 # ------------------------------------------------------------------ el fichero
-def escribe(model, ani_cab, ligero, dice=print, brillo=1.0, cola_extra=None):
+def escribe(model, ani_cab, ligero, dice=print, brillo=1.0, cola_extra=None, flaps=None, escala=1.0):
     """el ORD7 de una vaina (bytes, resumen) con las mallas ya puestas en model (tools/conv_stl_coche.Sal): ANI1 con
     pivotes(), volumenes de sombra y fantasma de los motores y la cabina, KIT1 con KIT_VAINA | KIT_OCULTA |
     KIT_COLOR_FIJO y la cola KT2 con el velocimetro (kit.rot). ani_cab: la cabecera de ANI1 de un coche de los datos
-    (u32 y 6 floats: la de cualquiera; la vaina no la usa)"""
+    (u32 y 6 floats: la de cualquiera; la vaina no la usa). flaps: los pivotes de los flaps (pivotes()). escala (Rev
+    2.15.48): el modelo de carrera (ligero) entero, mallas y pivotes, x escala alrededor del origen (el marco comun
+    crece igual; la demo lo lee de la cabina); el del menu sigue a ESCALA_MENU (mismo encuadre)"""
     import conv_stl_coche as native, conv_coche
     vel = textura_velocimetro(model)
-    pz = pivotes()
-    e_ = 1.0 if ligero else ESCALA_MENU
+    pz = pivotes(flaps)
+    e_ = escala if ligero else ESCALA_MENU
     if e_ != 1.0:
         for m in model.mallas:
             for k in 'xyz': m['v'][k] *= e_

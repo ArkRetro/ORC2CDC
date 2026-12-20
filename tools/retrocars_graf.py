@@ -357,6 +357,35 @@ def tablero(B, coches, gl, F, log=print):
     return rep
 
 
+def tablero_anade(B, coches, gl, F, log=print):
+    """(Rev 2.15.48) TABLERO.DAT de un disco ya compactado (2.15.41 o posterior) con coches anadidos despues (la vaina):
+    los modelos de la tabla que aun van al rotulo generico (FERRARI) o a ninguno de la tabla toman un cuadro libre de la
+    escena 0x44003A (tiene 15; la tabla usa 5) con su nombre; los demas rotulos no cambian"""
+    x = bytearray(B.extra()); o = x.find(b'LST1'); assert o >= 0 and x.count(b'LST1') == 1, 'TABLERO.DAT sin LST1'
+    lista = [struct.unpack_from('<3I', x, o + 4 + 12 * i) for i in range(150)]
+    p = o + 4 + 12 * 150 + 48; d30 = list(struct.unpack_from('<30I', x, p))
+    gen = max(set(d30), key=d30.count)                         # (el generico: el de casi todos los modelos)
+    usados = set(d30); sp = {}
+    for c in range(15):
+        tok, pri, ult = lista[0x43 + c]
+        if tok >> 16 != B.bk or not pri == ult == c: continue
+        ps = B.piezas(tok & 0xffff, c)
+        if len(ps) == 1: sp[c] = ps[0]['tex']
+    libres = sorted((c for c in sp if c not in usados), key=lambda c: -(B.rect(sp[c])[1][2] - B.rect(sp[c])[1][0]))
+    texs_usados = {sp[c] for c in usados if c in sp}
+    libres = [c for c in libres if sp[c] not in texs_usados]
+    hechos = []
+    for co in coches:
+        if d30[co.modelo] != gen: continue
+        assert libres, 'TABLERO.DAT: sin cuadros libres para %s' % co.nombre
+        c = libres.pop(0); _, (x0, y0, x1, y1) = B.rect(sp[c])
+        B.pon(sp[c], rotulo(co.nombre, x1 - x0, y1 - y0, gl, F, relleno=(255, 255, 255, 255), grueso=0.4))
+        d30[co.modelo] = c; d30[co.modelo + 15] = c; hechos.append('%s=cuadro %d' % (co.nombre, c))
+    struct.pack_into('<30I', x, p, *d30); B.pon_extra(bytes(x))
+    log('TABLERO.DAT: rotulos nuevos %s' % (', '.join(hechos) or 'ninguno'))
+    return hechos
+
+
 NOM1_FCOCHE = 4 + 0x2bc0 + 80 + 256 + 60 * 4 + 12 * 4 + 24 * 9 * 4 + 5 * 4   # demo/nombre.c lee_nom1
 
 

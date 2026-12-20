@@ -6689,6 +6689,7 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
    sin aceleron), fuera del asfalto la punta al VAINA_FUERA y el turbo de 20 s guiado (el del taxi con 16 s de empuje y la
    guia de los acelerones). La cabina colgada (vaina_pend_paso) es solo visual */
 static int es_vaina(void);
+static float vaina_escala(void);
 #define VAINA_AGARRE 1.18f
 #define VAINA_AGARRE_DERRAPE 0.90f
 #define VAINA_T_DERRAPE 0.6f
@@ -6712,6 +6713,8 @@ static struct {
     int boton, boton_prueba;                                    /* X recien pulsado (y el de la prueba) */
     float t_suelta;                                             /* s que quedan con el agarre del derrape */
     float gas, flap[2];                                         /* (Rev 2.15.47) el gas filtrado (el fuego) y los frenos aerodinamicos (0..1) */
+    float cam, cam_ld;                                          /* (Rev 2.15.48) el peso del desplazamiento de la camara (-1: sin empezar) y su lado */
+    float e;                                                    /* (Rev 2.15.48) la escala del marco comun en el modelo cargado (vaina_geo: 1 la de serie) */
 #if defined(PRUEBA_VAINA)
     float log_t;
 #endif
@@ -6719,7 +6722,8 @@ static struct {
 /* (Rev 2.15.46) el sonido propio de la vaina: VSFX.DAT (tools/vaina_sonido.py con un audio del usuario: 0 arranque, 1
    motor en bucle, 2 aceleracion, 3 frenada), al AICA solo con la vaina (y fuera al empezar una carrera con otro coche).
    Con el, el motor de OutRun calla (sfx_vuela, como el DeLorean en el aire); sin el, el sonido de siempre */
-static struct { uint32_t a[4], n[4], hz[4]; int ok, c[2], on, t, fr, ga; uint32_t hz_act; int vol_act; } vsf;
+static struct { uint32_t a[4], n[4], hz[4]; int ok, c[2], on, t, fr, ga, libre; uint32_t hz_act; int vol_act; float tono; } vsf;
+#define VSF_TONO_MAX 1.45f                                      /* (Rev 2.15.48) el tono del bucle, como mucho x esto */
 static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); vsf.on = 0; } }
 static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); 
 #if defined(PRUEBA_VAINA)
@@ -6739,7 +6743,7 @@ FRIO static void vsf_empieza(int vaina)
         if (vsf.ok > 0 && (vsf.c[0] = sfx_canal_nuevo()) >= 0) vsf.c[1] = sfx_canal_nuevo();
         if (vsf.c[1] < 0) vsf.ok = -1;
     }
-    vsf.t = -1;                                                 /* el arranque, al primer cuadro con sonido */
+    vsf.t = -1; vsf.tono = 0.72f; vsf.vol_act = 0x1400; vsf.fr = vsf.ga = 99;   /* el arranque, al primer cuadro con sonido */
 }
 static float __attribute__((noinline)) vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; return kmh / (hud * 3.6f); }
 /* un cuadro de sonido con la vaina: el arranque y, al acabar, el motor en bucle, que sube de tono y volumen con la
@@ -6747,19 +6751,26 @@ static float __attribute__((noinline)) vaina_v(float kmh) { const float hud = fp
    100 km/h) por el segundo canal */
 static void vsf_paso(void)
 {
-    const float v = fis.velocidad_hud, u = fminf(v * (1.0f / VAINA_PUNTA_KMH), 1.25f);
+    /* (Rev 2.15.48) sin pitidos: el tono del bucle, como mucho x VSF_TONO_MAX (el bucle de 16 kHz no pasa de ~23 kHz) y
+       siguiendo al objetivo con un filtro de ~0,1 s (sin escalones); la frenada baja el bucle (-0,10) y las sueltas
+       (aceleracion y frenada) suenan UNA vez por accion: el pedal suelto 0,5 s antes, la muestra anterior acabada y mas
+       bajas (0x2000) */
+    const float v = fis.velocidad_hud, u = fminf(v * (1.0f / VAINA_PUNTA_KMH), 1.0f);
     const int fr = fis.pedal_fr > 60, ga = fis.pedal_ac > 200;
-    if (vsf.t < 0) { vsf_toca(0); vsf.t = (int)(vsf.n[0] / (vsf.hz[0] / 60u)) - 20; }
+    if (vsf.t < 0) { vsf_toca(0); vsf.t = (int)(vsf.n[0] / (vsf.hz[0] / 60u)) - 20; vsf.libre = vsf.t; }
     else if (vsf.t > 0) vsf.t--;
     else {
-        vsf.hz_act = (uint32_t)((float)vsf.hz[1] * (0.72f + 0.62f * u + (ga ? 0.10f : 0.0f) + (turbo_taxi.activo ? 0.22f : 0.0f)));
-        vsf.vol_act = 0x1400 + (int)(0x1600 * fminf(u, 1.0f)) + (ga ? 0x0a00 : 0);
+        const float k = fminf(0.72f + 0.62f * u + (ga ? 0.08f : 0.0f) + (turbo_taxi.activo ? 0.14f : 0.0f) - (fr ? 0.10f : 0.0f), VSF_TONO_MAX);
+        vsf.tono += (k - vsf.tono) * 0.15f;
+        vsf.hz_act = (uint32_t)((float)vsf.hz[1] * vsf.tono);
+        vsf.vol_act += (0x1400 + (int)(0x1600 * u) + (ga ? 0x0a00 : 0) - vsf.vol_act) >> 3;
         if (!vsf.on) { sfx_muestra_bucle_en(vsf.c[0], vsf.a[1], vsf.n[1], vsf.hz_act, vsf.vol_act); vsf.on = 1; }
         else sfx_canal_tono(vsf.c[0], vsf.hz_act, vsf.vol_act);
-        if (fr && !vsf.fr && v > 100.0f) vsf_toca(3);
-        else if (ga && !vsf.ga && v < 150.0f) vsf_toca(2);
+        if (vsf.libre > 0) vsf.libre--;
+        else if (fr && vsf.fr > 30 && v > 100.0f) { vsf_toca(3); vsf.libre = (int)(vsf.n[3] / (vsf.hz[3] / 60u)); }
+        else if (ga && vsf.ga > 30 && v < 150.0f) { vsf_toca(2); vsf.libre = (int)(vsf.n[2] / (vsf.hz[2] / 60u)); }
     }
-    vsf.fr = fr; vsf.ga = ga;
+    vsf.fr = fr ? 0 : vsf.fr + 1; vsf.ga = ga ? 0 : vsf.ga + 1;   /* (cuadros con el pedal suelto) */
 }
 /* antes de or2_paso: agarre y la capa de la punta (sin turbo: el gas empuja hasta VAINA_PUNTA_KMH) */
 static void vaina_entrada(or2_entrada_t *e, float gas)
@@ -6791,6 +6802,11 @@ static void vaina_pared_paso(coche_t *c, float th0, float dt)
         vna.pas_n = 2;
         if (ecto_guia_pasillo(c)) { vna.lo = eg.x_lo; vna.hi = eg.x_hi; }
         else { float li, ld; limites(c->s, &li, &ld); vna.lo = -li + ECTO_GUIA_BORDE; vna.hi = ld - ECTO_GUIA_BORDE; }
+        {   /* (Rev 2.15.48) la vaina mas ancha que la de serie (la del disco, x vaina_escala): el pasillo, otro tanto mas
+               estrecho a cada lado (el medio ancho de la de serie, 1,28 m, por lo que crece) */
+            const float ex = (vaina_escala() - 1.0f) * (VAINA_MOTOR_X + 0.42f);
+            if (ex > 0.0f && vna.hi - vna.lo > 2.0f * ex + 1.0f) { vna.lo += ex; vna.hi -= ex; }
+        }
     }
     d = vaina_pared(c->x, vna.lo, vna.hi, fis.velocidad, dif_ang(fis.rumbo_vel - th0), dt);
     if (d != 0.0f) {
@@ -7248,14 +7264,19 @@ static void camara_paso(int boton, int salida, int agotado)
         e.guion = sal_cam;
     }
     cam_paso(&cam, &cam_tab, &e);
-    if (es_vaina() && cam.vista >= 2 && !e.guion && !salida) {   /* (Rev 2.15.45) la vaina (7,5 m): la persecucion mas alta y mas
+    if (es_vaina() && cam.vista >= 2) {   /* (Rev 2.15.45) la vaina (7,5 m): la persecucion mas alta y mas
            atras y mirando hacia dentro de la curva (la cabina, colgada detras, no tapa la carretera) */
-        static float ld_; float r_[3]; int k_;
+        /* (Rev 2.15.48) tambien en la camara de la salida (la de los coches quedaba dentro de la cabina, colgada detras)
+           y sin saltos: el desplazamiento entra y sale con un filtro de ~0,25 s (el guion de la meta lo quita), x la escala
+           del modelo (la de la cabina en ANI1: la del disco es mas grande); la primera vez de cada carrera (vna.cam < 0), ya puesto */
+        float r_[3], w_; int k_;
+        if (vna.cam < 0.0f) { vna.cam = e.guion ? 0.0f : 1.0f; vna.cam_ld = 0.0f; }
+        vna.cam += ((e.guion ? 0.0f : 1.0f) - vna.cam) * 0.065f; w_ = vna.cam * vaina_escala();
         r_[0] = -yo.fw[2]; r_[1] = 0; r_[2] = yo.fw[0];
-        ld_ += (fmaxf(-1.0f, fminf(1.0f, vna.p.alat * 0.08f)) - ld_) * 0.05f;   /* hacia dentro de la curva, suave */
+        vna.cam_ld += ((salida ? 0.0f : fmaxf(-1.0f, fminf(1.0f, vna.p.alat * 0.08f))) - vna.cam_ld) * 0.05f;   /* hacia dentro de la curva, suave */
         for (k_ = 0; k_ < 3; k_++) {
-            cam.ojo[k_] += yo.up[k_] * VAINA_CAM_ALTO - yo.fw[k_] * VAINA_CAM_ATRAS - r_[k_] * ld_ * 0.6f;
-            cam.mira[k_] += yo.up[k_] * (VAINA_CAM_ALTO * 0.35f) + yo.fw[k_] * VAINA_CAM_MIRA + r_[k_] * ld_ * 2.2f;
+            cam.ojo[k_] += (yo.up[k_] * VAINA_CAM_ALTO - yo.fw[k_] * VAINA_CAM_ATRAS - r_[k_] * vna.cam_ld * 0.6f) * w_;
+            cam.mira[k_] += (yo.up[k_] * (VAINA_CAM_ALTO * 0.35f) + yo.fw[k_] * VAINA_CAM_MIRA + r_[k_] * vna.cam_ld * 2.2f) * w_;
         }
     }
 #ifdef PRUEBA_CAM_FIJA
@@ -7993,7 +8014,7 @@ static void efectos_paso(const coche_t *c, float dt)
     memcpy(up, c->up, 12);
     r[0] = c->fw[1] * up[2] - c->fw[2] * up[1]; r[1] = c->fw[2] * up[0] - c->fw[0] * up[2]; r[2] = c->fw[0] * up[1] - c->fw[1] * up[0];
     chispas_paso(c, r);
-    if (c == &yo && bst.v.fase == 4) { for (i = 0; i < 4; i++) rmarca[i].hay = rmarca[i].activa = 0; return; }   /* (vuelo) */
+    if (c == &yo && (bst.v.fase == 4 || es_vaina())) { for (i = 0; i < 4; i++) rmarca[i].hay = rmarca[i].activa = 0; return; }   /* (vuelo; Rev 2.15.48: la vaina flota, sin humo, marcas ni tierra de ruedas; las chispas si) */
     part_paso(c, r);
     for (i = 0; i < 4; i++) {
         rueda_marca_t *mk = rmarca + i;
@@ -17392,6 +17413,8 @@ static void coche_anima_paso(int titulo)
 /* las piezas de la vaina en coche_anima_matrices (titulo: en el menu, quieta con un bamboleo lento): los motores (4 y
    5) inclinados hacia la curva, la cabina (2) girada alrededor de la bisagra (el pendulo) y sobre su centro, y nada en
    las piezas de las ruedas */
+/* (Rev 2.15.48) la escala del marco comun en el modelo cargado (la cabina en ANI1; 1 la de serie, mas la del disco) */
+static float __attribute__((noinline)) vaina_escala(void) { const float z = ani.pz[PZ_ALERON][2]; return z > 0.1f ? z * (1.0f / VAINA_CABINA_Z) : 1.0f; }
 static void vaina_matrices(matrix_t *M, int titulo)
 {
     static float t_; const float th = titulo ? 0.0f : vna.p.th, ph = titulo ? 0.0f : vna.p.ph, ti = titulo ? 0.0f : vna.p.tilt;
@@ -17411,13 +17434,19 @@ static void vaina_matrices(matrix_t *M, int titulo)
         m_rz(M[PZ_PINZA + k], -ti); m_ry(M[PZ_PINZA + k], titulo ? 0.0f : -0.25f * ti);
         m_tras(M[PZ_PINZA + k], -p[0], -p[1], -p[2]);
     }
-    for (k = 0; k < 2; k++) {   /* (Rev 2.15.47) piezas 6 / 7: el freno aerodinamico de cada motor, con el motor y girado en
-                                   su bisagra (el pivote de ANI1, en el borde de delante) hacia arriba y atras */
-        const float *p = ani.pz[PZ_PINZA + 2 + k];
-        memcpy(M[PZ_PINZA + 2 + k], M[PZ_PINZA + k], sizeof(matrix_t));
-        m_tras(M[PZ_PINZA + 2 + k], p[0], p[1], p[2]); m_rx(M[PZ_PINZA + 2 + k], titulo ? 0.0f : -VAINA_FLAP_MAX * vna.flap[k]); m_tras(M[PZ_PINZA + 2 + k], -p[0], -p[1], -p[2]);
+    for (k = PZ_PINZA + 2; k < PZ_RUEDA + 4; k++) {
+        /* (Rev 2.15.47) piezas 6 / 7: el freno aerodinamico de cada motor, con el motor y girado en su bisagra (el pivote
+           de ANI1) hacia fuera. (Rev 2.15.48) Con mas de uno por motor (la del disco: tres placas alrededor de la toma) los
+           demas van en las piezas de las ruedas (8, 9 el izquierdo, 10, 11 el derecho); en ANI1, ademas de la bisagra,
+           phi (la direccion en la que se abre, alrededor del eje del motor) y el sentido (0 / -1: bisagra delante, +1:
+           detras). Las piezas de ruedas sin sentido (las otras vainas), aplastadas como antes */
+        const float *p = ani.pz[k]; const int m = k == PZ_PINZA + 2 || k == PZ_RUEDA || k == PZ_RUEDA + 1 ? 0 : 1;
+        memcpy(M[k], M[PZ_PINZA + m], sizeof(matrix_t));
+        if (k >= PZ_RUEDA && p[4] == 0.0f) { for (j = 0; j < 12; j++) M[k][j >> 2][j & 3] *= 1e-4f; continue; }
+        m_tras(M[k], p[0], p[1], p[2]); m_rz(M[k], -p[3]);
+        m_rx(M[k], titulo ? 0.0f : (p[4] > 0.0f ? VAINA_FLAP_MAX : -VAINA_FLAP_MAX) * vna.flap[m]);
+        m_rz(M[k], p[3]); m_tras(M[k], -p[0], -p[1], -p[2]);
     }
-    for (k = PZ_RUEDA; k < PZ_RUEDA + 4; k++) for (j = 0; j < 12; j++) M[k][j >> 2][j & 3] *= 1e-4f;
 }
 /* los cables: de cada motor a la cabina, en su sitio real (piezas 4 / 5 y 2), con una comba de 6 cm; cintas de cara a
    la camara, grafito. En la lista TR (24 vertices) */
@@ -17437,6 +17466,7 @@ static struct {
 FRIO static void vaina_geo(void)
 {
     float b[2][6] = { { 9, -9, 9, -9, 9, -9 }, { 9, -9, 9, -9, 9, -9 } }, ax = 9, cm = 9, ty = 0, tr = 0, cy = -9; uint32_t k, i, nt = 0;
+    const float e = vna.e = vaina_escala();                     /* (Rev 2.15.48: la del disco, mas grande) */
     vg.m = coche.mallas;
     for (k = 0; k < coche.inicio[2] && k < coche.nmallas; k++) {   /* (las listas opaca y recortada: sin los brillos) */
         const malla_t *ma = coche.mallas + k; const int pz = ma->nodo < 0 ? 0 : (ma->nodo >> 8) & 0xFF, q = pz == PZ_ALERON ? 1 : pz == PZ_PINZA + 1 ? 0 : -1;
@@ -17451,18 +17481,18 @@ FRIO static void vaina_geo(void)
         if (pz != PZ_PINZA + 1 && pz != PZ_ALERON) continue;
         for (i = 0; i < ma->n; i++) {
             const vert_t *v = coche.verts + ma->v0 + i;
-            if (pz == PZ_ALERON) { if (v->z < b[1][4] + 0.30f && fabsf(v->x) < 0.25f && v->y > cy) cy = v->y; continue; }   /* lo alto del morro */
-            if (fabsf(v->y - VAINA_MOTOR_Y) < 0.10f) {
-                if (fabsf(v->z - VAINA_ARCO_Z) < 0.20f && v->x < ax) ax = v->x;                     /* la cara de dentro en el anillo */
-                if (v->z > b[0][5] - 0.45f && v->z < b[0][5] - 0.10f && v->x < cm) cm = v->x;     /* y junto a la tobera */
+            if (pz == PZ_ALERON) { if (v->z < b[1][4] + 0.30f * e && fabsf(v->x) < 0.25f * e && v->y > cy) cy = v->y; continue; }   /* lo alto del morro */
+            if (fabsf(v->y - VAINA_MOTOR_Y * e) < 0.10f * e) {
+                if (fabsf(v->z - VAINA_ARCO_Z * e) < 0.20f * e && v->x < ax) ax = v->x;             /* la cara de dentro en el anillo */
+                if (v->z > b[0][5] - 0.45f * e && v->z < b[0][5] - 0.10f * e && v->x < cm) cm = v->x;   /* y junto a la tobera */
             }
-            if (v->z > b[0][5] - 0.06f) { ty += v->y; nt++; if (fabsf(v->x - VAINA_MOTOR_X) > tr) tr = fabsf(v->x - VAINA_MOTOR_X); }   /* la boca */
+            if (v->z > b[0][5] - 0.06f * e) { ty += v->y; nt++; if (fabsf(v->x - VAINA_MOTOR_X * e) > tr) tr = fabsf(v->x - VAINA_MOTOR_X * e); }   /* la boca */
         }
     }
-    vg.arco_x = ax < 2.0f ? ax + 0.03f : VAINA_ARCO_X;
-    vg.cab_m[0] = cm < 2.0f ? cm + 0.02f : VAINA_CABLE_MX; vg.cab_m[1] = VAINA_MOTOR_Y; vg.cab_m[2] = b[0][5] - 0.25f;
-    vg.cab_c[0] = 0.32f * (b[1][1] - b[1][0]); vg.cab_c[1] = cy > -9 ? cy - 0.03f : VAINA_CABLE_CY; vg.cab_c[2] = b[1][4] + 0.22f;
-    vg.tob[0] = VAINA_MOTOR_X; vg.tob[1] = nt ? ty / nt : VAINA_MOTOR_Y; vg.tob[2] = b[0][5]; vg.tob_r = tr > 0.05f && tr < 0.6f ? tr * 0.8f : 0.22f;
+    vg.arco_x = ax < 3.0f ? ax + 0.03f * e : VAINA_ARCO_X * e;
+    vg.cab_m[0] = cm < 3.0f ? cm + 0.02f * e : VAINA_CABLE_MX * e; vg.cab_m[1] = VAINA_MOTOR_Y * e; vg.cab_m[2] = b[0][5] - 0.25f * e;
+    vg.cab_c[0] = 0.32f * (b[1][1] - b[1][0]); vg.cab_c[1] = cy > -9 ? cy - 0.03f * e : VAINA_CABLE_CY * e; vg.cab_c[2] = b[1][4] + 0.22f * e;
+    vg.tob[0] = VAINA_MOTOR_X * e; vg.tob[1] = nt ? ty / nt : VAINA_MOTOR_Y * e; vg.tob[2] = b[0][5]; vg.tob_r = tr > 0.05f && tr < 0.8f ? tr * 0.8f : 0.22f * e;
     for (k = 0; k < 2; k++) { float *P = k ? vg.pc : vg.pm; P[0] = (b[k][0] + b[k][1]) * 0.5f; P[1] = (b[k][4] + b[k][5]) * 0.5f; P[2] = (b[k][1] - b[k][0]) * 0.42f; P[3] = (b[k][5] - b[k][4]) * 0.46f; }
     DIAGLOG(DBG_INFO, "VAINA: arco %.2f, cable motor %.2f %.2f %.2f cabina %.2f %.2f %.2f, tobera %.2f %.2f %.2f r %.2f\n", (double)vg.arco_x, (double)vg.cab_m[0], (double)vg.cab_m[1],
             (double)vg.cab_m[2], (double)vg.cab_c[0], (double)vg.cab_c[1], (double)vg.cab_c[2], (double)vg.tob[0], (double)vg.tob[1], (double)vg.tob[2], (double)vg.tob_r);
@@ -17561,7 +17591,7 @@ static void vaina_sombra_dibuja(void)
     for (b = 0; b < 3; b++) {
         const float *P = b == 2 ? vg.pc : vg.pm, sx = b ? 1.0f : -1.0f; const int pz = b == 2 ? PZ_ALERON : PZ_PINZA + b; float S[16][3]; int ok = 1;
         for (i = 0; i < 8; i++) {
-            const float t_ = (float)i * 0.785398f + 0.3927f, p[3] = { P[0] * sx + cosf(t_) * P[2], VAINA_MOTOR_Y, P[1] + sinf(t_) * P[3] };
+            const float t_ = (float)i * 0.785398f + 0.3927f, p[3] = { P[0] * sx + cosf(t_) * P[2], VAINA_MOTOR_Y * vna.e, P[1] + sinf(t_) * P[3] };
             const matrix_t *M = &ani_m[pz]; float x = p[0] * (*M)[0][0] + p[1] * (*M)[1][0] + p[2] * (*M)[2][0] + (*M)[3][0],
                                                z = p[0] * (*M)[0][2] + p[1] * (*M)[1][2] + p[2] * (*M)[2][2] + (*M)[3][2];
             for (j = 0; j < 2; j++) {
@@ -20360,7 +20390,7 @@ int main(int argc, char **argv)
                 }
                 fisica_modelo(modelo_jug);                      /* peso, agarre, motor y marchas de ese coche */
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
-                ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f;
+                ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f; vna.cam = -1.0f; vna.flap[0] = vna.flap[1] = vna.gas = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
                 if (sfx_ok && !auto_) vsf_empieza(es_vaina());           /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT) */
                 if (sfx_ok && !auto_ && es_vaina()) sfx_voces_coche_carga("VAINA.DAT");   /* (Rev 2.15.45) las voces de la vaina, si estan */
@@ -21118,7 +21148,7 @@ int main(int argc, char **argv)
             if (estado == TITULO || pausa || !fis_ok || estado == FIN || estado == META || estado == AGOTADO) { sfx_para(); vsf_calla(); }
             else {
                 sfx_vuela = bst.hover && bst.v.fase;            /* (Rev 2.15.42) el DeLorean volando: solo los efectos del vuelo */
-                if (vsf.ok > 0 && es_vaina()) { sfx_vuela = 1; vsf_paso(); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun */
+                if (vsf.ok > 0 && es_vaina()) { sfx_vuela = 2; vsf_paso(); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun (2.15.48: a 0 desde el primer cuadro) */
                 sfx_motor((float)fis.rpm_i, fis.ac_motor / 256.0f, fis.marcha);
                 sfx_derrape(yo.t_derrape ? fminf(fabsf(fis.desliz_grados) / 30.0f, 1.0f) : 0.0f);
             }

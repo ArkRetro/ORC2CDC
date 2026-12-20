@@ -222,6 +222,9 @@ static void pon_capa(capa_t *k, float x, float vcanal, float fdef)
     if (frec < 100) frec = 100;
     if (frec > 176400) frec = 176400;
     if (!k->sonando) {
+#if defined(PRUEBA_VAINA)
+        dbglog(DBG_INFO, "AICA %u canal %d empieza %.12s vol %d\n", (unsigned)(timer_us_gettime64() / 16667), k->canal, m->nombre, vol);   /* (Rev 2.15.48) */
+#endif
         manda(k->canal, AICA_CH_CMD_START, m, base_spu[k->c->muestra], frec, vol, 128);
         k->sonando = 1; k->vol = vol; k->frec = frec; k->pan = 128;
         return;
@@ -320,7 +323,7 @@ void sfx_motor(float rpm, float acelerador, int marcha)
     (void)marcha;
     if (!listo) return;
     vuelo_g += sfx_vuela ? -1.0f / 6.0f : 1.0f / 12.0f;
-    if (vuelo_g < 0.0f) vuelo_g = 0.0f; else if (vuelo_g > 1.0f) vuelo_g = 1.0f;
+    if (vuelo_g < 0.0f || sfx_vuela > 1) vuelo_g = 0.0f; else if (vuelo_g > 1.0f) vuelo_g = 1.0f;   /* (Rev 2.15.48: 2, la vaina: a 0 ya) */
     /* golpe: se apaga en 20 cuadros */
     if (golpe_x >= 0.0f) {
         pon_grupo(G_GOLPE, golpe_x * 127.0f, golpe_vol);
@@ -420,6 +423,9 @@ void sfx_menu(int id)
     if (vol > 255) vol = 255;
     if (vol <= 0) return;
     snd_sfx_stop(c);
+#if defined(PRUEBA_VAINA)
+    dbglog(DBG_INFO, "AICA %u canal %d empieza %.12s vol %d\n", (unsigned)(timer_us_gettime64() / 16667), c, mues[i].nombre, vol);   /* (Rev 2.15.48) */
+#endif
     manda(c, AICA_CH_CMD_START, &mues[i], base_spu[i], mues[i].frec, vol, 128);
 }
 

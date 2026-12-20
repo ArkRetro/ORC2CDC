@@ -30,7 +30,9 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vaina_comun as vc
 
-ESCALA = 0.0068                     # m por unidad del disco (1 cm) x 0,68: el motor de 5,5 m queda de 3,7 m
+ESCALA = 0.0068                     # m por unidad del disco (1 cm) x 0,68: el motor de 5,5 m queda de 3,7 m (el marco comun)
+ESCALA_CARRERA = 0.88 / 0.68        # (Rev 2.15.48) y el modelo de carrera entero x esto (marco incluido): la vaina a 0,88
+                                    # de su tamano del disco, motores de 4,8 m (un coche grande de OutRun), 3,1 m de ancho
 
 
 # ------------------------------------------------------------------ el disco
@@ -227,7 +229,7 @@ def vaina_registros(B, n):
 def monta(B, n, dice=print):
     """las piezas de la vaina en el marco comun: [(pieza, P (k, 3, 3) triangulos, UV (k, 3, 2) o None, tex, alfa)]"""
     ic, im = vaina_registros(B, n)
-    piezas = []
+    piezas = []; flaps = {}
     # motores: las ramas que el juego coloca (escala 0,016), una por motor; la espejada (det < 0) es la izquierda
     r = B.registro(im); motores = {}
     for q in r.raices():
@@ -248,10 +250,13 @@ def monta(B, n, dice=print):
         allp = np.concatenate([p for _, p in T]); lo, hi = allp.min(0), allp.max(0)
         c = (lo + hi) * 0.5
         dst = np.array([lado * vc.MOTOR_X, vc.MOTOR_Y, (vc.MOTOR_Z0 + vc.MOTOR_Z1) * 0.5])
-        for ms, P in T:
-            P = P - c + dst
-            piezas.append((vc.P_MOTOR_I if lado < 0 else vc.P_MOTOR_D, P, ms))
-        dice('motor %s: %d mallas, %.2f x %.2f x %.2f m' % ('izquierdo' if lado < 0 else 'derecho', len(T), *(hi - lo)))
+        T = [(ms, P - c + dst) for ms, P in T]
+        fl = flaps_motor(T, lado)
+        for i, (ms, P) in enumerate(T):
+            piezas.append((fl[i][0] if i in fl else vc.P_MOTOR_I if lado < 0 else vc.P_MOTOR_D, P, ms))
+        for i in sorted(fl): flaps[fl[i][0]] = fl[i][1]
+        dice('motor %s: %d mallas, %.2f x %.2f x %.2f m; %d flaps (%s)' % ('izquierdo' if lado < 0 else 'derecho', len(T), *(hi - lo), len(fl),
+             ', '.join('pieza %d: bisagra %.2f %.2f %.2f, %.0f grados' % (fl[i][0], *fl[i][1][:3], np.degrees(fl[i][1][3])) for i in sorted(fl))))
     # la cabina con el piloto: el arbol con geometria (sin el esqueleto vacio)
     r = B.registro(ic); T = []
     for q in r.raices():
@@ -264,13 +269,48 @@ def monta(B, n, dice=print):
     allp = np.concatenate([p for _, p in TT]); lo, hi = allp.min(0), allp.max(0); c = (lo + hi) * 0.5
     for ms, P in TT: piezas.append((vc.P_CABINA, P - c + np.array(vc.CABINA_C), ms))
     dice('cabina: %d mallas, %.2f x %.2f x %.2f m' % (len(TT), *(hi - lo)))
-    return piezas
+    return piezas, flaps
+
+
+def flaps_motor(T, lado):
+    """(Rev 2.15.48) los flaps del frontal de un motor, de su propia geometria (sin tocar su forma): las mallas con textura
+    que van del borde de delante del motor (la toma) hasta, como mucho, el 60 % de su largo, de mas del 25 % de largo,
+    finas (placas) y por fuera del cuerpo del motor (su centro a mas del 70 % del radio del cuerpo, medido detras de
+    ellas), y de la textura que mas se repite entre ellas. La bisagra, en su borde de atras (donde las sujeta el motor):
+    el centro de los vertices de ese borde; se abren girando el borde de delante hacia fuera, alrededor de la tangente.
+    {indice en T: (pieza, (x, y, z, phi, +1))}: el primero (de arriba) en la pieza 6 / 7 y los demas en 8, 9 / 10, 11
+    (vaina_comun P_FLAP_MAS)"""
+    allp = np.concatenate([P.reshape(-1, 3) for _, P in T]); z0, z1 = allp[:, 2].min(), allp[:, 2].max(); L = z1 - z0
+    cuerpo = [P.reshape(-1, 3) for _, P in T if P.reshape(-1, 3)[:, 2].min() > z0 + 0.3 * L]
+    if not cuerpo or L <= 0: return {}
+    cuerpo = np.concatenate(cuerpo)
+    ax = (cuerpo[:, :2].min(0) + cuerpo[:, :2].max(0)) * 0.5; R = (cuerpo[:, :2].max(0) - cuerpo[:, :2].min(0)).max() * 0.5
+    cand = {}
+    for i, (ms, P) in enumerate(T):
+        if ms['tex'] is None: continue
+        Q = P.reshape(-1, 3); lo, hi = Q.min(0), Q.max(0); ext = hi - lo
+        if lo[2] > z0 + 0.05 * L or ext[2] < 0.25 * L or hi[2] > z0 + 0.6 * L: continue
+        if np.sort(ext[:2])[0] > 0.12 * L: continue                          # (una placa: fina en un sentido)
+        cxy = Q[:, :2].mean(0) - ax
+        if np.linalg.norm(cxy) < 0.7 * R: continue
+        cand[i] = (ms['tex'][0], cxy, Q)
+    if not cand: return {}
+    texs = [t for t, _, _ in cand.values()]; tx = max(set(texs), key=texs.count)
+    sel = sorted((i for i, v in cand.items() if v[0] == tx), key=lambda i: -cand[i][1][1])   # (de arriba abajo)
+    out = {}; mas = vc.P_FLAP_MAS[0 if lado < 0 else 1]
+    for j, i in enumerate(sel[:3]):
+        _, cxy, Q = cand[i]
+        b = Q[Q[:, 2] > Q[:, 2].max() - 0.03]; piv = b.mean(0)
+        phi = float(np.arctan2(cxy[0], cxy[1]))
+        pieza = (vc.P_FLAP_I if lado < 0 else vc.P_FLAP_D) if j == 0 else mas[j - 1]
+        out[i] = (pieza, (float(piv[0]), float(piv[1]), float(piv[2]), phi, 1.0))
+    return out
 
 
 def construye(datos, donante, ligero, n=0, dice=print):
     import conv_stl_coche as native, modelo
     B = Bloque(datos['OUT_MODELBLOCK.BIN']); X = Texturas(datos['OUT_TEXTUREBLOCK.BIN'])
-    piezas = monta(B, n, dice)
+    piezas, flaps = monta(B, n, dice)
     model = native.Sal(); texs = {}; ntri = 0; quitados = 0
     for pieza, P, ms in piezas:
         F = ms['T']; V = ms['V']
@@ -297,7 +337,7 @@ def construye(datos, donante, ligero, n=0, dice=print):
             col = 0xff000000 | (int(255 * k) * 0x010101) if tx >= 0 else vc.sombra(base, Nn)
             model.malla(lista, tx, Q, col, uv=None if uvs is None else uvs[list(t)], pieza=pieza); ntri += 1
     dice('%d triangulos (%d degenerados fuera), %d texturas' % (ntri, quitados, len([t for t in texs.values() if t])))
-    return vc.escribe(model, vc.cabecera_ani(donante), ligero, dice=dice)
+    return vc.escribe(model, vc.cabecera_ani(donante), ligero, dice=dice, flaps=flaps, escala=ESCALA_CARRERA)
 
 
 def main():

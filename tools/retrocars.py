@@ -3,7 +3,7 @@
 (Rev 2.15.40, pedido del usuario: fuera los Ferrari del jugador en todos los modos; docs/RETROCARS.md, "Coches de
 RetroCars (tabla unica)").
 
-Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen]
+Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen] [--vaina-disco]
   <datos de entrada>: una carpeta de datos con el MENU.DAT de 15 coches (el de la 2.15.39 o anterior, con los
   Ferrari): de su carrusel salen la ficha de prestaciones y el logotipo de cada coche (campo 'origen').
   Escribe en <datos de salida> (fichero nuevo; si alli hay un enlace, se quita el enlace, su destino no se toca):
@@ -17,6 +17,9 @@ Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maque
   Repetible: la misma entrada da la misma salida. No vale un MENU.DAT ya compactado como entrada.
   --titulo imagen (Rev 2.15.43): ademas, la pantalla de inicio con el logotipo del usuario (tools/titulo_retrocars.py:
   la textura TITULO_LOGO de MENU.DAT y la pelicula MVTS.VQV; la imagen es del usuario y no va al repositorio).
+  --vaina-disco (Rev 2.15.48): la vaina es la del disco del usuario (tools/conv_vaina.py): su rotulo es VAINA_DISCO en
+  vez de el de la de serie. Sobre un MENU.DAT ya compactado tambien se rehace TABLERO.DAT: los coches nuevos con su
+  rotulo en los records (antes salian con el de los Ferrari de antes).
 
 Anadir un coche: una linea en COCHES (ficha = su COCHEnn.DAT, modelo = la columna de fisica que usa, nombres,
 banderas del kit, color fijo, desbloqueo y 'origen' = el sitio del carrusel original cuya ficha de prestaciones lleva,
@@ -28,14 +31,15 @@ from collections import namedtuple
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp tarjeta', defaults=(True,))
+Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp tarjeta barras', defaults=(True, None))
 # ficha: COCHEnn.DAT; modelo: car+0x11 (fisica, HUD); nombre: el de la ficha (logotipo, salon); lista: el de la lista
 # de abajo; banderas: las del kit del coche (KIT1 de su COCHEnn.DAT, tools/conv_*.py; aqui solo informativas);
 # fijo: un solo color (sin boton Y); desbloqueo: -1 siempre abierto, None el de su sitio de origen, n bit de la
 # licencia; origen: sitio del carrusel de 15 del MENU.DAT original (ficha de prestaciones, colores y logotipo);
 # logo: None = el del sitio de origen, o un texto que se dibuja; sp: hueco (0..9) del frontal de OUTRUN2SP (SPFE.DAT
 # FSP1) o None (los huecos de la tabla, 0..n-1 seguidos: comun/fsp.c ensena hasta el ultimo); tarjeta: False si el
-# hueco ya lleva la tarjeta del coche (el taxi), si no se dibuja (tools/retrocars_graf.py)
+# hueco ya lleva la tarjeta del coche (el taxi), si no se dibuja (tools/retrocars_graf.py); barras (Rev 2.15.48): None,
+# las de la ficha de prestaciones de su sitio, o (manejo, velocidad maxima, aceleracion) en puntos de 0 a 10
 COCHES = [
     Coche(12, 13, 'PONTIAC FIREBIRD', 'FIREBIRD', 'KIT_SALTO|KIT_TURBO', True, -1, 12, None, 2),
     Coche(10, 11, 'DELOREAN DMC-12', 'DELOREAN', 'KIT_DELOREAN', True, -1, 8, None, 1),
@@ -44,8 +48,11 @@ COCHES = [
     # (Rev 2.15.45) la vaina de carreras (docs/VAINA.md): la de serie (tools/vaina_serie.py) o la del disco del usuario
     # (tools/conv_vaina.py); la ficha de prestaciones del Enzo (sitio 14, modelo 5). Sin hueco en OUTRUN2SP (sp None:
     # su mapa de la ruta, RUTASP, solo tiene 4 cuadros de coche que tomar)
-    Coche(9, 5, 'VAINA RC', 'VAINA', 'KIT_VAINA', True, -1, 14, 'VAINA RC', None),
+    # (Rev 2.15.48) ficha de prestaciones propia: punta 330 km/h (la mas alta), agarre x 1,18 y la aceleracion del Firebird
+    Coche(9, 5, 'VAINA RC', 'VAINA', 'KIT_VAINA', True, -1, 14, 'VAINA RC', None, True, (7, 10, 6)),
 ]
+VAINA_DISCO = 'VAINA'               # (Rev 2.15.48) --vaina-disco: el rotulo de la vaina del disco del usuario (neutro, otro que el de serie)
+SPR_BARRA, SPR_PUNTO_BARRA, PUNTO_DX = 164, 168, 10   # (Rev 2.15.48) la barra gris de una prestacion (10 puntos) y su punto rojo
 N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
 N_FICHAS = 15                       # fichas de COCHES.DAT
 LOGO_NUEVO = (192, 25)               # (Rev 2.15.45) el logotipo de un coche nuevo en un MENU.DAT compactado (cabe en el atlas)
@@ -84,6 +91,23 @@ def _es(p, r): return r[0] <= p[5] <= r[1]
 def ficha_de_sitio(D, g, s):
     """las piezas de la ficha (logotipo y prestaciones; sin la lista ni los puntos) del sitio s quieto"""
     return [p for p in activas(D, g, PASO * (s + 1)) if not _es(p, LISTA_Y) and not _es(p, PUNTOS_Y) and -200 < p[4] < 840]
+
+
+def barras(fp, n):
+    """(Rev 2.15.48) la ficha de prestaciones con sus propias barras: los puntos rojos de cada una de las tres barras
+    grises (de izquierda a derecha: manejo, velocidad maxima y aceleracion) se quitan y se ponen n[k] puntos, en el
+    sitio y con el aspecto de los de la ficha (los mismos sprites)"""
+    bs = sorted((p for p in fp if p[2] == SPR_BARRA), key=lambda p: p[4])
+    pts = sorted((p for p in fp if p[2] == SPR_PUNTO_BARRA), key=lambda p: p[4])
+    assert len(bs) == 3 and pts, 'ficha sin las tres barras'
+    out = [p for p in fp if p[2] != SPR_PUNTO_BARRA]
+    for k, b in enumerate(bs):
+        mios = [p for p in pts if (k == 0 or p[4] > (bs[k - 1][4] + b[4]) / 2) and (k == 2 or p[4] < (b[4] + bs[k + 1][4]) / 2)]
+        assert mios, 'barra %d sin puntos' % k
+        x0 = mios[0][4]
+        for j in range(max(0, min(10, n[k]))):
+            q = list(mios[0]); q[4] = x0 + PUNTO_DX * j; out.append(tuple(q))
+    return out
 
 
 def _nombre(texto, col, gl, F, mm):
@@ -185,6 +209,7 @@ def menu(D, coches=COCHES, mm=None, mc=None):
             fp = ficha_de_sitio(D, g, src(c))
             if c.logo:                                        # (el logotipo propio en vez del del sitio)
                 fp = [p for p in fp if p[5] >= LOGO_Y] + [(g, 0, ('logo', i), 0, 130.0, 130.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)]
+            if c.barras: fp = barras(fp, c.barras)
             fichas.append(fp)
         def pon(f, p, dx=0.0, al=1.0):
             if al <= 0.004: return
@@ -389,6 +414,10 @@ def maqueta(ruta, maq):
 
 
 def main(a):
+    global COCHES
+    if '--vaina-disco' in a:                                # (Rev 2.15.48) la vaina del disco del usuario: su rotulo, VAINA_DISCO
+        a.remove('--vaina-disco')
+        COCHES = [c._replace(nombre=VAINA_DISCO, logo=VAINA_DISCO) if 'KIT_VAINA' in c.banderas else c for c in COCHES]
     maq = None
     if '--maqueta' in a: i = a.index('--maqueta'); maq = a[i + 1]; del a[i:i + 2]
     tit = None                                              # (Rev 2.15.43) --titulo: tools/titulo_retrocars.py
@@ -409,6 +438,13 @@ def main(a):
         print('MENU.DAT (ya compactado: coches nuevos anadidos al final): %d bytes; %d coches en ELEGIR COCHE (modelos %s); '
               'SALON, SPFE, TABLERO, RANKSP y RUTASP sin cambios (los coches de antes siguen en su sitio)' % (n, r['coches'], r['modelos']))
         print('COCHES.DAT: fichas %s' % ', '.join('%d=modelo %d' % (c.ficha, c.modelo) for c in COCHES))
+        if os.path.isfile(os.path.join(ent, 'TABLERO.DAT')):   # (Rev 2.15.48) los records de los coches nuevos, con su rotulo
+            import retrocars_graf as rg
+            F = D.fuente(); gl = mm.glifos(D, F)
+            B = rg.Banco(os.path.join(ent, 'TABLERO.DAT')); rg.tablero_anade(B, COCHES, gl, F)
+            tb = os.path.join(sal, 'TABLERO.DAT')
+            if os.path.islink(tb): os.unlink(tb)
+            B.escribe(tb)
         if tit: print('AVISO: --titulo no se aplica sobre un MENU.DAT ya compactado (ya lleva su pantalla de inicio)')
         if maq: maqueta(ruta, maq)
         return

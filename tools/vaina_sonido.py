@@ -21,12 +21,35 @@ import argparse, os, struct, sys, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import delorean_sonido as ds
 
-TROZOS = ((34.9, 37.3), (88.8, 90.6), (47.9, 50.2), (2.6, 5.0))
+TROZOS = ((34.9, 37.3), (75.5, 78.5), (47.9, 50.2), (2.6, 5.0))   # (Rev 2.15.48: el bucle, 75,5-78,5 en vez de 88,8-90,6)
 BUCLE = 1
+SILBA_HZ = 700.0                    # (Rev 2.15.48) por encima, los picos estrechos (pitidos) se bajan a su entorno
+SILBA_DB = 6.0                      # dB sobre la mediana local que se dejan
+CORTE_HZ = 5500.0                   # y por encima de esto, se apaga en rampa hasta 7 kHz (al subir de tono, sin agudos chillones)
+
+
+def sin_pitidos(x):
+    """(Rev 2.15.48) los pitidos del audio (tonos puros de 1,5-4 kHz, hasta 47 dB sobre su entorno en el bucle de la
+    2.15.46): en ventanas de 2048 muestras con solape de 3/4 (Hann, suma exacta), cada pico estrecho por encima de
+    SILBA_HZ que pase de SILBA_DB sobre la mediana de su entorno (+-30 bandas, 470 Hz) se baja a ese nivel (fase intacta),
+    y por encima de CORTE_HZ se apaga en rampa. float in, float out (16 kHz)"""
+    import numpy as np
+    from numpy.lib.stride_tricks import sliding_window_view
+    N, H = 2048, 512; w = np.hanning(N + 1)[:N]; f = np.fft.rfftfreq(N, 1.0 / ds.HZ)
+    g_lp = np.clip((7000.0 - f) / (7000.0 - CORTE_HZ), 0.0, 1.0); alto = f > SILBA_HZ
+    xp = np.concatenate([np.zeros(N), x, np.zeros(N)]); y = np.zeros_like(xp); ws = np.zeros_like(xp)
+    for i in range(0, len(xp) - N, H):
+        X = np.fft.rfft(xp[i:i + N] * w); m = np.abs(X) + 1e-12
+        med = np.median(sliding_window_view(np.pad(m, 30, mode='edge'), 61), axis=1)
+        tope = med * 10 ** (SILBA_DB / 20.0)
+        g = np.where(alto & (m > tope), tope / m, 1.0) * g_lp
+        y[i:i + N] += np.fft.irfft(X * g, N) * w; ws[i:i + N] += w * w
+    return (y / np.maximum(ws, 1e-6))[N:N + len(x)]
 
 
 def corta(x, t):
-    """las cuatro muestras (int16): el bucle con su fundido, las demas con entrada y salida de 20 ms"""
+    """las cuatro muestras (int16): el bucle con su fundido, las demas con entrada y salida de 20 ms; sin pitidos"""
+    x = sin_pitidos(x)
     return [ds.trozo(x, a, b, bucle=(k == BUCLE)) for k, (a, b) in enumerate(t)]
 
 
