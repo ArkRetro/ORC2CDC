@@ -6571,7 +6571,7 @@ static void boost_vuela(coche_t *c, float giro, float dt)
         if (boost_vuelo_crucero(&bst.v, dt, ap, bst.crucero)) boost_aterriza(c);
         else if (bst.v.apoyado && !antes) {                     /* toca el techo: el golpe sordo, flojo */
             if (sfx_ok) sfx_golpe(0.3f);
-            dbglog(DBG_INFO, "BOOST: se apoya en un techo a %.2f m (s %.1f)\n", (double)bst.techo_bajo, (double)c->s);
+            DIAGLOG(DBG_INFO, "BOOST: se apoya en un techo a %.2f m (s %.1f)\n", (double)bst.techo_bajo, (double)c->s);
         }
         }
     }
@@ -6589,7 +6589,7 @@ FRIO static void boost_aterriza(coche_t *c)
     if (fis_ok) fis.v_alt -= BOOST_V_POSA;
     chispa_suelo = 0x0Fu;                                       /* chispas en las cuatro ruedas, las del aceleron (chispas_paso) */
     if (sfx_ok) sfx_golpe(0.85f);
-    dbglog(DBG_INFO, "BOOST: aterriza s %.1f x %.2f a %.2f m/s\n", (double)c->s, (double)c->x, (double)c->v);
+    DIAGLOG(DBG_INFO, "BOOST: aterriza s %.1f x %.2f a %.2f m/s\n", (double)c->s, (double)c->x, (double)c->v);
 }
 /* un golpe con el trafico en el aire: la parabola se acaba y el coche cae (la fisica normal desde el paso siguiente) */
 FRIO static void boost_golpe_aire(void)
@@ -6597,7 +6597,7 @@ FRIO static void boost_golpe_aire(void)
     if (!BOOST_AIRE) return;
     dls_calla();
     boost_golpe(&bst.v); bst.n_golpes++;
-    dbglog(DBG_INFO, "BOOST: golpe en el aire a %.2f m\n", (double)bst.v.h);
+    DIAGLOG(DBG_INFO, "BOOST: golpe en el aire a %.2f m\n", (double)bst.v.h);
 }
 
 /* (DeLorean, ronda 5; DESVIACION pedida: "al volar se tiene que poder manejar el DeLorean con sus derrapes igual que si
@@ -14912,7 +14912,7 @@ FRIO static float boost_techos(void)
         bst.techo_m[m][0] = fmaxf(trc[m].caja[1], a[0]);
         if (trem[m].ok) bst.techo_m[m][1] = trem[m].piv[1] + fmaxf(trem[m].caja1[1], a[1]);
 #ifdef PRUEBA_BOOST
-        dbglog(DBG_INFO, "BOOST: modelo %d techo %.2f (caja %.2f malla %.2f) remolque %.2f (%.2f + caja %.2f malla %.2f)\n",
+        DIAGLOG(DBG_INFO, "BOOST: modelo %d techo %.2f (caja %.2f malla %.2f) remolque %.2f (%.2f + caja %.2f malla %.2f)\n",
                trc[m].modelo, (double)bst.techo_m[m][0], (double)trc[m].caja[1], (double)a[0], (double)bst.techo_m[m][1],
                trem[m].ok ? (double)trem[m].piv[1] : 0.0, trem[m].ok ? (double)trem[m].caja1[1] : 0.0, (double)a[1]);
 #endif
@@ -14930,7 +14930,7 @@ FRIO static void boost_carrera(int piloto_)
 {
     float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; int k;
 #ifdef PRUEBA_BOOST
-    dbglog(DBG_INFO, "BOOSTCARRERA: carrera nueva (ficha %d, variante %d, piloto %d); llega con on %d fase %d h %.2f carga %.2f\n", coche_ficha, variante, piloto_, bst.on, bst.v.fase, (double)bst.v.h, (double)bst.carga);
+    DIAGLOG(DBG_INFO, "BOOSTCARRERA: carrera nueva (ficha %d, variante %d, piloto %d); llega con on %d fase %d h %.2f carga %.2f\n", coche_ficha, variante, piloto_, bst.on, bst.v.fase, (double)bst.v.h, (double)bst.carga);
 #endif
     memset(&bst.v, 0, sizeof bst.v);
     bst.carga = 0.0f; bst.bajo = 0.0f; bst.puede = 0; bst.motivo = 0; bst.t_lleno = 0; bst.ofs = bst.ofs_sig = 0.0f;
@@ -14940,7 +14940,7 @@ FRIO static void boost_carrera(int piloto_)
     bst.on = bst.ok && kit.ok && (kit.ban & KIT_SALTO) && variante == 1 && fis_ok && cjm_ok;   /* prueba: tambien con el piloto */
 #endif
     if (!bst.on) {
-        if (kit.ok && (kit.ban & KIT_SALTO)) dbglog(DBG_INFO, "BOOST: no (variante %d, tabla %d, piloto %d)\n", variante, bst.ok, piloto_);
+        if (kit.ok && (kit.ban & KIT_SALTO)) DIAGLOG(DBG_INFO, "BOOST: no (variante %d, tabla %d, piloto %d)\n", variante, bst.ok, piloto_);
         return;
     }
     bst.hover = (kit.ban & KIT_DELOREAN) != 0; bst.alto = kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE;
@@ -14958,8 +14958,8 @@ FRIO static void boost_carrera(int piloto_)
         dbglog(DBG_ERROR, "BOOST: la cima %.2f no cabe en SALTO.DAT (%.2f)\n", (double)bst.cima, (double)bst.z.libre);
         bst.on = 0; return;
     }
-    if (bst.hover) { dbglog(DBG_INFO, "BOOST: Hover Conversion, techo %.2f m, altura %.2f m, %.0f s, VUELO.DAT %d\n", (double)bst.techo, (double)bst.cima, (double)BOOST_HOVER_T, bst.lib_ok); return; }
-    dbglog(DBG_INFO, "BOOST: techo %.2f m, cima %.2f m, vuelo %.3f s", (double)bst.techo, (double)bst.cima, (double)bst.t_vuelo);
+    if (bst.hover) { DIAGLOG(DBG_INFO, "BOOST: Hover Conversion, techo %.2f m, altura %.2f m, %.0f s, VUELO.DAT %d\n", (double)bst.techo, (double)bst.cima, (double)BOOST_HOVER_T, bst.lib_ok); return; }
+    DIAGLOG(DBG_INFO, "BOOST: techo %.2f m, cima %.2f m, vuelo %.3f s", (double)bst.techo, (double)bst.cima, (double)bst.t_vuelo);
     for (k = 150; k <= 290; k += 70)                            /* (lo que vuela a 150, 220 y 290 km/h del velocimetro; Rev 2.15.44: solo con REG_DIAG) */
         DIAGLOG(DBG_INFO, "; a %d km/h %.1f m", k, (double)((float)k / (3.6f * hud) * bst.t_vuelo));
     dbglog(DBG_INFO, "\n");
@@ -15002,7 +15002,7 @@ static int boost_apoyo_vale(float s, float ap)
     float largo = bst.v.v * boost_t_caida(ap, 0.0f) + BOOST_MARGEN_M; int vale;
     vale = bst.v.t_apoyo < BOOST_APOYO_T && cur_nodo >= 0 && cur_nodo < ncurso && !cur_en_union && !(s_union >= 0 && s >= s_union) &&
            boost_zona(&bst.z, curso[cur_nodo].seg, s - s_etapa + bst.ofs, largo) && boost_pasillo_hasta(s + largo);
-    if (!vale) dbglog(DBG_INFO, "BOOST: sin apoyo desde la etapa %.1f (%.2f s apoyado)\n", (double)(s - s_etapa + bst.ofs), (double)bst.v.t_apoyo);
+    if (!vale) DIAGLOG(DBG_INFO, "BOOST: sin apoyo desde la etapa %.1f (%.2f s apoyado)\n", (double)(s - s_etapa + bst.ofs), (double)bst.v.t_apoyo);
     return vale;
 }
 /* la reserva del apoyo: si al bajar va a tener debajo un vehiculo (su techo hara de suelo y alargara el vuelo), los
@@ -15100,21 +15100,21 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
         boost_hover_alto(&yo, 0.0f);                            /* (el pasillo de aqui) y el coche dentro de el */
         if (yo.x < bst.x_lo) yo.x = bst.x_lo; else if (yo.x > bst.x_hi) yo.x = bst.x_hi;
         dls.zumba = dls.aterriza = 0; dls_toca(3); dls_toca(0);  /* el estallido y las ruedas plegandose */
-        dbglog(DBG_INFO, "BOOST: Hover Conversion s %.1f (etapa %.1f) a %.1f km/h, altura %.2f\n", (double)yo.s, (double)(yo.s - s_etapa + bst.ofs), (double)fis.velocidad_hud, (double)boost_hover_techo(yo.s, yo.v * BOOST_HOVER_ANTE));
+        DIAGLOG(DBG_INFO, "BOOST: Hover Conversion s %.1f (etapa %.1f) a %.1f km/h, altura %.2f\n", (double)yo.s, (double)(yo.s - s_etapa + bst.ofs), (double)fis.velocidad_hud, (double)boost_hover_techo(yo.s, yo.v * BOOST_HOVER_ANTE));
     } else boost_despega(&bst.v, bst.cima, yo.v);
     if (!bst.hover) bst.v.T = bst.t_vuelo;
     bst.v0 = fis.velocidad_hud; bst.bajo = 0.0f; bst.apoyo = bst.techo_bajo = 0.0f; bst.sin_apoyo = 0;
     yo.derrape = 0; yo.t_derrape = 0;
     if (turbo_taxi_ok) {                                        /* el aceleron deja de empujar al despegar: el vuelo lleva la velocidad de este instante y, al tocar, el tope baja con la caida del turbo */
-        if (turbo_taxi.activo) dbglog(DBG_INFO, "BOOST: el aceleron (estado %d, %.2f s) deja de empujar al despegar\n", turbo_taxi.estado, (double)turbo_taxi.t);
+        if (turbo_taxi.activo) DIAGLOG(DBG_INFO, "BOOST: el aceleron (estado %d, %.2f s) deja de empujar al despegar\n", turbo_taxi.estado, (double)turbo_taxi.t);
         turbo_taxi_suelta(&turbo_taxi);
     }
     if (voz_ok && es_kitt() && voces_kitt_hay()) voces_kitt_turbo();   /* (Rev 2.15.38) el Firebird: KITT en lugar del aviso */
     else if (sfx_ok && dls.ok < 1) sfx_menu(SFX_ACEPTA);
 #ifdef PRUEBA_BOOST
-    if (bst.crucero_max > 0.0f) dbglog(DBG_INFO, "BOOST: crucero %s\n", bst.crucero > 0.0f ? "si" : "no");
+    if (bst.crucero_max > 0.0f) DIAGLOG(DBG_INFO, "BOOST: crucero %s\n", bst.crucero > 0.0f ? "si" : "no");
 #endif
-    dbglog(DBG_INFO, "BOOST: despega %.4s s %.1f (etapa %.1f) x %.2f (%.1f..%.1f) a %.1f km/h (%.2f m/s), %.1f m\n", curso[cur_nodo].zona, (double)yo.s,
+    DIAGLOG(DBG_INFO, "BOOST: despega %.4s s %.1f (etapa %.1f) x %.2f (%.1f..%.1f) a %.1f km/h (%.2f m/s), %.1f m\n", curso[cur_nodo].zona, (double)yo.s,
            (double)(yo.s - s_etapa + bst.ofs), (double)yo.x, (double)bst.x_lo, (double)bst.x_hi, (double)bst.v0, (double)yo.v, (double)(yo.v * bst.t_vuelo));
 }
 /* un paso de logica de la carrera, antes de coche_paso. pulsa: el boton del salto recien pulsado */
@@ -15125,7 +15125,7 @@ static void boost_paso(int pulsa)
     if (bst.v.fase) return;                                     /* en el aire: ni carga ni disparo */
 #ifdef PRUEBA_BOOST
     if (bst.t_tierra < 1000 && (++bst.t_tierra == 2 || bst.t_tierra == 60))   /* (medida: el primer paso de fisica y 1 s despues) */
-        dbglog(DBG_INFO, "BOOST: %d pasos despues %.1f km/h (despego a %.1f)\n", bst.t_tierra, (double)fis.velocidad_hud, (double)bst.v0);
+        DIAGLOG(DBG_INFO, "BOOST: %d pasos despues %.1f km/h (despego a %.1f)\n", bst.t_tierra, (double)fis.velocidad_hud, (double)bst.v0);
 #else
     if (bst.t_tierra < 1000) ++bst.t_tierra;
 #endif
@@ -15142,7 +15142,7 @@ static void boost_paso(int pulsa)
     else {
         if (k_) voces_kitt_claxon();                            /* (Rev 2.15.38) aqui no salta: habla KITT */
         else if (sfx_ok) sfx_menu(SFX_BLOQUEADO);
-        dbglog(DBG_INFO, "BOOST: aqui no (%d) etapa %.1f\n", bst.motivo, (double)(yo.s - s_etapa + bst.ofs));
+        DIAGLOG(DBG_INFO, "BOOST: aqui no (%d) etapa %.1f\n", bst.motivo, (double)(yo.s - s_etapa + bst.ofs));
     }
 }
 /* el HUD: la barra al lado del velocimetro (justo encima del tacometro: a su derecha quedan las cifras de la velocidad
