@@ -25,8 +25,9 @@ def test_spfe_y_salon():
     for k in range(10): struct.pack_into('<I', fsp, c + 40 * k, k); struct.pack_into('<I', fsp, c + 1120 + 4 * k, k + 1)
     b, h = rc.spfe(bytes(fsp))
     m = [struct.unpack_from('<I', b, c + 40 * k)[0] for k in range(10)]
-    assert h == sorted(x.sp for x in rc.COCHES)
-    assert all(m[x.sp] == x.modelo for x in rc.COCHES) and m.count(rc.SP_SIN) == 10 - len(rc.COCHES)
+    sp = [x for x in rc.COCHES if x.sp is not None]          # (Rev 2.15.45: la vaina, sin hueco en OUTRUN2SP)
+    assert h == sorted(x.sp for x in sp)
+    assert all(m[x.sp] == x.modelo for x in sp) and m.count(rc.SP_SIN) == 10 - len(sp)
     assert all(struct.unpack_from('<I', b, c + 1120 + 4 * k)[0] == rc.SP_SIN for k in range(10))
     sal = bytearray(b'SAL1') + bytes(4 + 12 * rc.SA_NFILA + 4 * rc.SA_NPRECIO + 4 * 26 + 640)
     cm = 8 + 12 * rc.SA_NFILA + 4 * rc.SA_NPRECIO + 4 * 26

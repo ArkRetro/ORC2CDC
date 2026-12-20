@@ -71,7 +71,7 @@ def con_ferrari(D):
     try:
         with open(os.path.join(D, 'COCHES.DAT'), 'rb') as f: b = f.read()
     except OSError: return True
-    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15])
+    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15] if k != 9)   # (Rev 2.15.45: la 9, la vaina)
 
 def tabla_coches(D, W, informe):
     """(winfix) con un disco de RetroCars de la 2.15.31 a la 2.15.39 (ELEGIR COCHE con los 15 coches, los Ferrari

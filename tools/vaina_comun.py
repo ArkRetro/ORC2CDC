@@ -104,7 +104,7 @@ def escribe(model, ani_cab, ligero, dice=print, brillo=1.0, cola_extra=None):
     pivotes(), volumenes de sombra y fantasma de los motores y la cabina, KIT1 con KIT_VAINA | KIT_OCULTA |
     KIT_COLOR_FIJO y la cola KT2 con el velocimetro (kit.rot). ani_cab: la cabecera de ANI1 de un coche de los datos
     (u32 y 6 floats: la de cualquiera; la vaina no la usa)"""
-    import conv_stl_coche as native, conv_coche, conv_delorean as cd
+    import conv_stl_coche as native, conv_coche
     vel = textura_velocimetro(model)
     pz = pivotes()
     e_ = 1.0 if ligero else ESCALA_MENU
@@ -127,13 +127,27 @@ def escribe(model, ani_cab, ligero, dice=print, brillo=1.0, cola_extra=None):
                 if h: vols.append(h)
     shadows = vols; ghosts = vols
     ani = b'ANI1' + struct.pack('<I', 69) + struct.pack('<I6f', *ani_cab) + pz.astype('<f4').tobytes()
-    cd.junta_tiras(model, 700 if ligero else 800)
+    junta_tiras(model, 700 if ligero else 800)
     cola = {"asiento": (0, 0, 0, 1), "brillo": .75, "rotulo": vel, "alto": float(np.ceil(max(m['v']['y'].max() for m in model.mallas) * 100) / 100)}
     if cola_extra: cola.update(cola_extra)
     data, stats = model.bytes([[0xffffffff] * 8, [0xffffffff] * 8], conv_coche.bloque_svl(shadows), ani,
                               conv_coche.fantasma(ghosts)[0], kit_ban=KIT_VAINA | KIT_OCULTA | KIT_COLOR_FIJO,
                               kit_periodo=1.0, kit_col=0, brillo=brillo, f0=.6, cola=cola)
     return data, stats
+
+
+def junta_tiras(model, objetivo, max_tira=256):
+    """une tiras opacas seguidas con la misma textura, pieza y grupo repitiendo dos vertices (triangulos degenerados),
+    solo las necesarias para bajar a `objetivo` mallas (cada union cuesta dos vertices)"""
+    salida, abiertas = [], {}; sobran = len(model.mallas) - objetivo
+    for m in model.mallas:
+        if m['kit'] is not None or m['lista'] != 0 or m['esp'] is not None:
+            salida.append(m); continue
+        clave = (m['tex'], m['nodo'], m['grupo']); a = abiertas.get(clave)
+        if sobran > 0 and a is not None and len(a['v']) + 2 + len(m['v']) <= max_tira:
+            sobran -= 1; a['v'] = np.concatenate((a['v'], a['v'][-1:], m['v'][:1], m['v'])); continue
+        m = dict(m); abiertas[clave] = m; salida.append(m)
+    model.mallas = salida
 
 
 def _franjas(z, n):

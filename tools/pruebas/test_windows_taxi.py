@@ -104,7 +104,7 @@ class LibrosAntes(unittest.TestCase):
             with mock.patch.object(sys, 'argv', argv), mock.patch.object(preflight, 'comprueba', lambda *a, **k: []), \
                  mock.patch.object(outrun_taxi.o2, 'informe', lambda *a: None), mock.patch('subprocess.run', run), \
                  mock.patch.object(aligera, 'ya_hecho', lambda D: hecho), mock.patch.object(regenera, 'entrega', lambda *a, **k: None), \
-                 mock.patch.object(regenera, 'descriptores_rotos', lambda *a: []), mock.patch.object(outrun_taxi, 'espacio_gd', lambda *a: None):
+                 mock.patch.object(regenera, 'descriptores_rotos', lambda *a: []), mock.patch.object(outrun_taxi, 'espacio_gd', lambda *a: None), mock.patch.object(outrun_taxi, 'vaina', lambda *a: None):
                 outrun_taxi.main()
         return [c for c in llamadas if c[1].endswith('libros.py')]
 
@@ -139,7 +139,7 @@ class SueltasAntes(unittest.TestCase):
                  mock.patch.object(outrun_taxi.o2, 'informe', lambda *a: None), mock.patch.object(outrun_taxi.o2, 'comprueba_iso', lambda i: {}), \
                  mock.patch('subprocess.run', lambda cmd, **k: mock.Mock(returncode=0, stdout='', stderr='')), \
                  mock.patch.object(aligera, 'ya_hecho', lambda D: True), mock.patch.object(regenera, 'regenera', regen), \
-                 mock.patch.object(regenera, 'limpia', lambda W: None), mock.patch.object(outrun_taxi, 'espacio_gd', lambda *a: None):
+                 mock.patch.object(regenera, 'limpia', lambda W: None), mock.patch.object(outrun_taxi, 'espacio_gd', lambda *a: None), mock.patch.object(outrun_taxi, 'vaina', lambda *a: None):
                 outrun_taxi.main()
         self.assertEqual(vistos.get('BK498.DAT'), b'PAKD'); self.assertEqual(vistos.get('BK499.DAT'), b'PAKD')
 

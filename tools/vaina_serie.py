@@ -179,11 +179,18 @@ def piloto(model, ligero):
         _esfera(model, h, 0.06, lambda a, b: OSCURO, 6, vc.P_CABINA)                          # guante
 
 
+def textura_halo(model, n=32):
+    """el brillo de la tobera: disco con caida suave hasta negro (aditivo), n x n RGB565"""
+    y, x = (np.mgrid[:n, :n] + .5) / n * 2 - 1
+    r = np.clip(np.hypot(x, y), 0, 1); v = (1 - r) ** 2
+    a = np.zeros((n, n, 4), np.uint8); a[..., :3] = np.clip(np.rint(255 * v), 0, 255)[..., None]; a[..., 3] = 255
+    return model.textura_rgba('brillo tobera', a, 2, 1, 0x400)
+
+
 def construye(donante, ligero, dice=print):
     import conv_stl_coche as native
-    import ecto1_extras as ex
     model = native.Sal()
-    halo = ex.textura_halo(model)
+    halo = textura_halo(model)
     for lado in (-1, 1): motor(model, lado, halo, ligero)
     cabina(model, ligero)
     return vc.escribe(model, vc.cabecera_ani(donante), ligero, dice=dice)
