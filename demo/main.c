@@ -14843,8 +14843,8 @@ FRIO static void boost_carrera(int piloto_)
     }
     if (bst.hover) { dbglog(DBG_INFO, "BOOST: Hover Conversion, techo %.2f m, altura %.2f m, %.0f s, VUELO.DAT %d\n", (double)bst.techo, (double)bst.cima, (double)BOOST_HOVER_T, bst.lib_ok); return; }
     dbglog(DBG_INFO, "BOOST: techo %.2f m, cima %.2f m, vuelo %.3f s", (double)bst.techo, (double)bst.cima, (double)bst.t_vuelo);
-    for (k = 150; k <= 290; k += 70)                            /* (lo que vuela a 150, 220 y 290 km/h del velocimetro) */
-        dbglog(DBG_INFO, "; a %d km/h %.1f m", k, (double)((float)k / (3.6f * hud) * bst.t_vuelo));
+    for (k = 150; k <= 290; k += 70)                            /* (lo que vuela a 150, 220 y 290 km/h del velocimetro; Rev 2.15.44: solo con REG_DIAG) */
+        DIAGLOG(DBG_INFO, "; a %d km/h %.1f m", k, (double)((float)k / (3.6f * hud) * bst.t_vuelo));
     dbglog(DBG_INFO, "\n");
 }
 /* el pasillo de un vuelo de `largo` m desde el sitio del coche: en cada punto de la ruta, la calzada (la tira de franjas
