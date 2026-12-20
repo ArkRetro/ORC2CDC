@@ -38,7 +38,7 @@ extern "C" {
 #define VAINA_L        (VAINA_CABINA_Z - VAINA_BISAGRA_Z)   /* 2,55 m de la bisagra al centro de la cabina */
 #define VAINA_W0        6.0f    /* rad/s: ~0,95 Hz */
 #define VAINA_Z0        0.32f   /* amortiguamiento: la vuelta deja ~1,5 vaivenes visibles */
-#define VAINA_KC        1.56f   /* con 10 m/s2 de lateral, 0,17 rad (10 grados, 0,43 m de lado) */
+#define VAINA_KC        1.10f   /* con 12 m/s2 de lateral (velocidad del velocimetro), 0,14 rad (8 grados, 0,37 m de lado) */
 #define VAINA_KC_DERRAPE 1.6f   /* en el derrape, KC x esto */
 #define VAINA_TH_MAX    0.38f   /* rad (22 grados, 0,94 m): tope blando, nunca atraviesa los motores */
 #define VAINA_W1        8.0f    /* la guinada propia: ph'' = -W1^2 ph - 2 Z1 W1 ph' - K1 (d giro / dt) */

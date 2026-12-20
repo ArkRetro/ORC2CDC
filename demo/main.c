@@ -6683,8 +6683,8 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
    guia de los acelerones). La cabina colgada (vaina_pend_paso) es solo visual */
 static int es_vaina(void);
 #define VAINA_AGARRE 1.18f
-#define VAINA_CAM_ALTO 1.3f                                     /* m que sube la camara de persecucion */
-#define VAINA_CAM_ATRAS 3.2f                                    /* m que se va atras */
+#define VAINA_CAM_ALTO 2.7f                                     /* m que sube la camara de persecucion */
+#define VAINA_CAM_ATRAS 6.5f                                    /* m que se va atras */
 #define VAINA_CAM_MIRA 6.0f                                     /* m que se adelanta el punto al que mira */
 #define VAINA_FUERA 0.60f                                       /* fuera del asfalto: la punta x esto */
 #define VAINA_FUERA_FRENO 0.9f                                  /* 1/s: lo que frena por encima de esa punta */
@@ -14640,7 +14640,9 @@ static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
 static void vaina_carrera(int boton, float giro, float dt)
 {
     float p_[3], th; ruta_en(yo.s, p_, &th, NULL, NULL);
-    vaina_pend_paso(&vna.p, th + yo.a, yo.v, giro, yo.t_derrape != 0, dt);
+    /* (el rumbo de la carretera de ruta_en crece hacia la izquierda en el marco de la vaina: se le cambia el signo; la
+       velocidad, la del velocimetro: la lateral que se siente, no la del mundo escalado de la fisica) */
+    vaina_pend_paso(&vna.p, -(th + yo.a), (fis_ok ? fis.velocidad_hud : yo.v * 3.6f) * (1.0f / 3.6f), giro, yo.t_derrape != 0, dt);
     vna.giro = giro;
     if (turbo_taxi.activo) vna.carga = 0.0f;
     else vna.carga = vaina_carga(vna.carga, dt, !yo.choque && !vna.fuera && !yo.t_derrape && fabsf(yo.deriva) < 0.08f && fis_ok && fis.velocidad_hud > 180.0f,
@@ -14657,9 +14659,9 @@ static void vaina_carrera(int boton, float giro, float dt)
         if ((vna.log_t -= dt) <= 0.0f) {
             vna.log_t = 0.1f; limites(yo.s, &li, &ld); xa = -li; xb = ld;
             if (CON_SUP && boost_calzada(franjas(yo.s), NBANDA, ld, yo.x, &xa, &xb)) en_ = 1;
-            dbglog(DBG_INFO, "VNA %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", (int)yo.s, (int)(yo.x * 100), (int)(xa * 100), (int)(xb * 100), en_,
+            dbglog(DBG_INFO, "VNA %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", (int)yo.s, (int)(yo.x * 100), (int)(xa * 100), (int)(xb * 100), en_,
                    (int)fis.velocidad_hud, (int)(giro * 100), (int)(vaina_lateral(&vna.p) * 100), (int)(vna.p.th * 573.0f), (int)(yo.deriva * 573.0f),
-                   yo.t_derrape != 0, vna.fuera, yo.choque, turbo_taxi.activo, (int)(vna.carga * 100));
+                   yo.t_derrape != 0, vna.fuera, yo.choque, turbo_taxi.activo, (int)(vna.carga * 100), (int)(vna.p.alat * 10));
         }
     }
 #endif
