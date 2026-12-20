@@ -141,7 +141,12 @@ def _franjas(z, n):
     return [(a + (b - a) * k / n - 0.02, a + (b - a) * (k + 1) / n + 0.02) for k in range(n)]
 
 
+ANI_CAB = (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)   # (sin donante: la vaina no usa la cabecera de ANI1)
+
+
 def cabecera_ani(ruta):
-    """la cabecera de ANI1 (u32 + 6 floats) del COCHEnn.DAT de la ruta (un coche de los datos: el Firebird)"""
+    """la cabecera de ANI1 (u32 + 6 floats) del COCHEnn.DAT de la ruta (un coche de los datos: el Firebird); sin ruta,
+    ANI_CAB"""
+    if not ruta: return ANI_CAB
     import conv_stl_coche as native
     return native.lee_ord7(ruta)['ani']

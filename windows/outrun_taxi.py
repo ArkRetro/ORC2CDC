@@ -108,10 +108,10 @@ def vaina(D, W, racer, informe):
     reg = os.path.join(W, 'registro', 'vaina.txt')
     if racer:
         informe('== vaina de carreras de tu disco de Star Wars Episode I Racer (tools/conv_vaina.py): %s' % racer)
-        cmd = [sys.executable, os.path.join(o2.TOOLS, 'conv_vaina.py'), racer, D, '--donante', don]
+        cmd = [sys.executable, os.path.join(o2.TOOLS, 'conv_vaina.py'), racer, D] + (['--donante', don] if os.path.isfile(don) else [])
     else:
         informe('== vaina de carreras de serie (tools/vaina_serie.py; --racer <disco> para la de tu disco de Racer)')
-        cmd = [sys.executable, os.path.join(o2.TOOLS, 'vaina_serie.py'), D, '--donante', don]
+        cmd = [sys.executable, os.path.join(o2.TOOLS, 'vaina_serie.py'), D] + (['--donante', don] if os.path.isfile(don) else [])
     with open(reg, 'w', encoding='utf-8', errors='replace') as log:
         r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
     if r.returncode or not all(os.path.isfile(os.path.join(D, f)) for f in VAINA):

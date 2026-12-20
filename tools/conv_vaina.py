@@ -302,7 +302,7 @@ def construye(datos, donante, ligero, n=0, dice=print):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('disco'); ap.add_argument('salida'); ap.add_argument('--donante', required=True)
+    ap.add_argument('disco'); ap.add_argument('salida'); ap.add_argument('--donante', default=None)
     ap.add_argument('--vaina', type=int, default=0); ap.add_argument('--ficha', type=int, default=vc.FICHA)
     a = ap.parse_args()
     if a.ficha == vc.TAXI: ap.error('la ficha 7 es el taxi: no se regenera nunca')
