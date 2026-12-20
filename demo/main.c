@@ -6683,6 +6683,8 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
    guia de los acelerones). La cabina colgada (vaina_pend_paso) es solo visual */
 static int es_vaina(void);
 #define VAINA_AGARRE 1.18f
+#define VAINA_AGARRE_DERRAPE 0.78f
+#define VAINA_T_DERRAPE 0.6f
 #define VAINA_CAM_ALTO 2.7f                                     /* m que sube la camara de persecucion */
 #define VAINA_CAM_ATRAS 6.5f                                    /* m que se va atras */
 #define VAINA_CAM_MIRA 6.0f                                     /* m que se adelanta el punto al que mira */
@@ -6696,6 +6698,7 @@ static struct {
     float lo, hi;                                               /* el pasillo de la pared blanda */
     float giro;                                                 /* el volante del ultimo paso */
     int boton, boton_prueba;                                    /* X recien pulsado (y el de la prueba) */
+    float t_suelta;                                             /* s que quedan con el agarre del derrape */
 #if defined(PRUEBA_VAINA)
     float log_t;
 #endif
@@ -6704,7 +6707,11 @@ static float vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud 
 /* antes de or2_paso: agarre y la capa de la punta (sin turbo: el gas empuja hasta VAINA_PUNTA_KMH) */
 static void vaina_entrada(or2_entrada_t *e, float gas)
 {
-    e->agarre = VAINA_AGARRE;
+    /* el derrape (giro cerrado con freno): con el freno y el volante a mas de la mitad deprisa, el agarre baja a
+       VAINA_AGARRE_DERRAPE VAINA_T_DERRAPE s, para que el derrape de OutRun (fis.temporizador) se dispare como en los coches */
+    if (e->freno > 0.3f && fabsf(e->stick) > 0.5f && fis.velocidad > vaina_v(120.0f)) vna.t_suelta = VAINA_T_DERRAPE;
+    else if (vna.t_suelta > 0.0f) vna.t_suelta -= 1.0f / 60;
+    e->agarre = vna.t_suelta > 0.0f ? VAINA_AGARRE_DERRAPE : VAINA_AGARRE;
     if (e->turbo_acel == 0.0f) {
         const float vp = vaina_v(VAINA_PUNTA_KMH) * (vna.fuera ? VAINA_FUERA : 1.0f), v = fis.velocidad, v0 = vp * 0.62f;
         if (v > v0 && v < vp && gas > 0.1f) e->turbo_acel = gas * 9.0f * fminf(1.0f, (vp - v) / (vp - v0) * 3.0f);
