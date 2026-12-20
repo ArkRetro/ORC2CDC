@@ -6696,8 +6696,8 @@ static int es_vaina(void);
 #define VAINA_ENDEREZA_GIRO 4.0f                                /* y mientras se gira */
 #define VAINA_DERIVA_MAX 0.52f                                  /* rad (30 grados): la deriva maxima, tambien derrapando */
 #ifndef VAINA_CAM_ALTO
-#define VAINA_CAM_ALTO 1.8f                                     /* m que sube la camara de persecucion (Rev 2.15.46: 2,7 -> 1,8) */
-#define VAINA_CAM_ATRAS 3.8f                                    /* m que se va atras (6,5 -> 3,8: mas cerca) */
+#define VAINA_CAM_ALTO 1.4f                                     /* m que sube la camara de persecucion (2,7 -> 1,8 -> 1,4 en la 2.15.47) */
+#define VAINA_CAM_ATRAS 3.0f                                    /* m que se va atras (6,5 -> 3,8 -> 3,0: mas cerca; 1,2 / 2,6 corta la cabina) */
 #define VAINA_CAM_MIRA 2.0f                                     /* m que se adelanta el punto al que mira (6 -> 2: la cabina entera abajo) */
 #endif
 #define VAINA_FUERA 0.60f                                       /* fuera del asfalto: la punta x esto */
