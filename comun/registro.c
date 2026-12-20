@@ -78,3 +78,10 @@ void registro_inicia(void)
     dbgio_add_handler(&manejador);
     dbgio_dev_select("scif_dif");
 }
+
+/* (Rev 2.15.47) sscanf y siscanf propios, vacios: los unicos que los piden son fs_pty de KallistiOS (al abrir
+   /pty/xx, que el juego no usa) y tzset_r de newlib (solo con la variable TZ, que la consola no tiene). Con los de
+   newlib entraban el escaner de formatos y strtod enteros (~20 KB de .text que nunca se ejecutaban). Devuelven 0
+   (nada leido): fs_pty y tzset_r lo tratan como un nombre o un TZ invalido. */
+int sscanf(const char *s, const char *f, ...) { (void)s; (void)f; return 0; }
+int siscanf(const char *s, const char *f, ...) { (void)s; (void)f; return 0; }

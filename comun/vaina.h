@@ -34,7 +34,9 @@ extern "C" {
 #define VAINA_CABLE_CY  0.84f
 #define VAINA_CABLE_CZ  2.62f
 #define VAINA_ARCO_X    0.42f   /* (Rev 2.15.46) el arco de energia: de la cara interior de un motor a la del otro */
-#define VAINA_ARCO_Z   -1.60f   /* (a 1,1 m de la toma, delante de la cabina) */
+#define VAINA_ARCO_Z   -1.24f   /* (Rev 2.15.47: en la faja naranja de la de serie, a 1,46 m de la toma; antes -1,60) */
+#define VAINA_FLAP_MAX  1.05f   /* (Rev 2.15.47) rad que se abre el freno aerodinamico de cada motor (60 grados) */
+#define VAINA_T_FLAP    0.10f   /* s: su constante de tiempo */
 
 /* el pendulo: th'' = -W0^2 th - 2 Z0 W0 th' - KC a_lat / L (a_lat: la aceleracion lateral de los motores, + derecha) */
 #define VAINA_L        (VAINA_CABINA_Z - VAINA_BISAGRA_Z)   /* 2,55 m de la bisagra al centro de la cabina */

@@ -105,6 +105,21 @@ def motor(model, lado, halo, ligero):
                  vc.sombra(NARANJA, (-lado, 0, 0)), pieza=pieza)
 
 
+def freno_aero(model, lado, ligero):
+    """(Rev 2.15.47) el freno aerodinamico de un motor (pieza 6 el izquierdo, 7 el derecho), diseno propio: una placa
+    curva de grafito sobre lo alto del motor, detras del labio de la toma, con el canto de atras naranja y la cara de
+    abajo oscura; la demo la abre girandola en su bisagra (el borde de delante, el pivote de ANI1)"""
+    pieza = vc.P_FLAP_I if lado < 0 else vc.P_FLAP_D
+    cx, cy = lado * vc.MOTOR_X, vc.MOTOR_Y
+    n = 5 if ligero else 7
+    t = np.radians(np.linspace(58, 122, n)); r = 0.432
+    zs = [(vc.FLAP_Z0, GRAFITO), (vc.FLAP_Z1 - 0.10, GRAFITO), (vc.FLAP_Z1 - 0.09, NARANJA), (vc.FLAP_Z1, NARANJA)]
+    R = np.array([[(cx + r * np.cos(a) * 0.94, cy + r * np.sin(a), z) for a in t] for z, _ in zs])
+    _malla_anillos(model, R, [c for _, c in zs], pieza, cerrado=False)
+    Ri = R.copy(); Ri[:, :, 1] -= 0.012
+    _malla_anillos(model, Ri[:, ::-1], [OSCURO] * len(zs), pieza, cerrado=False)
+
+
 def cabina(model, ligero):
     """la cabina abierta (pieza 2) y su piloto generico"""
     cx, cy, cz = vc.CABINA_C; L = vc.CABINA_L; A = vc.CABINA_A
@@ -191,7 +206,7 @@ def construye(donante, ligero, dice=print):
     import conv_stl_coche as native
     model = native.Sal()
     halo = textura_halo(model)
-    for lado in (-1, 1): motor(model, lado, halo, ligero)
+    for lado in (-1, 1): motor(model, lado, halo, ligero); freno_aero(model, lado, ligero)
     cabina(model, ligero)
     return vc.escribe(model, vc.cabecera_ani(donante), ligero, dice=dice)
 

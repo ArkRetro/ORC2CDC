@@ -35,6 +35,9 @@ CABLE_CABINA = ((-0.44, 0.84, 2.62), (0.44, 0.84, 2.62))  # en la cabina (las or
 ESCALA_MENU = 0.62                  # el modelo normal (ELEGIR COCHE, Salon) encuadrado para un coche de 4,5 m
 
 P_CABINA, P_MOTOR_I, P_MOTOR_D = 2, 4, 5
+P_FLAP_I, P_FLAP_D = 6, 7           # (Rev 2.15.47) el freno aerodinamico de cada motor (demo/main.c vaina_matrices)
+FLAP_Z0, FLAP_Z1 = -2.42, -1.70     # de la bisagra (delante) al borde de atras, sobre lo alto del motor
+FLAP_Y = MOTOR_Y + 0.43             # la bisagra: 1-3 cm por encima de la piel del motor
 LUZ = np.array([0.3, 0.8, 0.5]) / np.linalg.norm([0.3, 0.8, 0.5])
 
 
@@ -45,6 +48,7 @@ def pivotes():
     zc = (MOTOR_Z0 + MOTOR_Z1) * 0.5
     pz[P_MOTOR_I, :3] = (-MOTOR_X, MOTOR_Y, zc); pz[P_MOTOR_D, :3] = (MOTOR_X, MOTOR_Y, zc)
     pz[3, :3] = BISAGRA                                         # (pieza 3: sin mallas; la bisagra, informativa)
+    pz[P_FLAP_I, :3] = (-MOTOR_X, FLAP_Y, FLAP_Z0); pz[P_FLAP_D, :3] = (MOTOR_X, FLAP_Y, FLAP_Z0)   # (bisagras de los frenos)
     return pz
 
 

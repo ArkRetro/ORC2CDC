@@ -6711,6 +6711,7 @@ static struct {
     float giro;                                                 /* el volante del ultimo paso */
     int boton, boton_prueba;                                    /* X recien pulsado (y el de la prueba) */
     float t_suelta;                                             /* s que quedan con el agarre del derrape */
+    float gas, flap[2];                                         /* (Rev 2.15.47) el gas filtrado (el fuego) y los frenos aerodinamicos (0..1) */
 #if defined(PRUEBA_VAINA)
     float log_t;
 #endif
@@ -14705,8 +14706,18 @@ static int es_kitt(void) { return kit.ok && (kit.ban & KIT_SALTO) && !(kit.ban &
 /* (Rev 2.15.45) la vaina de carreras (KIT_VAINA; comun/vaina.h): sin ocupantes de OutRun, sin copiloto ni sus voces */
 static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
 /* un paso de carrera de la vaina (detras de coche_paso): la cabina colgada, la barra del turbo y su disparo con X */
-static void vaina_carrera(int boton, float giro, float dt)
+static void vaina_carrera(int boton, float giro, float gas, float freno, float dt)
 {
+    {   /* (Rev 2.15.47) solo visual: los frenos aerodinamicos de los motores, cerrados al acelerar, los dos abiertos al
+           frenar y, al girar, el del motor de dentro de la curva en proporcion al volante (con el freno, hasta el tope);
+           el fuego sigue al gas. Constante de ~0,1 s */
+        const float kf = dt / VAINA_T_FLAP; int k;
+        for (k = 0; k < 2; k++) {
+            const float g = k ? giro : -giro, o = fminf(freno + (g > 0.0f ? g : 0.0f), 1.0f);
+            vna.flap[k] += (o - vna.flap[k]) * kf;
+        }
+        vna.gas += (gas - vna.gas) * kf;
+    }
     float p_[3], th; ruta_en(yo.s, p_, &th, NULL, NULL);
     /* (rumbo de la velocidad, + derecha; la velocidad, la del velocimetro: la lateral que se siente, no la del mundo
        escalado de la fisica) */
@@ -14884,6 +14895,7 @@ static void rayo_dibuja(const float *a, const float *b, const float *rr, const u
         /* (ronda 3) la cinta se corta donde cruza el plano cercano: se envian solo los tramos con los dos lados delante
            (antes un vertice detras de la camara iba a w = cerca y estiraba la cinta por toda la pantalla) */
         pvr_vertex_t vb[26]; unsigned char ok[13]; int i0 = -1;
+        if (!col[k]) continue;                                  /* (Rev 2.15.47) cinta apagada (el resplandor de la vaina) */
         for (i = 0; i < 13; i++) {   /* (el rojo, ademas, quebrado: una segunda onda corta) */
             const float u = (float)i * (1.0f / 12), env = sinf(u * 3.14159265f), q2 = k == 2 ? 0.45f * sinf(u * 41.0f + fase * 2.3f) : 0.0f,
                         w1 = ea * amp[k] * env * (sinf(u * frec[k] + fase + (float)k * 2.1f) + q2),
@@ -17399,17 +17411,198 @@ static void vaina_matrices(matrix_t *M, int titulo)
         m_rz(M[PZ_PINZA + k], -ti); m_ry(M[PZ_PINZA + k], titulo ? 0.0f : -0.25f * ti);
         m_tras(M[PZ_PINZA + k], -p[0], -p[1], -p[2]);
     }
-    for (k = PZ_PINZA + 2; k < PZ_RUEDA + 4; k++) for (j = 0; j < 12; j++) M[k][j >> 2][j & 3] *= 1e-4f;
+    for (k = 0; k < 2; k++) {   /* (Rev 2.15.47) piezas 6 / 7: el freno aerodinamico de cada motor, con el motor y girado en
+                                   su bisagra (el pivote de ANI1, en el borde de delante) hacia arriba y atras */
+        const float *p = ani.pz[PZ_PINZA + 2 + k];
+        memcpy(M[PZ_PINZA + 2 + k], M[PZ_PINZA + k], sizeof(matrix_t));
+        m_tras(M[PZ_PINZA + 2 + k], p[0], p[1], p[2]); m_rx(M[PZ_PINZA + 2 + k], titulo ? 0.0f : -VAINA_FLAP_MAX * vna.flap[k]); m_tras(M[PZ_PINZA + 2 + k], -p[0], -p[1], -p[2]);
+    }
+    for (k = PZ_RUEDA; k < PZ_RUEDA + 4; k++) for (j = 0; j < 12; j++) M[k][j >> 2][j & 3] *= 1e-4f;
 }
 /* los cables: de cada motor a la cabina, en su sitio real (piezas 4 / 5 y 2), con una comba de 6 cm; cintas de cara a
    la camara, grafito. En la lista TR (24 vertices) */
 static void rayo_dibuja(const float *a, const float *b, const float *rr, const uint32_t *col, float ea, float fase, int dest);
+/* (Rev 2.15.47) la geometria real de la vaina cargada (la de serie o la del disco), de sus vertices, una vez por
+   modelo: el arco nace dentro de la cara interior de cada motor (a la altura del eje, en VAINA_ARCO_Z), los cables van
+   de la cara de dentro del motor junto a la tobera al morro de la cabina (sobre su superficie), el fuego sale del
+   centro de la boca de la tobera y la sombra propia usa la planta de cada motor y de la cabina. Todo del motor derecho
+   (el izquierdo es su espejo) en el marco del modelo */
+static struct {
+    const malla_t *m;                                           /* el modelo medido (coche.mallas) */
+    float arco_x;                                               /* |x| del extremo del arco (3 cm dentro del motor) */
+    float cab_m[3], cab_c[3];                                   /* el cable: en el motor y en la cabina */
+    float tob[3], tob_r;                                        /* la boca de la tobera: centro y radio */
+    float pm[4], pc[4];                                         /* planta del motor y de la cabina: x, z del centro, medio ancho, medio largo */
+} vg;
+FRIO static void vaina_geo(void)
+{
+    float b[2][6] = { { 9, -9, 9, -9, 9, -9 }, { 9, -9, 9, -9, 9, -9 } }, ax = 9, cm = 9, ty = 0, tr = 0, cy = -9; uint32_t k, i, nt = 0;
+    vg.m = coche.mallas;
+    for (k = 0; k < coche.inicio[2] && k < coche.nmallas; k++) {   /* (las listas opaca y recortada: sin los brillos) */
+        const malla_t *ma = coche.mallas + k; const int pz = ma->nodo < 0 ? 0 : (ma->nodo >> 8) & 0xFF, q = pz == PZ_ALERON ? 1 : pz == PZ_PINZA + 1 ? 0 : -1;
+        if (q < 0) continue;
+        for (i = 0; i < ma->n; i++) {
+            const vert_t *v = coche.verts + ma->v0 + i; const float p[3] = { v->x, v->y, v->z };
+            int j; for (j = 0; j < 3; j++) { if (p[j] < b[q][2 * j]) b[q][2 * j] = p[j]; if (p[j] > b[q][2 * j + 1]) b[q][2 * j + 1] = p[j]; }
+        }
+    }
+    for (k = 0; k < coche.inicio[2] && k < coche.nmallas; k++) {   /* segunda pasada: con las cajas ya hechas */
+        const malla_t *ma = coche.mallas + k; const int pz = ma->nodo < 0 ? 0 : (ma->nodo >> 8) & 0xFF;
+        if (pz != PZ_PINZA + 1 && pz != PZ_ALERON) continue;
+        for (i = 0; i < ma->n; i++) {
+            const vert_t *v = coche.verts + ma->v0 + i;
+            if (pz == PZ_ALERON) { if (v->z < b[1][4] + 0.30f && fabsf(v->x) < 0.25f && v->y > cy) cy = v->y; continue; }   /* lo alto del morro */
+            if (fabsf(v->y - VAINA_MOTOR_Y) < 0.10f) {
+                if (fabsf(v->z - VAINA_ARCO_Z) < 0.20f && v->x < ax) ax = v->x;                     /* la cara de dentro en el anillo */
+                if (v->z > b[0][5] - 0.45f && v->z < b[0][5] - 0.10f && v->x < cm) cm = v->x;     /* y junto a la tobera */
+            }
+            if (v->z > b[0][5] - 0.06f) { ty += v->y; nt++; if (fabsf(v->x - VAINA_MOTOR_X) > tr) tr = fabsf(v->x - VAINA_MOTOR_X); }   /* la boca */
+        }
+    }
+    vg.arco_x = ax < 2.0f ? ax + 0.03f : VAINA_ARCO_X;
+    vg.cab_m[0] = cm < 2.0f ? cm + 0.02f : VAINA_CABLE_MX; vg.cab_m[1] = VAINA_MOTOR_Y; vg.cab_m[2] = b[0][5] - 0.25f;
+    vg.cab_c[0] = 0.32f * (b[1][1] - b[1][0]); vg.cab_c[1] = cy > -9 ? cy - 0.03f : VAINA_CABLE_CY; vg.cab_c[2] = b[1][4] + 0.22f;
+    vg.tob[0] = VAINA_MOTOR_X; vg.tob[1] = nt ? ty / nt : VAINA_MOTOR_Y; vg.tob[2] = b[0][5]; vg.tob_r = tr > 0.05f && tr < 0.6f ? tr * 0.8f : 0.22f;
+    for (k = 0; k < 2; k++) { float *P = k ? vg.pc : vg.pm; P[0] = (b[k][0] + b[k][1]) * 0.5f; P[1] = (b[k][4] + b[k][5]) * 0.5f; P[2] = (b[k][1] - b[k][0]) * 0.42f; P[3] = (b[k][5] - b[k][4]) * 0.46f; }
+    DIAGLOG(DBG_INFO, "VAINA: arco %.2f, cable motor %.2f %.2f %.2f cabina %.2f %.2f %.2f, tobera %.2f %.2f %.2f r %.2f\n", (double)vg.arco_x, (double)vg.cab_m[0], (double)vg.cab_m[1],
+            (double)vg.cab_m[2], (double)vg.cab_c[0], (double)vg.cab_c[1], (double)vg.cab_c[2], (double)vg.tob[0], (double)vg.tob[1], (double)vg.tob[2], (double)vg.tob_r);
+}
+/* un punto p del marco del modelo (con x x sx) por la matriz de la pieza pz, al mundo (como los cables) */
+static void vaina_pto(int pz, const float *p, float sx, float *w)
+{
+    const matrix_t *M = &ani_m[pz]; float a[3], rr[3]; int j;
+    rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];
+    for (j = 0; j < 3; j++) a[j] = p[0] * sx * (*M)[0][j] + p[1] * (*M)[1][j] + p[2] * (*M)[2][j] + (*M)[3][j];
+    for (j = 0; j < 3; j++) w[j] = yo.pos[j] + rr[j] * a[0] + yo.up[j] * a[1] - yo.fw[j] * a[2];
+}
+/* (Rev 2.15.47) brillos aditivos sin bordes (el fuego de las toberas): el negro no suma, y cada cinta va del centro
+   (color c) a los bordes (0): nunca se ve un recuadro. Cabecera aditiva como la del rayo, en la lista TR */
+static uint32_t col_esc(uint32_t c, float f)
+{
+    const uint32_t k = (uint32_t)(f * 256.0f);
+    return (((c >> 24) * k >> 8) << 24) | ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * k >> 8);
+}
+static void adit_vtx(const float *p, uint32_t c, int eol)
+{
+    float X = p[0], Y = p[1], Z = p[2], w; pvr_vertex_t v;
+    mat_trans_single3_nodivw(X, Y, Z, w);
+    if (!(w > cerca)) { w = cerca; c = 0; }
+    v.flags = eol ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX; v.x = X / w; v.y = Y / w; v.z = 1.0f / w; v.u = v.v = 0; v.argb = c; v.oargb = 0;
+    pvr_prim(&v, sizeof v);
+}
+/* la llama: de a (la boca, ancho w0, color c) a b (punta, 0); dos medias cintas de cara a la camara (centro a borde) */
+static void llama_dibuja(const float *a, const float *b, float w0, uint32_t c)
+{
+    float d[3], q[3], n[3], l; int s, i, j;
+    for (j = 0; j < 3; j++) { d[j] = b[j] - a[j]; q[j] = a[j] - ojo[j]; }
+    n[0] = d[1] * q[2] - d[2] * q[1]; n[1] = d[2] * q[0] - d[0] * q[2]; n[2] = d[0] * q[1] - d[1] * q[0];
+    l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); if (l < 1e-6f) return; l = 1.0f / l;
+    for (s = -1; s <= 1; s += 2)
+        for (i = 0; i <= 4; i++) {
+            const float u = (float)i * 0.25f, w = w0 * (1.0f - u * u) * (float)s; float p[3], e[3];
+            for (j = 0; j < 3; j++) { p[j] = a[j] + d[j] * u; e[j] = p[j] + n[j] * l * w; }
+            adit_vtx(p, col_esc(c, 1.0f - u), 0); adit_vtx(e, 0, i == 4);
+        }
+}
+/* el resplandor de la boca: un abanico de cara a la camara, centro c y borde 0 (17 vertices) */
+static void resplandor_dibuja(const float *o, float r, uint32_t c)
+{
+    int i, j;
+    for (i = 0; i <= 8; i++) {
+        const float t = (float)i * 0.785398f, cs = cosf(t) * r, sn = sinf(t) * r; float p[3];
+        for (j = 0; j < 3; j++) p[j] = o[j] + der[j] * cs + arr[j] * sn;
+        adit_vtx(p, 0, i == 8);
+        if (i < 8) adit_vtx(o, c, 0);
+    }
+}
+/* el fuego de las dos toberas (las dos vainas): resplandor en la boca y dos llamas (la de fuera naranja, el nucleo
+   amarillo blanco) hacia atras por el eje de cada motor (sigue su inclinacion); largo y brillo con el gas y la
+   velocidad, mas en el turbo, y un parpadeo que cambia cada 2 cuadros. 2 x (17 + 2 x 20) = 114 vertices */
+static void vaina_fuego_dibuja(void)
+{
+    static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok, nf; static float par = 1.0f;
+    const float v = fminf((fis_ok ? fis.velocidad_hud : yo.v * 3.6f) * (1.0f / 330.0f), 1.3f), tb = turbo_taxi.activo ? 1.0f : 0.0f,
+                g = vna.gas, it = fminf(0.30f + 0.45f * g + 0.25f * v + 0.4f * tb, 1.0f) * par, L = (0.25f + 0.9f * g + 0.5f * v + 1.1f * tb) * par;
+    int k, j;
+    if (!ta_cabe(120)) return;
+    if (++nf >= 2) { nf = 0; par = 0.82f + (float)(rand() & 63) * (0.36f / 64.0f); }
+    if (!cab_ok) {
+        pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
+        cx.gen.culling = PVR_CULLING_NONE; cx.gen.alpha = PVR_ALPHA_ENABLE; cx.blend.src = PVR_BLEND_SRCALPHA; cx.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&cab, &cx); cab_ok = 1;
+    }
+    mat_load(&vista); pvr_prim(&cab, sizeof cab);
+    for (k = 0; k < 2; k++) {
+        const float sx = k ? 1.0f : -1.0f, b0[3] = { vg.tob[0], vg.tob[1], vg.tob[2] + 0.02f }, b1[3] = { vg.tob[0], vg.tob[1], vg.tob[2] + 0.02f + L },
+                    b2[3] = { vg.tob[0], vg.tob[1], vg.tob[2] + 0.02f + L * 0.5f };
+        float a[3], e[3], c2[3];
+        vaina_pto(PZ_PINZA + k, b0, sx, a); vaina_pto(PZ_PINZA + k, b1, sx, e); vaina_pto(PZ_PINZA + k, b2, sx, c2);
+        resplandor_dibuja(a, vg.tob_r * (1.25f + 0.35f * tb), col_esc(tb > 0 ? 0xffb8d0ffu : 0xffff9a30u, it));
+        llama_dibuja(a, e, vg.tob_r * (0.95f + 0.2f * tb), col_esc(tb > 0 ? 0xff5a8cffu : 0xffff6a10u, it));
+        llama_dibuja(a, c2, vg.tob_r * 0.45f, col_esc(0xfffff0c0u, it));
+        (void)j;
+    }
+    vtx_env += 114;
+}
+/* (Rev 2.15.47) la sombra propia de la vaina: un prisma vertical cerrado (planta de 8 lados, de 0,3 m sobre el suelo a
+   1,5 m por debajo) bajo cada motor y bajo la cabina, en la lista OP_MOD como la del coche: lo del suelo que queda
+   dentro se oscurece. La planta sale de la caja real de cada pieza (vaina_geo) y sigue su matriz (los motores
+   inclinados, la cabina con el pendulo); la extrusion va recta abajo en el marco del coche, pegada al suelo. Sin los
+   volumenes SVL1 (envolventes por franjas extruidas 25 m por el sol: bloques sueltos y la cabina en su sitio quieto) */
+static uint32_t sombra_tri, sombra_teo;                         /* (definidas abajo, con sombra_dibuja) */
+static void vaina_sombra_dibuja(void)
+{
+    static pvr_modifier_vol_t t[3 * 28] __attribute__((aligned(32)));
+    static const uint8_t F[28][3] = { { 0, 1, 2 }, { 0, 2, 3 }, { 0, 3, 4 }, { 0, 4, 5 }, { 0, 5, 6 }, { 0, 6, 7 },
+                                      { 8, 10, 9 }, { 8, 11, 10 }, { 8, 12, 11 }, { 8, 13, 12 }, { 8, 14, 13 }, { 8, 15, 14 } };
+    pvr_mod_hdr_t h; int b, i, j, n = 0;
+    if (vg.m != coche.mallas) return;
+    mat_load(&vista); mat_apply(&mod_coche);
+    for (b = 0; b < 3; b++) {
+        const float *P = b == 2 ? vg.pc : vg.pm, sx = b ? 1.0f : -1.0f; const int pz = b == 2 ? PZ_ALERON : PZ_PINZA + b; float S[16][3]; int ok = 1;
+        for (i = 0; i < 8; i++) {
+            const float t_ = (float)i * 0.785398f + 0.3927f, p[3] = { P[0] * sx + cosf(t_) * P[2], VAINA_MOTOR_Y, P[1] + sinf(t_) * P[3] };
+            const matrix_t *M = &ani_m[pz]; float x = p[0] * (*M)[0][0] + p[1] * (*M)[1][0] + p[2] * (*M)[2][0] + (*M)[3][0],
+                                               z = p[0] * (*M)[0][2] + p[1] * (*M)[1][2] + p[2] * (*M)[2][2] + (*M)[3][2];
+            for (j = 0; j < 2; j++) {
+                float X = x, Y = j ? -1.5f : 0.3f, Z = z, w;
+                mat_trans_single3_nodivw(X, Y, Z, w);
+                if (!(w > cerca + 0.05f)) ok = 0;
+                S[i + 8 * j][0] = X / w; S[i + 8 * j][1] = Y / w; S[i + 8 * j][2] = 1.0f / w;
+            }
+        }
+        if (!ok) continue;
+        for (i = 0; i < 28; i++) {
+            pvr_modifier_vol_t *v = t + n + i; int a_, b_, c_;
+            if (i < 12) { a_ = F[i][0]; b_ = F[i][1]; c_ = F[i][2]; }
+            else { const int s = (i - 12) >> 1, s1 = (s + 1) & 7; if (i & 1) { a_ = s1; b_ = s1 + 8; c_ = s + 8; } else { a_ = s; b_ = s1; c_ = s + 8; } }
+            v->flags = PVR_CMD_VERTEX_EOL;
+            v->ax = S[a_][0]; v->ay = S[a_][1]; v->az = S[a_][2]; v->bx = S[b_][0]; v->by = S[b_][1]; v->bz = S[b_][2];
+            v->cx = S[c_][0]; v->cy = S[c_][1]; v->cz = S[c_][2]; v->d1 = v->d2 = v->d3 = v->d4 = v->d5 = v->d6 = 0;
+        }
+        n += 28;
+    }
+    if (!n) return;
+    {   uint32_t tb = (40 * 28 + 32) * (n / 28), c = tb * ta_f >> 8;
+        if (ta_vb + c > ta_lim) { ta_corto = 1; return; }
+        ta_vb += c; sombra_teo += tb; sombra_tri += n;
+    }
+    for (b = 0; b < n; b += 28) {   /* un volumen por pieza: 27 triangulos y el que lo cierra */
+        pvr_mod_compile(&h, PVR_LIST_OP_MOD, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE); pvr_prim_real(&h, sizeof h);
+        for (i = 0; i < 27; i++) pvr_prim_real(t + b + i, sizeof(pvr_modifier_vol_t));
+        pvr_mod_compile(&h, PVR_LIST_OP_MOD, PVR_MODIFIER_INCLUDE_LAST_POLY, PVR_CULLING_NONE); pvr_prim_real(&h, sizeof h);
+        pvr_prim_real(t + b + 27, sizeof(pvr_modifier_vol_t));
+    }
+}
 static void vaina_cables_dibuja(void)
 {
     static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
     const float *pc = ani.pz[PZ_ALERON]; const float e_ = pc[2] > 0.1f ? pc[2] / VAINA_CABINA_Z : 1.0f;
     float rr[3], arco[2][3]; int k, i, j;
-    if (!es_vaina() || !ani.ok || !ta_cabe(24)) return;
+    if (!es_vaina() || !ani.ok) return;
+    if (vg.m != coche.mallas) vaina_geo();
+    vaina_fuego_dibuja();                                       /* (Rev 2.15.47) el fuego de las toberas */
+    if (!ta_cabe(24)) return;
     if (!cab_ok) {
         pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
         cx.gen.culling = PVR_CULLING_NONE; cx.gen.alpha = PVR_ALPHA_ENABLE;
@@ -17418,8 +17611,9 @@ static void vaina_cables_dibuja(void)
     rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];
     mat_load(&vista); pvr_prim(&cab, sizeof cab);
     for (k = 0; k < 2; k++) {
-        const float sx = k ? 1.0f : -1.0f, a0[3] = { sx * VAINA_CABLE_MX * e_, VAINA_CABLE_MY * e_, VAINA_CABLE_MZ * e_ },
-                    b0[3] = { sx * VAINA_CABLE_CX * e_, VAINA_CABLE_CY * e_, VAINA_CABLE_CZ * e_ };
+        /* (Rev 2.15.47) los anclajes de la geometria real (vaina_geo): en la del disco quedaban sueltos (el morro de su
+           cabina es mas bajo y estrecho que el marco comun) */
+        const float sx = k ? 1.0f : -1.0f, a0[3] = { sx * vg.cab_m[0], vg.cab_m[1], vg.cab_m[2] }, b0[3] = { sx * vg.cab_c[0], vg.cab_c[1], vg.cab_c[2] };
         const matrix_t *Ma = &ani_m[PZ_PINZA + k], *Mb = &ani_m[PZ_ALERON];
         float a[3], b[3], d[3], q[3], n[3], l; pvr_vertex_t vb[12];
         for (j = 0; j < 3; j++) {
@@ -17433,23 +17627,23 @@ static void vaina_cables_dibuja(void)
         }
         for (j = 0; j < 3; j++) d[j] = b[j] - a[j];
         for (i = 0; i < 6; i++) {
-            const float u = (float)i / 5.0f, sag = 0.06f * e_ * 4.0f * u * (1.0f - u);
+            const float u = (float)i / 5.0f, sag = 0.08f * e_ * 4.0f * u * (1.0f - u);
             float p[3], w;
             for (j = 0; j < 3; j++) { p[j] = a[j] + d[j] * u - yo.up[j] * sag; q[j] = p[j] - ojo[j]; }
             n[0] = d[1] * q[2] - d[2] * q[1]; n[1] = d[2] * q[0] - d[0] * q[2]; n[2] = d[0] * q[1] - d[1] * q[0];
-            l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); l = l > 1e-6f ? 0.022f * e_ / l : 0.0f;
+            l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); l = l > 1e-6f ? 0.03f * e_ / l : 0.0f;
             for (j = 0; j < 2; j++) {
                 float X = p[0] + (j ? -n[0] : n[0]) * l, Y = p[1] + (j ? -n[1] : n[1]) * l, Z = p[2] + (j ? -n[2] : n[2]) * l; pvr_vertex_t *v = vb + 2 * i + j;
                 mat_trans_single3_nodivw(X, Y, Z, w);
                 if (!(w > cerca)) w = cerca;
-                v->argb = j ? 0xff2a2c30u : 0xff60646cu; v->flags = PVR_CMD_VERTEX; v->x = X / w; v->y = Y / w; v->z = 1.0f / w;
+                v->argb = j ? 0xff18191cu : 0xff6a7078u;   /* (oscuro, con el brillo en un canto) */ v->flags = PVR_CMD_VERTEX; v->x = X / w; v->y = Y / w; v->z = 1.0f / w;
                 v->u = v->v = 0; v->oargb = 0;
             }
         }
         vb[11].flags = PVR_CMD_VERTEX_EOL;
         for (i = 0; i < 12; i++) pvr_prim(vb + i, sizeof(pvr_vertex_t));
         for (j = 0; j < 3; j++) {                               /* (Rev 2.15.46) el extremo del arco: la cara interior del motor */
-            const float c0[3] = { sx * VAINA_ARCO_X * e_, VAINA_MOTOR_Y * e_, VAINA_ARCO_Z * e_ };
+            const float c0[3] = { sx * vg.arco_x, VAINA_MOTOR_Y * e_, VAINA_ARCO_Z * e_ };   /* (Rev 2.15.47: dentro de la cara real) */
             float al = c0[0] * (*Ma)[0][j] + c0[1] * (*Ma)[1][j] + c0[2] * (*Ma)[2][j] + (*Ma)[3][j];
             arco[k][j] = al;
         }
@@ -17458,12 +17652,14 @@ static void vaina_cables_dibuja(void)
     {   /* (Rev 2.15.46) el arco de energia entre los motores: el rayo de la caza del Ecto-1 (rayo_dibuja) con colores propios
            (azul electrico, nucleo cian blanco, hilos violeta y azul), mas vivo y ancho en el turbo; la onda salta cada 3
            cuadros (se regenera). Sigue a los motores inclinados (sus matrices) */
-        static float fase; static int nf; static const uint32_t base[2][4] = { { 0x542878ffu, 0x84d8f4ffu, 0x96a040ffu, 0x964890ffu },
-                                                                            { 0x902878ffu, 0xe0d8f4ffu, 0xffa040ffu, 0xff4890ffu } };
+        /* (Rev 2.15.47) sin el resplandor ancho (color 0: rayo_dibuja no manda esa cinta): de cerca era una cinta de
+           color plano de 28 cm de alto, el recuadro gris claro alrededor del rayo. Nucleo mas vivo y la onda al doble */
+        static float fase; static int nf; static const uint32_t base[2][4] = { { 0, 0xc0d8f8ffu, 0xb0a040ffu, 0xb04890ffu },
+                                                                            { 0, 0xffe8faffu, 0xffa040ffu, 0xff4890ffu } };
         const int tb = turbo_taxi.activo != 0; float aw[2][3];
         for (k = 0; k < 2; k++) for (j = 0; j < 3; j++) aw[k][j] = yo.pos[j] + rr[j] * arco[k][0] + yo.up[j] * arco[k][1] - yo.fw[j] * arco[k][2];
         if (++nf >= 3) { nf = 0; fase += 1.3f + (float)(rand() & 63) * 0.05f; }
-        rayo_dibuja(aw[0], aw[1], yo.fw, base[tb], tb ? 0.55f : 0.32f, fase, 0);
+        rayo_dibuja(aw[0], aw[1], yo.fw, base[tb], tb ? 0.85f : 0.65f, fase, 0);
     }
 }
 static void coche_anima_matrices(int titulo)
@@ -18582,6 +18778,7 @@ static void sombra_dibuja(matrix_t mc)
 {
     static pvr_modifier_vol_t t[SOMBRA_TRI] __attribute__((aligned(32)));
     pvr_mod_hdr_t h; float d[3], L[3]; int j, k;
+    if (es_vaina()) { vaina_sombra_dibuja(); return; }          /* (Rev 2.15.47) la sombra propia de la vaina */
     if (!nsvol || cur_nodo < 0) return;
     sombra_luz(d);
     for (k = 0; k < 3; k++) L[k] = d[0] * mc[k][0] + d[1] * mc[k][1] + d[2] * mc[k][2];   /* al marco del coche */
@@ -20499,7 +20696,7 @@ int main(int argc, char **argv)
 #endif
                            ));                                  /* (turbo boost) la barra y el disparo */
                 {   int f_ = bst.v.fase == 1 ? 3 : 2; (void)f_; BMS(f_, coche_paso(&yo, giro, gas, freno, 1.0f / 60)); }
-                if (es_vaina()) { vaina_carrera(vna.boton || vna.boton_prueba, giro, 1.0f / 60); vna.boton_prueba = 0; }
+                if (es_vaina()) { vaina_carrera(vna.boton || vna.boton_prueba, giro, gas, freno, 1.0f / 60); vna.boton_prueba = 0; }
                 mando.usa = 0;
                 bst.rueda += ((bst.v.fase && bst.v.fase != 4 && !bst.v.apoyado ? fminf(bst.v.h * 4.0f, 1.0f) : 0.0f) - bst.rueda) * 0.3f;   /* las ruedas cuelgan en el aire (no sobre un techo; plegadas no) */
                 if (bst.v.fase != 4 && bst.v.pliegue > 0.0f) bst.v.pliegue = fmaxf(0.0f, bst.v.pliegue - 1.0f / (60.0f * 0.35f));   /* (golpe en el vuelo largo: se despliegan al caer) */
