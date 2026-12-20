@@ -888,6 +888,26 @@ static void ctrl_deriva(or2_coche_t *c, const or2_param_t *p)
     if (c->c283 > 0) { c->d44 = 0; c->d46 = 0; }     /* durante el rebote */
 }
 
+static void __attribute__((noinline)) endereza(or2_coche_t *c, const or2_entrada_t *e)
+{
+/* (Rev 2.15.46) la vaina: los propulsores enderezan. Al soltar el volante o contravolantear (fuerte), el morro y la
+   velocidad se juntan (la deriva se apaga: el morro va 3/5 del camino, la velocidad 2/5), la guinada sobrante y la
+   deriva interna de la capa arcade (d46/d48) tambien; mientras se gira, mas suave; en el derrape de OutRun solo al
+   soltar o contravolantear (al 60 %); y la deriva nunca pasa de deriva_max (la vaina siempre lo da) */
+    const int st = c->stick16, fuerte = iabs(st) < 0x1800 || (float)st * c->w > 0.0f, der = c->d36 > 0;
+    const float b = angw(c->psi - atan2f(-c->vx, c->vy));
+    float k = (fuerte ? e->endereza : der ? 0.0f : e->endereza_giro) * (der ? 0.6f * DT : DT), d, cs, sn, x;
+    if (k > 1.0f) k = 1.0f;
+    d = b * k;
+    if (fabsf(b - d) > e->deriva_max) d = b - (b > 0.0f ? e->deriva_max : -e->deriva_max);
+    c->psi = angw(c->psi - 0.6f * d);
+    cs = cosf(0.4f * d); sn = sinf(0.4f * d); x = c->vx;
+    c->vx = x * cs - c->vy * sn; c->vy = x * sn + c->vy * cs;
+    k = 1.0f - k;
+    if (fuerte) c->w *= k;
+    c->d46 = (int16_t)((float)c->d46 * k); c->d48 = (int16_t)((float)c->d48 * k);
+}
+
 /* ----------------------------------------------- vectores 2D en el mundo */
 typedef struct { float x, y; } v2;
 static v2 mk(float x, float y) { v2 r; r.x = x; r.y = y; return r; }
@@ -1499,22 +1519,7 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
         wn = clampf(wn, -60.2f, 60.2f);
         c->vx = nx; c->vy = ny; c->w = wn;
         c->psi = angw(c->psi + wn * DT);
-        /* (Rev 2.15.46) la vaina: los propulsores enderezan. Al soltar el volante o contravolantear, el morro y la
-           velocidad se juntan (la deriva se apaga: el morro va 3/5 del camino, la velocidad 2/5), la guinada sobrante y
-           la deriva interna de la capa arcade (d46/d48) tambien; mientras se gira, mas suave; en el derrape de OutRun
-           solo al soltar o contravolantear (al 60 %) y la deriva nunca pasa de deriva_max */
-        if (e->endereza > 0.0f && c->grua <= 0) {
-            const int suelto = iabs(c->stick16) < 0x1800, contra = !suelto && (float)c->stick16 * c->w > 0.0f, der = c->d36 > 0;
-            const float hv = atan2f(-c->vx, c->vy), b0 = angw(c->psi - hv);
-            float k = (suelto || contra ? e->endereza : der ? 0.0f : e->endereza_giro) * (der ? 0.6f : 1.0f) * DT, b, cs, sn;
-            k = clampf(k, 0.0f, 1.0f); b = b0 * k;
-            if (e->deriva_max > 0.0f && fabsf(b0 - b) > e->deriva_max) b = b0 - (b0 > 0.0f ? e->deriva_max : -e->deriva_max);
-            cs = cosf(0.4f * b); sn = sinf(0.4f * b);
-            c->psi = angw(c->psi - 0.6f * b);
-            nx = c->vx; c->vx = nx * cs - c->vy * sn; c->vy = nx * sn + c->vy * cs;
-            if (suelto || contra) c->w *= 1.0f - k;
-            c->d46 = s16(tr((float)c->d46 * (1.0f - k))); c->d48 = s16(tr((float)c->d48 * (1.0f - k)));
-        }
+        if (e->endereza > 0.0f && c->grua <= 0) endereza(c, e);   /* (Rev 2.15.46) la vaina */
         /* make_force_work_sus + gravedad + ass_press_down_against_road: altura, cabeceo y balanceo (los mismos
            pasos de ActionForce2: velocidad y despues posicion; inercias masa * 0x4c / 0x0e4) */
         for (i = 0; i < 4; ++i) {

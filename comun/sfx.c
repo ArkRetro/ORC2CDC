@@ -535,7 +535,7 @@ static void toca_voz(int id, int canal)
         vol = (int)(vol_se(voz_x[i].vol) * vol_general + 0.5f);
         if (vol > 255) vol = 255;
         if (vol <= 0) return;
-        dbglog(DBG_INFO, "VOZ 0x%x (peticion)\n", id & 0x3ff);
+        DIAGLOG(DBG_INFO, "VOZ 0x%x (peticion)\n", id & 0x3ff);
         if (canal == CANAL_SE && (canal = elige_se(id & 0x3ff, voz_x[i].n, voz_x[i].frec)) < 0) return;
         memset(&m, 0, sizeof m);
         m.formato = 2; m.fin = voz_x[i].n;
@@ -563,7 +563,7 @@ toca:
     if (vol > 255) vol = 255;
     if (vol <= 0) return;
     if (canal == CANAL_SE && (canal = elige_se(id & 0x1ff, r->n, r->frec)) < 0) return;
-    if ((id & 0x1ff) != 0x18d) dbglog(DBG_INFO, "VOZ 0x%x\n", id & 0x1ff);   /* para las pruebas (consola) */
+    if ((id & 0x1ff) != 0x18d) DIAGLOG(DBG_INFO, "VOZ 0x%x\n", id & 0x1ff);   /* para las pruebas (consola) */
     memset(&m, 0, sizeof m);
     m.formato = 2; m.bucle = 0; m.ini = 0; m.fin = r->n;
     DIAG_TOCA(canal, id, r->n, r->frec);
@@ -641,14 +641,17 @@ void sfx_muestra_baja(uint32_t a) { if (a) { if (canal_voz_se >= 0) snd_sfx_stop
 void sfx_muestra_toca(uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx) { sfx_muestra_toca_en(canal_voz_se, a, muestras, hz, vol_irx); }
 int  sfx_canal_nuevo(void) { return listo ? snd_sfx_chn_alloc() : -1; }
 void sfx_canal_calla(int canal) { if (canal >= 0) snd_sfx_stop(canal); }
-/* el volumen de un canal que ya suena (el fundido de la sirena del Ecto-1): vol_irx como en sfx_muestra_bucle_en */
-void sfx_canal_volumen(int canal, int vol_irx)
+/* (Rev 2.15.46) el tono y el volumen de un canal que ya suena (el motor de la vaina, VSFX.DAT): hz de reproduccion
+   (0: solo el volumen) */
+void sfx_canal_tono(int canal, uint32_t hz, int vol_irx)
 {
     int vol;
     if (!listo || canal < 0) return;
     vol = (int)(vol_se(vol_irx) * vol_general + 0.5f);
-    manda(canal, AICA_CH_CMD_UPDATE | AICA_CH_UPDATE_SET_VOL, NULL, 0, 0, vol > 255 ? 255 : vol < 0 ? 0 : vol, 128);
+    manda(canal, AICA_CH_CMD_UPDATE | AICA_CH_UPDATE_SET_VOL | (hz ? AICA_CH_UPDATE_SET_FREQ : 0), NULL, 0, hz, vol > 255 ? 255 : vol < 0 ? 0 : vol, 128);
 }
+/* el volumen de un canal que ya suena (el fundido de la sirena del Ecto-1): vol_irx como en sfx_muestra_bucle_en */
+void sfx_canal_volumen(int canal, int vol_irx) { sfx_canal_tono(canal, 0, vol_irx); }
 void sfx_muestra_toca_en(int canal_voz_se, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx)
 {
     muestra_dat_t m; int vol;

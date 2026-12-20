@@ -67,7 +67,7 @@ void pcarga_entra(int t, int variante, int preset, void *ram, uint32_t cap, uint
     if (r) { dbglog(DBG_ERROR, "PCARGA: sin la pantalla de carga %d (%d)\n", t, r); return; }
     tipo = t; pausa = 0; t_min = minimo; avance = 0; t_ult = 0; t0 = timer_us_gettime64();
     gd_latido = latido;
-    dbglog(DBG_INFO, "PCARGA: pantalla de carga %s (minimo %u ms), VRAM libre %uK\n",
+    DIAGLOG(DBG_INFO, "PCARGA: pantalla de carga %s (minimo %u ms), VRAM libre %uK\n",
            t == PCARGA_MAPA_SP ? "del mapa (OUTRUN2SP)" : "propia", (unsigned)minimo, (unsigned)(pvr_mem_available() >> 10));
     dibuja();
 }

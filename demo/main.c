@@ -12,6 +12,7 @@
 #endif
 #endif
 #include <kos.h>
+#include <dc/sound/sound.h>                               /* (Rev 2.15.46) snd_mem_available */
 /* Solo lo que el juego usa de KallistiOS (pedido del usuario, 2026-11-29: "quita lo que no se usa"): interrupciones,
    el GD-ROM (cdrom + iso9660 para /cd), el VFS (fs_null; /dev/urandom no: costaba 10 KB y el juego no lo usa), mandos, VMU y vibracion. Fuera la red
    (BBA, modem, TCP/IP), teclado, raton, pistola, microfono, Dreameye, MIE, romdisk, ramdisk y pty: unos 50 KB menos de
@@ -403,7 +404,7 @@ static uint8_t *hueco_col, *hueco_col_e; static uint32_t cap_col, cap_col_e;
 #define TAM_SECT(t) (((t) + 2047) / 2048 * 2048)
 /* lee un modelo en buf (cap bytes) o, con buf NULL, en memoria nueva */
 /* la tabla de tramos del modelo (modelo_t.tr); sin ella (mas de 65535 mallas o nodos, o sin RAM) se recorre malla a malla */
-static void tramos_nodo(modelo_t *m)
+FRIO static void tramos_nodo(modelo_t *m)
 {
     uint32_t k, n = 0, l, i = 0;
     m->tr = NULL;
@@ -1394,7 +1395,7 @@ FRIO static void ar_suelta(void)
     ar_bloque = NULL; ar_ini = ar_fin = ar_abajo = ar_arriba = 0;
 }
 /* la zona del curso: el mayor bloque de lo libre menos la reserva (pvr_mem no dice cual es el mayor hueco: se busca) */
-static void ar_reserva(void)
+FRIO static void ar_reserva(void)
 {
     uint32_t r = CURSO_VRAM_RESERVA + menu_pausa_vram() + ar_extra, lib = pvr_mem_available(), lo = 0, hi, k; pvr_ptr_t p;
     ar_suelta();
@@ -3492,13 +3493,13 @@ static int piezas_indices(const modelo_t *mo, int np, uint16_t **idx, uint16_t i
 /* matrices de fila de la pila del PC (p @ M; driving/pc_matrix_stack.cpp): cada operacion multiplica por la izquierda,
    M = op M. Con vectores fila la memoria es la misma que la de KOS (fila i = imagen del eje i): mat_apply la usa tal
    cual */
-static void m_id(matrix_t M) { memset(M, 0, sizeof(matrix_t)); M[0][0] = M[1][1] = M[2][2] = M[3][3] = 1.0f; }
-static void m_tras(matrix_t M, float x, float y, float z)
+static void __attribute__((noinline)) m_id(matrix_t M) { memset(M, 0, sizeof(matrix_t)); M[0][0] = M[1][1] = M[2][2] = M[3][3] = 1.0f; }
+static void __attribute__((noinline)) m_tras(matrix_t M, float x, float y, float z)
 {
     int j;
     for (j = 0; j < 4; j++) M[3][j] += x * M[0][j] + y * M[1][j] + z * M[2][j];
 }
-static void m_rot(matrix_t M, int a, int b, float ang)        /* fila a' = c a + s b, fila b' = -s a + c b */
+static void __attribute__((noinline)) m_rot(matrix_t M, int a, int b, float ang)      /* fila a' = c a + s b, fila b' = -s a + c b */
 {
     float c = cosf(ang), s = sinf(ang), t; int j;
     for (j = 0; j < 4; j++) { t = c * M[a][j] + s * M[b][j]; M[b][j] = -s * M[a][j] + c * M[b][j]; M[a][j] = t; }
@@ -4192,7 +4193,7 @@ FRIO static int fisica_carga(void)
     return fisica_modelo(modelo_jug);
 }
 /* la columna de PARAM.DAT del modelo (peso, agarre, motor, marchas: los del original para ese coche) */
-static int fisica_modelo(int m)
+FRIO static int fisica_modelo(int m)
 {
     if (!param_dat) return -1;
 #ifdef COLUMNA
@@ -4757,7 +4758,7 @@ static int traf_carril_478640(const uint8_t *rec)
     }
     return l >= 6 ? l - 6 : l;                                  /* 46CDA0 */
 }
-static int traf_modelo_de(int id)                               /* modelo del juego -> TRAFn.DAT (-1: no esta) */
+static int __attribute__((noinline)) traf_modelo_de(int id)                             /* modelo del juego -> TRAFn.DAT (-1: no esta) */
 {
     int m;
     for (m = 0; m < NMODT && trc_ok; m++) if ((m < NMODTRAF || m >= CAM_M0) && trc[m].modelo == id) return m;   /* (y los camiones) */
@@ -5572,7 +5573,7 @@ static int tr_en_union(float s) { int nodo, pos; return traf_lugar(s, &nodo, &po
 /* carril_x para la IA del trafico: en el ultimo tramo de la ruta antes de la etapa siguiente (trs_fin - PASO .. trs_fin)
    la ruta mezcla el carril k de la union con el k de la etapa, que no es el mismo (46FE70 los cambia al pasar): ahi
    el valor del ultimo punto de la union */
-static float tr_cx(float s, int k)
+static float __attribute__((noinline)) tr_cx(float s, int k)
 {
     if (trs_fin >= 0 && s < trs_fin && s > trs_fin - PASO) s = trs_fin - PASO;
     return carril_x(s, k);
@@ -6518,23 +6519,29 @@ static int boost_apoyo_vale(float s, float ap);
    (101 KB de la RAM de sonido; nada de la principal salvo el rato de la lectura). Canales propios: 0 y 2 por c[0], el
    estallido por c[1] y el bucle por c[2] */
 static struct { uint32_t a[4], n[4], hz[4]; int ok, c[3], zumba, aterriza; } dls;
-FRIO static void dls_carga(void)
+/* (Rev 2.15.46) DLSFX.DAT, ECSFX.DAT y VSFX.DAT (el formato 'DLS1' de tools/delorean_sonido.py): las muestras al AICA
+   (n = las que caben en a/n/hz, como mucho); devuelve cuantas se subieron (y lo escribe en el registro) */
+FRIO static int dls1_carga(const char *nom, uint32_t *a, uint32_t *n, uint32_t *hz, uint32_t nmax)
 {
-    uint32_t sz, k; uint8_t *b;
-    if (dls.ok) return;
-    dls.ok = -1;
-    if (!sfx_ok || !(b = gd_carga("DLSFX.DAT", &sz))) { dbglog(DBG_INFO, "DLSFX: no\n"); return; }
-    if (sz >= 72 && !memcmp(b, "DLS1", 4) && ((uint32_t *)b)[1] == 4)
-        for (k = 0; k < 4; k++) {
+    uint32_t sz = 0, k, m = 0, c = 0; uint8_t *b = sfx_ok ? gd_carga(nom, &sz) : NULL;
+    if (b && sz >= 8 + 16 * nmax && !memcmp(b, "DLS1", 4) && (m = ((uint32_t *)b)[1]) <= nmax)
+        for (k = 0; k < m; k++) {
             const uint32_t *e = (const uint32_t *)(b + 8) + 4 * k;
-            if (e[0] + e[1] <= sz) { dls.a[k] = sfx_muestra_sube(b + e[0], e[1]); dls.n[k] = e[2]; dls.hz[k] = e[3]; }
+            if (e[0] + e[1] <= sz && (a[k] = sfx_muestra_sube(b + e[0], e[1]))) { n[k] = e[2]; hz[k] = e[3]; c++; }
         }
     free(b);
-    for (k = 0; k < 3; k++) dls.c[k] = sfx_canal_nuevo();
-    dls.ok = dls.a[0] && dls.a[1] && dls.a[2] && dls.a[3] && dls.c[2] >= 0 ? 1 : -1;
-    dbglog(DBG_INFO, "DLSFX: %s (%u bytes)\n", dls.ok > 0 ? "bien" : "no", sz);
+    dbglog(DBG_INFO, "%.*s: %s (%u bytes, %u muestras, AICA libre %u)\n", (int)(strchr(nom, '.') - nom), nom, c ? "bien" : "no", (unsigned)sz, (unsigned)c, (unsigned)snd_mem_available());
+    return c;
 }
-static void dls_toca(int k)
+FRIO static void dls_carga(void)
+{
+    int k;
+    if (dls.ok) return;
+    dls.ok = dls1_carga("DLSFX.DAT", dls.a, dls.n, dls.hz, 4) == 4 ? 1 : -1;
+    for (k = 0; k < 3; k++) dls.c[k] = sfx_canal_nuevo();
+    if (dls.c[2] < 0) dls.ok = -1;
+}
+static void __attribute__((noinline)) dls_toca(int k)
 {
     if (dls.ok < 1) return;
     if (k == 1) sfx_muestra_bucle_en(dls.c[2], dls.a[1], dls.n[1], dls.hz[1], 0x2400);
@@ -6688,9 +6695,11 @@ static int es_vaina(void);
 #define VAINA_ENDEREZA 12.0f                                    /* (Rev 2.15.46) 1/s: la deriva al soltar o contravolantear (or2_paso) */
 #define VAINA_ENDEREZA_GIRO 4.0f                                /* y mientras se gira */
 #define VAINA_DERIVA_MAX 0.52f                                  /* rad (30 grados): la deriva maxima, tambien derrapando */
-#define VAINA_CAM_ALTO 2.7f                                     /* m que sube la camara de persecucion */
-#define VAINA_CAM_ATRAS 6.5f                                    /* m que se va atras */
-#define VAINA_CAM_MIRA 6.0f                                     /* m que se adelanta el punto al que mira */
+#ifndef VAINA_CAM_ALTO
+#define VAINA_CAM_ALTO 1.8f                                     /* m que sube la camara de persecucion (Rev 2.15.46: 2,7 -> 1,8) */
+#define VAINA_CAM_ATRAS 3.8f                                    /* m que se va atras (6,5 -> 3,8: mas cerca) */
+#define VAINA_CAM_MIRA 2.0f                                     /* m que se adelanta el punto al que mira (6 -> 2: la cabina entera abajo) */
+#endif
 #define VAINA_FUERA 0.60f                                       /* fuera del asfalto: la punta x esto */
 #define VAINA_FUERA_FRENO 0.9f                                  /* 1/s: lo que frena por encima de esa punta */
 static struct {
@@ -6706,7 +6715,47 @@ static struct {
     float log_t;
 #endif
 } vna;
-static float vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; return kmh / (hud * 3.6f); }
+/* (Rev 2.15.46) el sonido propio de la vaina: VSFX.DAT (tools/vaina_sonido.py con un audio del usuario: 0 arranque, 1
+   motor en bucle, 2 aceleracion, 3 frenada), al AICA solo con la vaina (y fuera al empezar una carrera con otro coche).
+   Con el, el motor de OutRun calla (sfx_vuela, como el DeLorean en el aire); sin el, el sonido de siempre */
+static struct { uint32_t a[4], n[4], hz[4]; int ok, c[2], on, t, fr, ga; uint32_t hz_act; int vol_act; } vsf;
+static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); vsf.on = 0; } }
+static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); DIAGLOG(DBG_INFO, "VSFX: toca %d\n", k); }
+FRIO static void vsf_empieza(int vaina)
+{
+    int k;
+    vsf_calla();
+    if (!vaina) {                                               /* otro coche: el AICA, libre para los suyos */
+        if (vsf.ok > 0) for (k = 0; k < 4; k++) { sfx_muestra_baja(vsf.a[k]); vsf.a[k] = 0; }
+        vsf.ok = 0; return;
+    }
+    if (!vsf.ok) {
+        vsf.ok = dls1_carga("VSFX.DAT", vsf.a, vsf.n, vsf.hz, 4) == 4 ? 1 : -1;
+        if (vsf.ok > 0 && (vsf.c[0] = sfx_canal_nuevo()) >= 0) vsf.c[1] = sfx_canal_nuevo();
+        if (vsf.c[1] < 0) vsf.ok = -1;
+    }
+    vsf.t = -1;                                                 /* el arranque, al primer cuadro con sonido */
+}
+static float __attribute__((noinline)) vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; return kmh / (hud * 3.6f); }
+/* un cuadro de sonido con la vaina: el arranque y, al acabar, el motor en bucle, que sube de tono y volumen con la
+   velocidad, el gas y el turbo; la aceleracion (gas a fondo por debajo de 150 km/h) y la frenada (freno por encima de
+   100 km/h) por el segundo canal */
+static void vsf_paso(void)
+{
+    const float v = fis.velocidad_hud, u = fminf(v * (1.0f / VAINA_PUNTA_KMH), 1.25f);
+    const int fr = fis.pedal_fr > 60, ga = fis.pedal_ac > 200;
+    if (vsf.t < 0) { vsf_toca(0); vsf.t = (int)(vsf.n[0] / (vsf.hz[0] / 60u)) - 20; }
+    else if (vsf.t > 0) vsf.t--;
+    else {
+        vsf.hz_act = (uint32_t)((float)vsf.hz[1] * (0.72f + 0.62f * u + (ga ? 0.10f : 0.0f) + (turbo_taxi.activo ? 0.22f : 0.0f)));
+        vsf.vol_act = 0x1400 + (int)(0x1600 * fminf(u, 1.0f)) + (ga ? 0x0a00 : 0);
+        if (!vsf.on) { sfx_muestra_bucle_en(vsf.c[0], vsf.a[1], vsf.n[1], vsf.hz_act, vsf.vol_act); vsf.on = 1; }
+        else sfx_canal_tono(vsf.c[0], vsf.hz_act, vsf.vol_act);
+        if (fr && !vsf.fr && v > 100.0f) vsf_toca(3);
+        else if (ga && !vsf.ga && v < 150.0f) vsf_toca(2);
+    }
+    vsf.fr = fr; vsf.ga = ga;
+}
 /* antes de or2_paso: agarre y la capa de la punta (sin turbo: el gas empuja hasta VAINA_PUNTA_KMH) */
 static void vaina_entrada(or2_entrada_t *e, float gas)
 {
@@ -14689,9 +14738,9 @@ static void vaina_carrera(int boton, float giro, float dt)
         if ((vna.log_t -= dt) <= 0.0f) {
             vna.log_t = 0.1f; limites(yo.s, &li, &ld); xa = -li; xb = ld;
             if (CON_SUP && boost_calzada(franjas(yo.s), NBANDA, ld, yo.x, &xa, &xb)) en_ = 1;
-            dbglog(DBG_INFO, "VNA %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", (int)yo.s, (int)(yo.x * 100), (int)(xa * 100), (int)(xb * 100), en_,
+            dbglog(DBG_INFO, "VNA %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %u %d\n", (int)yo.s, (int)(yo.x * 100), (int)(xa * 100), (int)(xb * 100), en_,
                    (int)fis.velocidad_hud, (int)(giro * 100), (int)(vaina_lateral(&vna.p) * 100), (int)(vna.p.th * 573.0f), (int)(yo.deriva * 573.0f),
-                   yo.t_derrape != 0, vna.fuera, yo.choque, turbo_taxi.activo, (int)(vna.carga * 100), (int)(vna.p.alat * 10));
+                   yo.t_derrape != 0, vna.fuera, yo.choque, turbo_taxi.activo, (int)(vna.carga * 100), (int)(vna.p.alat * 10), vsf.on ? vsf.hz_act : 0u, vsf.on ? vsf.vol_act : 0);
         }
     }
 #endif
@@ -14722,26 +14771,18 @@ static float ecto_cop;                                          /* (Rev 2.15.37)
 static struct { uint32_t a[4], n[4], hz[4]; int ok, c[3], zumba, sirena; } ecs;   /* (3: la sirena del premio, en bucle) */
 FRIO static void ecs_carga(void)
 {
-    uint32_t sz, k; uint8_t *b;
+    int k;
     if (ecs.ok) return;
-    ecs.ok = -1;
-    if (!sfx_ok || !(b = gd_carga("ECSFX.DAT", &sz))) { dbglog(DBG_INFO, "ECSFX: no\n"); return; }
-    if (sz >= 56 && !memcmp(b, "DLS1", 4) && (((uint32_t *)b)[1] == 3 || ((uint32_t *)b)[1] == 4))
-        for (k = 0; k < ((uint32_t *)b)[1]; k++) {
-            const uint32_t *e = (const uint32_t *)(b + 8) + 4 * k;
-            if (e[0] + e[1] <= sz) { ecs.a[k] = sfx_muestra_sube(b + e[0], e[1]); ecs.n[k] = e[2]; ecs.hz[k] = e[3]; }
-        }
-    free(b);
+    k = dls1_carga("ECSFX.DAT", ecs.a, ecs.n, ecs.hz, 4);
     ecs.c[0] = sfx_canal_nuevo(); ecs.c[1] = sfx_canal_nuevo(); ecs.c[2] = sfx_canal_nuevo();
-    ecs.ok = ecs.a[0] && ecs.a[1] && ecs.a[2] && ecs.c[1] >= 0 ? 1 : -1;
-    dbglog(DBG_INFO, "ECSFX: %s (%u bytes)\n", ecs.ok > 0 ? "bien" : "no", (unsigned)sz);
+    ecs.ok = k >= 3 && ecs.c[1] >= 0 ? 1 : -1;
 }
 static void ecs_calla(void)
 {
     if (ecs.ok > 0 && ecs.zumba) { sfx_canal_calla(ecs.c[1]); ecs.zumba = 0; }
     if (ecs.ok > 0 && ecs.sirena) { sfx_canal_calla(ecs.c[2]); ecs.sirena = 0; }
 }
-static void ecs_toca(int k)
+static void __attribute__((noinline)) ecs_toca(int k)
 {
     if (ecs.ok < 1) return;
     if (k == 1) { sfx_muestra_bucle_en(ecs.c[1], ecs.a[1], ecs.n[1], ecs.hz[1], 0x2c00); ecs.zumba = 1; }
@@ -17413,14 +17454,12 @@ static void vaina_cables_dibuja(void)
     {   /* (Rev 2.15.46) el arco de energia entre los motores: el rayo de la caza del Ecto-1 (rayo_dibuja) con colores propios
            (azul electrico, nucleo cian blanco, hilos violeta y azul), mas vivo y ancho en el turbo; la onda salta cada 3
            cuadros (se regenera). Sigue a los motores inclinados (sus matrices) */
-        static float fase; static int nf; uint32_t col[4]; const int tb = turbo_taxi.activo;
-        const uint32_t base[4] = { 0x2878ffu, 0xd8f4ffu, 0xa040ffu, 0x4890ffu }; const unsigned al[4] = { 0x50, 0xff, 0xe0, 0xe0 };
-        float A[3], B[3], aw[2][3];
+        static float fase; static int nf; static const uint32_t base[2][4] = { { 0x542878ffu, 0x84d8f4ffu, 0x96a040ffu, 0x964890ffu },
+                                                                            { 0x902878ffu, 0xe0d8f4ffu, 0xffa040ffu, 0xff4890ffu } };
+        const int tb = turbo_taxi.activo != 0; float aw[2][3];
         for (k = 0; k < 2; k++) for (j = 0; j < 3; j++) aw[k][j] = yo.pos[j] + rr[j] * arco[k][0] + yo.up[j] * arco[k][1] - yo.fw[j] * arco[k][2];
         if (++nf >= 3) { nf = 0; fase += 1.3f + (float)(rand() & 63) * 0.05f; }
-        for (k = 0; k < 4; k++) col[k] = base[k] | (uint32_t)(al[k] * (tb ? 256 : 150) >> 8) << 24;
-        for (j = 0; j < 3; j++) { A[j] = aw[0][j]; B[j] = aw[1][j]; }
-        rayo_dibuja(A, B, yo.fw, col, tb ? 0.55f : 0.32f, fase, 0);
+        rayo_dibuja(aw[0], aw[1], yo.fw, base[tb], tb ? 0.55f : 0.32f, fase, 0);
     }
 }
 static void coche_anima_matrices(int titulo)
@@ -17678,7 +17717,7 @@ static int32_t band_L[BAND_MT][3]; static uint16_t band_m0[BAND_PZ]; static uint
 static robot_ctx_t rc_chr = { &chr, chr_S, chr_L, chr_m0, chr_lut, 0 }, rc_band = { &band, band_S, band_L, band_m0, band_mlut, 1 };
 static float band_pos[35][3], band_nor[35][3]; static uint32_t band_lut[33], band_col[35]; static int band_tela;   /* la bandera */
 static uint32_t chr_vtx, chr_us, chr_vtx_ult, chr_us_ult;      /* vertices del cuadro y tiempo de CPU (us; y del anterior) */
-static void m_por(matrix_t o, const float (*a)[4], const float (*b)[4])   /* o = a b (filas) */
+static void __attribute__((noinline)) m_por(matrix_t o, const float (*a)[4], const float (*b)[4])   /* o = a b (filas) */
 {
 #if defined(CON_LBLOSTE) && !defined(SIN_LB_ROBOT)
     /* con FTRV (Little Bloste, comun/lbloste.h): XMTRX = b y cada fila de a por FTRV; deja la XMTRX = b (robot_matrices
@@ -18077,7 +18116,7 @@ FRIO static void rc_modelos_suelta(void)
     rc_nmod = 0;
 }
 /* los colores de car+0x12 (1..8) de RCmm.DAT ('TCX9': por clave de textura sus 8 colores) */
-static void rc_colores(int k)
+FRIO static void rc_colores(int k)
 {
     const modelo_t *mo = &mtraf[NMODTRAF + k]; const uint32_t *w = (const uint32_t *)mo->ruta; uint32_t c, p, i;
     if (!w || mo->paso_ruta != 1 || mo->nruta < 3 || memcmp(w, "TCX9", 4) || 3 + 9 * w[2] > mo->nruta) return;
@@ -18970,9 +19009,9 @@ FRIO static void gh_empieza(void)
             }
         }
         free(b);
-        dbglog(DBG_INFO, "FANTASMA: curso %04X, %s (%d muestras, %u ms)\n", clave, gh_nrep ? "leido de la VMU" : "sin fantasma",
+        DIAGLOG(DBG_INFO, "FANTASMA: curso %04X, %s (%d muestras, %u ms)\n", clave, gh_nrep ? "leido de la VMU" : "sin fantasma",
                gh_nrep, gh_nrep ? (unsigned)gh_rep_cab.total_ms : 0);
-    } else dbglog(DBG_INFO, "FANTASMA: curso %04X, el de la RAM (%d muestras)\n", clave, gh_nrep);
+    } else DIAGLOG(DBG_INFO, "FANTASMA: curso %04X, el de la RAM (%d muestras)\n", clave, gh_nrep);
     gh_modelo();
 }
 /* la etapa pasa a la siguiente (curso_paso, CUR_SIGUIENTE): la union de la anterior sigue en la ruta */
@@ -18982,7 +19021,7 @@ static void gh_graba(void)
 {
     gh_m_t *m; int un; float base, d;
     if (!gh_grabando || crono % GH_PASO || gh_lleno) return;
-    if (gh_nrec >= GH_MAX) { gh_lleno = 1; dbglog(DBG_INFO, "FANTASMA: grabacion llena (%d muestras)\n", GH_MAX); return; }
+    if (gh_nrec >= GH_MAX) { gh_lleno = 1; DIAGLOG(DBG_INFO, "FANTASMA: grabacion llena (%d muestras)\n", GH_MAX); return; }
     un = s_union >= 0 && yo.s >= s_union; base = un ? s_union : s_etapa; d = (yo.s - base) * 4.0f;
     m = gh_rec + gh_nrec++;
     m->nodo = (uint8_t)cur_nodo; m->fl = (uint8_t)(un | ((cur_rama + 1) & 3) << 1);
@@ -19009,7 +19048,7 @@ FRIO static void gh_meta(int total_ms)
     gh_grabando = 0;
     if (gh_lleno || gh_nrec < 2) return;
     if (gh_nrep && (int)gh_rep_cab.total_ms <= total_ms) {
-        dbglog(DBG_INFO, "FANTASMA: %d ms no mejora %u ms\n", total_ms, (unsigned)gh_rep_cab.total_ms); return; }
+        DIAGLOG(DBG_INFO, "FANTASMA: %d ms no mejora %u ms\n", total_ms, (unsigned)gh_rep_cab.total_ms); return; }
     if (gh_guardando) { dbglog(DBG_ERROR, "FANTASMA: aun guardando el anterior\n"); return; }
     memcpy(gh_rep, gh_rec, gh_nrec * sizeof(gh_m_t)); gh_nrep = gh_nrec;
     memcpy(gh_rep_cab.marca, "ORGH", 4); gh_rep_cab.ver = 1; gh_rep_cab.clave = (uint16_t)gh_clave;
@@ -20121,6 +20160,7 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
+                if (sfx_ok && !auto_) vsf_empieza(es_vaina());           /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT) */
                 if (sfx_ok && !auto_ && es_vaina()) sfx_voces_coche_carga("VAINA.DAT");   /* (Rev 2.15.45) las voces de la vaina, si estan */
                 if (sfx_ok && !auto_ && es_kitt()) sfx_kitt_carga();   /* (Rev 2.15.38) las voces de KITT, solo con el Firebird;
                                                                    (2.15.40) no en la atraccion, que ahora es con el Firebird */
@@ -20873,9 +20913,10 @@ int main(int argc, char **argv)
         if (sfx_ok) {
             /* FIN, META y AGOTADO: 49A130 (PS2 0x1b8d80, 4278C0 de los bancos de efectos 0x300 / 0x400 / 0x100 / 0) en la
                entrada de los modos 19 (0x1b8f00) y 20 (0x1b99e8), y la pausa */
-            if (estado == TITULO || pausa || !fis_ok || estado == FIN || estado == META || estado == AGOTADO) sfx_para();
+            if (estado == TITULO || pausa || !fis_ok || estado == FIN || estado == META || estado == AGOTADO) { sfx_para(); vsf_calla(); }
             else {
                 sfx_vuela = bst.hover && bst.v.fase;            /* (Rev 2.15.42) el DeLorean volando: solo los efectos del vuelo */
+                if (vsf.ok > 0 && es_vaina()) { sfx_vuela = 1; vsf_paso(); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun */
                 sfx_motor((float)fis.rpm_i, fis.ac_motor / 256.0f, fis.marcha);
                 sfx_derrape(yo.t_derrape ? fminf(fabsf(fis.desliz_grados) / 30.0f, 1.0f) : 0.0f);
             }
@@ -21124,7 +21165,7 @@ int main(int argc, char **argv)
             if (l == 0) {
                 static int gh_av;                               /* (rama config) +E9 = No: sin el fantasma */
                 gh_ve = estado != TITULO && !mundo_fuera && !fin24 && menu_fantasmas() && gh_coloca();
-                if (gh_nrep && !menu_fantasmas() && !gh_av) { gh_av = 1; dbglog(DBG_INFO, "FANTASMA: oculto (CONFIGURACION: coches fantasma No)\n"); }
+                if (gh_nrep && !menu_fantasmas() && !gh_av) { gh_av = 1; DIAGLOG(DBG_INFO, "FANTASMA: oculto (CONFIGURACION: coches fantasma No)\n"); }
             }   /* el fantasma (Contrarreloj) */
             if (gh_ve) gh_dibuja(l);
             if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }

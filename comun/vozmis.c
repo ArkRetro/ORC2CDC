@@ -39,7 +39,7 @@ int vm_abre(void)
     c = (h[2] + 400 + 2047) & ~2047u;
     if (!(V.cab = memalign(32, c)) || gd_lee(V.lba, (int)(c >> 11), V.cab)) { free(V.cab); V.cab = NULL; return -3; }
     V.nb = (int)h[1]; V.b = (const vm_banco_t *)(V.cab + 16); V.tab = V.cab + h[2];
-    dbglog(DBG_INFO, "VOZM: VOCESM.DAT, %d bancos\n", V.nb);
+    DIAGLOG(DBG_INFO, "VOZM: VOCESM.DAT, %d bancos\n", V.nb);
     return 0;
 }
 
@@ -66,7 +66,7 @@ static void *vm_hilo(void *p)
     free(t);
     if (j < V.nl) { V.listo = -1; dbglog(DBG_ERROR, "VOZM: no se pudo leer el banco %d\n", j); return NULL; }
     sfx_voz_extra(V.filas, k, V.aica); V.listo = 1;
-    dbglog(DBG_INFO, "VOZM: %d voces de la etapa en el AICA\n", k);
+    DIAGLOG(DBG_INFO, "VOZM: %d voces de la etapa en el AICA\n", k);
     return NULL;
 }
 static void espera(void) { if (V.hilo) { thd_join(V.hilo, NULL); V.hilo = NULL; } }
@@ -108,7 +108,7 @@ void vm_etapa(int n, const uint8_t *tipo, const uint8_t *sub, int fila, int *rnd
         free(V.filas); V.filas = NULL; V.nl = 0; return;
     }
     V.listo = 0;
-    dbglog(DBG_INFO, "VOZM: etapa con %d bancos (", V.nl);
+    DIAGLOG(DBG_INFO, "VOZM: etapa con %d bancos (", V.nl);
     for (j = 0; j < V.nl; j++) dbglog(DBG_INFO, "%s%.12s", j ? " " : "", V.b[V.lista[j]].nom);
     dbglog(DBG_INFO, "), %d voces, %u KB en el AICA\n", nf, (unsigned)(tam >> 10));
     if (!(V.hilo = thd_create(0, vm_hilo, NULL))) vm_hilo(NULL);

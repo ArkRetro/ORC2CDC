@@ -45,6 +45,7 @@ int  sfx_canal_nuevo(void);                /* -1 si no quedan */
 void sfx_muestra_toca_en(int canal, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx);
 void sfx_canal_calla(int canal);
 void sfx_canal_volumen(int canal, int vol_irx);
+void sfx_canal_tono(int canal, uint32_t hz, int vol_irx);   /* (Rev 2.15.46) tono y volumen de un canal que suena */
 void sfx_muestra_bucle_en(int canal, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx);   /* en bucle (DeLorean) */
 /* (Rev 2.15.38) las voces de KITT (Firebird): KITT.DAT a su bloque del AICA (0 = bien) y fuera; si hay voz para un id
    y cuantos cuadros de 60 Hz dura; el motor y el derrape a 0,35 mientras habla (duck) */
