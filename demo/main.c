@@ -18903,6 +18903,7 @@ FRIO static int coche_carga(int k)
     }
     coche_cex(menu_color(), k == 7 && ficha_modelo[k] == 0);    /* ficha 7 / modelo 0: el taxi */
     coche_ani_lee();                                            /* piezas animadas (ANI1) */
+    vg.m = NULL;                                                /* (Rev 2.15.47) la geometria de la vaina, otra vez (vaina_geo) */
     coche_ficha = k; modelo_jug = ficha_modelo[k] < 30 ? ficha_modelo[k] : MODELO;
     for (i = 0; i < NMODTRAF; i++) if ((c = modelo_teo(&mtraf[i], traf_con_lod[i] ? 0 : -1, 0)) > ct) ct = c;
     ta_min_otros_teo = coche_teo_carrera(&coche, 1) + 3 * ct; ta_traf_teo = ct;   /* lo reservado: este coche (en carrera) y tres de trafico (LOD 0) */
