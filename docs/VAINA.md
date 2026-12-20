@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -100,12 +100,26 @@ de los cables y la fuerza centrifuga».
    giro de hasta (1,4 + 4,0 u) rad/s. Se giran `fis.vx`, `fis.vy` y `fis.psi` lo mismo: la deriva no cambia.
 4. **Fuera del asfalto** (mu de la superficie del centro < 0,9): la punta x 0,60 y, por encima, una frenada de
    0,9 x 4 (v - vp) / vp por s (como mucho -10 % por paso); la pared blanda devuelve al asfalto.
-5. **Derrape.** El de OutRun (`fis.temporizador`), con su disparo y su recuperacion.
+5. **Derrape.** El de OutRun (`fis.temporizador`), con su disparo y su recuperacion. (Rev 2.15.46) RearGripCtrl solo lo
+   dispara con el gas por debajo de 250/255: con la vaina, en el primer cuadro del toque de freno con el volante a mas de
+   la mitad (y a mas de 120 km/h) el gas cede al 90 %, asi sale con freno + volante tambien con el gas a fondo; el agarre
+   del derrape (`VAINA_AGARRE_DERRAPE`) pasa de 0,78 a 0,90 y la deriva nunca pasa de 30 grados (`VAINA_DERIVA_MAX`).
 6. **Turbo de 20 s guiado** (X): el del taxi (`comun/turbo_taxi.c`) con 16 s de empuje (campo nuevo `empuje`) + 4 de
    caida, hasta 400 km/h, con la guia de los acelerones (`ecto_guia_*`: pasillo duro y atraviesa el trafico, como en la
    2.15.42). La barra (`vaina_carga`) se llena en 70 s con el tiempo, 28 s mas rapido al trazar bien (sin derrape, sin
    muro, en el asfalto, a mas de 180 km/h) y 7 s mas con el rebufo.
 7. **Choques** con muros y trafico: los de `or2_choque_muro` y del trafico, como los demas coches.
+8. **Los propulsores enderezan** (Rev 2.15.46, `endereza` en `comun/or2_fisica.c`, campos `endereza`, `endereza_giro` y
+   `deriva_max` de `or2_entrada_t`; 0 en los demas coches). Medido en la 2.15.45 (Flycast, lineas `VNF` cada cuadro): al
+   contravolantear o en un cambio de carril el morro seguia girando tras soltar (guinada de hasta 2,2 rad/s), la deriva
+   llegaba a 21 grados SIN derrape (el temporizador a 0) y tardaba hasta 1,15 s en volver, con 1 o 2 vaivenes. La causa:
+   la deriva trasera interna de la capa arcade de OutRun (`d46`/`d48`, la bicicleta cinematica de CorneringCtrl) no se
+   apaga al soltar ni al cambiar de signo el volante y, con el agarre x 1,18, la mezcla por |sin deriva| (`d54`) deja que
+   la sigan los neumaticos: la guinada sobrante se queda. Ni la pared blanda (gira velocidad y morro lo mismo) ni la
+   cabina (solo visual) tocaban la deriva. Ahora, despues de ActionForce2 y fuera del derrape: al soltar el volante
+   (|volante| < 0x1800/0x7f00) o contravolantear (el volante contra la guinada), el morro y la velocidad se juntan a
+   12/s (el morro 3/5 del camino, la velocidad 2/5), la guinada y `d46`/`d48` se apagan lo mismo; mientras se gira, a
+   4/s (agarre); en el derrape de OutRun solo al soltar o contravolantear (al 60 %).
 
 ### La cabina colgada (`comun/vaina.c`, solo visual)
 
@@ -125,9 +139,24 @@ Pendulo de dos grados de libertad, integrado a 60 Hz con Euler semi-implicito:
 
 ### Camara
 
-La de persecucion (vistas 2 y siguientes) 2,7 m mas alta y 6,5 m mas atras, mirando 6 m mas adelante y hacia dentro
-de la curva (hasta 2,2 m, suavizado): se ven los dos motores y la cabina enteros, tambien con la cabina desplazada al
-maximo.
+(Rev 2.15.46, pedido: «mas cerca de la vaina») La de persecucion (vistas 2 y siguientes) 1,8 m mas alta y 3,8 m mas atras
+que la de los coches, mirando 2 m mas adelante y hacia dentro de la curva (hasta 2,2 m, suavizado). Probadas en Flycast
+con capturas en recta, curva a cada lado y derrape: 1,0 / 2,0 m (la cabina se corta abajo), 1,5 / 3,4 m (se corta con
+la cabina al maximo), 2,0 / 4,8 m (entera) y 1,8 / 3,8 m mirando 2 m adelante (entera, motores mas grandes): la ultima.
+En la 2.15.45 era 2,7 / 6,5 m mirando 6 m adelante.
+
+## El arco entre los motores (Rev 2.15.46)
+
+Un arco de energia entre las caras interiores de los dos motores, a 1,1 m de la toma (`VAINA_ARCO_X` = 0,42,
+`VAINA_ARCO_Z` = -1,60 en el marco comun), delante de la cabina. Pedido del usuario: reutilizar el rayo de la caza del
+Ecto-1. `ecto_rayo_dibuja` se parte en `rayo_dibuja(a, b, lado, colores, amplitud, fase, destello)` (las cuatro cintas
+aditivas de cara a la camara, cortadas en el plano cercano, color por vertice, sin textura) y la caza la llama igual que
+antes (mismos colores, amplitud 1, su fase y el destello del lanzador: comprobado en Flycast con una caza antes y
+despues). La vaina la llama desde `vaina_cables_dibuja` con los extremos de las matrices reales de los motores (se
+inclinan al girar), colores propios (resplandor azul electrico, nucleo cian blanco, hilos violeta y azul), amplitud 0,32
+(0,55 en el turbo, y alfa entero en vez de ~0,6), la onda sobre el eje de la vaina y la fase que salta cada 3 cuadros
+(se regenera); sin destello. Coste: 0 de VRAM (no hay textura) y 108 vertices en la lista TR por cuadro (como el rayo
+del Ecto-1), solo con la vaina en carrera. Lo llevan las dos vainas.
 
 ## Velocimetro propio
 
@@ -140,10 +169,46 @@ del HUD queda igual.
 
 ## Sonido
 
-No se saca nada del disco. Preparado como KITT: `VAINA.DAT` (un `VOZ1` de `tools/kitt_voces.py --vaina` con WAV del
+No se saca nada del disco de Racer. Voces como KITT: `VAINA.DAT` (un `VOZ1` de `tools/kitt_voces.py --vaina` con WAV del
 usuario, ids 0x1c0 el turbo, 0x1c1 la salida, 0x1c2 tras un golpe de muro, 0x1c3..0x1c7 al azar cada 25 s trazando
 bien) se sube al AICA por trozos solo con la vaina (`sfx_voces_coche_carga`); sin el fichero, el pitido de siempre en
 el turbo. La musica, como las demas tarjetas (`tools/menu_tema.py`).
+
+### El motor propio (Rev 2.15.46): VSFX.DAT
+
+Cortado de un audio del usuario (material suyo, como DLSFX.DAT o las voces de KITT: el audio y VSFX.DAT van SOLO a los
+datos de su disco; en el repositorio y el paquete solo `tools/vaina_sonido.py`; en el compilador de Windows,
+`--vaina-audio <audio>`). `python3 -I tools/vaina_sonido.py <audio> <salida>/ [--trozos ...] [--wav]`: mono, 16 kHz,
+ADPCM de Yamaha, -3 dBFS de pico, el formato `DLS1` de DLSFX.DAT (`tools/delorean_sonido.py`); las sueltas con 20 ms de
+entrada y salida y el bucle con sus ultimos 0,4 s fundidos con lo que sigue (empalma sin chasquido). `--wav` deja lo
+mismo en PCM para escucharlo.
+
+Tramos elegidos del audio del encargo (94 s, 44,1 kHz, estereo, sin silencios), por su espectrograma, envolvente y tono
+(analisis en ventanas de 0,5 s y espectrograma normalizado por banda):
+
+| Muestra | Segundos | Lo que es | Medida |
+|---|---|---|---|
+| 0 arranque | 34,9-37,3 | tras un tramo mas bajo (-22 a -24 dB), un chasquido y un barrido de armonicos que sube (de unos 220 a 270 Hz) | 2,4 s, 19 KB |
+| 1 motor (bucle) | 88,8-90,6 | un peine de armonicos horizontal: tono fijo, -19 a -23 dB | 1,8 s, 14 KB |
+| 2 aceleracion | 47,9-50,2 | los armonicos suben despacio, -13 a -16 dB | 2,3 s, 18 KB |
+| 3 frenada | 2,6-5,0 | barridos que bajan, -11 a -15 dB | 2,4 s, 19 KB |
+
+VSFX.DAT: 71.296 bytes. Se sube al AICA al empezar una carrera con la vaina (`vsf_empieza`, con el cargador comun
+`dls1_carga` de DLSFX / ECSFX / VSFX) y se baja al empezar una con otro coche; medido: 740 KB libres en el AICA despues de
+subirlo (con las 35 voces de VOCES.DAT). Con el, el motor y el derrape de OutRun (el Ferrari) callan (`sfx_vuela`, como el
+DeLorean en el aire) y `vsf_paso`, cada cuadro:
+
+- el arranque al primer cuadro de la carrera (la cuenta atras) y, al acabar, el bucle;
+- el bucle de 16 kHz a hz x (0,72 + 0,62 v/330 + 0,10 con gas a fondo + 0,22 en el turbo) y volumen
+  0x1400 + 0x1600 v/330 + 0x0a00 con gas (`sfx_canal_tono`, nuevo: tono y volumen de un canal que suena);
+- la frenada al pisar el freno por encima de 100 km/h y la aceleracion al pisar a fondo por debajo de 150 km/h, por un
+  segundo canal;
+- en pausa, FIN, META y fuera de la carrera, callado.
+
+Medido en Flycast (sin audio: registro `VNA` con tono y volumen cada 0,1 s y `VSFX: toca`): 11.520 Hz / 0x1400 parada,
+16.200-17.600 Hz a 100-150 km/h, 22.140-22.470 Hz / 0x3200-0x32bd a 300-330, 25.700-28.700 Hz / 0x3400 en el turbo
+(330-400 km/h); el arranque a 0 km/h, la aceleracion en la salida y la frenada en los derrapes (a 300 km/h). Sin
+VSFX.DAT, el sonido de siempre.
 
 ## ELEGIR COCHE y modos
 
@@ -188,3 +253,52 @@ de 0,3 s izquierda y de 2 y 3 s a cada lado sale a la arena o a la hierba; en la
 Pendiente: en esta medida los toques de freno no dispararon el derrape de OutRun (`fis.temporizador` a 0 en todas las
 muestras, deriva maxima 9,7 grados): el derrape existe (es el de or2_paso) pero con el agarre x 1,18 hace falta mas
 freno o mas giro que en los coches; no esta medido.
+
+### La deriva al corregir el rumbo (Rev 2.15.46)
+
+`tools/prueba/vaina_deriva.sh` (binario `-DPRUEBA_VAINA`: lineas `VNF` CADA CUADRO con el rumbo de la velocidad y del
+morro respecto a la carretera, la deriva, la guinada, el volante, el temporizador del derrape, los km/h, el giro de la
+carretera y la cabina) y `tools/prueba/vaina_deriva.py`. Modo OUTRUN, PALM, gas siempre: curva y contravolante (1 s a un
+lado y 0,5 s al otro), soltar tras 1,5 s de curva, eslalon (4 x 0,4 s), cambio de carril (0,3 + 0,3 s) a cada lado y un
+derrape con freno y volante a cada lado. Enderezado: s desde que se suelta el volante hasta que la deriva queda por
+debajo de 1,5 grados 0,2 s seguidos; sobrepaso: la deriva maxima del signo contrario tras soltar; eses: cambios de signo
+de la deriva (de mas de 1 grado) tras soltar.
+
+Antes (2.15.45, vaina de serie):
+
+| Maniobra | km/h | deriva al soltar | deriva max | enderezado (s) | sobrepaso | eses | vaivenes de guinada | derrape (cuadros) | salidas | perdida |
+|---|---|---|---|---|---|---|---|---|---|---|
+| contravolante izq. | 169 | +3,7 | 4,9 | 0,18 | 0,1 | 0 | 1 | 0 | 0 | 0,0 % |
+| contravolante der. | 289 | -9,1 | 9,7 | 0,33 | 0,8 | 0 | 1 | 0 | 0 | 0,0 % |
+| soltar tras curva izq. | 313 | -6,9 | 10,1 | 0,23 | 0,4 | 0 | 1 | 0 | 0 | 4,2 % |
+| soltar tras curva der. | 301 | +6,5 | 9,9 | 0,22 | 0,3 | 0 | 1 | 0 | 0 | 0,3 % |
+| eslalon | 301 | +6,9 | 23,9 | 0,95 | 1,0 | 1 | 2 | 0 | 0 | 0,0 % |
+| carril izq. | 308 | -5,6 | 9,6 | 0,47 | 6,0 | 1 | 1 | 0 | 0 | 2,6 % |
+| carril der. | 300 | +0,3 | 21,5 | 1,15 | 21,5 | 0 | 2 | 0 | 0 | 0,0 % |
+| derrape izq. | 302 | -5,2 | 6,1 | 0,23 | 0,3 | 0 | 1 | **0** | 0 | 3,3 % |
+| derrape der. | 301 | +5,8 | 6,2 | 0,25 | 0,3 | 0 | 1 | **0** | 0 | 2,0 % |
+
+Despues (2.15.46, vaina de serie):
+
+| Maniobra | km/h | deriva al soltar | deriva max | enderezado (s) | sobrepaso | eses | vaivenes de guinada | derrape (cuadros) | salidas | perdida |
+|---|---|---|---|---|---|---|---|---|---|---|
+| contravolante izq. | 101 | +2,8 | 3,0 | 0,15 | 0,0 | 0 | 0 | 0 | 0 | 0,0 % |
+| contravolante der. | 196 | -3,4 | 4,2 | 0,17 | 0,0 | 0 | 0 | 0 | 0 | 0,0 % |
+| soltar tras curva izq. | 300 | -3,8 | 5,2 | 0,18 | 0,0 | 0 | 0 | 0 | 0 | 0,0 % |
+| soltar tras curva der. | 307 | +4,2 | 5,2 | 0,18 | 0,0 | 0 | 0 | 0 | 0 | 2,3 % |
+| eslalon | 301 | +5,0 | 5,6 | 0,20 | 0,1 | 0 | 1 | 0 | 0 | 0,3 % |
+| carril izq. | 274 | +4,2 | 5,2 | 0,20 | 0,0 | 0 | 0 | 0 | 0 | 0,0 % |
+| carril der. | 300 | -2,4 | 5,0 | 0,17 | 0,4 | 0 | 0 | 0 | 0 | 13,0 % (*) |
+| derrape izq. | 279 | -29,7 | 29,8 | 0,45 | 2,5 | 1 | 1 | 113 | 0 | 0,0 % |
+| derrape der. | 301 | +14,4 | 15,2 | 0,28 | 0,1 | 0 | 1 | 103 | 0 | 2,3 % |
+
+La vaina del disco da lo mismo: enderezado 0,15-0,20 s sin sobrepaso ni eses al soltar o contravolantear, derrapes de
+108-114 cuadros que se recuperan en 0,28-0,32 s, 0 salidas. (*) Las perdidas grandes de las dos tandas (13 % aqui, 15 y
+37 % en dos maniobras de la del disco) son golpes con el trafico (de 306 a 191 km/h en 0,1 s, sin muro ni salida de la
+calzada; el trafico cambia en cada pasada), no de la curva. RAM en carrera 800 K (serie) / 794 K (disco), al arrancar
+551 K, "VOZ: VOCES.DAT, 35 muestras", 0 "Out of memory".
+
+Pendiente: la vaina del disco se ve pequena (escala 0,68: motores de 3,7 m como los de la de serie, pero su cabina mide
+1,09 x 0,50 x 1,84 m frente a 2,10 x 1,24 m); en ELEGIR COCHE la del disco lleva el logotipo «VAINA RC» y las dos la ficha
+de prestaciones del Firebird. No se ha podido rehacer en esta revision: el disco de Racer del usuario y el MENU.DAT de la
+2.15.43 (la entrada de `tools/retrocars.py`) ya no estaban en el contenedor (se reinicio).
