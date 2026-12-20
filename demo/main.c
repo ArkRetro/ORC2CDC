@@ -6683,8 +6683,11 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
    guia de los acelerones). La cabina colgada (vaina_pend_paso) es solo visual */
 static int es_vaina(void);
 #define VAINA_AGARRE 1.18f
-#define VAINA_AGARRE_DERRAPE 0.78f
+#define VAINA_AGARRE_DERRAPE 0.90f
 #define VAINA_T_DERRAPE 0.6f
+#define VAINA_ENDEREZA 12.0f                                    /* (Rev 2.15.46) 1/s: la deriva al soltar o contravolantear (or2_paso) */
+#define VAINA_ENDEREZA_GIRO 4.0f                                /* y mientras se gira */
+#define VAINA_DERIVA_MAX 0.52f                                  /* rad (30 grados): la deriva maxima, tambien derrapando */
 #define VAINA_CAM_ALTO 2.7f                                     /* m que sube la camara de persecucion */
 #define VAINA_CAM_ATRAS 6.5f                                    /* m que se va atras */
 #define VAINA_CAM_MIRA 6.0f                                     /* m que se adelanta el punto al que mira */
@@ -6709,9 +6712,14 @@ static void vaina_entrada(or2_entrada_t *e, float gas)
 {
     /* el derrape (giro cerrado con freno): con el freno y el volante a mas de la mitad deprisa, el agarre baja a
        VAINA_AGARRE_DERRAPE VAINA_T_DERRAPE s, para que el derrape de OutRun (fis.temporizador) se dispare como en los coches */
-    if (e->freno > 0.3f && fabsf(e->stick) > 0.5f && fis.velocidad > vaina_v(120.0f)) vna.t_suelta = VAINA_T_DERRAPE;
-    else if (vna.t_suelta > 0.0f) vna.t_suelta -= 1.0f / 60;
+    if (e->freno > 0.3f && fabsf(e->stick) > 0.5f && fis.velocidad > vaina_v(120.0f)) {
+        /* (Rev 2.15.46) el toque de freno dispara el derrape de OutRun (RearGripCtrl: freno con el gas por debajo de
+           250/255) tambien con el gas a fondo: en el primer cuadro del toque el gas cede al 90 % */
+        if (vna.t_suelta <= 0.0f) e->acelerador = fminf(e->acelerador, 0.9f);
+        vna.t_suelta = VAINA_T_DERRAPE;
+    } else if (vna.t_suelta > 0.0f) vna.t_suelta -= 1.0f / 60;
     e->agarre = vna.t_suelta > 0.0f ? VAINA_AGARRE_DERRAPE : VAINA_AGARRE;
+    e->endereza = VAINA_ENDEREZA; e->endereza_giro = VAINA_ENDEREZA_GIRO; e->deriva_max = VAINA_DERIVA_MAX;   /* (Rev 2.15.46) los propulsores enderezan */
     if (e->turbo_acel == 0.0f) {
         const float vp = vaina_v(VAINA_PUNTA_KMH) * (vna.fuera ? VAINA_FUERA : 1.0f), v = fis.velocidad, v0 = vp * 0.62f;
         if (v > v0 && v < vp && gas > 0.1f) e->turbo_acel = gas * 9.0f * fminf(1.0f, (vp - v) / (vp - v0) * 3.0f);
@@ -14669,6 +14677,15 @@ static void vaina_carrera(int boton, float giro, float dt)
     {   /* medida (tools/prueba/vaina.sh): cada 0,1 s s, x, borde de la calzada, km/h, volante, cabina (cm, grados x 10),
            deriva (grados x 10), derrape, fuera, muro y turbo */
         float li, ld, xa, xb; int en_ = 0;
+        {   /* (Rev 2.15.46) cada cuadro: s, x (cm), rumbo de la velocidad y del morro respecto a la carretera, deriva y
+               guinada (mrad, mrad/s), volante, derrape de OutRun (temporizador), km/h, el giro de la carretera (mrad/s)
+               y la cabina (cm) */
+            static float th_a; float q_[3], th_; ruta_en(yo.s, q_, &th_, NULL, NULL);
+            dbglog(DBG_INFO, "VNF %d %d %d %d %d %d %d %d %d %d %d\n", (int)yo.s, (int)(yo.x * 100), (int)(yo.a * 1000), (int)((yo.a + yo.deriva) * 1000),
+                   (int)(yo.deriva * 1000), (int)(fis.guinada * 1000), (int)(giro * 100), yo.t_derrape, (int)fis.velocidad_hud,
+                   (int)(dif_ang(th_ - th_a) / dt * 1000), (int)(vaina_lateral(&vna.p) * 100));
+            th_a = th_;
+        }
         if ((vna.log_t -= dt) <= 0.0f) {
             vna.log_t = 0.1f; limites(yo.s, &li, &ld); xa = -li; xb = ld;
             if (CON_SUP && boost_calzada(franjas(yo.s), NBANDA, ld, yo.x, &xa, &xb)) en_ = 1;
@@ -14801,23 +14818,16 @@ static void ecto_carrera(int boton)
 /* el rayo: de la punta del lanzador (a la derecha del coche) al objetivo; cuatro cintas aditivas de cara a la camara
    (resplandor violeta, nucleo fino blanco violeta, hilo rojo quebrado e hilo azul ondulado) y el destello del origen.
    Sin textura (color por vertice). En la lista translucida, 108 vertices mientras dura la fase del rayo */
-static void ecto_rayo_dibuja(void)
+/* (Rev 2.15.46) comun a la caza del Ecto-1 y al arco de la vaina: de a a b, las cuatro cintas con los colores col (ARGB,
+   el alfa es la intensidad), la onda con amplitud x ea por rr (lado) y up, la fase y el destello en a (dest) */
+static void rayo_dibuja(const float *a, const float *b, const float *rr, const uint32_t *col, float ea, float fase, int dest)
 {
     static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
-    /* (video del usuario) resplandor violeta ancho, nucleo fino blanco rosado, un hilo rojo anaranjado que serpentea
-       y uno azul electrico que se separa en lazos; destello blanco en la punta del lanzador */
-    static const uint32_t col[4] = { 0x509048ffu, 0xfff4ecffu, 0xffff3848u, 0xff3878ffu };
     static const float ancho[4] = { 0.14f, 0.045f, 0.03f, 0.03f }, amp[4] = { 0.03f, 0.03f, 0.16f, 0.26f }, frec[4] = { 5.0f, 7.0f, 11.0f, 15.0f };
-    const trafico_t *t; float a[3], b[3], d[3], rr[3], L, fase; int k, i, j;
-    if (ecto.fase != 3 || ecto.objetivo < 0 || !ta_cabe(108)) return;
-    t = traf + ecto.objetivo;
-    rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];             /* la derecha del coche */
-    for (j = 0; j < 3; j++) {
-        a[j] = yo.pos[j] + rr[j] * ECTO_ARMA_X + yo.up[j] * ECTO_ARMA_Y + yo.fw[j] * (ECTO_ARMA_Z - ECTO_COPILOTO_DZ);   /* la punta del arma, con el asiento fuera */
-        b[j] = t->c.pos[j] + t->c.up[j] * 0.6f; d[j] = b[j] - a[j];
-    }
+    float d[3], L; int k, i, j;
+    if (!ta_cabe(108)) return;
+    for (j = 0; j < 3; j++) d[j] = b[j] - a[j];
     L = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); if (L < 0.5f) return;
-    fase = ecto.t * 22.0f;
     if (!cab_ok) {
         pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
         cx.gen.culling = PVR_CULLING_NONE; cx.gen.alpha = PVR_ALPHA_ENABLE;
@@ -14831,8 +14841,8 @@ static void ecto_rayo_dibuja(void)
         pvr_vertex_t vb[26]; unsigned char ok[13]; int i0 = -1;
         for (i = 0; i < 13; i++) {   /* (el rojo, ademas, quebrado: una segunda onda corta) */
             const float u = (float)i * (1.0f / 12), env = sinf(u * 3.14159265f), q2 = k == 2 ? 0.45f * sinf(u * 41.0f + fase * 2.3f) : 0.0f,
-                        w1 = amp[k] * env * (sinf(u * frec[k] + fase + (float)k * 2.1f) + q2),
-                        w2 = amp[k] * env * cosf(u * frec[k] * 0.8f + fase * 1.3f + (float)k);
+                        w1 = ea * amp[k] * env * (sinf(u * frec[k] + fase + (float)k * 2.1f) + q2),
+                        w2 = ea * amp[k] * env * cosf(u * frec[k] * 0.8f + fase * 1.3f + (float)k);
             float p[3], q[3], n[3], l;
             for (j = 0; j < 3; j++) p[j] = a[j] + d[j] * u + rr[j] * w1 + yo.up[j] * w2;
             for (j = 0; j < 3; j++) q[j] = p[j] - ojo[j];
@@ -14861,7 +14871,7 @@ static void ecto_rayo_dibuja(void)
             i0 = -1;
         }
     }
-    {   /* el destello de la punta: un cuadrado de cara a la camara que late */
+    if (dest) {   /* el destello de la punta: un cuadrado de cara a la camara que late */
         const float r_ = 0.09f + 0.035f * sinf(fase * 1.7f);
         for (i = 0; i < 4; i++) {
             float X = a[0] + (i & 1 ? r_ : -r_) * der[0] + (i & 2 ? r_ : -r_) * arr[0], Y = a[1] + (i & 1 ? r_ : -r_) * der[1] + (i & 2 ? r_ : -r_) * arr[1],
@@ -14874,6 +14884,21 @@ static void ecto_rayo_dibuja(void)
         }
     }
     vtx_env += 108;
+}
+static void ecto_rayo_dibuja(void)
+{
+    /* (video del usuario) resplandor violeta ancho, nucleo fino blanco rosado, un hilo rojo anaranjado que serpentea
+       y uno azul electrico que se separa en lazos; destello blanco en la punta del lanzador */
+    static const uint32_t col[4] = { 0x509048ffu, 0xfff4ecffu, 0xffff3848u, 0xff3878ffu };
+    const trafico_t *t; float a[3], b[3], rr[3]; int j;
+    if (ecto.fase != 3 || ecto.objetivo < 0) return;
+    t = traf + ecto.objetivo;
+    rr[0] = -yo.fw[2]; rr[1] = 0; rr[2] = yo.fw[0];             /* la derecha del coche */
+    for (j = 0; j < 3; j++) {
+        a[j] = yo.pos[j] + rr[j] * ECTO_ARMA_X + yo.up[j] * ECTO_ARMA_Y + yo.fw[j] * (ECTO_ARMA_Z - ECTO_COPILOTO_DZ);   /* la punta del arma, con el asiento fuera */
+        b[j] = t->c.pos[j] + t->c.up[j] * 0.6f;
+    }
+    rayo_dibuja(a, b, rr, col, 1.0f, ecto.t * 22.0f, 1);
 }
 /* ---- turbo boost (ver bst): carga de la tabla, la carrera, las condiciones del despegue y el HUD ---- */
 /* SALTO.DAT (tools/salto_zonas.py, < 2 KB): entero en la RAM de arranque, como LAMPARAS.DAT. Sin el no hay salto */
@@ -17333,11 +17358,12 @@ static void vaina_matrices(matrix_t *M, int titulo)
 }
 /* los cables: de cada motor a la cabina, en su sitio real (piezas 4 / 5 y 2), con una comba de 6 cm; cintas de cara a
    la camara, grafito. En la lista TR (24 vertices) */
+static void rayo_dibuja(const float *a, const float *b, const float *rr, const uint32_t *col, float ea, float fase, int dest);
 static void vaina_cables_dibuja(void)
 {
     static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
     const float *pc = ani.pz[PZ_ALERON]; const float e_ = pc[2] > 0.1f ? pc[2] / VAINA_CABINA_Z : 1.0f;
-    float rr[3]; int k, i, j;
+    float rr[3], arco[2][3]; int k, i, j;
     if (!es_vaina() || !ani.ok || !ta_cabe(24)) return;
     if (!cab_ok) {
         pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
@@ -17377,8 +17403,25 @@ static void vaina_cables_dibuja(void)
         }
         vb[11].flags = PVR_CMD_VERTEX_EOL;
         for (i = 0; i < 12; i++) pvr_prim(vb + i, sizeof(pvr_vertex_t));
+        for (j = 0; j < 3; j++) {                               /* (Rev 2.15.46) el extremo del arco: la cara interior del motor */
+            const float c0[3] = { sx * VAINA_ARCO_X * e_, VAINA_MOTOR_Y * e_, VAINA_ARCO_Z * e_ };
+            float al = c0[0] * (*Ma)[0][j] + c0[1] * (*Ma)[1][j] + c0[2] * (*Ma)[2][j] + (*Ma)[3][j];
+            arco[k][j] = al;
+        }
     }
     vtx_env += 24;
+    {   /* (Rev 2.15.46) el arco de energia entre los motores: el rayo de la caza del Ecto-1 (rayo_dibuja) con colores propios
+           (azul electrico, nucleo cian blanco, hilos violeta y azul), mas vivo y ancho en el turbo; la onda salta cada 3
+           cuadros (se regenera). Sigue a los motores inclinados (sus matrices) */
+        static float fase; static int nf; uint32_t col[4]; const int tb = turbo_taxi.activo;
+        const uint32_t base[4] = { 0x2878ffu, 0xd8f4ffu, 0xa040ffu, 0x4890ffu }; const unsigned al[4] = { 0x50, 0xff, 0xe0, 0xe0 };
+        float A[3], B[3], aw[2][3];
+        for (k = 0; k < 2; k++) for (j = 0; j < 3; j++) aw[k][j] = yo.pos[j] + rr[j] * arco[k][0] + yo.up[j] * arco[k][1] - yo.fw[j] * arco[k][2];
+        if (++nf >= 3) { nf = 0; fase += 1.3f + (float)(rand() & 63) * 0.05f; }
+        for (k = 0; k < 4; k++) col[k] = base[k] | (uint32_t)(al[k] * (tb ? 256 : 150) >> 8) << 24;
+        for (j = 0; j < 3; j++) { A[j] = aw[0][j]; B[j] = aw[1][j]; }
+        rayo_dibuja(A, B, yo.fw, col, tb ? 0.55f : 0.32f, fase, 0);
+    }
 }
 static void coche_anima_matrices(int titulo)
 {

@@ -264,6 +264,9 @@ typedef struct {
     float turbo_acel;
     float turbo_tope;
     float agarre;           /* (Rev 2.15.45) x el agarre de los neumaticos (0 = 1: todos menos la vaina) */
+    /* (Rev 2.15.46) la vaina: 1/s con que la deriva y la guinada sobrante se apagan fuera del derrape al soltar o
+       contravolantear (endereza) y mientras se gira (endereza_giro); 0 = nada (los demas coches) */
+    float endereza, endereza_giro, deriva_max;   /* (deriva_max: rad, tope de la deriva; 0 = sin tope) */
 } or2_entrada_t;
 
 /* materiales de tierra/arena/hierba (2, 3, 4 y 15): mu 0,7 y resistencia de rodadura (SetRunningResistance) */
