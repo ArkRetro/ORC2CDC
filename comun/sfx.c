@@ -532,6 +532,9 @@ static void diag_toca(int canal, int id, uint32_t n, uint32_t frec)
 #endif
 static void toca_voz(int id, int canal)
 {
+#if defined(PRUEBA_VAINA)
+    dbglog(DBG_INFO, "AICA %u canal %d voz %03x\n", (unsigned)(timer_us_gettime64() / 16667), canal, id & 0xfff);   /* (Rev 2.15.49) */
+#endif
     int i, vol;
     muestra_dat_t m;
     const voz_dat_t *r; uint32_t base;
@@ -660,6 +663,9 @@ void sfx_canal_tono(int canal, uint32_t hz, int vol_irx)
 void sfx_canal_volumen(int canal, int vol_irx) { sfx_canal_tono(canal, 0, vol_irx); }
 void sfx_muestra_toca_en(int canal_voz_se, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx)
 {
+#if defined(PRUEBA_VAINA)
+    dbglog(DBG_INFO, "AICA %u canal %d suelta %u muestras a %u Hz\n", (unsigned)(timer_us_gettime64() / 16667), canal_voz_se, (unsigned)muestras, (unsigned)hz);   /* (Rev 2.15.49) */
+#endif
     muestra_dat_t m; int vol;
     if (!listo || !a || canal_voz_se < 0) return;
     vol = (int)(vol_se(vol_irx) * vol_general + 0.5f);
@@ -675,6 +681,9 @@ void sfx_muestra_toca_en(int canal_voz_se, uint32_t a, uint32_t muestras, uint32
 /* (DeLorean) una muestra ADPCM ya subida, en bucle entero, por un canal propio (el zumbido del vuelo largo) */
 void sfx_muestra_bucle_en(int canal, uint32_t a, uint32_t muestras, uint32_t hz, int vol_irx)
 {
+#if defined(PRUEBA_VAINA)
+    dbglog(DBG_INFO, "AICA %u canal %d bucle %u muestras a %u Hz\n", (unsigned)(timer_us_gettime64() / 16667), canal, (unsigned)muestras, (unsigned)hz);   /* (Rev 2.15.49) */
+#endif
     muestra_dat_t m; int vol;
     if (!listo || !a || canal < 0) return;
     vol = (int)(vol_se(vol_irx) * vol_general + 0.5f);

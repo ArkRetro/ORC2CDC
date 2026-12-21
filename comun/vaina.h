@@ -35,16 +35,17 @@ extern "C" {
 #define VAINA_CABLE_CZ  2.62f
 #define VAINA_ARCO_X    0.42f   /* (Rev 2.15.46) el arco de energia: de la cara interior de un motor a la del otro */
 #define VAINA_ARCO_Z   -1.24f   /* (Rev 2.15.47: en la faja naranja de la de serie, a 1,46 m de la toma; antes -1,60) */
-#define VAINA_FLAP_MAX  1.05f   /* (Rev 2.15.47) rad que se abre el freno aerodinamico de cada motor (60 grados) */
+#define VAINA_FLAP_MAX  0.611f  /* (Rev 2.15.47) rad que se abre el freno aerodinamico de cada motor (60 grados; 2.15.49: 35) */
 #define VAINA_T_FLAP    0.10f   /* s: su constante de tiempo */
+#define VAINA_CABINA_CERCA 0.70f /* (Rev 2.15.49) el hueco en z entre las toberas y el morro de la cabina, x esto (solo se recoloca) */
 
 /* el pendulo: th'' = -W0^2 th - 2 Z0 W0 th' - KC a_lat / L (a_lat: la aceleracion lateral de los motores, + derecha) */
 #define VAINA_L        (VAINA_CABINA_Z - VAINA_BISAGRA_Z)   /* 2,55 m de la bisagra al centro de la cabina */
 #define VAINA_W0        6.0f    /* rad/s: ~0,95 Hz */
 #define VAINA_Z0        0.32f   /* amortiguamiento: la vuelta deja ~1,5 vaivenes visibles */
-#define VAINA_KC        0.40f   /* las curvas de OutRun a 300 km/h dan 30-50 m/s2: con 40, 0,17 rad (10 grados, 0,44 m) */
+#define VAINA_KC        0.24f   /* las curvas de OutRun a 300 km/h dan 30-50 m/s2: con 0,40, 0,17 rad (10 grados, 0,44 m); (2.15.49) x 0,6: el balanceo, un 40 % menos */
 #define VAINA_KC_DERRAPE 1.6f   /* en el derrape, KC x esto */
-#define VAINA_TH_MAX    0.38f   /* rad (22 grados, 0,94 m): tope blando, nunca atraviesa los motores */
+#define VAINA_TH_MAX    0.228f  /* rad (13,2 grados; 22 hasta la 2.15.48): tope blando, nunca atraviesa los motores */
 #define VAINA_W1        8.0f    /* la guinada propia: ph'' = -W1^2 ph - 2 Z1 W1 ph' - K1 (d giro / dt) */
 #define VAINA_Z1        0.40f
 #define VAINA_K1        0.05f

@@ -45,4 +45,5 @@ int  salida_activa(void);
 void salida_suelta(void);                           /* fin de la escena: suelta el guion */
 void salida_sfx_paso(void);                         /* cada cuadro (segundos trozos de los efectos largos) */
 void salida_sfx_calla(void);
+extern int salida_mudo;                             /* (Rev 2.15.49) 1: los efectos del guion de la salida callados (la vaina: su derrape y su motor son del coche de OutRun) */
 #endif

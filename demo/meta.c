@@ -279,10 +279,12 @@ void salida_suelta(void)
 }
 int salida_activa(void) { return A == &Sa && Sa.D != NULL; }
 
+int salida_mudo;                          /* (Rev 2.15.49) meta.h */
 static void salida_efecto(uint32_t id)    /* 4249F0 (op 5) */
 {
     uint32_t i; int c;
     if (id == 0x16a && !sal_ingles) return;                 /* 4493C0 */
+    if (salida_mudo) return;                                /* (Rev 2.15.49) la vaina: sin el derrape ni el motor de la salida */
     /* Rev 2.9.3 (el usuario: "en contrarreloj no se escucha el derrape inicial"): aqui se callaban los efectos con la
        variante 6 / 7, pero 450240 no es la variante sino el estado del fin de la carrera ([7D38F0] del PC, 0 durante la
        salida; 450230 lo pone al acabar): en la salida suenan en todos los modos */

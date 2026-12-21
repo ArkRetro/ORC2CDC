@@ -12,7 +12,11 @@ ESPERA_CARRERA=0; . "$D/menu.sh"
 tanda() {   # tanda prefijo linea: capturas cada 0,2 s desde la escena de la salida (despues de esa linea de la consola), gas desde la primera
     local t=0; until tail -n +$(($2 + 1)) "$SAL/flycast.txt" | grep -a -q 'SALIDA: escena'; do espera 0.2; t=$((t + 1)); [ $t -lt 600 ] || return 1; done
     echo "TANDA $1 $(grep -a -c . "$SAL/flycast.txt")" >> "$SAL/giros.txt"
+    for _v in $(seq 1 ${VISTA:-0}); do tecla d; sleep 0.2; done   # (Rev 2.15.49) VISTA=n: n veces Y (otra vista de persecucion)
     xdotool keydown x
+    if [ -n "${CUENTA_FRENO:-}" ]; then   # (Rev 2.15.49) CUENTA_FRENO=1: el freno a toques (0,2 s cada 0,6 s) los primeros 4 s, con el gas
+        ( for k in 1 2 3 4 5 6; do xdotool keydown c; sleep 0.2; xdotool keyup c; sleep 0.4; done ) &
+    fi
     for i in $(seq -w 0 69); do foto ${1}_$i; sleep 0.2; done
     montage "$SAL"/${1}_[0-6]?.png -tile 10x7 -geometry 192x144+1+1 "$SAL/hoja_$1.png" 2> /dev/null || true
 }

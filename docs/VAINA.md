@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -363,6 +363,48 @@ tabla usa 5) con su nombre, en vez del de los Ferrari de antes.
 Flycast corta o junta (solo las que traen todos sus campos). Nuevas: `vaina_salida.sh` (salida cuadro a cuadro, derrape,
 REINTENTAR; registro del AICA), `vaina_flaps.sh` (flaps y camara en curva y derrape) y `vaina_pasada.sh` (una carrera,
 ABANDONAR y la siguiente con otro coche). `test_vaina.py`: los flaps de un motor sintetico (tres placas).
+
+## Rev 2.15.49: flaps a 35 grados, cabina y camara mas cerca, menos balanceo, el derrape de la salida y la camara del reves
+
+Pedidos del usuario: «bajalos a 35 grados, acerca la vaina a los propulsores un 30 %, acerca la camara a la vaina un 30 %,
+reduce el balanceo de la vaina cuando se gira un 40 % y elimina el sonido del derrape en la vaina cuando comienza una
+carrera. Por algun error al comienzo de carrera la camara empieza mirando hacia atras» (y su pista: el largo de la
+vaina, mas que el de cualquier coche portado).
+
+- **Flaps:** `VAINA_FLAP_MAX` 1,05 -> 0,611 rad (60 -> 35 grados). En el anfitrion, cerrados y a 35 grados: el borde de la
+  bisagra a la misma distancia del motor que en el disco (9,3-10,3 cm) y ningun vertice dentro del cuerpo del motor.
+- **Cabina mas cerca de los propulsores:** el hueco en z entre la linea de las toberas y el morro de la cabina x 0,7
+  (`VAINA_CABINA_CERCA`; el morro lo mide `vaina_geo`, `vna.cab_z0`). Solo se recoloca: una traslacion en la matriz de la
+  cabina (pieza 2) de `vaina_matrices`, antes de su guinada y balanceo, asi que los cables (sus anclajes van con esa
+  matriz y siguen unidos), la sombra (la planta de la cabina con su matriz) y el pendulo la siguen. La del disco: el
+  hueco pasa de 2,11 a 1,48 m; la de serie, de 1,50 a 1,05 m. Valen las dos vainas (el codigo es comun).
+- **Camara un 30 % mas cerca:** al final del desplazamiento de la vaina, el ojo a `VAINA_CAM_CERCA` = 0,7 de su distancia
+  (y altura) al centro de la vaina, las dos vainas; con el ojo mas cerca el punto al que mira baja (`VAINA_CAM_BAJA`, 0,9 m
+  x escala) para que la cabina siga en el cuadro. Probado tambien mover el punto atras 2 y 4 m: la camara se quedaba
+  mirando al lado o atras (ver el punto siguiente).
+- **Balanceo un 40 % menos:** `VAINA_KC` 0,40 -> 0,24 y `VAINA_TH_MAX` 0,38 -> 0,228 rad (22 -> 13,2 grados); la frecuencia
+  (`VAINA_W0`) y el amortiguamiento (`VAINA_Z0`) igual. Medido (vaina.sh): la cabina se va como mucho 53 cm (91 antes).
+- **El derrape de la salida.** Registro del AICA desde la carga hasta mas de 5 s despues del ¡Ya!, con el gas a fondo y el
+  freno a toques en la cuenta atras (`vaina_salida.sh` con `CUENTA_FRENO=1`; nuevas lineas `AICA ... suelta / bucle / voz`
+  para las muestras sueltas, los bucles y las voces). Antes (2.15.48), ademas del arranque de VSFX (38.400 muestras a
+  16 kHz) y la voz de la cuenta, diez muestras sueltas a 30 kHz en los canales 39-44 durante la cuenta: los efectos del
+  guion de la salida (`salida_efecto` de `demo/meta.c`, la escena de OutRun del coche que patina y acelera: el «derrape
+  inicial»), que no pasan por el motor ni por el derrape de `comun/sfx.c` y por eso no los callaba `sfx_vuela`. Ahora,
+  con la vaina, `salida_mudo` (meta.h) los calla. Despues, en OutRun y en C2C: el arranque de VSFX, la voz de la cuenta
+  (082; 1e7 en C2C), el bucle de VSFX desde el ¡Ya! y los SE de los golpes; nada mas. Ademas las sueltas de VSFX
+  (aceleracion y frenada) no suenan hasta 0,5 s despues del ¡Ya! ni por debajo de 30 km/h.
+- **La camara del reves.** En las pruebas de la 2.15.48 (OutRun, C2C, REINTENTAR, otro coche y despues la vaina) la
+  persecucion nunca salio del reves con la vista de siempre; lo que se ve al empezar es la camara del guion de la
+  salida, que nace delante del coche mirando hacia atras y lo rodea. Lo mismo con la vaina a x 0,68 y a x 0,88 (con el
+  binario de la 2.15.48): el guion no depende del largo del coche. La pista del usuario se confirma en parte: la camara de
+  OutRun no lee la caja del COCHE09 (usa las tablas del modelo 5, un coche), pero las compensaciones de la vaina larga si
+  pueden darle la vuelta: la de la 2.15.48 llevaba el punto al que mira 1,5 m detras del coche (`VAINA_CAM_MIRA_E`) y,
+  con el ojo mas cerca (las pruebas de 2 y 4 m mas atras), el punto quedaba junto o detras del ojo y la camara miraba al
+  lado o atras. Ahora: (1) con la vaina no hay camara de la salida (ni guion ni vista 30): la persecucion desde el primer
+  cuadro de la cuenta; (2) el punto al que mira va siempre, como poco, 4 m por delante del ojo a lo largo del coche
+  (`VAINA_CAM_DELANTE`), en cualquier vista. Comprobado cuadro a cuadro en OutRun, C2C, REINTENTAR, otro coche y despues
+  la vaina, y con las vistas Y.
+- `.text`: `salida_entra` con `FRIO` (una vez por carrera) para no pasar de 0x8c0d4000.
 
 ## Medidas en Flycast
 

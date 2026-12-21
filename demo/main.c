@@ -6703,7 +6703,13 @@ static float vaina_escala(void);
 #define VAINA_CAM_MIRA_E 12.0f                                  /* (Rev 2.15.48) y m menos por cada 1 de escala de mas (la del disco, x 1,29:
                                                                    -1,5 m; con 2 m su cabina, mas grande y mas atras, se cortaba abajo) */
 #endif
-#define VAINA_GUION 1.6f                                        /* (Rev 2.15.48) la camara del guion de la salida, x esto (x la escala) */
+#ifndef VAINA_CAM_CERCA
+#define VAINA_CAM_CERCA 0.70f                                   /* (Rev 2.15.49) el ojo de la persecucion, a esto de su distancia a la vaina */
+#endif
+#ifndef VAINA_CAM_BAJA
+#define VAINA_CAM_BAJA 3.0f                                     /* (Rev 2.15.49) m (x escala, x lo que se acerca el ojo: 0,9 m) que baja el punto al que mira */
+#endif
+#define VAINA_CAM_DELANTE 4.0f                                  /* (Rev 2.15.49) m que el punto al que mira va, como poco, por delante del ojo */
 #define VAINA_FUERA 0.60f                                       /* fuera del asfalto: la punta x esto */
 #define VAINA_FUERA_FRENO 0.9f                                  /* 1/s: lo que frena por encima de esa punta */
 static struct {
@@ -6717,6 +6723,7 @@ static struct {
     float t_suelta;                                             /* s que quedan con el agarre del derrape */
     float gas, flap[2];                                         /* (Rev 2.15.47) el gas filtrado (el fuego) y los frenos aerodinamicos (0..1) */
     float cam, cam_ld;                                          /* (Rev 2.15.48) el peso del desplazamiento de la camara (-1: sin empezar) y su lado */
+    float cab_z0;                                               /* (Rev 2.15.49) z del morro de la cabina en el modelo (vaina_geo; 0 sin medir) */
     float e;                                                    /* (Rev 2.15.48) la escala del marco comun en el modelo cargado (vaina_geo: 1 la de serie) */
 #if defined(PRUEBA_VAINA)
     float log_t;
@@ -6752,7 +6759,7 @@ static float __attribute__((noinline)) vaina_v(float kmh) { const float hud = fp
 /* un cuadro de sonido con la vaina: el arranque y, al acabar, el motor en bucle, que sube de tono y volumen con la
    velocidad, el gas y el turbo; la aceleracion (gas a fondo por debajo de 150 km/h) y la frenada (freno por encima de
    100 km/h) por el segundo canal */
-static void vsf_paso(void)
+static void vsf_paso(int listo)
 {
     /* (Rev 2.15.48) sin pitidos: el tono del bucle, como mucho x VSF_TONO_MAX (el bucle de 16 kHz no pasa de ~23 kHz) y
        siguiendo al objetivo con un filtro de ~0,1 s (sin escalones); la frenada baja el bucle (-0,10) y las sueltas
@@ -6769,7 +6776,10 @@ static void vsf_paso(void)
         vsf.vol_act += (0x1400 + (int)(0x1600 * u) + (ga ? 0x0a00 : 0) - vsf.vol_act) >> 3;
         if (!vsf.on) { sfx_muestra_bucle_en(vsf.c[0], vsf.a[1], vsf.n[1], vsf.hz_act, vsf.vol_act); vsf.on = 1; }
         else sfx_canal_tono(vsf.c[0], vsf.hz_act, vsf.vol_act);
+        /* (Rev 2.15.49) las sueltas, solo en carrera desde 0,5 s despues del GO (listo) y por encima de 30 km/h: nada que
+           suene a frenazo o derrape al empezar aunque el freno o el gas se pisen en la cuenta atras */
         if (vsf.libre > 0) vsf.libre--;
+        else if (!listo || v < 30.0f) ;
         else if (fr && vsf.fr > 30 && v > 100.0f) { vsf_toca(3); vsf.libre = (int)(vsf.n[3] / (vsf.hz[3] / 60u)); }
         else if (ga && vsf.ga > 30 && v < 150.0f) { vsf_toca(2); vsf.libre = (int)(vsf.n[2] / (vsf.hz[2] / 60u)); }
     }
@@ -7261,33 +7271,39 @@ static void camara_paso(int boton, int salida, int agotado)
             if (cam.vista <= 1) { e.choque_activo = 1; e.pose_r[0] -= 0.05f * sinf(u * 6.2831853f) * (1.0f - u); }
         }
     }
+    /* (Rev 2.15.49) la vaina, sin la camara de la salida: su guion (hecho para un coche) empieza delante del coche mirando
+       hacia atras y lo rodea; con la vaina, la persecucion desde el primer cuadro de la cuenta (ni el guion ni la vista 30) */
+    if (es_vaina()) salida = 0;
     e.boton_vista = boton; e.salida = salida; e.suelo = cam_suelo;
     e.agotado = agotado;                                        /* modo 20: 485830 (PS2 0x178e58) */
     if (salida && sal_on && meta.cam && meta.mueve) {           /* 486EF0 con 82E7D0 == 1 */
         memcpy(sal_cam, meta.ojo, 12); memcpy(sal_cam + 3, meta.mira, 12); sal_cam[6] = meta.balanceo; sal_cam[7] = meta.fov;
-        if (es_vaina()) {   /* (Rev 2.15.48) la camara del guion de la salida, hecha para un coche de 4,5 m: con la vaina (7,3 m la de
-                               serie, mas la del disco) el ojo y el punto al que mira, x VAINA_GUION alrededor del coche (con 1
-                               rozaba los motores y se metia en ellos) */
-            const float k_ = VAINA_GUION * vaina_escala(); int j_;
-            for (j_ = 0; j_ < 6; j_++) sal_cam[j_] *= k_;
-        }
         e.guion = sal_cam;
     }
     cam_paso(&cam, &cam_tab, &e);
     if (es_vaina() && cam.vista >= 2) {   /* (Rev 2.15.45) la vaina (7,5 m): la persecucion mas alta y mas
            atras y mirando hacia dentro de la curva (la cabina, colgada detras, no tapa la carretera) */
-        /* (Rev 2.15.48) tambien en la camara de la salida (la de los coches quedaba dentro de la cabina, colgada detras)
-           y sin saltos: el desplazamiento entra y sale con un filtro de ~0,25 s (el guion de la meta lo quita), x la escala
-           del modelo (la de la cabina en ANI1: la del disco es mas grande); la primera vez de cada carrera (vna.cam < 0), ya puesto */
-        float r_[3], w_, m_; int k_;
+        /* (Rev 2.15.48) x la escala del modelo (la de la cabina en ANI1: la del disco es mas grande); el guion de la meta lo
+           quita con un filtro de ~0,25 s. (Rev 2.15.49) El ojo, al final, a VAINA_CAM_CERCA de su distancia a la vaina (un 30 %
+           mas cerca) */
+        float r_[3], w_, m_, c_; int k_;
         if (vna.cam < 0.0f) { vna.cam = e.guion ? 0.0f : 1.0f; vna.cam_ld = 0.0f; }
         vna.cam += ((e.guion ? 0.0f : 1.0f) - vna.cam) * 0.065f; w_ = vaina_escala();
         m_ = (VAINA_CAM_MIRA - VAINA_CAM_MIRA_E * (w_ - 1.0f)) * vna.cam; w_ *= vna.cam;   /* (la del disco mira mas cerca: su cabina, entera) */
         r_[0] = -yo.fw[2]; r_[1] = 0; r_[2] = yo.fw[0];
-        vna.cam_ld += ((salida ? 0.0f : fmaxf(-1.0f, fminf(1.0f, vna.p.alat * 0.08f))) - vna.cam_ld) * 0.05f;   /* hacia dentro de la curva, suave */
+        vna.cam_ld += (fmaxf(-1.0f, fminf(1.0f, vna.p.alat * 0.08f)) - vna.cam_ld) * 0.05f;   /* hacia dentro de la curva, suave */
+        c_ = 1.0f - (1.0f - VAINA_CAM_CERCA) * vna.cam;
         for (k_ = 0; k_ < 3; k_++) {
             cam.ojo[k_] += (yo.up[k_] * VAINA_CAM_ALTO - yo.fw[k_] * VAINA_CAM_ATRAS - r_[k_] * vna.cam_ld * 0.6f) * w_;
             cam.mira[k_] += (yo.up[k_] * (VAINA_CAM_ALTO * 0.35f) + r_[k_] * vna.cam_ld * 2.2f) * w_ + yo.fw[k_] * m_;
+            cam.ojo[k_] = yo.pos[k_] + (cam.ojo[k_] - yo.pos[k_]) * c_;
+            cam.mira[k_] -= yo.up[k_] * VAINA_CAM_BAJA * (1.0f - c_) * w_;   /* (con el ojo mas cerca, mira mas abajo: la cabina en el cuadro) */
+        }
+        {   /* (Rev 2.15.49) el punto al que mira, siempre VAINA_CAM_DELANTE m por delante del ojo (a lo largo del coche): con la
+               vaina larga y una vista de cerca (Y), el ojo mas cerca y el punto mas atras de la del disco quedaban del reves
+               (la camara miraba hacia atras al empezar) */
+            const float d_ = (cam.mira[0] - cam.ojo[0]) * yo.fw[0] + (cam.mira[1] - cam.ojo[1]) * yo.fw[1] + (cam.mira[2] - cam.ojo[2]) * yo.fw[2];
+            if (d_ < VAINA_CAM_DELANTE) for (k_ = 0; k_ < 3; k_++) cam.mira[k_] += yo.fw[k_] * (VAINA_CAM_DELANTE - d_);
         }
     }
 #ifdef PRUEBA_CAM_FIJA
@@ -17435,6 +17451,10 @@ static void vaina_matrices(matrix_t *M, int titulo)
     m_tras(M[PZ_ALERON], 0, VAINA_BISAGRA_Y * e_ + bob, VAINA_BISAGRA_Z * e_);
     m_ry(M[PZ_ALERON], th);
     m_tras(M[PZ_ALERON], 0, -VAINA_BISAGRA_Y * e_, -VAINA_BISAGRA_Z * e_);
+    /* (Rev 2.15.49) la cabina, mas cerca de los motores: el hueco en z entre la linea de las toberas y el morro de la cabina
+       (vaina_geo; antes de medirla, el morro a 0,92 del centro) x VAINA_CABINA_CERCA. Solo se recoloca; los cables, la sombra
+       y el pendulo van con esta matriz */
+    m_tras(M[PZ_ALERON], 0, 0, -(1.0f - VAINA_CABINA_CERCA) * ((vna.cab_z0 > 0.1f ? vna.cab_z0 : pc[2] - 0.92f * e_) - VAINA_MOTOR_Z1 * e_));
     m_tras(M[PZ_ALERON], pc[0], pc[1], pc[2]);
     m_ry(M[PZ_ALERON], ph); m_rz(M[PZ_ALERON], -0.45f * th);
     m_tras(M[PZ_ALERON], -pc[0], -pc[1], -pc[2]);
@@ -17500,6 +17520,7 @@ FRIO static void vaina_geo(void)
             if (v->z > b[0][5] - 0.06f * e) { ty += v->y; nt++; if (fabsf(v->x - VAINA_MOTOR_X * e) > tr) tr = fabsf(v->x - VAINA_MOTOR_X * e); }   /* la boca */
         }
     }
+    vna.cab_z0 = b[1][4] < 8.0f ? b[1][4] : 0.0f;
     vg.arco_x = ax < 3.0f ? ax + 0.03f * e : VAINA_ARCO_X * e;
     vg.cab_m[0] = cm < 3.0f ? cm + 0.02f * e : VAINA_CABLE_MX * e; vg.cab_m[1] = VAINA_MOTOR_Y * e; vg.cab_m[2] = b[0][5] - 0.25f * e;
     vg.cab_c[0] = 0.32f * (b[1][1] - b[1][0]); vg.cab_c[1] = cy > -9 ? cy - 0.03f * e : VAINA_CABLE_CY * e; vg.cab_c[2] = b[1][4] + 0.22f * e;
@@ -18944,7 +18965,7 @@ FRIO static int coche_carga(int k)
     }
     coche_cex(menu_color(), k == 7 && ficha_modelo[k] == 0);    /* ficha 7 / modelo 0: el taxi */
     coche_ani_lee();                                            /* piezas animadas (ANI1) */
-    vg.m = NULL;                                                /* (Rev 2.15.47) la geometria de la vaina, otra vez (vaina_geo) */
+    vg.m = NULL; vna.cab_z0 = 0.0f;                             /* (Rev 2.15.47) la geometria de la vaina, otra vez (vaina_geo) */
     coche_ficha = k; modelo_jug = ficha_modelo[k] < 30 ? ficha_modelo[k] : MODELO;
     for (i = 0; i < NMODTRAF; i++) if ((c = modelo_teo(&mtraf[i], traf_con_lod[i] ? 0 : -1, 0)) > ct) ct = c;
     ta_min_otros_teo = coche_teo_carrera(&coche, 1) + 3 * ct; ta_traf_teo = ct;   /* lo reservado: este coche (en carrera) y tres de trafico (LOD 0) */
@@ -19698,11 +19719,11 @@ FRIO static void final24_dibuja(int l)
     mat_load(&vista);
 }
 /* START (49DD40): la escena de la salida de este coche (4871A0), si esta SALIDA.DAT */
-static void salida_entra(void)
+FRIO static void salida_entra(void)                              /* (Rev 2.15.49: -Os, una vez por carrera) */
 {
     int e;
     sal_on = sal_rue = sal_f = 0; efe_mascara = 0;
-    salida_sfx_calla();
+    salida_sfx_calla(); salida_mudo = es_vaina();               /* (Rev 2.15.49) la vaina: sin los efectos del guion (el patinazo de la salida) */
     /* el banderero (0x2046f0, preset [gp-0x7b64]); su posicion es del marco de la etapa de salida (PROBABLE: el mundo
        del original en la salida es el de la etapa 0) */
     if (chr_ok == 1) {
@@ -21159,7 +21180,7 @@ int main(int argc, char **argv)
             if (estado == TITULO || pausa || !fis_ok || estado == FIN || estado == META || estado == AGOTADO) { sfx_para(); vsf_calla(); }
             else {
                 sfx_vuela = bst.hover && bst.v.fase;            /* (Rev 2.15.42) el DeLorean volando: solo los efectos del vuelo */
-                if (vsf.ok > 0 && es_vaina()) { sfx_vuela = 2; vsf_paso(); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun (2.15.48: a 0 desde el primer cuadro) */
+                if (vsf.ok > 0 && es_vaina()) { sfx_vuela = 2; vsf_paso(estado == CARRERA && t_estado > 30); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun (2.15.48: a 0 desde el primer cuadro) */
                 sfx_motor((float)fis.rpm_i, fis.ac_motor / 256.0f, fis.marcha);
                 sfx_derrape(yo.t_derrape ? fminf(fabsf(fis.desliz_grados) / 30.0f, 1.0f) : 0.0f);
             }
