@@ -4223,7 +4223,10 @@ FRIO static int fisica_modelo(int m)
    hud de la tabla (400 / (hud * 3.6)). */
 static int turbo_taxi_es(void);                                 /* (mas abajo, detras de kit: el taxi o un coche con KIT_TURBO) */
 static int es_kitt(void);                                       /* (Rev 2.15.38, detras de kit) el Firebird: las voces de KITT */
-#define VAINA_PUNTA_KMH 330.0f                                  /* el Firebird 301: +10 % (justificacion en docs/VAINA.md) */
+#define VAINA_PUNTA_KMH 330.0f                                  /* el Firebird 301: +10 % (justificacion en docs/VAINA.md); (2.15.50) solo el tono de VSFX */
+#ifndef VAINA_TURBO
+#define VAINA_TURBO 0                                           /* (Rev 2.15.50) 1: el turbo de 20 s guiado de la vaina (desactivado: conduce como el Ferrari) */
+#endif
 #define VAINA_TURBO_EMPUJE 16.0f                                /* s de empuje (+ 4 de caida del taxi = 20 s guiados) */
 static float vaina_v(float kmh);
 FRIO static void turbo_taxi_prepara(void)                      /* (una vez por carrera: -Os) */
@@ -6683,35 +6686,18 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
     return 1;
 }
 /* ---- (Rev 2.15.45) la vaina de carreras (KIT_VAINA en KIT1; comun/vaina.h, docs/VAINA.md; DESVIACION pedida) ----
-   Hibrido Star Wars Racer + OutRun: la fisica de carretera es or2_paso (la de los coches del port) con algo mas de agarre
-   (VAINA_AGARRE), una punta mas alta (VAINA_PUNTA_KMH: una capa como la del aceleron del taxi), la pared blanda del borde
-   (vaina_pared: el rumbo de la velocidad se lleva hacia dentro cerca del borde del pasillo de ecto_guia_pasillo, tambien
-   sin aceleron), fuera del asfalto la punta al VAINA_FUERA y el turbo de 20 s guiado (el del taxi con 16 s de empuje y la
-   guia de los acelerones). La cabina colgada (vaina_pend_paso) es solo visual */
+   (Rev 2.15.50, pedido del usuario: «injugable») se conduce EXACTAMENTE como el Ferrari de su modelo (5): or2_paso sin
+   ninguna entrada propia (ni agarre, ni enderezado, ni deriva maxima, ni punta, ni pared blanda, ni freno fuera del
+   asfalto) y sin su turbo (VAINA_TURBO 0). Solo queda lo visual: la cabina colgada (vaina_pend_paso, de la trayectoria del
+   coche, sin tocarla), los flaps, el fuego, el arco, los cables, la sombra, la camara y el sonido VSFX */
 static int es_vaina(void);
 static float vaina_escala(void);
-#define VAINA_AGARRE 1.18f
-#define VAINA_AGARRE_DERRAPE 0.90f
-#define VAINA_T_DERRAPE 0.6f
-#define VAINA_ENDEREZA 12.0f                                    /* (Rev 2.15.46) 1/s: la deriva al soltar o contravolantear (or2_paso) */
-#define VAINA_ENDEREZA_GIRO 4.0f                                /* y mientras se gira */
-#define VAINA_DERIVA_MAX 0.52f                                  /* rad (30 grados): la deriva maxima, tambien derrapando */
-#ifndef VAINA_CAM_ALTO
-#define VAINA_CAM_ALTO 1.4f                                     /* m que sube la camara de persecucion (2,7 -> 1,8 -> 1,4 en la 2.15.47) */
-#define VAINA_CAM_ATRAS 3.0f                                    /* m que se va atras (6,5 -> 3,8 -> 3,0: mas cerca; 1,2 / 2,6 corta la cabina) */
-#define VAINA_CAM_MIRA 2.0f                                     /* m que se adelanta el punto al que mira (6 -> 2: la cabina entera abajo) */
-#define VAINA_CAM_MIRA_E 12.0f                                  /* (Rev 2.15.48) y m menos por cada 1 de escala de mas (la del disco, x 1,29:
-                                                                   -1,5 m; con 2 m su cabina, mas grande y mas atras, se cortaba abajo) */
+static void vaina_marcas(float *m);
+#ifndef VAINA_CAM_D
+#define VAINA_CAM_D 2.5f                                        /* (Rev 2.15.50) m del ojo de la persecucion detras de la cola de la cabina */
+#define VAINA_CAM_H 2.2f                                        /* m de alto del ojo (sobre el suelo del coche) */
 #endif
-#ifndef VAINA_CAM_CERCA
-#define VAINA_CAM_CERCA 0.70f                                   /* (Rev 2.15.49) el ojo de la persecucion, a esto de su distancia a la vaina */
-#endif
-#ifndef VAINA_CAM_BAJA
-#define VAINA_CAM_BAJA 3.0f                                     /* (Rev 2.15.49) m (x escala, x lo que se acerca el ojo: 0,9 m) que baja el punto al que mira */
-#endif
-#define VAINA_CAM_DELANTE 4.0f                                  /* (Rev 2.15.49) m que el punto al que mira va, como poco, por delante del ojo */
-#define VAINA_FUERA 0.60f                                       /* fuera del asfalto: la punta x esto */
-#define VAINA_FUERA_FRENO 0.9f                                  /* 1/s: lo que frena por encima de esa punta */
+#define VAINA_CAM_F 9.0f                                        /* m por delante del coche del punto al que mira */
 static struct {
     vaina_pend_t p;
     float carga;                                                /* la barra del turbo (0..1) */
@@ -6785,54 +6771,9 @@ static void vsf_paso(int listo)
     }
     vsf.fr = fr ? 0 : vsf.fr + 1; vsf.ga = ga ? 0 : vsf.ga + 1;   /* (cuadros con el pedal suelto) */
 }
-/* antes de or2_paso: agarre y la capa de la punta (sin turbo: el gas empuja hasta VAINA_PUNTA_KMH) */
-static void vaina_entrada(or2_entrada_t *e, float gas)
-{
-    /* el derrape (giro cerrado con freno): con el freno y el volante a mas de la mitad deprisa, el agarre baja a
-       VAINA_AGARRE_DERRAPE VAINA_T_DERRAPE s, para que el derrape de OutRun (fis.temporizador) se dispare como en los coches */
-    if (e->freno > 0.3f && fabsf(e->stick) > 0.5f && fis.velocidad > vaina_v(120.0f)) {
-        /* (Rev 2.15.46) el toque de freno dispara el derrape de OutRun (RearGripCtrl: freno con el gas por debajo de
-           250/255) tambien con el gas a fondo: en el primer cuadro del toque el gas cede al 90 % */
-        if (vna.t_suelta <= 0.0f) e->acelerador = fminf(e->acelerador, 0.9f);
-        vna.t_suelta = VAINA_T_DERRAPE;
-    } else if (vna.t_suelta > 0.0f) vna.t_suelta -= 1.0f / 60;
-    e->agarre = vna.t_suelta > 0.0f ? VAINA_AGARRE_DERRAPE : VAINA_AGARRE;
-    e->endereza = VAINA_ENDEREZA; e->endereza_giro = VAINA_ENDEREZA_GIRO; e->deriva_max = VAINA_DERIVA_MAX;   /* (Rev 2.15.46) los propulsores enderezan */
-    if (e->turbo_acel == 0.0f) {
-        const float vp = vaina_v(VAINA_PUNTA_KMH) * (vna.fuera ? VAINA_FUERA : 1.0f), v = fis.velocidad, v0 = vp * 0.62f;
-        if (v > v0 && v < vp && gas > 0.1f) e->turbo_acel = gas * 9.0f * fminf(1.0f, (vp - v) / (vp - v0) * 3.0f);
-        e->turbo_tope = vp;
-    }
-}
-/* despues de or2_paso, sin la guia del aceleron: la pared blanda del borde y fuera del asfalto. Gira el rumbo de la
-   velocidad (fis.vx, fis.vy) y el cuerpo (fis.psi) lo mismo: la deriva no cambia */
+/* (Rev 2.15.50) vaina_entrada (agarre, punta, derrape propio, enderezado) y vaina_pared_paso (la pared blanda y el freno fuera
+   del asfalto) fuera: la vaina se conduce como el Ferrari de su modelo */
 static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c);
-static void vaina_pared_paso(coche_t *c, float th0, float dt)
-{
-    float d, cs, sn, vx;
-    vna.fuera = or2_mu_superficie(sup_cen) < 0.9f;
-    if (vna.pas_n-- <= 0 || vna.hi <= vna.lo) {
-        vna.pas_n = 2;
-        if (ecto_guia_pasillo(c)) { vna.lo = eg.x_lo; vna.hi = eg.x_hi; }
-        else { float li, ld; limites(c->s, &li, &ld); vna.lo = -li + ECTO_GUIA_BORDE; vna.hi = ld - ECTO_GUIA_BORDE; }
-        {   /* (Rev 2.15.48) la vaina mas ancha que la de serie (la del disco, x vaina_escala): el pasillo, otro tanto mas
-               estrecho a cada lado: 2,2 m por lo que crece (0,65 m la del disco: los 0,27 m de mas de su medio ancho, 1,55 m, y el
-               resto de margen, que en los giros de 3 s el borde de fuera no pase de la linea) */
-            const float ex = (vaina_escala() - 1.0f) * 2.2f;
-            if (ex > 0.0f && vna.hi - vna.lo > 2.0f * ex + 1.0f) { vna.lo += ex; vna.hi -= ex; }
-        }
-    }
-    d = vaina_pared(c->x, vna.lo, vna.hi, fis.velocidad, dif_ang(fis.rumbo_vel - th0), dt);
-    if (d != 0.0f) {
-        cs = cosf(d); sn = sinf(d); vx = fis.vx;
-        fis.vx = vx * cs + fis.vy * sn; fis.vy = -vx * sn + fis.vy * cs; fis.psi = dif_ang(fis.psi - d);
-        fis.rumbo_vel = atan2f(fis.vx, fis.vy);
-    }
-    if (vna.fuera) {                                            /* fuera del asfalto: frena hasta la punta x VAINA_FUERA */
-        const float vp = vaina_v(VAINA_PUNTA_KMH) * VAINA_FUERA;
-        if (fis.velocidad > vp) { float k = 1.0f - VAINA_FUERA_FRENO * dt * (fis.velocidad - vp) / vp * 4.0f; if (k < 0.9f) k = 0.9f; fis.vx *= k; fis.vy *= k; fis.velocidad *= k; }
-    }
-}
 #define DERIVA_MAX 1.276f                                       /* 0x3400 = 73 grados */
 static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
 {
@@ -6969,9 +6910,10 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
             }
 #endif
         }
-        if (es_vaina()) vaina_entrada(&e, gas);              /* (Rev 2.15.45) agarre y punta de la vaina */
+        /* (Rev 2.15.50, pedido del usuario: «injugable») la vaina se conduce como el Ferrari de su modelo (5): sin el agarre
+           x 1,18, el enderezado de los propulsores, la deriva maxima, su disparo del derrape, su punta de 330 km/h, el freno
+           fuera del asfalto ni la pared blanda (vaina_entrada / vaina_pared_paso, ya sin llamadas) */
         or2_paso(&fis, &fpar, &e, 0.0f);
-        if (es_vaina() && eg.peso <= 0.0f) vaina_pared_paso(c, th0, dt);   /* (Rev 2.15.45) la pared blanda */
 #ifdef DIAG_TURBO
         if (turbo_taxi_es()) {
             static int n_turbo;
@@ -7281,29 +7223,34 @@ static void camara_paso(int boton, int salida, int agotado)
         e.guion = sal_cam;
     }
     cam_paso(&cam, &cam_tab, &e);
-    if (es_vaina() && cam.vista >= 2) {   /* (Rev 2.15.45) la vaina (7,5 m): la persecucion mas alta y mas
-           atras y mirando hacia dentro de la curva (la cabina, colgada detras, no tapa la carretera) */
-        /* (Rev 2.15.48) x la escala del modelo (la de la cabina en ANI1: la del disco es mas grande); el guion de la meta lo
-           quita con un filtro de ~0,25 s. (Rev 2.15.49) El ojo, al final, a VAINA_CAM_CERCA de su distancia a la vaina (un 30 %
-           mas cerca) */
-        float r_[3], w_, m_, c_; int k_;
-        if (vna.cam < 0.0f) { vna.cam = e.guion ? 0.0f : 1.0f; vna.cam_ld = 0.0f; }
-        vna.cam += ((e.guion ? 0.0f : 1.0f) - vna.cam) * 0.065f; w_ = vaina_escala();
-        m_ = (VAINA_CAM_MIRA - VAINA_CAM_MIRA_E * (w_ - 1.0f)) * vna.cam; w_ *= vna.cam;   /* (la del disco mira mas cerca: su cabina, entera) */
-        r_[0] = -yo.fw[2]; r_[1] = 0; r_[2] = yo.fw[0];
-        vna.cam_ld += (fmaxf(-1.0f, fminf(1.0f, vna.p.alat * 0.08f)) - vna.cam_ld) * 0.05f;   /* hacia dentro de la curva, suave */
-        c_ = 1.0f - (1.0f - VAINA_CAM_CERCA) * vna.cam;
-        for (k_ = 0; k_ < 3; k_++) {
-            cam.ojo[k_] += (yo.up[k_] * VAINA_CAM_ALTO - yo.fw[k_] * VAINA_CAM_ATRAS - r_[k_] * vna.cam_ld * 0.6f) * w_;
-            cam.mira[k_] += (yo.up[k_] * (VAINA_CAM_ALTO * 0.35f) + r_[k_] * vna.cam_ld * 2.2f) * w_ + yo.fw[k_] * m_;
-            cam.ojo[k_] = yo.pos[k_] + (cam.ojo[k_] - yo.pos[k_]) * c_;
-            cam.mira[k_] -= yo.up[k_] * VAINA_CAM_BAJA * (1.0f - c_) * w_;   /* (con el ojo mas cerca, mira mas abajo: la cabina en el cuadro) */
-        }
-        {   /* (Rev 2.15.49) el punto al que mira, siempre VAINA_CAM_DELANTE m por delante del ojo (a lo largo del coche): con la
-               vaina larga y una vista de cerca (Y), el ojo mas cerca y el punto mas atras de la del disco quedaban del reves
-               (la camara miraba hacia atras al empezar) */
-            const float d_ = (cam.mira[0] - cam.ojo[0]) * yo.fw[0] + (cam.mira[1] - cam.ojo[1]) * yo.fw[1] + (cam.mira[2] - cam.ojo[2]) * yo.fw[2];
-            if (d_ < VAINA_CAM_DELANTE) for (k_ = 0; k_ < 3; k_++) cam.mira[k_] += yo.fw[k_] * (VAINA_CAM_DELANTE - d_);
+    if (es_vaina()) {
+        /* (Rev 2.15.50, pedido del usuario) la camara de la vaina, de sus medidas reales (vaina_marcas: el hueco entre las
+           toberas y la cabina, la cola de la cabina y su altura, ya recolocada). Persecucion (vistas 2 y siguientes): el ojo
+           VAINA_CAM_D m detras de la cola de la cabina y VAINA_CAM_H de alto, en la direccion en la que la camara de OutRun
+           (con su retraso en las curvas) deja el ojo, mirando VAINA_CAM_F m por delante del coche: la cabina en primer plano
+           y los motores delante, como un coche. El guion de la meta la quita con un filtro de ~0,25 s. Primera persona
+           (vistas 0 y 1): el ojo en el hueco entre los motores y la cabina, a la altura de la cabina, mirando adelante */
+        float m_[4], d_[3], l_, w_; int k_;
+        vaina_marcas(m_);
+        if (cam.vista <= 1) {
+            for (k_ = 0; k_ < 3; k_++) {
+                cam.ojo[k_] = yo.pos[k_] + yo.up[k_] * m_[2] - yo.fw[k_] * m_[0];
+                cam.mira[k_] = cam.ojo[k_] + yo.fw[k_] * 30.0f - yo.up[k_] * 1.2f;
+            }
+        } else {
+            if (vna.cam < 0.0f) vna.cam = e.guion ? 0.0f : 1.0f;
+            vna.cam += ((e.guion ? 0.0f : 1.0f) - vna.cam) * 0.065f; w_ = vna.cam;
+            for (k_ = 0; k_ < 3; k_++) d_[k_] = cam.ojo[k_] - yo.pos[k_];
+            l_ = d_[0] * yo.up[0] + d_[1] * yo.up[1] + d_[2] * yo.up[2];
+            for (k_ = 0; k_ < 3; k_++) d_[k_] -= yo.up[k_] * l_;
+            l_ = sqrtf(d_[0] * d_[0] + d_[1] * d_[1] + d_[2] * d_[2]);
+            if (l_ > 0.5f && d_[0] * yo.fw[0] + d_[1] * yo.fw[1] + d_[2] * yo.fw[2] < -0.3f * l_) for (k_ = 0; k_ < 3; k_++) d_[k_] /= l_;
+            else for (k_ = 0; k_ < 3; k_++) d_[k_] = -yo.fw[k_];   /* (el ojo de OutRun delante o encima: detras del coche) */
+            for (k_ = 0; k_ < 3; k_++) {
+                const float o_ = yo.pos[k_] + d_[k_] * (m_[1] + VAINA_CAM_D * m_[3]) + yo.up[k_] * VAINA_CAM_H * m_[3],
+                            q_ = yo.pos[k_] - d_[k_] * VAINA_CAM_F * m_[3] + yo.up[k_] * 0.8f * m_[3];
+                cam.ojo[k_] += (o_ - cam.ojo[k_]) * w_; cam.mira[k_] += (q_ - cam.mira[k_]) * w_;
+            }
         }
     }
 #ifdef PRUEBA_CAM_FIJA
@@ -14744,7 +14691,7 @@ static int color_jug(void) { return kit.ok && (kit.ban & KIT_COLOR_FIJO) ? 1 : m
    ley y los tiempos son los mismos; la punta y el objetivo salen de la fisica del coche (turbo_taxi_prepara) */
 static int turbo_taxi_es(void)
 {
-    if (kit.ok && (kit.ban & KIT_VAINA)) return 3;              /* (Rev 2.15.45) la vaina: lo dispara la barra con X */
+    if (VAINA_TURBO && kit.ok && (kit.ban & KIT_VAINA)) return 3;   /* (Rev 2.15.45) la vaina: lo dispara la barra con X (2.15.50: VAINA_TURBO 0, sin el) */
     if (kit.ok && (kit.ban & KIT_ECTO)) return 2;
     return (coche_ficha == TURBO_TAXI_FICHA && modelo_jug == TURBO_TAXI_MODELO) || (kit.ok && (kit.ban & KIT_TURBO));
 }
@@ -14752,7 +14699,11 @@ static int turbo_taxi_es(void)
    de KITT (KITT.DAT, comun/voces.c) */
 static int es_kitt(void) { return kit.ok && (kit.ban & KIT_SALTO) && !(kit.ban & (KIT_DELOREAN | KIT_ECTO)); }
 /* (Rev 2.15.45) la vaina de carreras (KIT_VAINA; comun/vaina.h): sin ocupantes de OutRun, sin copiloto ni sus voces */
+#ifdef PRUEBA_VAINA_FERRARI
+static int es_vaina(void) { return 0; }                         /* (prueba, Rev 2.15.50) la vaina como un coche del modelo 5 sin nada suyo: la referencia */
+#else
 static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
+#endif
 /* un paso de carrera de la vaina (detras de coche_paso): la cabina colgada, la barra del turbo y su disparo con X */
 static void vaina_carrera(int boton, float giro, float gas, float freno, float dt)
 {
@@ -14777,10 +14728,10 @@ static void vaina_carrera(int boton, float giro, float gas, float freno, float d
         ch_ant = yo.choque;
         if ((t_frase += dt) > 25.0f && !yo.choque && !yo.t_derrape) { t_frase = 0.0f; voces_vaina(3 + rand() % 5); }
     }
-    if (turbo_taxi.activo) vna.carga = 0.0f;
+    if (!VAINA_TURBO || turbo_taxi.activo) vna.carga = 0.0f;   /* (Rev 2.15.50: sin turbo, la barra vacia) */
     else vna.carga = vaina_carga(vna.carga, dt, !yo.choque && !vna.fuera && !yo.t_derrape && fabsf(yo.deriva) < 0.08f && fis_ok && fis.velocidad_hud > 180.0f,
                                  fis_ok && fis.rebufo > 0.18f);
-    if (boton && vna.carga >= 1.0f && turbo_taxi_ok && !turbo_taxi.activo && fis_ok && fis.t_choque <= 0.0f) {
+    if (VAINA_TURBO && boton && vna.carga >= 1.0f && turbo_taxi_ok && !turbo_taxi.activo && fis_ok && fis.t_choque <= 0.0f) {
         turbo_taxi_dispara(&turbo_taxi, fis.velocidad); vna.carga = 0.0f;
         if (voz_ok && sfx_voz_hay(0x1c0)) voces_vaina(0); else if (sfx_ok) sfx_menu(0x4d);
         DIAGLOG(DBG_INFO, "VAINA: turbo a %d km/h\n", (int)fis.velocidad_hud);
@@ -17442,6 +17393,15 @@ static void coche_anima_paso(int titulo)
    las piezas de las ruedas */
 /* (Rev 2.15.48) la escala del marco comun en el modelo cargado (la cabina en ANI1; 1 la de serie, mas la del disco) */
 static float __attribute__((noinline)) vaina_escala(void) { const float z = ani.pz[PZ_ALERON][2]; return z > 0.1f ? z * (1.0f / VAINA_CABINA_Z) : 1.0f; }
+/* (Rev 2.15.50) para la camara: m[0] z del medio del hueco entre las toberas y el morro de la cabina, m[1] z de la cola de la
+   cabina (las dos ya con la cabina recolocada de vaina_matrices), m[2] alto del ojo de la primera persona (sobre el centro de la
+   cabina, un poco por encima de los motores: se ve la carretera entre ellos) y m[3] la escala; marco del coche (z atras) */
+static void vaina_marcas(float *m)
+{
+    const float e = vaina_escala(), *pc = ani.pz[PZ_ALERON], z1 = VAINA_MOTOR_Z1 * e;
+    const float f0 = vna.cab_z0 > 0.1f ? vna.cab_z0 : pc[2] - 0.92f * e, dz = (1.0f - VAINA_CABINA_CERCA) * (f0 - z1);
+    m[0] = (z1 + f0 - dz) * 0.5f; m[1] = 2.0f * pc[2] - f0 - dz; m[2] = pc[1] + 0.60f * e; m[3] = e;
+}
 static void vaina_matrices(matrix_t *M, int titulo)
 {
     static float t_; const float th = titulo ? 0.0f : vna.p.th, ph = titulo ? 0.0f : vna.p.ph, ti = titulo ? 0.0f : vna.p.tilt;
@@ -19148,7 +19108,7 @@ static gh_cab_t gh_rep_cab; static int gh_nrec, gh_nrep, gh_clave = -1, gh_graba
 /* 4A2BA0 con el modo de juego: la vista de carrera (interior 0x8000 o nada en la 0) solo vale en el modo 16 (carrera); en
    la salida (13 / 14), la meta (19), el fin del tiempo (20..22) y lo demas el coche va entero (0x4000: dl = 2, PC
    driving/pc_camera.cpp kind[]). Antes la meta desde la vista 1 seguia con el habitaculo: no se veia el derrape */
-static int coche_modo(int carrera) { return !cam_ok ? 2 : carrera ? cam_coche_modo(&cam) : 2; }
+static int coche_modo(int carrera) { return !cam_ok || es_vaina() ? 2 : carrera ? cam_coche_modo(&cam) : 2; }   /* (Rev 2.15.50: la vaina, entera tambien en primera persona: sus motores delante) */
 /* (Rev 2.9.6) el coche del jugador sin las mallas NODO_CERCA: solo en carrera con la camara de persecucion, fuera de
    la escena de la salida y de la meta y sin mezcla de vistas (al pasar de una vista a otra el ojo pasa cerca) */
 static int coche_sin_cerca(int carrera) { return carrera && cam_ok && !fin24 && !meta_cam && !sal_on && cam.n33c == 0; }
@@ -20760,6 +20720,14 @@ int main(int argc, char **argv)
                            ));                                  /* (turbo boost) la barra y el disparo */
                 {   int f_ = bst.v.fase == 1 ? 3 : 2; (void)f_; BMS(f_, coche_paso(&yo, giro, gas, freno, 1.0f / 60)); }
                 if (es_vaina()) { vaina_carrera(vna.boton || vna.boton_prueba, giro, gas, freno, 1.0f / 60); vna.boton_prueba = 0; }
+#if defined(PRUEBA_VAINA)
+                {   /* (Rev 2.15.50) cada 0,1 s, con cualquier coche (la vaina y la referencia, -DPRUEBA_VAINA_FERRARI): s, x (cm), km/h,
+                       volante, deriva (grados x 10), derrape de OutRun, choque, fuera del asfalto y el estado de choque */
+                    static int n_; if (++n_ >= 6) { n_ = 0;
+                        dbglog(DBG_INFO, "VNC %d %d %d %d %d %d %d %d %d\n", (int)yo.s, (int)(yo.x * 100), fis_ok ? (int)fis.velocidad_hud : 0, (int)(giro * 100),
+                               (int)(yo.deriva * 573.0f), yo.t_derrape, yo.choque, or2_mu_superficie(sup_cen) < 0.9f, fis_ok ? (int)fis.t_choque * 100 : 0); }
+                }
+#endif
                 mando.usa = 0;
                 bst.rueda += ((bst.v.fase && bst.v.fase != 4 && !bst.v.apoyado ? fminf(bst.v.h * 4.0f, 1.0f) : 0.0f) - bst.rueda) * 0.3f;   /* las ruedas cuelgan en el aire (no sobre un techo; plegadas no) */
                 if (bst.v.fase != 4 && bst.v.pliegue > 0.0f) bst.v.pliegue = fmaxf(0.0f, bst.v.pliegue - 1.0f / (60.0f * 0.35f));   /* (golpe en el vuelo largo: se despliegan al caer) */

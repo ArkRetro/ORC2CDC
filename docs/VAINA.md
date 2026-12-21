@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves; Rev 2.15.50: conduccion del Ferrari y camaras nuevas)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -405,6 +405,46 @@ vaina, mas que el de cualquier coche portado).
   (`VAINA_CAM_DELANTE`), en cualquier vista. Comprobado cuadro a cuadro en OutRun, C2C, REINTENTAR, otro coche y despues
   la vaina, y con las vistas Y.
 - `.text`: `salida_entra` con `FRIO` (una vez por carrera) para no pasar de 0x8c0d4000.
+
+## Rev 2.15.50: la vaina se conduce como el Ferrari de su modelo; camaras nuevas
+
+Pedido del usuario: «hay que cambiar drasticamente la conduccion de la vaina porque se vuelve injugable. Vamos a tomar la
+conduccion normal de un Ferrari manteniendo alguna animacion en los propulsores y vaina pero que no afecten al
+desplazamiento o giro ... La camara de primera persona se situara delante de la vaina y detras de los propulsores ...
+La camara exterior debes colocarla mas pegada a la parte trasera de la vaina». **Sustituye** a la fisica de las
+secciones de arriba (Fisica 1-8, la pared blanda, la deriva de la 2.15.46, el turbo de 20 s): lo de alli queda como
+historia.
+
+**Fisica: la del Ferrari del modelo 5, sin excepciones.** `or2_paso` sin ninguna entrada propia de la vaina:
+- quitado de `demo/main.c`: `vaina_entrada` (agarre x 1,18 y x 0,90 en su derrape, el disparo propio del derrape con el gas
+  al 90 %, `endereza` / `endereza_giro` / `deriva_max`, la capa de la punta de 330 km/h) y `vaina_pared_paso` (la pared
+  blanda sobre `ecto_guia_pasillo` y el freno fuera del asfalto a 0,60 de la punta), con sus constantes;
+- el turbo de 20 s guiado, desactivado con `VAINA_TURBO` 0 (el codigo se queda: `turbo_taxi_es()` ya no da 3 para la vaina,
+  la barra no se carga y X no lo dispara; con -DVAINA_TURBO=1 vuelve);
+- se queda sin uso, pero en su sitio: los campos `agarre`, `endereza`, `endereza_giro` y `deriva_max` de `or2_entrada_t` y su
+  codigo en `comun/or2_fisica.c` (0 en todos los coches: no hacen nada), y `vaina_pared` / `vaina_carga` en `comun/vaina.c`
+  (las pruebas del anfitrion);
+- se queda (solo visual o sonido): la cabina colgada (`vaina_pend_paso`, de la trayectoria y el volante, sin tocarlos), los
+  flaps (35 grados), el fuego, el arco, los cables, la sombra, VSFX, sin humo, marcas ni el motor del Ferrari, y los
+  efectos del guion de la salida callados. La tarjeta de ELEGIR COCHE sigue con su ficha (7 / 10 / 6): no toca la fisica.
+
+Comparado en Flycast con la misma prueba y la referencia (`-DPRUEBA_VAINA_FERRARI`: el mismo coche con `es_vaina()` = 0;
+lineas `VNC` cada 0,1 s con cualquier coche; `tools/prueba/vaina_compara.py`): `vaina.sh`, vaina / referencia: punta 205 /
+206 km/h, 0 a 100 en 4,1 / 4,0 s, 0 a 200 en 21,1 / 20,3 s, choques 111 / 100 muestras, fuera del asfalto 47 / 43;
+`vaina_deriva.sh`: 0 a 100 en 4,0 / 4,0 s, punta 209 / 227 y 0 a 200 en 29,0 / 17,1 s porque en esa pasada la vaina choco mas
+con el trafico (83 / 54 muestras; el trafico cambia cada vez). El codigo de la fisica es el mismo para los dos.
+
+**Camara exterior** (vistas 2 y siguientes), de las medidas reales de la vaina (`vaina_marcas`: la cola de la cabina ya
+recolocada, la escala): el ojo `VAINA_CAM_D` = 2,5 m (x escala) detras de la cola de la cabina y `VAINA_CAM_H` = 2,2 m de
+alto, en la direccion en la que la camara de OutRun deja el ojo (con su retraso en las curvas; si quedara delante, detras
+del coche), mirando 9 m por delante del coche: la cabina en primer plano y los motores delante. Probadas 1,5 / 1,8 (la
+cabina grande, se corta por un lado en los derrapes), 2,5 / 2,2 (entera siempre: la elegida) y 3,5 / 2,6.
+
+**Primera persona** (vistas 0 y 1, con Y): el ojo en el medio del hueco entre las toberas y el morro de la cabina, 0,6 m
+(x escala) sobre el centro de la cabina (un poco por encima de los motores), mirando adelante; la vaina se dibuja entera
+(`coche_modo`: no la vista interior de un coche). No entra en el arco (va delante, entre las tomas), ni en los cables (a
+mas de 0,45 m de lado) ni en los motores; se ven sus colas a los lados. Antes era la vista interior de un coche, a ras,
+entre los motores.
 
 ## Medidas en Flycast
 
