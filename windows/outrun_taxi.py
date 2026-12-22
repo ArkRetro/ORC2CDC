@@ -20,7 +20,7 @@ detras de ALL I WANT (tools/menu_musica.py y tools/fsp_musica.py, desde regenera
 Sin la ISO: solo los libros VQ reducidos (tools/libros.py), la version lejana de lo grande (tools/lod_grande.py) y los
 pasos de regenera.entrega sobre los ficheros de tu disco; los datos nuevos no se hacen (AVISO). El REFLEJO.DAT de tu disco se quita (Mod 2.3).
 Uso: outrun_taxi.py [disc.gdi] [carpeta] [--iso tu.iso | --sin-iso] [--jobs N] [--extras DIR] [--bin 1ST_READ.BIN
-     --ip IP.BIN] [--sin-dialogos] [--solo-datos] [--solo-preflight] [--racer tu.cdi] [--vaina-audio audio.mp3]
+     --ip IP.BIN] [--sin-dialogos] [--solo-datos] [--solo-preflight] [--racer tu.cdi] [--vaina-audio audio.mp3] [--logo tu.png] [--musica-rc cancion.mp3]
 Antes de nada, el preflight (tools/preflight.py, segundos; Mod 2.15.14): modulos, ffmpeg, las fuentes del paquete y,
 con la ISO, la Segoe UI Emoji de Windows (ALL I WANT, tools/menu_allwant.py), las partes nativas, los scripts, el logo,
 la ISO (SYSTEM.CNF) y la carpeta (espacio, escritura, nombres Unicode). --solo-preflight: solo eso.
@@ -101,6 +101,27 @@ def tabla_coches(D, W, informe):
 
 VAINA = ['COCHE09.DAT', 'COCHE09L.DAT']                         # (Rev 2.15.45) la vaina de carreras (ficha 9)
 
+LOGO = None
+
+
+def musica_rc(D, W, cancion, informe):
+    """(Rev 2.15.52, docs/VAINA.md) tu cancion (--musica-rc) como tema 33 en la seccion RETROCARS del selector de musica:
+    tools/menu_tema.py --sitio 17 (la tarjeta 18, con tu logo de --logo en la caratula) sobre el MENU.DAT de los datos, y
+    MUS78.ADP / MUS79.ADP (el tema y su avance). Tu cancion y tu logo no van en el paquete"""
+    import subprocess
+    t = os.path.join(W, 'musica_rc')
+    if os.path.isdir(t): shutil.rmtree(t)
+    os.makedirs(t)
+    informe('== tu cancion en la seccion RETROCARS del selector de musica (tools/menu_tema.py --sitio 17): %s' % cancion)
+    cmd = [sys.executable, os.path.join(o2.TOOLS, 'menu_tema.py'), os.path.join(D, 'MENU.DAT'), t, '--sitio', '17', '--cancion', cancion] + (['--caratula', LOGO] if LOGO else [])
+    with open(os.path.join(W, 'registro', 'musica_rc.txt'), 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode: raise SystemExit('fallo tools/menu_tema.py --sitio 17 (ver registro/musica_rc.txt)')
+    for f in ('MENU.DAT', 'MUS78.ADP', 'MUS79.ADP'): os.replace(os.path.join(t, f), os.path.join(D, f))
+    shutil.rmtree(t, ignore_errors=True)
+    informe('  MENU.DAT, MUS78.ADP y MUS79.ADP')
+
+
 def vaina(D, W, racer, informe):
     """(Rev 2.15.45, docs/VAINA.md) la vaina de carreras en la ficha 9: con --racer (tu disco de Star Wars Episode I
     Racer para Dreamcast: el .cdi, una ISO de su pista de datos o la carpeta con sus ficheros) la de tu disco
@@ -127,7 +148,7 @@ def vaina(D, W, racer, informe):
     if os.path.isdir(t): shutil.rmtree(t)
     os.makedirs(t)
     with open(os.path.join(W, 'registro', 'retrocars_vaina.txt'), 'w', encoding='utf-8', errors='replace') as log:
-        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'retrocars.py'), D, t] + (['--vaina-disco', '--emblema'] if racer else []),
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'retrocars.py'), D, t] + (['--vaina-disco', '--emblema'] + ([LOGO] if LOGO else []) if racer else []),
                            stdout=log, stderr=subprocess.STDOUT)
     if r.returncode: raise SystemExit('fallo tools/retrocars.py al anadir la vaina a ELEGIR COCHE (ver registro/retrocars_vaina.txt)')
     for f in ('MENU.DAT', 'COCHES.DAT', 'TABLERO.DAT'):            # (Rev 2.15.48: y su rotulo en los records; la del disco, VAINA)
@@ -269,7 +290,7 @@ def main():
     consola()
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
-        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio'): op[a[k][2:]] = a[k + 1]; k += 2
+        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio', '--logo', '--musica-rc'): op[a[k][2:]] = a[k + 1]; k += 2
         elif a[k] == '--sin-iso': op['sin_iso'] = True; k += 1
         elif a[k] == '--solo-datos': op['solo_datos'] = True; k += 1
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
@@ -387,7 +408,10 @@ def main():
         regenera.descriptores_rotos(D, informe)
         try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe, logo=logo)
         except SystemExit as e: informe('AVISO: %s (se quedan los ficheros de tu disco)' % e)
+    global LOGO
+    LOGO = os.path.abspath(op['logo']) if op.get('logo') else None   # (Rev 2.15.52) tu logo (PNG): la tarjeta de la vaina y la de tu cancion
     vaina(D, W, racer, informe)                                     # (Rev 2.15.45) la vaina de carreras
+    if op.get('musica-rc'): musica_rc(D, W, os.path.abspath(op['musica-rc']), informe)   # (Rev 2.15.52) la seccion RETROCARS
     if op.get('vaina-audio'): vaina_sonido(D, W, os.path.abspath(op['vaina-audio']), informe)   # (Rev 2.15.46) su sonido
     espacio_gd(D, informe)
     if op.get('solo_datos'):

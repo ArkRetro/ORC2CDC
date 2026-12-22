@@ -3,7 +3,7 @@
 (Rev 2.15.40, pedido del usuario: fuera los Ferrari del jugador en todos los modos; docs/RETROCARS.md, "Coches de
 RetroCars (tabla unica)").
 
-Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen] [--vaina-disco] [--emblema]
+Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen] [--vaina-disco] [--emblema [logo.png]]
   <datos de entrada>: una carpeta de datos con el MENU.DAT de 15 coches (el de la 2.15.39 o anterior, con los
   Ferrari): de su carrusel salen la ficha de prestaciones y el logotipo de cada coche (campo 'origen').
   Escribe en <datos de salida> (fichero nuevo; si alli hay un enlace, se quita el enlace, su destino no se toca):
@@ -52,6 +52,28 @@ COCHES = [
     Coche(9, 5, 'VAINA RC', 'VAINA', 'KIT_VAINA', True, -1, 14, 'VAINA RC', None, True, (7, 10, 6)),
 ]
 EMBLEMA = False                     # (Rev 2.15.51) --emblema: la tarjeta de la vaina con el emblema de tools/vaina_emblema.py
+EMBLEMA_PNG = None                  # (Rev 2.15.52) --emblema <png>: con el logo del usuario (su imagen; no va al repositorio)
+LOGO_EMBLEMA = (140, 34)            # (Rev 2.15.52) el logotipo de la vaina con el logo del usuario: mas alto, para que se lea
+
+
+def logo_usuario(ruta, w, h, nombre='VAINA', mc=None):
+    """(Rev 2.15.52) el logotipo de la tarjeta con el logo del usuario (un PNG con alfa): el logo a la izquierda, h x h,
+    reducido con el alfa premultiplicado (sin halo oscuro en el borde) y el nombre a su derecha con el rotulo de siempre
+    (menu_coche._logo). RGBA (h, w, 4)"""
+    from PIL import Image
+    im = Image.open(ruta).convert('RGBA'); bb = im.getbbox()
+    if bb: im = im.crop(bb)
+    a = np.asarray(im, np.float64) / 255.0; a[..., :3] *= a[..., 3:4]       # premultiplicado: el color del fondo transparente no cuenta
+    lado = max(im.width, im.height); cu = np.zeros((lado, lado, 4)); y0 = (lado - im.height) // 2; x0 = (lado - im.width) // 2
+    cu[y0:y0 + im.height, x0:x0 + im.width] = a
+    p = Image.fromarray(np.uint8(np.round(cu * 255)), 'RGBA').resize((h, h), Image.LANCZOS)
+    q = np.asarray(p, np.float64) / 255.0; al = q[..., 3:4]
+    q[..., :3] = np.where(al > 1e-3, q[..., :3] / np.maximum(al, 1e-3), 0.0)  # de vuelta a recto
+    out = np.zeros((h, w, 4), np.uint8); out[:, :h] = np.uint8(np.round(np.clip(q, 0, 1) * 255))
+    if mc is not None and w - h > 20:
+        t = mc._logo(nombre, w - h - 4, max(12, h * 2 // 3)); y = (h - t.shape[0]) // 2
+        out[y:y + t.shape[0], h + 4:h + 4 + t.shape[1]] = t
+    return out
 VAINA_DISCO = 'VAINA'               # (Rev 2.15.48) --vaina-disco: el rotulo de la vaina del disco del usuario (neutro, otro que el de serie)
 SPR_BARRA, SPR_PUNTO_BARRA, PUNTO_DX = 164, 168, 10   # (Rev 2.15.48) la barra gris de una prestacion (10 puntos) y su punto rojo
 N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
@@ -201,7 +223,9 @@ def menu(D, coches=COCHES, mm=None, mc=None):
     for i, c in enumerate(coches): nuevos[('nom', i)] = _nombre(c.lista, tinta, gl, F, mm)
     logos = {}
     for i, c in enumerate(coches):
-        if c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas:   # (Rev 2.15.51, --emblema) el emblema propio (tools/vaina_emblema.py)
+        if c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas and EMBLEMA_PNG:   # (Rev 2.15.52, --emblema <png>) el logo del usuario
+            nuevos[('logo', i)] = logo_usuario(EMBLEMA_PNG, *((254, 48) if not compacto else LOGO_EMBLEMA), nombre=c.logo.upper(), mc=mc)
+        elif c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas:   # (Rev 2.15.51, --emblema) el emblema propio (tools/vaina_emblema.py)
             import vaina_emblema; nuevos[('logo', i)] = vaina_emblema.logo_tarjeta(*((254, 33) if not compacto else LOGO_NUEVO), nombre=c.logo.upper())
         elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_NUEVO))
     piezas = []; usados = set()
@@ -418,7 +442,10 @@ def maqueta(ruta, maq):
 
 def main(a):
     global COCHES, EMBLEMA
-    if '--emblema' in a: a.remove('--emblema'); EMBLEMA = True
+    global EMBLEMA_PNG
+    if '--emblema' in a:
+        i = a.index('--emblema'); EMBLEMA = True; del a[i]
+        if i < len(a) and a[i].lower().endswith('.png'): EMBLEMA_PNG = a[i]; del a[i]   # (Rev 2.15.52) --emblema <png>: el logo del usuario
     if '--vaina-disco' in a:                                # (Rev 2.15.48) la vaina del disco del usuario: su rotulo, VAINA_DISCO
         a.remove('--vaina-disco')
         COCHES = [c._replace(nombre=VAINA_DISCO, logo=VAINA_DISCO) if 'KIT_VAINA' in c.banderas else c for c in COCHES]

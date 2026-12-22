@@ -1978,7 +1978,7 @@ static matrix_t vista __attribute__((aligned(32))), vista_cielo __attribute__((a
                 mod_coche __attribute__((aligned(32)));
 static uint32_t tri_enviados;
 
-static void norm(float *v) { float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (l > 0) { v[0] /= l; v[1] /= l; v[2] /= l; } }
+static void __attribute__((noinline)) norm(float *v) { float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (l > 0) { v[0] /= l; v[1] /= l; v[2] /= l; } }
 
 /* matriz de pantalla: X = 320 W + fx xv, Y = 240 W - fx yv, W = Z = zv (columnas: ftrv suma columna_j * entrada_j).
    bal: balanceo de la camara (rad, + = el lado derecho de la camara sube; el +130 del original, 482F20 Rz) */
@@ -4267,7 +4267,7 @@ FRIO static void turbo_taxi_prepara(void)                      /* (una vez por c
            (double)hud, (double)punta, (double)(punta * 3.6f), (double)(punta * hud * 3.6f),
            (double)turbo_taxi.objetivo, (int)(turbo_taxi.objetivo * hud * 3.6f));
 }
-static float dif_ang(float a) { while (a > M_PI) a -= 2 * M_PI; while (a < -M_PI) a += 2 * M_PI; return a; }
+static float __attribute__((noinline)) dif_ang(float a) { while (a > M_PI) a -= 2 * M_PI; while (a < -M_PI) a += 2 * M_PI; return a; }
 #define VMAX 100.0f                                          /* techo teorico; punta real unos 300 km/h */
 /* El cuerpo de la fisica (work+10) en el mundo, con las filas del PC (ejes x a la derecha, y arriba y z atras, y
    el centro de gravedad): el marco de la calzada del coche (pos en el suelo, fw, up) con el cabeceo y el balanceo de
@@ -17553,7 +17553,7 @@ static void __attribute__((noinline)) vaina_mundo(int pz, const float *p, float 
     for (j = 0; j < 3; j++) w[j] = a[0] * mod_coche[0][j] + a[1] * mod_coche[1][j] + a[2] * mod_coche[2][j] + mod_coche[3][j];
 }
 /* un punto p del marco del modelo (con x x sx) por la matriz de la pieza pz, al mundo (como los cables) */
-static void vaina_pto(int pz, const float *p, float sx, float *w)
+static __attribute__((noinline)) void vaina_pto(int pz, const float *p, float sx, float *w)
 {
     if (VAINA_CABLE_MATRIZ) { vaina_mundo(pz, p, sx, w); return; }
     const matrix_t *M = &ani_m[pz]; float a[3], rr[3]; int j;
@@ -17563,12 +17563,12 @@ static void vaina_pto(int pz, const float *p, float sx, float *w)
 }
 /* (Rev 2.15.47) brillos aditivos sin bordes (el fuego de las toberas): el negro no suma, y cada cinta va del centro
    (color c) a los bordes (0): nunca se ve un recuadro. Cabecera aditiva como la del rayo, en la lista TR */
-static uint32_t col_esc(uint32_t c, float f)
+static __attribute__((noinline)) uint32_t col_esc(uint32_t c, float f)
 {
     const uint32_t k = (uint32_t)(f * 256.0f);
     return (((c >> 24) * k >> 8) << 24) | ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * k >> 8);
 }
-static void adit_vtx(const float *p, uint32_t c, int eol)
+static __attribute__((noinline)) void adit_vtx(const float *p, uint32_t c, int eol)
 {
     float X = p[0], Y = p[1], Z = p[2], w; pvr_vertex_t v;
     mat_trans_single3_nodivw(X, Y, Z, w);
@@ -17577,7 +17577,7 @@ static void adit_vtx(const float *p, uint32_t c, int eol)
     pvr_prim(&v, sizeof v);
 }
 /* la llama: de a (la boca, ancho w0, color c) a b (punta, 0); dos medias cintas de cara a la camara (centro a borde) */
-static void llama_dibuja(const float *a, const float *b, float w0, uint32_t c)
+static __attribute__((noinline)) void llama_dibuja(const float *a, const float *b, float w0, uint32_t c)
 {
     float d[3], q[3], n[3], l; int s, i, j;
     for (j = 0; j < 3; j++) { d[j] = b[j] - a[j]; q[j] = a[j] - ojo[j]; }
@@ -17591,7 +17591,7 @@ static void llama_dibuja(const float *a, const float *b, float w0, uint32_t c)
         }
 }
 /* el resplandor de la boca: un abanico de cara a la camara, centro c y borde 0 (17 vertices) */
-static void resplandor_dibuja(const float *o, float r, uint32_t c)
+static __attribute__((noinline)) void resplandor_dibuja(const float *o, float r, uint32_t c)
 {
     int i, j;
     for (i = 0; i <= 8; i++) {

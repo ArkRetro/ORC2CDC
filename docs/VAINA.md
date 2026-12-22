@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves; Rev 2.15.50: conduccion del Ferrari y camaras nuevas; Rev 2.15.51: auditoria: curva, cables, flaps, fuego, motor por capas y emblema)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves; Rev 2.15.50: conduccion del Ferrari y camaras nuevas; Rev 2.15.51: auditoria: curva, cables, flaps, fuego, motor por capas y emblema; Rev 2.15.52: logo del usuario y seccion RETROCARS de la musica)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -477,6 +477,35 @@ lleno); la cuenta de la primera pasada contaba los pasos de logica sin cuadro di
 tarjetas 14-17 (temas 29-32, MUS70-77) estan ocupadas y `comun/menu.c` / `comun/musica.h` no tienen un tema 33; hace falta
 una tarjeta 18 (marca 'TM18' en el quinto campo libre de MUSICA2, `MUSICA_TEMA_EXTRA5`, `N_TEMAS` 33, `DESBLOQ_TEMA` y
 `tools/menu_tema.py --sitio 17` con su cuadro del carrusel y su titulo), y no sustituir ninguna de las que hay.
+
+## Rev 2.15.52: el logo del usuario en la tarjeta y la seccion RETROCARS del selector de musica
+
+**Logo del usuario** (`tools/retrocars.py --emblema <png>`; sin el PNG, el emblema de `tools/vaina_emblema.py`, que se
+queda de respaldo; el compilador de Windows: `--logo <png>`). Su imagen (la mascota, 1254 x 1254 con alfa) NO va al
+repositorio. En la tarjeta de la vaina de ELEGIR COCHE: el logo a la izquierda (34 x 34) y VAINA a su derecha, en un
+logotipo de 140 x 34 (`LOGO_EMBLEMA`): 48, 40, 36 y 32 de alto con 192 de ancho no caben en el atlas de 512 x 256 de la
+pantalla (en el formato de la tarjeta, el de siempre del atlas). Se reduce con el alfa premultiplicado (sin halo oscuro en
+el borde) y el fondo sigue transparente. VRAM: ninguna mas (el mismo atlas). GD: el MENU.DAT crece lo de sus piezas.
+
+**Seccion RETROCARS** (`MUSICA_RETROCARS` en `comun/menu.c`; con 0, las tres listas de la 2.15.51). Con la tarjeta 18
+(`tools/menu_tema.py --sitio 17`: tema 33, MUS78 / MUS79, marca 'RC33' en el primer campo libre de MUSICA1) el selector
+tiene una cuarta lista, la 3, «MUSICA DE FONDO: RETROCARS» (su rotulo, un cuadro mas del grupo de MUSICA_LISTA en una
+textura de MUSICA2), con los temas de los coches de RetroCars y la cancion del usuario: 28 ALL I WANT (el taxi), 30 KNIGHT
+RIDER (el Firebird), 31 POWER OF LOVE (el DeLorean), 32 GHOSTBUSTERS (el Ecto-1) y 33 NEON COAST OVERDRIVE (ARKRETRO, con su
+logo de caratula). La lista 2 se queda con los suyos (16-27 y 29, SPLASH WAVE REMASTER).
+- Los temas no cambian de numero: las listas (`lista_tema`, `RC_TEMAS`) solo dicen en que orden se ven. Lo guardado es el
+  numero del tema (`elegido`, la pista de `musica_pista_tema`): las partidas, el desbloqueo y la musica de cada coche
+  siguen igual, sin migracion.
+- La lista 3 usa el carrusel, la radio y los textos de la lista 2 (sus tarjetas, `lista_tarjeta`); entre tarjetas que no
+  son vecinas salta (sin el movimiento) y pone su avance en ese momento.
+- R recorre las cuatro listas en ciclo; L (nuevo) hacia atras, tambien con la RETROCARS.
+- `tools/menu_tema.py --sitio 17` hace la tarjeta (con `--caratula` el logo del usuario y `--cancion` su cancion: MUS78
+  212 s y el avance MUS79 de 26 s, ADPCM de Yamaha a 44,1 kHz, 10,5 MB). El compilador de Windows: `--musica-rc <mp3>`
+  (y `--logo`); `tools/musica_frec.py` la pasa a 22 kHz como las otras canciones del Mod. Su cancion no va al repositorio.
+- VRAM de MUSICA2: 1200 -> 1250 KB.
+
+**Pendiente de la 2.15.51:** el recuento corregido de cuadros sin cables (lo cuenta el dibujo): 0 cuadros sin cables y 0
+mm de error en `vaina.sh` con la vaina.
 
 ## Medidas en Flycast
 

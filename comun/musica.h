@@ -41,7 +41,14 @@ void musica_nivel(float n);         /* volumen de la musica 0..1 (opcion de musi
 #define MUSICA_PISTA_EXTRA4 76
 #define MUSICA_AVANCE_EXTRA4 77
 #define MUSICA_MARCA_EXTRA4 0x37314D54u    /* 'TM17' */
-#define MUSICA_ES_EXTRA(k) ((k) == MUSICA_TEMA_EXTRA || (k) == MUSICA_TEMA_EXTRA2 || (k) == MUSICA_TEMA_EXTRA3 || (k) == MUSICA_TEMA_EXTRA4)   /* con tarjeta y avance propios */
+/* (Rev 2.15.52) la tarjeta 18 de la lista 2, detras de la 17: tema 33, MUS78.ADP y avance MUS79.ADP (la cancion del
+   usuario, tools/menu_tema.py --sitio 17), marca 'RC33' en el primer campo libre de MUSICA1; con ella el selector tiene la
+   seccion RETROCARS (comun/menu.c MUSICA_RETROCARS) */
+#define MUSICA_TEMA_EXTRA5 33
+#define MUSICA_PISTA_EXTRA5 78
+#define MUSICA_AVANCE_EXTRA5 79
+#define MUSICA_MARCA_RC 0x33334352u        /* 'RC33' */
+#define MUSICA_ES_EXTRA(k) ((k) == MUSICA_TEMA_EXTRA || (k) == MUSICA_TEMA_EXTRA2 || (k) == MUSICA_TEMA_EXTRA3 || (k) == MUSICA_TEMA_EXTRA4 || (k) == MUSICA_TEMA_EXTRA5)   /* con tarjeta y avance propios */
 int musica_pista_tema(int k);       /* pista de carrera del tema k del selector (k; el 28, la 67; el 29, la 70; el 30, la 72) */
 int musica_avance_tema(int k);      /* pista del avance del tema k (0x21 + k; el 29, la 71; el 30, la 73; el 28 no tiene) */
 int musica_tema_pista(int n);       /* al reves (la 67: el 28; la 70: el 29; la 72: el 30) */
