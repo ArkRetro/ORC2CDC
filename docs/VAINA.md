@@ -525,6 +525,54 @@ mm de error en `vaina.sh` con la vaina.
   ELEGIR COCHE, en OUTRUN (salida, gas, giros, freno, X, la vista Y, un cambio de etapa) y la salida de C2C. Resultados en el
   informe de la revision y en la hoja53.
 
+## Rev 2.15.54: la seccion RETROCARS solo con sus temas, el derrape de la vaina y el cuadro naranja del propulsor
+
+**Seccion RETROCARS (lista 3 del selector de musica).** Hasta la 2.15.53 la lista 3 reutilizaba el carrusel y la radio de
+la lista 2 (`MUSICA_L2` / `MUSICA_T2`): se veian la fila de 18 puntos de la lista 2 y, al saltar entre tarjetas, las de
+otros temas; el aleatorio (Y) sorteaba entre los temas 0..26 en cualquier lista. Ahora:
+
+- `tools/menu_tema.py --sitio 17` anade al MENU.DAT un carrusel y una radio propios (`MUSICA_L3` / `MUSICA_T3`,
+  `pon_l3`, `L3_CARRUSEL`): las cinco tarjetas de los temas 28, 30, 31, 32 y 33 (copias de las piezas quietas de las
+  tarjetas 12, 14-17 de la lista 2), cinco puntos con el del tema encendido, `ENTRA`, `TEMAj` y `MUEVEj(j+1)`. `--quita`
+  lo quita (las tablas vuelven a ser las de antes; comprobado tabla a tabla).
+- `comun/menu.c` (`MUSICA_RC_L3`, 1 por defecto; 0 = como la 2.15.53): la lista 3 usa ese carrusel si el MENU.DAT lo trae
+  (`l3_ok`), da la vuelta (derecha en el ultimo va al primero; izquierda en el primero, al ultimo) y el aleatorio solo
+  sortea `RC_TEMAS`. La lista 2 no cambia. Los numeros de tema no cambian (el guardado sigue igual).
+- Prueba (`musica_retrocars.sh` con `VUELTA=1 ALEATORIO=1`): la pasada completa a la derecha (5 tarjetas), la vuelta del
+  4 al 0 y del 0 al 4, toda la lista a la izquierda; dos Y reales (temas 33 y 30) y 80 sorteos de prueba en el registro
+  (28 x12, 30 x23, 31 x11, 32 x15, 33 x19: ningun otro tema).
+
+**Derrape de la vaina.** Desde la 2.15.51 la vaina pone d4a (la deriva que pide la curva de la carretera) a 0 siempre, y
+con ella el derrape de OutRun no se sostiene: se mete y se endereza en 0,3 s. Medido con `tools/prueba/vaina_derrape.py`
+(nuevo: los derrapes de las lineas VNC, |deriva| >= 6 grados seguido, para cualquier coche) sobre `vaina_deriva.sh`:
+
+| Variante | derrapes por pasada | km/h al entrar | duracion media | deriva max |
+|---|---|---|---|---|
+| antes (2.15.53, `VAINA_SIN_CURVATURA 1`), 2 pasadas | 1,5 | 128 | 0,33 s | 27,7 |
+| modo 2 (d4a y `ass_compulsive_move` en el derrape), 1 pasada | 4 | 112 | 0,33 s | 22,1 (2 con choque) |
+| **modo 3 (d4a solo en el derrape), 2 pasadas** | **6,5** | **163** | **0,48 s** | **26,6** |
+| Ferrari (`-DPRUEBA_VAINA_FERRARI`), 1 pasada | 8 | 188 | 0,36 s | 25,2 |
+
+`VAINA_SIN_CURVATURA` pasa a 3: dentro del derrape (d36 > 0) la vaina tiene la d4a de siempre (como el Ferrari); fuera,
+0 como en la 2.15.51; `ass_compulsive_move` (la rectificacion que el usuario rechazo) no se aplica nunca. El modo 2
+(tambien la alineacion dentro del derrape) queda detras del interruptor y no se elige (dos choques en su pasada). 1 =
+la 2.15.51-53; 0 = como cualquier coche. Humo y marcas siguen quitados. Sin vaivenes de guinada en ninguna variante.
+Las pasadas son pocas (el trafico cambia en cada una); es una medida orientativa, no estadistica.
+
+**Cuadro naranja detras del propulsor.** No es el fuego de la demo: con `VAINA_FUEGO2=0` sigue. Son las mallas 42 y 43 de
+cada motor del modelo del disco (texturas 116 y 117, RGBA32 de 32x32 con alfa: la llama y el destello de la tobera; la
+43 es un cuadro plano de 0,45 x 0,45 mirando hacia atras). El disco las dibuja translucidas, pero no llevan la marca de
+alfa de la malla y el conversor las mandaba a la lista opaca: el cuadro con textura. `tools/conv_vaina.py
+--fuego-disco` (`FUEGO_DISCO`): `translucido` (por defecto: a la lista 2 con su alfa), `quita` (fuera; queda el fuego de
+la demo) u `opaco` (la 2.15.53, mismo COCHE09L.DAT byte a byte). Solo cambia el conversor; los datos del disco siguen
+fuera del repo.
+
+**Medidas (binario de prueba, Flycast, una pantalla Xvfb por Flycast):** los 5 coches con `coche_revision.sh` en OUTRUN
+(Firebird ficha 12, DeLorean 10, Ecto-1 11, taxi 7, vaina 9) y la vaina en C2C: 0 "Out of memory", 0 asserts, "VOZ:
+VOCES.DAT, 35 muestras". RAM libre: arranque 565 K, menu 577-614 K, carrera OUTRUN 775-812 K, C2C 652 K. Binario de
+serie: .text hasta 0x8c0d3c44 (956 bytes libres antes de .init, 0x8c0d4000), sello del credito bien, pytest 157 bien /
+15 saltadas. GD: 11,1 MB libres.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo

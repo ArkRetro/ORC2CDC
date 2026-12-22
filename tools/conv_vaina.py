@@ -31,6 +31,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vaina_comun as vc
 
 ESCALA = 0.0068                     # m por unidad del disco (1 cm) x 0,68: el motor de 5,5 m queda de 3,7 m (el marco comun)
+FUEGO_DISCO = 'translucido'         # (Rev 2.15.54) el brillo fijo de la tobera del disco (llama y destello de 32 bits con alfa, que el
+                                    # disco dibuja translucido y aqui salia opaco: el cuadro naranja detras de cada motor):
+                                    # 'translucido' (con su alfa, en la lista 2), 'quita' (fuera: queda el fuego de la demo) u 'opaco' (antes)
 ESCALA_CARRERA = 0.88 / 0.68        # (Rev 2.15.48) y el modelo de carrera entero x esto (marco incluido): la vaina a 0,88
                                     # de su tamano del disco, motores de 4,8 m (un coche grande de OutRun), 3,1 m de ancho
 
@@ -313,6 +316,8 @@ def construye(datos, donante, ligero, n=0, dice=print):
     piezas, flaps = monta(B, n, dice)
     model = native.Sal(); texs = {}; ntri = 0; quitados = 0
     for pieza, P, ms in piezas:
+        if FUEGO_DISCO == 'quita' and ms['tex'] is not None and ms['tex'][1] == 0 and ms['tex'][2] == 3 and pieza in (vc.P_MOTOR_I, vc.P_MOTOR_D):
+            continue                                            # (Rev 2.15.54, --fuego-disco quita) sin el brillo fijo de la tobera
         F = ms['T']; V = ms['V']
         A = np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1)
         ok = A > 1e-8; quitados += int((~ok).sum()); F = F[ok]
@@ -324,7 +329,8 @@ def construye(datos, donante, ligero, n=0, dice=print):
                 try: a = X.rgba(i, fmt, siz, w, h)
                 except (ValueError, IndexError): a = None
                 if a is not None:
-                    lista = 2 if (a[..., 3] < 250).any() and ms['alfa'] else 0
+                    rgba32 = fmt == 0 and siz == 3 and (a[..., 3] < 250).any()   # (Rev 2.15.54) el brillo de la tobera (texturas de 32 bits con alfa)
+                    lista = 2 if (a[..., 3] < 250).any() and (ms['alfa'] or (rgba32 and FUEGO_DISCO == 'translucido')) else 0
                     f16 = 2 if lista == 2 else 1
                     texs[i] = (model.textura_rgba(('disco', i), a, lista, f16), lista, a[..., :3].reshape(-1, 3).mean(0))
                 else: texs[i] = None
@@ -341,11 +347,14 @@ def construye(datos, donante, ligero, n=0, dice=print):
 
 
 def main():
+    global FUEGO_DISCO
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('disco'); ap.add_argument('salida'); ap.add_argument('--donante', default=None)
     ap.add_argument('--vaina', type=int, default=0); ap.add_argument('--ficha', type=int, default=vc.FICHA)
+    ap.add_argument('--fuego-disco', choices=('translucido', 'quita', 'opaco'), default=FUEGO_DISCO)
     a = ap.parse_args()
     if a.ficha == vc.TAXI: ap.error('la ficha 7 es el taxi: no se regenera nunca')
+    FUEGO_DISCO = a.fuego_disco
     datos = lee_disco(a.disco)
     os.makedirs(a.salida, exist_ok=True)
     for nombre, ligero in (('COCHE%02d.DAT' % a.ficha, 0), ('COCHE%02dL.DAT' % a.ficha, 1)):

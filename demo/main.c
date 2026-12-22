@@ -4225,7 +4225,10 @@ static int turbo_taxi_es(void);                                 /* (mas abajo, d
 static int es_kitt(void);                                       /* (Rev 2.15.38, detras de kit) el Firebird: las voces de KITT */
 #define VAINA_PUNTA_KMH 330.0f                                  /* el Firebird 301: +10 % (justificacion en docs/VAINA.md); (2.15.50) solo el tono de VSFX */
 #ifndef VAINA_SIN_CURVATURA
-#define VAINA_SIN_CURVATURA 1                                   /* (Rev 2.15.51) 1: la vaina sin la correccion por la carretera de la capa arcade (or2_entrada_t.sin_curvatura) */
+#define VAINA_SIN_CURVATURA 3                                   /* (Rev 2.15.51) 1: la vaina sin la correccion por la carretera de la capa arcade (or2_entrada_t.sin_curvatura).
+                                                                   (Rev 2.15.54) 3: la deriva que pide la carretera (d4a) solo dentro del derrape (sostiene
+                                                                   el derrape como el Ferrari), sin ass_compulsive_move nunca (sin la rectificacion);
+                                                                   2: tambien ass_compulsive_move dentro del derrape; 0: como cualquier coche */
 #endif
 #ifndef VAINA_PEND_PSI
 #define VAINA_PEND_PSI 1                                        /* (Rev 2.15.51) 1: el pendulo con el rumbo propio del coche (fis.psi), no el de la ruta */
@@ -6845,7 +6848,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         vib_izq = e.dist_izq; vib_der = e.dist_der;             /* +268 / -+264 (vib_paso) */
         e.manual = manual_ && !auto_piloto; e.cambio_pide = pide_cambio; pide_cambio = 0;
         e.nivel = mando.nivel;
-        e.sin_curvatura = VAINA_SIN_CURVATURA && es_vaina();   /* (Rev 2.15.51) la vaina: ningun giro que no venga del mando */
+        e.sin_curvatura = es_vaina() ? VAINA_SIN_CURVATURA : 0;   /* (Rev 2.15.51) la vaina: ningun giro que no venga del mando */
         if (mando.usa) {                                        /* el mando como el original (zona muerta, filtro) */
             e.volumen = or2_volante(&fis, mando.eje, mando.izq, mando.der, menu_sensibilidad(), 1, 0); e.volumen_ok = 1;
         }

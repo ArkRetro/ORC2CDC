@@ -26,6 +26,12 @@ for i in 0 1 2 3 4; do
   foto m_rc$i; sleep 0.15; foto m_rc${i}b; espera 2
 done
 echo "ELIGE $(grep -a -c . "$SAL/flycast.txt")" >> "$SAL/giros.txt"
-tecla x; espera_log 'VRAM: zona del curso' 120; espera 12; foto m_carrera
+if [ "${VUELTA:-0}" = 1 ]; then                                    # (Rev 2.15.54) da la vuelta: derecha del 4 al 0, izquierda
+  tecla Right; espera 3; foto m_vu_d0                                # del 0 al 4 y toda la lista hacia la izquierda
+  for i in 4 3 2 1 0; do tecla Left; espera 3; foto m_vu_i$i; done
+  tecla Left; espera 3; foto m_vu_i4b
+fi
+if [ "${ALEATORIO:-0}" = 1 ]; then tecla d; else tecla x; fi       # (Rev 2.15.54) D = Y: aleatorio (log ALEATORIO)
+espera_log 'VRAM: zona del curso' 120; espera 12; foto m_carrera
 xdotool keydown x; espera 20; xdotool keyup x; foto m_carrera2
 log 'musica:|menu: lista|RAMMAPA|VOZ: VOCES|Out of' 40

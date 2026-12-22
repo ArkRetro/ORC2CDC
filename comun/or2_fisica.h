@@ -269,7 +269,8 @@ typedef struct {
     float endereza, endereza_giro, deriva_max;   /* (deriva_max: rad, tope de la deriva; 0 = sin tope) */
     /* (Rev 2.15.51) 1 = sin la correccion por la carretera de las capas arcade (solo la vaina): la deriva que pide la curvatura
        (d4a a 0 en SlipAngleCtrl) y ass_compulsive_move (alinear la velocidad con la carretera y la ayuda junto al borde). El
-       rebote contra el muro sigue igual. 0 = como el original (todos los demas coches) */
+       rebote contra el muro sigue igual. 0 = como el original (todos los demas coches). (Rev 2.15.54) 2 = solo fuera del derrape
+       (dentro, d4a y ass_compulsive_move como el original); 3 = d4a solo dentro del derrape, ass_compulsive_move nunca */
     int sin_curvatura;
 } or2_entrada_t;
 

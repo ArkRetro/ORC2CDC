@@ -1375,7 +1375,9 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
 
     /* --- capas arcade --- */
     ctrl_agarre_trasero(c, p, ofs);
-    if (e->sin_curvatura) c->d4a = 0;                   /* (Rev 2.15.51) la vaina: sin la deriva que pide la carretera */
+    /* (Rev 2.15.51) la vaina: sin la deriva que pide la carretera. (Rev 2.15.54) modos 2 y 3: solo fuera del derrape (d36 <= 0);
+       dentro, la de siempre (el derrape de OutRun se sostiene con ella) */
+    if (e->sin_curvatura == 1 || (e->sin_curvatura >= 2 && c->d36 <= 0)) c->d4a = 0;
     ctrl_deriva(c, p);
 
     if (e->en_suelo && !sin_arcade) {
@@ -1426,9 +1428,10 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
             int32_t dh = iabs(s16((int32_t)c->rumbo_v16 - c->d4c));
             int16_t rd;
             int32_t obj, cur, qd;
-            if (s16(dh) < 0x4000 && tiene_bordes && !e->sin_curvatura) {   /* (Rev 2.15.51: no con la vaina) */
+            if (s16(dh) < 0x4000 && tiene_bordes && (!e->sin_curvatura || (e->sin_curvatura >= 2 && c->d36 > 0))) {   /* (Rev 2.15.51: no con la vaina; 2.15.54, modos 2 y 3: si en el derrape) */
                 v2 h = dir_ang((float)c->d4c * U2R), pr;
                 float cy, s, coef;
+                if (e->sin_curvatura != 3) {                   /* (Rev 2.15.54, modo 3: sin alinear ni la ayuda del borde; solo d4a) */
                 /* 1) en derrape, alinear la velocidad con la carretera */
                 pr = unidad(mk(vp.x + cl.x * DT, vp.y + cl.y * DT));
                 cy = cruz(h, pr);
@@ -1477,6 +1480,7 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
                             cl = mk((n.x * speed - vp.x) * HZ, (n.y * speed - vp.y) * HZ);
                         }
                     }
+                }
                 }
             }
             /* deriva pedida por la curvatura: d4a -> -5*(d4e-d4c) suavizado */

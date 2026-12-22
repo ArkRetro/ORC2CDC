@@ -80,7 +80,7 @@ enum { U_TFONDO, U_TLOGO, U_TSTART, U_FONDO, U_CABMENU, U_PRINC, U_CABMODO, U_UN
        U_BARRA_MENU, U_BARRA_MODO, U_BARRA_COCHE, U_BARRA_CAMBIO, U_BARRA_MUSICA, U_BARRA_LIC, U_BARRA_OPC, U_FUENTE,
        U_CABLIC, U_TARJ, U_FL_D, U_FL_I, U_EDITOR, U_TARJ_E, U_REJ_FOTO, U_REJ_BAND, U_REJ_SIGNO, U_HECHO, U_FOTO,
        U_BAND, U_SIGNO, U_LIC_BARRA, U_CABRANK, U_RANK, U_CABMULTI, U_MULTI, U_CABOPC, U_OPC_BARRA,
-       U_P_FILA, U_P_BARRA, U_P_OPC, U_P_VOL, U_P_FUENTE, U_L1, U_L2, U_T1, U_T2, NU };
+       U_P_FILA, U_P_BARRA, U_P_OPC, U_P_VOL, U_P_FUENTE, U_L1, U_L2, U_T1, U_T2, U_L3, U_T3, NU };   /* (2.15.54: L3 / T3, la seccion RETROCARS) */
 static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_START", "FONDO", "CABECERA_MENU",
     "MODO_PRINCIPAL", "CABECERA_MODO", "MODO_UN_JUGADOR", "CABECERA_COCHE", "COCHE_INFO", "COCHE_INFO_T",
     "COCHE_CANDADO", "CAMBIO", "MUSICA_RADIO", "MUSICA_AYUDA", "MUSICA_L0", "MUSICA_T0", "MUSICA_LISTA",
@@ -90,7 +90,7 @@ static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_STA
     "LIC_REJ_FOTO", "LIC_REJ_BANDERA", "LIC_REJ_SIGNO", "LIC_HECHO", "LIC_FOTO", "LIC_BANDERA", "LIC_SIGNO",
     "LIC_BARRA", "CABECERA_RANKING", "MODO_RANKING", "CABECERA_MULTI", "MODO_MULTI", "CABECERA_OPCIONE", "OPC_BARRA",
     "PAUSA_FILA", "PAUSA_BARRA", "PAUSA_OPC", "PAUSA_VOL", "FUENTE_PAUSA", "MUSICA_L1", "MUSICA_L2", "MUSICA_T1",
-    "MUSICA_T2" };
+    "MUSICA_T2", "MUSICA_L3", "MUSICA_T3" };
 
 #define N_OPC 5                                             /* opciones de un jugador (y del carrusel 0x440000) */
 #define N_SITIOS 15                                         /* sitios del carrusel por variante en MNU2 (c_indice) */
@@ -102,6 +102,9 @@ static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_STA
    avance MUS73), detras de las dos, igual (tools/menu_tema.py). */
 #ifndef MUSICA_RETROCARS
 #define MUSICA_RETROCARS 1                                  /* (Rev 2.15.52) 1: la seccion RETROCARS (lista 3) si MENU.DAT lleva la tarjeta 18; 0: las tres listas de la 2.15.51 */
+#endif
+#ifndef MUSICA_RC_L3
+#define MUSICA_RC_L3 1                                      /* (Rev 2.15.54) 1: la lista 3 con su propio carrusel (MUSICA_L3 / T3, solo sus cinco) y su aleatorio */
 #endif
 #define N_LISTAS 4                                          /* (Rev 2.15.52: la 3, la seccion RETROCARS; sin ella, 3) */
 #define N_TEMAS 33
@@ -576,6 +579,7 @@ int menu_taxi_comprado(void)
 }
 static int lista, curs[N_LISTAS], elegido;                  /* 84B0F4, 84B0EC y 830364 del PC */
 static int n_listas = 3;                                    /* (Rev 2.15.52) 4 con la seccion RETROCARS */
+static int l3_ok;                                           /* (Rev 2.15.54) la seccion con su carrusel propio */
 
 static int tramo(int u, const char *n, int *ini, int *fin, int *modo)
 {
@@ -909,7 +913,7 @@ int menu_inicia(void)
        GHOSTBUSTERS del Ecto-1) y el 33 (NEON COAST OVERDRIVE), y la lista 2 se queda con los suyos (16-27 y 29). Los temas no
        cambian de numero (lo guardado, el desbloqueo y la musica de cada coche siguen igual): las listas solo dicen en que
        orden se ven; la lista 3 usa el carrusel y la radio de la 2 (sus tarjetas) */
-    if (MUSICA_RETROCARS && TEMAS_LISTA[2] == 17 && pidx[V_MUS1] >= 0 && pan[pidx[V_MUS1]]._r[0] == MUSICA_MARCA_RC) { TEMAS_LISTA[2] = 18; n_listas = 4; }
+    if (MUSICA_RETROCARS && TEMAS_LISTA[2] == 17 && pidx[V_MUS1] >= 0 && pan[pidx[V_MUS1]]._r[0] == MUSICA_MARCA_RC) { TEMAS_LISTA[2] = 18; n_listas = 4; l3_ok = us[U_L3] >= 0 && us[U_T3] >= 0; }
     dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? "; seccion RETROCARS (lista 3) con 5" : "");
     {   /* la VRAM del selector de musica (COMUN, MUSICA y la lista mayor) frente a la que deja libre el menu con el
            coche 3D fuera (1824K medidos), con pan[].vram (la de MUSICA2 es la suma real desde tools/menu_tema.py de la
@@ -1047,15 +1051,16 @@ static int lista_tema(int l, int c)                         /* el tema c de la l
     return k;
 }
 static int tema_actual(void) { return lista_tema(lista, curs[lista]); }
-static int lista_tarjeta(int l, int c) { return l < 2 ? c : lista_tema(l, c) - 16; }   /* la tarjeta del carrusel (la 3: las de la 2) */
+#define lista_l3() (MUSICA_RC_L3 && l3_ok)                 /* (2.15.54) la 3 con su carrusel (MUSICA_L3 / T3 en el MENU.DAT) */
+static int lista_tarjeta(int l, int c) { return l < 2 || (l == 3 && lista_l3()) ? c : lista_tema(l, c) - 16; }   /* la tarjeta del carrusel (la 3: las de la 2 o las suyas) */
 static int lic_bit(int b);
 static int tema_libre(int k) { return k <= 6 || k == MUSICA_TEMA_ALL_I_WANT || MUSICA_ES_EXTRA(k) || lic_bit(DESBLOQ_TEMA[k]); }   /* 4474E0 solo por encima del 6; los de mas siempre */
 static void musica_lista(void)                              /* carrusel y titulo de la lista actual en su tema */
 {
     static const int UL[N_LISTAS] = { U_L0, U_L1, U_L2, U_L2 }, UT[N_LISTAS] = { U_T0, U_T1, U_T2, U_T2 };
-    const int c = lista_tarjeta(lista, curs[lista]);
-    a_sel.u = us[UL[lista]]; an_tramo_n(&a_sel, "TEMA%d", c);
-    a_aux.u = us[UT[lista]]; an_tramo_n(&a_aux, "TEMA%d", c);
+    const int c = lista_tarjeta(lista, curs[lista]), l3 = lista == 3 && lista_l3();
+    a_sel.u = us[l3 ? U_L3 : UL[lista]]; an_tramo_n(&a_sel, "TEMA%d", c);
+    a_aux.u = us[l3 ? U_T3 : UT[lista]]; an_tramo_n(&a_aux, "TEMA%d", c);
 }
 
 /* ---- licencia: eleccion (4E2970) y editor (4DE2B0) */
@@ -1131,7 +1136,7 @@ static void entra(int p, int atras)
     case P_MUSICA:
         a_radio.u = us[U_RADIO]; an_tramo(&a_radio, "ENTRA");
         a_ayuda.u = us[U_AYUDA]; an_tramo(&a_ayuda, "ENTRA");
-        musica_lista(); if (!curs[lista] && lista < 3) an_tramo(&a_sel, "ENTRA");
+        musica_lista(); if (!curs[lista] && (lista < 3 || lista_l3())) an_tramo(&a_sel, "ENTRA");
         pon_musica(tema_actual());
         break;
     case P_LICENCIA:
@@ -1591,10 +1596,19 @@ static void control(unsigned n)
         if (n & CONT_A) { elegido = tema_actual(); an_va(&a_radio, 25, 0, 0); sale(-1, 1); break; }
 #endif
         if (!an_hecho(&a_sel)) break;
+        const int vuelta = MUSICA_RC_L3 && lista == 3;   /* (Rev 2.15.54) la RETROCARS da la vuelta (del ultimo al primero) */
         if (n & CONT_Y) {                                   /* RANDOM (0x10 del PS2): un tema desbloqueado y a correr */
             int k = 0, i;                                   /* (rand & 0x1F) * 27 >> 5: 0..26, 100 intentos o el 0 */
             for (i = 1; i < 100; i++) { k = ((rand() & 0x1f) * 0x1b) >> 5; if (tema_libre(k)) break; }
             if (i == 100) k = 0;
+            if (vuelta) k = RC_TEMAS[rand() % 5];           /* (Rev 2.15.54) en la RETROCARS, uno de los suyos */
+#ifdef PRUEBA_VAINA
+            if (vuelta) {                                   /* (prueba) 40 sorteos mas como este, para ver que solo salen los suyos */
+                char b_[160]; int p_ = 0, j_;
+                for (j_ = 0; j_ < 40; j_++) p_ += sprintf(b_ + p_, " %d", RC_TEMAS[rand() % 5]);
+                dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d; sorteos:%s\n", lista, k, b_);
+            } else dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d\n", lista, k);
+#endif
             elegido = k; an_va(&a_radio, 25, 0, 0);
             fase = F_SALE; t = 0; sig = -1; sale_ok = 1;     /* sin el sonido de aceptar (como el original) */
         } else if (r1) {                                    /* lista siguiente (bit 0x2000: R1 / R2 del PS2; gatillo
@@ -1606,8 +1620,8 @@ static void control(unsigned n)
             lista = (lista + n_listas - 1) % n_listas;
             cargando = !asegura(mascara(P_MUSICA)); t_carga = 0;
             musica_lista(); pon_musica(tema_actual());
-        } else if ((izq && curs[lista] > 0) || (der && curs[lista] < lista_n(lista) - 1)) {
-            int k = curs[lista] + (der ? 1 : -1), c0 = lista_tarjeta(lista, curs[lista]), c1 = lista_tarjeta(lista, k);
+        } else if ((izq && (curs[lista] > 0 || vuelta)) || (der && (curs[lista] < lista_n(lista) - 1 || vuelta))) {
+            int k = (curs[lista] + (der ? 1 : -1) + lista_n(lista)) % lista_n(lista), c0 = lista_tarjeta(lista, curs[lista]), c1 = lista_tarjeta(lista, k);
             curs[lista] = k;
             if (c1 == c0 + 1 || c1 == c0 - 1) an_mueve(&a_sel, c0, c1);
             else { an_tramo_n(&a_sel, "TEMA%d", c1); pon_musica(tema_actual()); }   /* (saltos de la 2 y la 3: sin el movimiento; el avance, ya) */

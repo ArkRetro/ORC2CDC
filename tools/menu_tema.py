@@ -197,6 +197,7 @@ def quita(D):
     if D.pan[pmm][CAMPO] != MARCA: return []
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2'); u_l2, u_t2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
     if TEMA == 17:
+        quita_l3(D)
         g = D.lay[D.u('MUSICA_LISTA')][1]
         if ROTULO_MOVIDAS and D.grp[g][1] >= 4:
             si_rc = next(p[2] for p in D.pie if p[0] == g and p[1] == 3)
@@ -260,6 +261,70 @@ def rotulo_movidas(D, si_rc, deshaz=False):
             p = p[:2] + (a,) + p[3:4] + (p[4] + dw,) + p[5:6] + (p[6] + dw,) + p[7:]
         out.append(p)
     D.pie = out
+
+
+RC_TARJETAS = (12, 14, 15, 16, 17)  # (Rev 2.15.54) las tarjetas de la lista 2 de los temas de la seccion RETROCARS (28, 30-33)
+L3_CARRUSEL = True                  # (Rev 2.15.54) el carrusel propio de la seccion (MUSICA_L3 / MUSICA_T3): solo sus cinco
+
+
+def pon_l3(D):
+    """(Rev 2.15.54) el carrusel y la radio propios de la lista 3 (seccion RETROCARS), con solo sus cinco tarjetas: los
+    grupos y usos MUSICA_L3 / MUSICA_T3 (copias de los de la lista 2), la tarjeta j en el cuadro 20 + j (copia de las piezas
+    quietas de la tarjeta RC_TARJETAS[j] de la lista 2, sin sus puntos), cinco puntos con el encendido en el j, ENTRA (la
+    tarjeta 0 quieta del 0 al 19), TEMAj y MUEVEj(j+1) (del cuadro 20 + j al 21 + j: un salto, sin tarjetas de otras
+    listas por medio); la radio: los textos de cada tema seguidos (TEMAj en bucle, como en la 2)"""
+    g2, gt2 = D.g('MUSICA_L2'), D.g('MUSICA_T2'); u2, ut2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
+    en = lambda p, c: p[1] <= c < p[1] + max(1, p[3] >> 4)
+    D.grp.append(['MUSICA_L3', 20 + len(RC_TARJETAS), D.grp[g2][2], 0, D.grp[g2][4]]); g3 = len(D.grp) - 1
+    D.grp.append(['MUSICA_T3', 1, D.grp[gt2][2], 0, D.grp[gt2][4]]); gt3 = len(D.grp) - 1
+    l2, lt2 = D.lay[u2], D.lay[ut2]
+    D.lay.append((b'MUSICA_L3'.ljust(16, b'\0'), g3) + tuple(l2[2:])); u3 = len(D.lay) - 1
+    D.lay.append((b'MUSICA_T3'.ljust(16, b'\0'), gt3) + tuple(lt2[2:])); ut3 = len(D.lay) - 1
+    # los puntos de la lista (y = 391,5): el apagado y el encendido, del cuadro del tema 11
+    pts = [p for p in D.pie if p[0] == g2 and en(p, C_REF) and abs(p[5] - 391.5) < 0.3 and p[11] > 0.5]
+    from collections import Counter
+    cnt = Counter(p[2] for p in pts); apagado = max(cnt, key=cnt.get)
+    enc = [p for p in pts if p[2] != apagado][0]; apag = sorted((p for p in pts if p[2] == apagado), key=lambda p: p[4])
+    paso = (apag[-1][4] - apag[0][4]) / max(1, len(apag) - 1); q = apag[0]
+    nuevas = []
+    for j, k in enumerate(RC_TARJETAS):
+        cq = 20 + 40 * k
+        mias = [p for p in D.pie if p[0] == g2 and en(p, cq) and not abs(p[5] - 391.5) < 0.3]
+        for p in mias:
+            nuevas.append((g3, 20 + j, p[2], (p[3] & 15) | 1 << 4) + tuple(p[4:]))
+            if j == 0: nuevas.append((g3, 0, p[2], (p[3] & 15) | 20 << 4) + tuple(p[4:]))
+        for i in range(len(RC_TARJETAS)):
+            nuevas.append((g3, 20 + j, apagado, (q[3] & 15) | 1 << 4, q[4] + paso * i) + tuple(q[5:]))
+            if j == 0: nuevas.append((g3, 0, apagado, (q[3] & 15) | 20 << 4, q[4] + paso * i) + tuple(q[5:]))
+        nuevas.append((g3, 20 + j, enc[2], (enc[3] & 15) | 1 << 4, q[4] + paso * j) + tuple(enc[5:]))
+        if j == 0: nuevas.append((g3, 0, enc[2], (enc[3] & 15) | 20 << 4, q[4] + paso * j) + tuple(enc[5:]))
+    # la radio: los cuadros del tramo TEMAk de la T2 de cada uno, seguidos
+    t = 0; tram = []
+    for j, k in enumerate(RC_TARJETAS):
+        tk = next(x for x in D.tra if x[1] == ut2 and x[0].rstrip(b'\0') == b'TEMA%d' % k)
+        a, b = tk[2], tk[3]
+        for p in D.pie:
+            if p[0] == gt2 and a <= p[1] <= b: nuevas.append((gt3, p[1] - a + t) + tuple(p[2:]))
+        tram.append([b'TEMA%d' % j, ut3, t, t + (b - a), tk[4], 0, 0]); t += b - a + 1
+    D.grp[gt3][1] = t
+    D.pie += nuevas
+    mm._reordena(D)
+    D.tra.append([b'ENTRA', u3, 0, 20, 0, 0, 0])
+    for j in range(len(RC_TARJETAS)):
+        D.tra.append([b'TEMA%d' % j, u3, 20 + j, 20 + j, 2, 0, 0])
+        if j + 1 < len(RC_TARJETAS): D.tra.append([b'MUEVE%d%d' % (j, j + 1), u3, 20 + j, 21 + j, 0, 0, 0])
+    D.tra += tram
+
+
+def quita_l3(D):
+    """(Rev 2.15.54) quita el carrusel y la radio de la lista 3 si estan (van al final de los grupos y de los usos)"""
+    try: u3, ut3 = D.u('MUSICA_L3'), D.u('MUSICA_T3'); g3, gt3 = D.g('MUSICA_L3'), D.g('MUSICA_T3')
+    except StopIteration: return
+    D.pie = [p for p in D.pie if p[0] not in (g3, gt3)]
+    D.tra = [t for t in D.tra if t[1] not in (u3, ut3)]
+    for i in sorted((g3, gt3), reverse=True): del D.grp[i]
+    for i in sorted((u3, ut3), reverse=True): del D.lay[i]
+    mm._reordena(D)
 
 
 def quita_rotulo(D):
@@ -377,6 +442,7 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
                              ('MUEVE%d%d' % (TEMA - 1, TEMA), u_l2, C0, CUADRO, 0),
                              ('TEMA%d' % TEMA, u_t2, TITULO, TITULO + 3 * T_TEXTO - 1, 1)):
         D.tra.append([n.encode(), u, a, b, modo, 0, 0])
+    if TEMA == 17 and L3_CARRUSEL: pon_l3(D)
     vram_real(D)
     return art, (vram0, D.pan[pm][7])
 
