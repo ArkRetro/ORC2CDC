@@ -127,7 +127,7 @@ def vaina(D, W, racer, informe):
     if os.path.isdir(t): shutil.rmtree(t)
     os.makedirs(t)
     with open(os.path.join(W, 'registro', 'retrocars_vaina.txt'), 'w', encoding='utf-8', errors='replace') as log:
-        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'retrocars.py'), D, t] + (['--vaina-disco'] if racer else []),
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'retrocars.py'), D, t] + (['--vaina-disco', '--emblema'] if racer else []),
                            stdout=log, stderr=subprocess.STDOUT)
     if r.returncode: raise SystemExit('fallo tools/retrocars.py al anadir la vaina a ELEGIR COCHE (ver registro/retrocars_vaina.txt)')
     for f in ('MENU.DAT', 'COCHES.DAT', 'TABLERO.DAT'):            # (Rev 2.15.48: y su rotulo en los records; la del disco, VAINA)

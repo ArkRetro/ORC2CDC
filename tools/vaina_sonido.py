@@ -2,7 +2,7 @@
 """vaina_sonido.py: el sonido propio de la vaina de carreras (VSFX.DAT) cortado de un audio del usuario (material suyo:
 no va al repositorio ni al paquete; solo esta herramienta). docs/VAINA.md "Sonido".
 
-Uso: python3 -I tools/vaina_sonido.py <audio.mp3|.wav> <dir de salida> [--trozos a0,a1:b0,b1:c0,c1:d0,d1] [--wav]
+Uso: python3 -I tools/vaina_sonido.py <audio.mp3|.wav> <dir de salida> [--trozos a0,a1:b0,b1:c0,c1:d0,d1] [--wav] [--capas]
   Escribe <dir de salida>/VSFX.DAT (y con --wav, VSFX_0..3.wav: lo mismo en PCM para escucharlo). Necesita ffmpeg
   (solo para leer el fichero del usuario).
 
@@ -47,6 +47,22 @@ def sin_pitidos(x):
     return (y / np.maximum(ws, 1e-6))[N:N + len(x)]
 
 
+CAPAS = ((75.0, 78.5), (58.0, 61.5), (51.0, 54.5))   # (Rev 2.15.51, --capas) el motor medio (muestra 1: el tramo menos tonal, el bucle de la 2.15.48), el ralenti (4) y el alto (5)
+FUNDE_CAPAS = 0.8                   # s del fundido de los bucles de las capas
+
+
+def corta_capas(x, t):
+    """(Rev 2.15.51) seis muestras: las cuatro de siempre con el bucle (1) cambiado por la capa media, y el ralenti (4) y el
+    alto (5); los tres bucles de 3,5 s con 0,8 s de fundido con lo que sigue (sin clic al empalmar), sin pitidos"""
+    x = sin_pitidos(sin_pitidos(x)); f0 = ds.FUNDE_BUCLE; ds.FUNDE_BUCLE = FUNDE_CAPAS   # (dos pasadas: lo que deja la primera en las ventanas solapadas)
+    try:
+        m = [ds.trozo(x, a, b, bucle=(k == BUCLE)) for k, (a, b) in enumerate(t)]
+        m[BUCLE] = ds.trozo(x, *CAPAS[0], bucle=True)
+        m += [ds.trozo(x, *CAPAS[1], bucle=True), ds.trozo(x, *CAPAS[2], bucle=True)]
+    finally: ds.FUNDE_BUCLE = f0
+    return m
+
+
 def corta(x, t):
     """las cuatro muestras (int16): el bucle con su fundido, las demas con entrada y salida de 20 ms; sin pitidos"""
     x = sin_pitidos(x)
@@ -57,12 +73,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('audio'); ap.add_argument('salida'); ap.add_argument('--trozos', default=None)
     ap.add_argument('--wav', action='store_true')
+    ap.add_argument('--capas', action='store_true', help='(Rev 2.15.51) seis muestras: las capas del motor (medio, ralenti, alto)')
     a = ap.parse_args()
     t = TROZOS if not a.trozos else tuple(tuple(float(v) for v in p.split(',')) for p in a.trozos.split(':'))
     if len(t) != 4: sys.exit('hacen falta 4 trozos')
     x = ds.lee(a.audio)
     if max(b for _, b in t) * ds.HZ + ds.FUNDE_BUCLE * ds.HZ > len(x): sys.exit('el audio es mas corto que los trozos')
-    m = corta(x, t)
+    m = corta_capas(x, t) if a.capas else corta(x, t)
     b = ds.empaqueta(m)
     os.makedirs(a.salida, exist_ok=True)
     with open(os.path.join(a.salida, 'VSFX.DAT'), 'wb') as f: f.write(b)

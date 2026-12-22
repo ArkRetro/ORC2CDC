@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves; Rev 2.15.50: conduccion del Ferrari y camaras nuevas)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves; Rev 2.15.50: conduccion del Ferrari y camaras nuevas; Rev 2.15.51: auditoria: curva, cables, flaps, fuego, motor por capas y emblema)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -445,6 +445,38 @@ cabina grande, se corta por un lado en los derrapes), 2,5 / 2,2 (entera siempre:
 (`coche_modo`: no la vista interior de un coche). No entra en el arco (va delante, entre las tomas), ni en los cables (a
 mas de 0,45 m de lado) ni en los motores; se ven sus colas a los lados. Antes era la vista interior de un coche, a ras,
 entre los motores.
+
+## Rev 2.15.51: auditoria (correccion en curva, cables, flaps, fuego, motor por capas, emblema)
+
+Todo detras de un interruptor (`#define` con `#ifndef`, 1 = lo nuevo); con el interruptor a 0 queda lo de antes, que se
+conserva en el codigo.
+
+| Cambio | Interruptor | Prueba |
+|---|---|---|
+| Sin correccion por la carretera en la capa arcade: `or2_entrada_t.sin_curvatura` (solo la vaina): d4a a 0 en SlipAngleCtrl y sin ass_compulsive_move (alinear la velocidad con la carretera y la ayuda junto al borde). El rebote contra el muro, igual | `VAINA_SIN_CURVATURA` | `vaina_curva.sh` + `vaina_curva.py` (lineas VNG cada cuadro, -DPRUEBA_VOLANTE_FIJO=0.5f) |
+| El pendulo con el rumbo propio del coche (-fis.psi), no el de la ruta | `VAINA_PEND_PSI` | la misma |
+| Al girar, el flap como mucho x 0,35 del tope (~12 grados); al frenar, los 35 | `VAINA_FLAP_GIRO` 0,35 | `vaina_flaps.sh` |
+| Cables, arco y fuego al mundo con la matriz entera del coche (`mod_coche`: cabeceo, balanceo, suspension; y la del menu), antes que el fuego en el TA, y `vaina_geo` otra vez si cambia la escala | `VAINA_CABLE_MATRIZ` | lineas VCB cada 1 s (error de los extremos frente a sus anclajes en mm, cuadros sin cables) |
+| Cables y arco tambien en ELEGIR COCHE (el modelo del menu) | `VAINA_CABLES_MENU` | captura nv_6k |
+| Fuego en capas: tinte azul blanco en la boca, halo ambar, llama media y nucleo blanco azulado, largo y brillo con el gas, parpadeo suave (154 vertices; 114 antes) | `VAINA_FUEGO2` | `vaina_flaps.sh` (gas, crucero, freno) |
+| Motor por capas: ralenti, medio y alto (bucles de 3,5 s con 0,8 s de fundido del audio del usuario, dos pasadas de `sin_pitidos`), mezclados a potencia constante por velocidad y gas, cada uno con su tono acotado (x 0,85-1,30), el gas +0,06 | `VSF_CAPAS` (y VSFX.DAT de 6 muestras: `tools/vaina_sonido.py --capas`) | registro AICA (`vaina_salida.sh`), espectrogramas |
+| Emblema original de la tarjeta (hexagono, dos propulsores con un arco electrico, rayas de velocidad y ARKRETRO con un trazo propio; azules y cian) | `tools/retrocars.py --emblema` (el compilador de Windows lo pasa con --racer) | `python3 -I tools/vaina_emblema.py emblema.png` |
+
+**Medidas de la curva** (OutRun, gas a fondo, volante 0 de 0 a 30 s y 0,5 de 30 a 36 s; vaina 2.15.50 / vaina 2.15.51 /
+referencia del modelo 5): con el volante a 0 en las curvas, d4a (la deriva que pide la carretera) de media 10.511 / 220 /
+10.337 unidades; la guinada, mediana 1 / 1 / 1 mrad/s (el 62-71 % de los cuadros por debajo de 10; las colas, de 200-260
+mrad/s, son los roces y rebotes con el muro). Es decir: el termino d4a se va, pero ya antes no hacia girar el morro en la
+mediana; lo que si cambia es que la velocidad no se alinea con la carretera (ass_compulsive_move fuera), y la medida lateral
+queda mezclada con los muros (no es concluyente). Con el volante a 0,5: guinada 293 / 176 / 291 mrad/s.
+
+**Cables:** con la matriz entera el error de los extremos frente a sus anclajes de la malla es 0 mm en todas las
+muestras (curvas, derrapes, muros, la salida y REINTENTAR). Los cuadros sin cables los cuenta ahora el dibujo (`ta_cabe`
+lleno); la cuenta de la primera pasada contaba los pasos de logica sin cuadro dibujado y no valia.
+
+**Musica del usuario (ARKRETRO Neon Coast Overdrive): no hecha en esta revision.** La lista 2 del selector esta llena: sus
+tarjetas 14-17 (temas 29-32, MUS70-77) estan ocupadas y `comun/menu.c` / `comun/musica.h` no tienen un tema 33; hace falta
+una tarjeta 18 (marca 'TM18' en el quinto campo libre de MUSICA2, `MUSICA_TEMA_EXTRA5`, `N_TEMAS` 33, `DESBLOQ_TEMA` y
+`tools/menu_tema.py --sitio 17` con su cuadro del carrusel y su titulo), y no sustituir ninguna de las que hay.
 
 ## Medidas en Flycast
 

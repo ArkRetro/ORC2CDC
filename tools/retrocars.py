@@ -3,7 +3,7 @@
 (Rev 2.15.40, pedido del usuario: fuera los Ferrari del jugador en todos los modos; docs/RETROCARS.md, "Coches de
 RetroCars (tabla unica)").
 
-Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen] [--vaina-disco]
+Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen] [--vaina-disco] [--emblema]
   <datos de entrada>: una carpeta de datos con el MENU.DAT de 15 coches (el de la 2.15.39 o anterior, con los
   Ferrari): de su carrusel salen la ficha de prestaciones y el logotipo de cada coche (campo 'origen').
   Escribe en <datos de salida> (fichero nuevo; si alli hay un enlace, se quita el enlace, su destino no se toca):
@@ -51,6 +51,7 @@ COCHES = [
     # (Rev 2.15.48) ficha de prestaciones propia: punta 330 km/h (la mas alta), agarre x 1,18 y la aceleracion del Firebird
     Coche(9, 5, 'VAINA RC', 'VAINA', 'KIT_VAINA', True, -1, 14, 'VAINA RC', None, True, (7, 10, 6)),
 ]
+EMBLEMA = False                     # (Rev 2.15.51) --emblema: la tarjeta de la vaina con el emblema de tools/vaina_emblema.py
 VAINA_DISCO = 'VAINA'               # (Rev 2.15.48) --vaina-disco: el rotulo de la vaina del disco del usuario (neutro, otro que el de serie)
 SPR_BARRA, SPR_PUNTO_BARRA, PUNTO_DX = 164, 168, 10   # (Rev 2.15.48) la barra gris de una prestacion (10 puntos) y su punto rojo
 N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
@@ -200,7 +201,9 @@ def menu(D, coches=COCHES, mm=None, mc=None):
     for i, c in enumerate(coches): nuevos[('nom', i)] = _nombre(c.lista, tinta, gl, F, mm)
     logos = {}
     for i, c in enumerate(coches):
-        if c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_NUEVO))
+        if c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas:   # (Rev 2.15.51, --emblema) el emblema propio (tools/vaina_emblema.py)
+            import vaina_emblema; nuevos[('logo', i)] = vaina_emblema.logo_tarjeta(*((254, 33) if not compacto else LOGO_NUEVO), nombre=c.logo.upper())
+        elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_NUEVO))
     piezas = []; usados = set()
     for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
         g = D.lay[D.u(nomg)][1]
@@ -414,7 +417,8 @@ def maqueta(ruta, maq):
 
 
 def main(a):
-    global COCHES
+    global COCHES, EMBLEMA
+    if '--emblema' in a: a.remove('--emblema'); EMBLEMA = True
     if '--vaina-disco' in a:                                # (Rev 2.15.48) la vaina del disco del usuario: su rotulo, VAINA_DISCO
         a.remove('--vaina-disco')
         COCHES = [c._replace(nombre=VAINA_DISCO, logo=VAINA_DISCO) if 'KIT_VAINA' in c.banderas else c for c in COCHES]

@@ -39,7 +39,7 @@ SCRIPTS = ['regenera.py', 'gdi.py', 'nativo.py', 'fuentes.py', 'marcas.py', 'con
            # (Rev 2.15.45) la vaina de carreras (windows/outrun_taxi.py vaina): la de serie y el conversor del disco de Racer
            'vaina_comun.py', 'vaina_serie.py', 'conv_vaina.py',
            # (Rev 2.15.46) el sonido de la vaina (--vaina-audio): VSFX.DAT de un audio del usuario
-           'vaina_sonido.py', 'delorean_sonido.py',
+           'vaina_sonido.py', 'delorean_sonido.py', 'vaina_emblema.py',
            'conv_stl_coche.py', 'visor_coche_ord7.py', 'stl_malla.py', 'stl_interior.py', 'cielo_tramado.py', 'conv_coli.py',
            'conv_sprani.py', 'conv_tramo.py', 'grupos_nodos.py', 'lod_veg.py', 'rehace_pvs.py', 'preflight.py',
            'ps2/gs.py', 'ps2/mips.py', 'ps2/stage.py', 'ps2/tex.py', 'ps2/vif.py']

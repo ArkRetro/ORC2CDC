@@ -267,6 +267,10 @@ typedef struct {
     /* (Rev 2.15.46) la vaina: 1/s con que la deriva y la guinada sobrante se apagan fuera del derrape al soltar o
        contravolantear (endereza) y mientras se gira (endereza_giro); 0 = nada (los demas coches) */
     float endereza, endereza_giro, deriva_max;   /* (deriva_max: rad, tope de la deriva; 0 = sin tope) */
+    /* (Rev 2.15.51) 1 = sin la correccion por la carretera de las capas arcade (solo la vaina): la deriva que pide la curvatura
+       (d4a a 0 en SlipAngleCtrl) y ass_compulsive_move (alinear la velocidad con la carretera y la ayuda junto al borde). El
+       rebote contra el muro sigue igual. 0 = como el original (todos los demas coches) */
+    int sin_curvatura;
 } or2_entrada_t;
 
 /* materiales de tierra/arena/hierba (2, 3, 4 y 15): mu 0,7 y resistencia de rodadura (SetRunningResistance) */
