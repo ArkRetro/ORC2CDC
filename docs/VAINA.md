@@ -573,6 +573,67 @@ VOCES.DAT, 35 muestras". RAM libre: arranque 565 K, menu 577-614 K, carrera OUTR
 serie: .text hasta 0x8c0d3c44 (956 bytes libres antes de .init, 0x8c0d4000), sello del credito bien, pytest 157 bien /
 15 saltadas. GD: 11,1 MB libres.
 
+## Rev 2.15.55: hueco cabina-propulsores x 0,85, derrape de la vaina, aceleracion +10 % y rotulos RETROCARS legibles
+
+Pedidos del usuario: «reducir la distancia entre vaina y propulsores un 15 %, mejorar el derrape, aumentar aceleracion un 10 %,
+en el selector de musica las letras verdes son ilegibles». Todo detras de un interruptor (1 / valor nuevo por defecto; 0 = la
+2.15.54). Probado solo en Flycast (y la aceleracion tambien en el banco del PC). Hoja: hoja55.png (fuera del repositorio).
+
+| Cambio | Interruptor | Prueba |
+|---|---|---|
+| Hueco x 0,85 (la del disco 2,11 -> 1,48 -> 1,26 m; la de serie 1,50 -> 1,05 -> 0,89 m) | `VAINA_HUECO_85` (`VAINA_CABINA_CERCA` 0,70 x 0,85) | `vaina_hueco.sh` (menu, exterior, vistas Y), `vaina.sh` (VCB) |
+| Derrape de la vaina | `VAINA_DERRAPE` 7 (`or2_entrada_t.derrape`, `derrape_vaina` en `comun/or2_fisica.c`) | `vaina_derrape.sh` + `vaina_derrape_vnd.py` (lineas VND, `-DPRUEBA_DERRAPE_TRAZA`), `vaina_deriva.sh` |
+| Aceleracion +10 % | `VAINA_ACEL` 1,10 (`or2_entrada_t.par_k`) | `tools/c/prueba_fisica` (`PAR_K`), `vaina_acelera.sh` (`-DPRUEBA_ACELERA`) |
+| Rotulos RETROCARS | `tools/menu_tema.py --rotulo-rc original` (por defecto; `contorno`, `verde` = 2.15.54) | capturas de `musica_retrocars.sh` x2 |
+
+**Hueco.** Todo sale de `VAINA_CABINA_CERCA`: la traslacion de la cabina en `vaina_matrices` (y con ella los anclajes de los
+cables, la sombra y el menu) y `vaina_marcas` (la camara exterior va `VAINA_CAM_D` detras de la cola de la cabina ya
+recolocada; la primera persona, en el medio del hueco). El pendulo gira en la bisagra y su largo (`VAINA_L`) no depende del
+hueco; la colision no lo usa. `vaina.sh`: error de los cables 0 mm en 94 muestras y 0 cuadros sin cables. Sin intersecciones en
+las capturas (ELEGIR COCHE, exterior recto y girando, las cuatro vistas Y).
+
+**Derrape.** Con las trazas cuadro a cuadro (VND: volante, gas, freno, d36, d46, d48, d4a, s4e, guinada, km/h, deriva, rebote)
+se vio que con el gas a fondo (un boton digital: 255) el derrape de OutRun (`d36`) no arranca nunca con el toque de freno, ni en
+la vaina ni en el Ferrari: RearGripCtrl lo pide con el gas por debajo de 250. Los «derrapes» medidos hasta la 2.15.54 eran el
+deslizamiento del volante. Y cuando arranca, con el volante a fondo la deriva crece sin tope (trompo, 55-113 grados). Ahora,
+solo la vaina (`e.derrape`, 0 en los demas coches):
+- bit 1, entrada: el toque de freno por encima de ~57 km/h con el volante girado (antes o hasta 20 cuadros despues) arranca el
+  derrape aun con el gas a fondo;
+- bit 2, angulo y sosten: dentro, la deriva d46 va a 10 + 15 x (volante hacia el derrape) grados (0,12 por cuadro;
+  contravolante: 0, se cierra) y la delantera (d44) va con ella x 1,25, de modo que el radio lo marca el volante; mientras se
+  gira hacia el lado del derrape el temporizador no baja de 12;
+- bit 4, salida: 18 cuadros en que d46 y d48 se apagan x 0,85 (el morro con la velocidad, no con la carretera);
+- bit 8 (no va en la de serie): entrar con el volante a fondo a mucha velocidad; en `vaina_deriva.sh` las curvas y
+  contravolantes largos sin freno acababan en derrape y con mas choques.
+Fuera del derrape no toca nada (sigue `VAINA_SIN_CURVATURA 3`; sin `ass_compulsive_move`). Humo y marcas, quitados.
+
+| Variante (`vaina_derrape.sh`, 6 toques por pasada) | derrapes | km/h al entrar | perdida | deriva max | trompos | enderezado |
+|---|---|---|---|---|---|---|
+| 2.15.54, 2 pasadas | 0 de 12 | - | - | - | - | - |
+| Ferrari, 2 pasadas | 0 de 12 | - | - | - | - | - |
+| A: angulo 8 + 10 sin la delantera, 2 pasadas | 9 de 12 | 118-134 | 35-46 % | 95-113 | 8 | 0,07-0,11 s |
+| C: delantera x 1,5, 1 pasada | 5 de 6 | 125 | 24,5 % | 55 | 2 | 0,13 s |
+| **elegida (10 + 15, delantera x 1,25), 3 pasadas** | **19 de 18 (6/6, 6/6, 7/6*)** | **152-187** | **3-14 %** | **19-25** | **0** | **0,00-0,07 s** |
+
+(*) una pasada con el bit 8, que se quito despues. Los derrapes duran lo que se gira hacia su lado (1,7-2,2 s en la prueba). Los
+vaivenes contados (2-3,3) incluyen el contravolante de las maniobras 3 y 4; sin el, una oscilacion de vuelta al soltar. Hay
+rebotes contra el muro en 2-4 de cada pasada (el volante a fondo 1-2 s seguidos); son pocas pasadas y el trafico cambia: es
+orientativo.
+
+**Aceleracion.** Multiplicar el par neto del motor no cambiaba nada (lo limitan el embrague y el agarre). `par_k` multiplica el
+empuje de las ruedas motrices cuando tiran a favor de la marcha (el «empuje por marcha» del original). Banco (modelo 5, recta):
+0-100 4,22 -> 3,87 s (-8,3 %), 0-200 9,73 -> 8,89 s (-8,6 %), 0-250 14,25 -> 12,89 s (-9,5 %), punta 300,5 km/h igual (limitador
+en 6a). Flycast (`vaina_acelera.sh`): 0-100 4,1 -> 3,7 s; el 0-200 no es limpio por las curvas del recorrido. VSFX igual.
+
+**Rotulos.** `--rotulo-rc original`: MUSICA DE FONDO:RETROCARS con las letras del rotulo MUSICA DE FONDO: OUTRUN2 del propio
+MENU.DAT (con su acento; RETROCARS con sus R, E, T, O, C, A, S), sacadas al generarlo, en verde oscuro (0, 120, 56; ~5:1 sobre
+el blanco), sin contorno como los del original. Vale para el rotulo de la lista 3 y el de las tarjetas (las 4 movidas y la 18).
+`--quita` deja las mismas tablas con las tres opciones.
+
+**Medidas:** los 5 coches con `coche_revision.sh` (y la vaina en C2C): 0 Out of memory, 0 asserts, 35 muestras de VOZ; RAM libre
+arranque 574 K, menu 586-622 K, OUTRUN 784-820 K, C2C 661 K. `.text` hasta 0x8c0d38c4 (1852 B libres: `traf_inicia`,
+`curso_lee`, `coches_lee` y `robot_lee` pasan a FRIO, codigo de una vez por carrera o al arrancar). Sello bien, pytest 158 / 14.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo

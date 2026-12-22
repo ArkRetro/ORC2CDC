@@ -888,6 +888,88 @@ static void ctrl_deriva(or2_coche_t *c, const or2_param_t *p)
     if (c->c283 > 0) { c->d44 = 0; c->d46 = 0; }     /* durante el rebote */
 }
 
+/* (Rev 2.15.55) el derrape de la vaina (e->derrape, solo ella; docs/VAINA.md). En las pasadas con el gas a fondo (un boton
+   digital: 255) el derrape de OutRun (d36) no arranca nunca con el toque de freno (RearGripCtrl lo pide con el gas por debajo de
+   250), ni en la vaina ni en el Ferrari: lo que se veia era solo el deslizamiento del volante. Y cuando arranca, con el volante
+   a fondo (digital) la deriva crece sin tope hasta el trompo. Fase 0, antes de RearGripCtrl: bit 1, la entrada: un toque de
+   freno por encima de DERRAPE_KMH_ENTRA con el volante girado (>= DERRAPE_V_ENTRA; antes o hasta DERRAPE_C_TOQUE cuadros
+   despues) lo arranca tambien con el gas a fondo; bit 8 (no va en la de serie: en vaina_deriva.sh las curvas y contravolantes
+   largos sin freno acababan en derrape y con mas choques), el volante a fondo a mas de DERRAPE_KMH_FUERTE durante
+   DERRAPE_C_FUERTE cuadros tambien (una vez por giro); bit 2, el sosten:
+   mientras el volante va hacia el lado del derrape (mas de 1/4) el temporizador no baja de 12. Fase 2, tras SlipAngleCtrl:
+   bit 2, la deriva (d46) va hacia un angulo objetivo que pone el volante, DERRAPE_ANG0 + DERRAPE_ANG1 x (volante hacia el
+   derrape), a DERRAPE_SIGUE por cuadro (contravolante: objetivo 0, se cierra), y el angulo de la delantera (d44) va con el de
+   detras (x 1 + DERRAPE_CIERRA): la diferencia entre los dos, que da el radio de la curva en CorneringCtrl, es casi la del
+   volante, como sin derrape (con el volante digital a fondo el derrape de OutRun doblaba la guinada y acababa contra el muro);
+   el morro va girado la deriva y la trazada la marca el volante, un poco mas cerrada; bit 4, al acabar el derrape, DERRAPE_C_SALE
+   cuadros en los que la deriva y su velocidad (d46, d48) se apagan a DERRAPE_AMORT por cuadro: el morro se junta con la
+   velocidad (no con la carretera), sin trompo ni vaiven. Fuera del derrape y de esa salida no toca nada; tampoco en el rebote
+   contra el muro ni con la grua */
+#ifndef DERRAPE_V_ENTRA
+#define DERRAPE_V_ENTRA   0x3000
+#endif
+#ifndef DERRAPE_C_TOQUE
+#define DERRAPE_C_TOQUE   20                                    /* cuadros en que el toque de freno espera al volante (el mando filtra el giro) */
+#endif
+#ifndef DERRAPE_KMH_ENTRA
+#define DERRAPE_KMH_ENTRA 90                                    /* (fisicos: ~57 en el velocimetro) */
+#endif
+#ifndef DERRAPE_KMH_FUERTE
+#define DERRAPE_KMH_FUERTE 320                                  /* (km/h fisicos, c->kmh: el velocimetro marca ~0,63 de esto; 320 = ~200) */
+#endif
+#ifndef DERRAPE_C_FUERTE
+#define DERRAPE_C_FUERTE  24
+#endif
+#ifndef DERRAPE_ANG0
+#define DERRAPE_ANG0      1820.0f                               /* 10 grados (65536 por vuelta) */
+#endif
+#ifndef DERRAPE_ANG1
+#define DERRAPE_ANG1      2730.0f                               /* +15: 25 grados con el volante a fondo hacia el derrape */
+#endif
+#ifndef DERRAPE_SIGUE
+#define DERRAPE_SIGUE     0.12f
+#endif
+#ifndef DERRAPE_CIERRA
+#define DERRAPE_CIERRA    0.25f
+#endif
+#ifndef DERRAPE_C_SALE
+#define DERRAPE_C_SALE    18
+#endif
+#ifndef DERRAPE_AMORT
+#define DERRAPE_AMORT     0.85f
+#endif
+static void __attribute__((noinline)) derrape_vaina(or2_coche_t *c, const or2_entrada_t *e, int fase)
+{
+    static int fuerte, sale, antes, lado, toque;
+    const int st = c->stick16, ast = iabs(st);
+    if (c->c283 > 0 || c->grua > 0) { sale = 0; antes = 0; toque = 0; return; }
+    if (!fase) {
+        if (e->derrape & 1) {
+            if (c->pedal_fr > 10 && c->pedal_fr_ant <= 10 && c->pedal_ac >= 250 && c->kmh >= DERRAPE_KMH_ENTRA) toque = DERRAPE_C_TOQUE;
+            if (toque > 0) { toque--; if (ast >= DERRAPE_V_ENTRA) { toque = 0; c->d36 = 41; } }   /* (RearGripCtrl lo baja uno: 40, como el original) */
+        }
+        if (e->derrape & 8) {                           /* (bit 8, fuera de la de serie: el volante a fondo a mucha velocidad) */
+            if (ast >= 0x7000 && c->pedal_ac >= 250 && c->kmh >= DERRAPE_KMH_FUERTE) { if (++fuerte == DERRAPE_C_FUERTE && c->d36 <= 0) c->d36 = 41; }
+            else if (ast < 0x4000) fuerte = 0;
+        }
+        if (c->d36 > 0 && antes <= 0) lado = st < 0 ? -1 : 1;  /* (el lado del derrape: el del volante al entrar) */
+        if ((e->derrape & 2) && c->d36 > 0 && c->d36 < 13 && st * lado >= 0x2000 && c->kmh >= 60) c->d36 = 13;
+        return;
+    }
+    if ((e->derrape & 2) && c->d36 > 0) {
+        const float h = (float)(st * lado) * (1.0f / 32512.0f), obj = (float)lado * (h > 0.0f ? DERRAPE_ANG0 + DERRAPE_ANG1 * h : 0.0f);
+        const int32_t d = tr((obj - (float)c->d46) * DERRAPE_SIGUE);
+        c->d48 = s16(d); c->d46 = s16(c->d46 + d);
+        c->d44 = s16(tr((float)c->d46 * (1.0f + DERRAPE_CIERRA)));   /* la delantera con la de detras: el radio, el del volante */
+    }
+    if (e->derrape & 4) {
+        if (antes > 0 && c->d36 <= 0) sale = DERRAPE_C_SALE;
+        if (sale > 0 && c->d36 <= 0) { sale--; c->d46 = s16(tr((float)c->d46 * DERRAPE_AMORT)); c->d48 = s16(tr((float)c->d48 * DERRAPE_AMORT)); }
+        else sale = 0;
+    }
+    antes = c->d36;
+}
+
 static void __attribute__((noinline)) endereza(or2_coche_t *c, const or2_entrada_t *e)
 {
 /* (Rev 2.15.46) la vaina: los propulsores enderezan. Al soltar el volante o contravolantear (fuerte), el morro y la
@@ -1263,6 +1345,7 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
             float fac = p->empuje[c->marcha] - 1.0f, v2l = u * u + wl * wl;
             if (c->marcha == p->marchas && p->modelo >= 15 && c->limitador < 0.975000024f) fac = 0.0f;
             if (fac < 0.0f) fac = 0.0f;
+            if (e->par_k > 0.0f) fac = (1.0f + fac) * e->par_k - 1.0f;   /* (Rev 2.15.55) la vaina: el empuje de la rueda x par_k (+10 %) */
             if (v2l >= 0.0001f) {
                 float k = (f7x * fac * u + f7y * fac * wl) / v2l;
                 q->fx += k * u; q->fy += k * wl;
@@ -1374,11 +1457,13 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
     psi_p = c->psi + w_p * DT;
 
     /* --- capas arcade --- */
+    if (e->derrape) derrape_vaina(c, e, 0);             /* (Rev 2.15.55) la vaina: la entrada y el sosten de su derrape */
     ctrl_agarre_trasero(c, p, ofs);
     /* (Rev 2.15.51) la vaina: sin la deriva que pide la carretera. (Rev 2.15.54) modos 2 y 3: solo fuera del derrape (d36 <= 0);
        dentro, la de siempre (el derrape de OutRun se sostiene con ella) */
     if (e->sin_curvatura == 1 || (e->sin_curvatura >= 2 && c->d36 <= 0)) c->d4a = 0;
     ctrl_deriva(c, p);
+    if (e->derrape) derrape_vaina(c, e, 1);             /* (Rev 2.15.55) la vaina: su angulo en el derrape y la salida */
 
     if (e->en_suelo && !sin_arcade) {
         float speed = lon2(vp);

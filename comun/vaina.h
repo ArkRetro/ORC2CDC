@@ -37,7 +37,14 @@ extern "C" {
 #define VAINA_ARCO_Z   -1.24f   /* (Rev 2.15.47: en la faja naranja de la de serie, a 1,46 m de la toma; antes -1,60) */
 #define VAINA_FLAP_MAX  0.611f  /* (Rev 2.15.47) rad que se abre el freno aerodinamico de cada motor (60 grados; 2.15.49: 35) */
 #define VAINA_T_FLAP    0.10f   /* s: su constante de tiempo */
+#ifndef VAINA_HUECO_85
+#define VAINA_HUECO_85 1        /* (Rev 2.15.55) el hueco cabina-propulsores un 15 % menos (x 0,85 sobre el de la 2.15.49); 0 = el de la 2.15.49-54 */
+#endif
+#if VAINA_HUECO_85
+#define VAINA_CABINA_CERCA (0.70f * 0.85f) /* (Rev 2.15.55) 2,11 -> 1,26 m la del disco (1,48 en la 2.15.49-54) */
+#else
 #define VAINA_CABINA_CERCA 0.70f /* (Rev 2.15.49) el hueco en z entre las toberas y el morro de la cabina, x esto (solo se recoloca) */
+#endif
 
 /* el pendulo: th'' = -W0^2 th - 2 Z0 W0 th' - KC a_lat / L (a_lat: la aceleracion lateral de los motores, + derecha) */
 #define VAINA_L        (VAINA_CABINA_Z - VAINA_BISAGRA_Z)   /* 2,55 m de la bisagra al centro de la cabina */

@@ -272,6 +272,14 @@ typedef struct {
        rebote contra el muro sigue igual. 0 = como el original (todos los demas coches). (Rev 2.15.54) 2 = solo fuera del derrape
        (dentro, d4a y ass_compulsive_move como el original); 3 = d4a solo dentro del derrape, ass_compulsive_move nunca */
     int sin_curvatura;
+    /* (Rev 2.15.55) solo la vaina (0 en los demas coches: nada cambia). par_k: x la fuerza de empuje de las ruedas motrices
+       cuando tira a favor de la marcha (el empuje por marcha del original; 0 = 1; la vaina 1,10: +10 % de aceleracion, sin tocar la
+       curva de par, las marchas ni el freno). Multiplicar el par del motor no cambiaba nada: la aceleracion va limitada por el
+       embrague y el agarre, no por el par. derrape: el derrape de OutRun para la
+       vaina (bits: 1 entrada con el toque de freno y el gas a fondo, 2 angulo y sosten con el volante, 4 salida amortiguada, 8 entrada
+       con el volante a fondo a mucha velocidad; ver or2_fisica.c derrape_vaina) */
+    float par_k;
+    int derrape;
 } or2_entrada_t;
 
 /* materiales de tierra/arena/hierba (2, 3, 4 y 15): mu 0,7 y resistencia de rodadura (SetRunningResistance) */

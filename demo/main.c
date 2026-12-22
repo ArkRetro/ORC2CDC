@@ -4224,6 +4224,14 @@ FRIO static int fisica_modelo(int m)
 static int turbo_taxi_es(void);                                 /* (mas abajo, detras de kit: el taxi o un coche con KIT_TURBO) */
 static int es_kitt(void);                                       /* (Rev 2.15.38, detras de kit) el Firebird: las voces de KITT */
 #define VAINA_PUNTA_KMH 330.0f                                  /* el Firebird 301: +10 % (justificacion en docs/VAINA.md); (2.15.50) solo el tono de VSFX */
+#ifndef VAINA_ACEL
+#define VAINA_ACEL 1.10f                                        /* (Rev 2.15.55) la vaina: x el empuje de las ruedas motrices (+10 % de aceleracion; 0 = el del Ferrari) */
+#endif
+#ifndef VAINA_DERRAPE
+#define VAINA_DERRAPE 7                                         /* (Rev 2.15.55) el derrape de la vaina (or2_fisica.c derrape_vaina): 1 entrada con el toque de freno y el gas
+                                                                   a fondo, 2 angulo y sosten con el volante, 4 salida amortiguada, 8 (no) entrada con el volante a fondo
+                                                                   a mucha velocidad; 0 = como la 2.15.54 */
+#endif
 #ifndef VAINA_SIN_CURVATURA
 #define VAINA_SIN_CURVATURA 3                                   /* (Rev 2.15.51) 1: la vaina sin la correccion por la carretera de la capa arcade (or2_entrada_t.sin_curvatura).
                                                                    (Rev 2.15.54) 3: la deriva que pide la carretera (d4a) solo dentro del derrape (sostiene
@@ -4939,7 +4947,7 @@ static void traf_aparca(trafico_t *t)
     t->c5c1 = 0; t->b64 = 0; t->b62 = 0; t->b53 = 0; t->ha = 0; t->ha_m = 0;
 }
 static float traf_ult_s;                                        /* sin tablas: s del jugador en la ultima aparicion */
-static void traf_inicia(float s0)
+FRIO static void traf_inicia(float s0)
 {
     int i;
     for (i = 0; i < NTRAF; i++) traf_aparca(traf + i);
@@ -6849,6 +6857,7 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         e.manual = manual_ && !auto_piloto; e.cambio_pide = pide_cambio; pide_cambio = 0;
         e.nivel = mando.nivel;
         e.sin_curvatura = es_vaina() ? VAINA_SIN_CURVATURA : 0;   /* (Rev 2.15.51) la vaina: ningun giro que no venga del mando */
+        if (es_vaina()) { e.par_k = VAINA_ACEL; e.derrape = VAINA_DERRAPE; }   /* (Rev 2.15.55) +10 % de empuje y su derrape (0: como la 2.15.54) */
         if (mando.usa) {                                        /* el mando como el original (zona muerta, filtro) */
             e.volumen = or2_volante(&fis, mando.eje, mando.izq, mando.der, menu_sensibilidad(), 1, 0); e.volumen_ok = 1;
         }
@@ -8772,7 +8781,7 @@ FRIO static int curso_lee_id(int id)
     repsec_lee();                                               /* (Rev 2.9.8 P2) */
     return 0;
 }
-static int curso_lee(void)
+FRIO static int curso_lee(void)
 {
     if (curso_lee_id(0)) return -1;
 #ifdef DIAG_MS
@@ -14630,7 +14639,7 @@ static void pvr_colgado(int estado)
    COCHES.DAT dice que fichas tienen coche (tools/retrocars.py: solo los de RetroCars); sin el, el COCHE.DAT de
    siempre como Testarossa (modelo 6).
    Devuelve la mascara de fichas con coche. */
-static unsigned coches_lee(void)
+FRIO static unsigned coches_lee(void)
 {
     uint32_t sz, i; unsigned m = 0; uint8_t *b = gd_carga("COCHES.DAT", &sz);
     memset(ficha_modelo, 0xFF, sizeof ficha_modelo);
@@ -18102,7 +18111,7 @@ static int robot_pareja(int sp, int var, int foto, int *pil, int *aco)
     return 0;
 }
 /* el bloque y CHRPAR.DAT al arrancar (antes de la PowerVR, los huecos y la ruta) */
-static void robot_lee(void)
+FRIO static void robot_lee(void)
 {
     uint32_t sz; uint8_t *b = gd_carga("CHRPAR.DAT", &sz);
     chr_ok = 0;
@@ -20841,6 +20850,14 @@ int main(int argc, char **argv)
                            || (nuevo & 0x80000000u) != 0        /* (el boton del guion) */
 #endif
                            ));                                  /* (turbo boost) la barra y el disparo */
+#ifdef PRUEBA_ACELERA
+                {   /* (Rev 2.15.55, prueba de la aceleracion: tools/prueba/vaina_acelera.sh) gas a fondo desde la salida, sin freno, el
+                       volante al centro del carril 1 y el trafico de los 400 m de delante aparcado: 0 a 100, 0 a 200 y la punta */
+                    const float g_ = fmaxf(0.05f, fminf(yo.v / 8.0f, 1.0f) * (1.0f - 0.45f * yo.v / VMAX)); int k_;
+                    for (k_ = 0; k_ < NTRAF; k_++) if (traf[k_].carril >= 0 && traf[k_].c.s > yo.s - 30.0f && traf[k_].c.s < yo.s + 400.0f) traf_aparca(traf + k_);
+                    giro = fmaxf(-1.0f, fminf(1.0f, (0.06f * (carril_x(yo.s + 20.0f, 1) - yo.x) - yo.a) * 3.0f / (1.6f * g_))); gas = 1.0f; freno = 0.0f;
+                }
+#endif
                 {   int f_ = bst.v.fase == 1 ? 3 : 2; (void)f_; BMS(f_, coche_paso(&yo, giro, gas, freno, 1.0f / 60)); }
                 if (es_vaina()) { vaina_carrera(vna.boton || vna.boton_prueba, giro, gas, freno, 1.0f / 60); vna.boton_prueba = 0; }
 #if defined(PRUEBA_VAINA)
@@ -20854,6 +20871,13 @@ int main(int argc, char **argv)
                                (int)(dif_ang(th_ - th_a_) * 60000.0f), (int)fis.velocidad_hud, (int)(yo.x * 100));
                         th_a_ = th_;
                     }
+#endif
+#if defined(PRUEBA_DERRAPE_TRAZA)
+                    /* (Rev 2.15.55) el derrape cuadro a cuadro (tools/prueba/vaina_derrape.py --vnd): volante, gas y freno (x 100),
+                       d36, d46, d48, d4a, s4e, la guinada (mrad/s), km/h, la deriva del coche (grados x 10) y el rebote contra el muro o la grua */
+                    if (fis_ok) dbglog(DBG_INFO, "VND %d %d %d %d %d %d %d %d %d %d %d %d\n", (int)(giro * 100), (int)(gas * 100), (int)(freno * 100), (int)fis.d36,
+                                       fis.d46, fis.d48, fis.d4a, fis.s4e, (int)(fis.guinada * 1000), (int)fis.velocidad_hud, (int)(yo.deriva * 573.0f),
+                                       fis.c283 > 0 || fis.grua > 0);
 #endif
                     if (es_vaina()) {   /* (Rev 2.15.51) cuadros sin cables y el error de sus extremos (mm), cada 1 s */
                         static int nc_;   /* (vna_cables_falta: cuadros dibujados sin cables, contados en vaina_cables_dibuja) */

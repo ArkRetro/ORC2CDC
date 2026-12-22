@@ -55,6 +55,13 @@ CAMPO, PREVIA = 9, None                   # pan[MUSICA2][CAMPO] lleva la marca; 
 PANT_MARCA = 'MUSICA2'                    # (Rev 2.15.52) la pantalla cuyo campo lleva la marca (la 18: MUSICA1)
 ROTULO_RC = b'MUSICA DE FONDO: RETROCARS'  # (Rev 2.15.52) el rotulo de la lista 3 (la seccion RETROCARS)
 COL_RC = (30, 200, 120, 255)
+# (Rev 2.15.55) el rotulo de la seccion RETROCARS legible (--rotulo-rc): 'original' (por defecto) con las letras de los rotulos
+# de las listas del original (la fuente estrecha de MUSICA DE FONDO: OUTRUN2, con su Ú, sin contorno como ellos), sacadas del
+# propio MENU.DAT al generarlo, en verde oscuro (contraste ~5:1 sobre el blanco y el gris); 'contorno' lo mismo en un verde mas
+# claro con contorno oscuro; 'verde' el de la 2.15.52-54 (la fuente 14 ensanchada, verde claro: poco legible)
+ROTULO_ESTILO = 'original'
+COL_RC2 = (0, 120, 56)
+COL_RC2_CLARO, COL_RC2_CONTORNO = (0, 150, 70), (0, 45, 20)
 DIBUJO = 'escaner'
 
 
@@ -221,6 +228,39 @@ def quita(D):
     return ts
 
 
+def _rotulo_original(D, g):
+    """(Rev 2.15.55) MUSICA DE FONDO:RETROCARS con las letras del rotulo de la lista 2 (cuadro 2 de MUSICA_LISTA, 134 x 17,
+    MUSICA DE FONDO:OUTRUN2): el principio tal cual (con su Ú) y RETROCARS con las R, E, T, O, C, A y S del mismo rotulo, a 1
+    pixel como las suyas; solo su alfa, en COL_RC2 (o COL_RC2_CLARO con contorno). None si el sprite no es el esperado"""
+    from PIL import Image, ImageFilter
+    si = next(p[2] for p in D.pie if p[0] == g and p[1] == 2 and p[2] != 228)
+    if tuple(D.spr[si][1:3]) != (134, 17): return None
+    V = mm.Vista(D); ti, (l, t, r, b), w, h = V.spr[si]
+    a = V.tex[ti][int(round(t)):int(round(b)), int(round(l)):int(round(r)), 3].astype(np.float32) / 255.0
+    if a.shape != (17, 134): return None
+    col = a.sum(0); filas = np.nonzero(a[:, 108:114].sum(1) > 0.05)[0]   # (las filas de la R: sin el punto suelto bajo la C)
+    def letra(x0, x1):
+        while x0 < x1 and col[x0] < 0.8: x0 += 1
+        while x1 > x0 and col[x1 - 1] < 0.8: x1 -= 1
+        c = np.zeros((17, x1 - x0), np.float32); c[filas[0]:filas[-1] + 1] = a[filas[0]:filas[-1] + 1, x0:x1]; return c
+    L = {'R': letra(108, 114), 'E': letra(46, 52), 'T': letra(102, 108), 'O': letra(90, 96), 'C': letra(24, 30),
+         'A': letra(30, 36), 'S': letra(14, 20)}
+    partes = [a[:, :90]]                                    # MUSICA DE FONDO: (y el hueco de despues de los dos puntos)
+    for i, c in enumerate('RETROCARS'):
+        if i: partes.append(np.zeros((17, 1), np.float32))
+        partes.append(L[c])
+    al = np.concatenate(partes, 1); H, W = al.shape
+    out = np.zeros((H, W + 2, 4), np.float32); A = np.zeros((H, W + 2), np.float32); A[:, 1:W + 1] = al
+    if ROTULO_ESTILO == 'contorno':
+        m = np.array(Image.fromarray((A * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))).astype(np.float32) / 255.0 * 0.45
+        fc = COL_RC2_CLARO; out[..., :3] = COL_RC2_CONTORNO; out[..., 3] = m
+    else: fc = COL_RC2
+    o = out[..., 3].copy(); na = A + o * (1.0 - A)
+    for k in range(3): out[..., k] = np.where(na > 0, (fc[k] * A + out[..., k] * o * (1.0 - A)) / np.maximum(na, 1e-6), 0.0)
+    out[..., 3] = na * 255.0
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGBA')
+
+
 def pon_rotulo(D):
     """(Rev 2.15.52) el rotulo de la lista 3 (la seccion RETROCARS): un cuadro mas (3) en el grupo de MUSICA_LISTA con
     el texto en la fuente 14 del MENU.DAT, en una textura de 256 x 32 al final de las de MUSICA2 (solo se ve con la lista
@@ -229,8 +269,11 @@ def pon_rotulo(D):
     F = D.fuente(); gl = mm.glifos(D, F); u = D.lay[D.u('MUSICA_LISTA')]; g = u[1]
     ref = next(p for p in D.pie if p[0] == g and p[1] == 2 and p[2] != 228)
     w0, h0 = D.spr[ref[2]][1:3]
-    t = mm.texto_rgba(ROTULO_RC, 1.0, COL_RC, gl, F, contorno=0, bold=0.6)
-    t = t.crop(t.getbbox()); w = min(250, max(1, int(round(t.width * h0 / float(t.height))))); t = t.resize((w, h0), Image.LANCZOS)
+    t = _rotulo_original(D, g) if ROTULO_ESTILO != 'verde' else None
+    if t is not None: w = t.width
+    else:                               # (Rev 2.15.52-54: la fuente 14 en verde, ensanchada al alto del rotulo; poco legible)
+        t = mm.texto_rgba(ROTULO_RC, 1.0, COL_RC, gl, F, contorno=0, bold=0.6)
+        t = t.crop(t.getbbox()); w = min(250, max(1, int(round(t.width * h0 / float(t.height))))); t = t.resize((w, h0), Image.LANCZOS)
     a = np.zeros((32, 256, 4), np.uint8); a[:h0, :w] = np.array(t)
     ti = _pon_tex(D, a, 2, False); si = len(D.spr)
     D.spr.append((ti, w, h0, 0, 0.0, 0.0, w / 256.0, h0 / 32.0))
@@ -476,14 +519,18 @@ def audio(cancion, sal, ini=AVANCE_INI):
 
 
 def main():
+    global ROTULO_ESTILO
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('menu'); ap.add_argument('salida'); ap.add_argument('--sitio', type=int, default=14)
     ap.add_argument('--cancion'); ap.add_argument('--nombre', default=NOMBRE); ap.add_argument('--etiqueta', default=ETIQUETA)
     ap.add_argument('--artista', default=ARTISTA); ap.add_argument('--avance-ini', type=float, default=AVANCE_INI)
     ap.add_argument('--maqueta'); ap.add_argument('--quita', action='store_true'); ap.add_argument('--caratula')
+    ap.add_argument('--rotulo-rc', choices=('original', 'contorno', 'verde'), default=ROTULO_ESTILO,
+                    help='(Rev 2.15.55) el rotulo de la seccion RETROCARS: original (letras de los rotulos de las listas, verde '
+                         'oscuro), contorno (verde con contorno oscuro) o verde (el de la 2.15.52-54)')
     pre = ap.parse_known_args()[0]; configura(pre.sitio)
     global CARATULA_PNG
-    CARATULA_PNG = pre.caratula
+    CARATULA_PNG = pre.caratula; ROTULO_ESTILO = pre.rotulo_rc
     for act in ap._actions:                                   # (los textos por defecto, los del sitio)
         if act.dest == 'nombre': act.default = NOMBRE
         if act.dest == 'etiqueta': act.default = ETIQUETA
