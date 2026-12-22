@@ -196,7 +196,12 @@ def quita(D):
     pm = D.p('MUSICA2'); pmm = D.p(PANT_MARCA)
     if D.pan[pmm][CAMPO] != MARCA: return []
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2'); u_l2, u_t2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
-    if TEMA == 17: quita_rotulo(D)
+    if TEMA == 17:
+        g = D.lay[D.u('MUSICA_LISTA')][1]
+        if ROTULO_MOVIDAS and D.grp[g][1] >= 4:
+            si_rc = next(p[2] for p in D.pie if p[0] == g and p[1] == 3)
+            rotulo_movidas(D, si_rc, deshaz=True)
+        quita_rotulo(D)
     t0, nt = D.pan[pm][5], D.pan[pm][6]
     suyas = {D.spr[p[2]][0] for p in D.pie if _es_mia(D, p)}
     otras = {D.spr[p[2]][0] for p in D.pie if not _es_mia(D, p)}
@@ -233,6 +238,28 @@ def pon_rotulo(D):
     D.grp[g][1] = 4
     mm._reordena(D)
     return si
+
+
+ROTULO_MOVIDAS = True               # (Rev 2.15.53) las cuatro tarjetas que pasan a la seccion RETROCARS, con su rotulo
+MOVIDAS = (12, 14, 15, 16)          # ALL I WANT, KNIGHT RIDER, POWER OF LOVE, GHOSTBUSTERS (sitios de la lista 2)
+
+
+def _rotulo_l2(D):
+    """el sprite del rotulo pequeno de la lista 2 (el de la tarjeta del tema 11, 126 x 17 en y = 350)"""
+    g_l2 = D.g('MUSICA_L2'); en = lambda p, c: p[1] <= c < p[1] + max(1, p[3] >> 4)
+    return next(p[2] for p in D.pie if p[0] == g_l2 and en(p, C_REF) and abs(p[5] - 350.0) < 0.3 and tuple(D.spr[p[2]][1:3]) == (126, 17))
+
+
+def rotulo_movidas(D, si_rc, deshaz=False):
+    """(Rev 2.15.53) en las tarjetas de MOVIDAS (sus cuadros quieto y de llegada) el rotulo pequeno de la lista 2 pasa a ser el de
+    la seccion RETROCARS (si_rc), centrado igual; deshaz: al reves (quita)"""
+    g_l2 = D.g('MUSICA_L2'); de, a = (si_rc, _rotulo_l2(D)) if deshaz else (_rotulo_l2(D), si_rc)
+    dw = (D.spr[a][1] - D.spr[de][1]) * 0.5; out = []
+    for p in D.pie:
+        if p[0] == g_l2 and p[2] == de and abs(p[5] - 350.0) < 0.3 and any(20 + 40 * k - 1 <= p[1] <= 20 + 40 * k for k in MOVIDAS):
+            p = p[:2] + (a,) + p[3:4] + (p[4] + dw,) + p[5:6] + (p[6] + dw,) + p[7:]
+        out.append(p)
+    D.pie = out
 
 
 def quita_rotulo(D):
@@ -310,6 +337,7 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
     D.spr.append((ta, x1 - x0, y1 - y0, 0, 0.5 / ARTE, 0.5 / ARTE, 1 - 0.5 / ARTE, 1 - 0.5 / ARTE))
     D.pan[D.p(PANT_MARCA)][CAMPO] = MARCA
     si_rc = pon_rotulo(D) if TEMA == 17 else None
+    if si_rc is not None and ROTULO_MOVIDAS: rotulo_movidas(D, si_rc)
     # del cuadro del tema 11: el rotulo de la lista (126x17 en y = 350), el icono de la lista 2 (83, 118), la caja de
     # CD de la caratula (136x126 en 507, 265) y los 12 puntos apagados de la lista (y = 391,5) con el encendido
     en = lambda p, c: p[1] <= c < p[1] + max(1, p[3] >> 4)

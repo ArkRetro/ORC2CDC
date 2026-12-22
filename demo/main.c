@@ -4236,6 +4236,10 @@ static int es_kitt(void);                                       /* (Rev 2.15.38,
 #ifndef VAINA_CABLE_MATRIZ
 #define VAINA_CABLE_MATRIZ 1                                    /* (Rev 2.15.51) 1: cables, arco y fuego al mundo con la matriz entera del coche (mod_coche) y antes que el fuego en el TA */
 #endif
+#ifndef VAINA_CABLES_ESCAPARATE
+#define VAINA_CABLES_ESCAPARATE 1                               /* (Rev 2.15.53) 1: los cables y el arco en cualquier sitio donde se dibuje la vaina entera (salon, frontal, final, atraccion) */
+#endif
+static int cables_vaina_ok;                                     /* (Rev 2.15.53) el coche se ha dibujado entero en este cuadro */
 #ifndef VAINA_CABLES_MENU
 #define VAINA_CABLES_MENU 1                                     /* (Rev 2.15.51) 1: los cables y el arco tambien en ELEGIR COCHE (el modelo del menu) */
 #endif
@@ -21514,7 +21518,9 @@ int main(int argc, char **argv)
             }
             POP_CAT0();
             PRF(4);
+            cables_vaina_ok = 0;
             if ((estado != TITULO && !mundo_fuera && coche_modo(estado == CARRERA) == 2) || (estado == TITULO && menu_coche3d()) || (fin24 && final_vista()->coche)) {
+                cables_vaina_ok = 1;                            /* (Rev 2.15.53) la vaina se dibuja entera aqui: sus cables tambien */
 #ifndef DIAG_SIN_COCHE
                 sin_cerca = coche_sin_cerca(estado == CARRERA);                  /* (Rev 2.9.6) la persecucion: sin lo que solo se ve de cerca */
                 sin_trasero = tras_dentro;                      /* (Rev 2.9.8 P3) la camara detras: sin lo que no se ve */
@@ -21530,7 +21536,8 @@ int main(int argc, char **argv)
             }   /* el fantasma (Contrarreloj) */
             if (gh_ve) gh_dibuja(l);
             if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }
-            if (l == 2 && (estado == CUENTA || estado == CARRERA || estado == META || (VAINA_CABLES_MENU && estado == TITULO && menu_coche3d())) && (kit.ban & KIT_VAINA)) vaina_cables_dibuja();   /* (Rev 2.15.45) los cables de la vaina (2.15.51: y en el menu) */
+            if (l == 2 && (kit.ban & KIT_VAINA) && (estado == CUENTA || estado == CARRERA || estado == META || (VAINA_CABLES_MENU && estado == TITULO && menu_coche3d())
+                || (VAINA_CABLES_ESCAPARATE && cables_vaina_ok))) vaina_cables_dibuja();   /* (Rev 2.15.45) los cables de la vaina (2.15.51: y en el menu; 2.15.53: donde se dibuje) */
             if (l == 2 && estado == CARRERA && (kit.ban & KIT_ECTO)) ecto_rayo_dibuja();   /* el rayo de la caza */   /* (C2C) la zona del 5, las lineas del 20 */
             POP_CAT(2);
             PRF(5);

@@ -1,4 +1,4 @@
-# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves; Rev 2.15.50: conduccion del Ferrari y camaras nuevas; Rev 2.15.51: auditoria: curva, cables, flaps, fuego, motor por capas y emblema; Rev 2.15.52: logo del usuario y seccion RETROCARS de la musica)
+# La vaina de carreras (Rev 2.15.45; Rev 2.15.46: deriva, camara, arco y sonido; Rev 2.15.47: arco, cables, sombra, fuego, frenos y camara; Rev 2.15.48: flaps y tamano de la del disco, sonido, humo, camara de la salida y revision; Rev 2.15.49: flaps a 35, cabina mas cerca, camara mas cerca, menos balanceo, derrape de la salida y camara del reves; Rev 2.15.50: conduccion del Ferrari y camaras nuevas; Rev 2.15.51: auditoria: curva, cables, flaps, fuego, motor por capas y emblema; Rev 2.15.52: logo del usuario y seccion RETROCARS de la musica; Rev 2.15.53: cables en los escaparates y revision de los coches)
 
 Coche nuevo de RetroCars en la ficha 9 (`COCHE09.DAT` / `COCHE09L.DAT`, modelo de fisica 5, quinta tarjeta de
 ELEGIR COCHE, siempre abierta, color fijo). Hay dos vainas que comparten TODO el codigo de la demo (bandera
@@ -506,6 +506,24 @@ logo de caratula). La lista 2 se queda con los suyos (16-27 y 29, SPLASH WAVE RE
 
 **Pendiente de la 2.15.51:** el recuento corregido de cuadros sin cables (lo cuenta el dibujo): 0 cuadros sin cables y 0
 mm de error en `vaina.sh` con la vaina.
+
+## Rev 2.15.53: cables donde se vea la vaina entera, rotulos de las tarjetas movidas y revision de los coches de RetroCars
+
+- **Cables y arco en los escaparates** (`VAINA_CABLES_ESCAPARATE`; con 0, como la 2.15.52): se dibujan en cualquier cuadro en que
+  el coche se dibuje entero (`cables_vaina_ok`, la misma condicion de `coche_dibuja` con `mod_coche`): ELEGIR COCHE, el Salon, el
+  frontal de OUTRUN2SP, el final y la atraccion. Con la matriz entera del coche (`VAINA_CABLE_MATRIZ`) y `vaina_geo` al cargar el
+  modelo o al cambiar la escala; los cables se piden al TA antes que el fuego. Busqueda: la vaina solo puede salir en ELEGIR COCHE
+  (el Salon no la tiene, OUTRUN2SP no la ofrece, la atraccion y la presentacion son del Firebird, `FICHA_INI` 12, y el final es
+  de OUTRUN2SP), asi que fuera de ELEGIR COCHE y la carrera no hay donde verla todavia.
+- **Rotulo de las tarjetas movidas** (`tools/menu_tema.py --sitio 17`, `ROTULO_MOVIDAS`): ALL I WANT, KNIGHT RIDER, POWER OF LOVE y
+  GHOSTBUSTERS llevan el rotulo pequeno de la seccion RETROCARS en lugar del de la lista 2 (el mismo sprite que la 18, centrado
+  igual); `--quita` lo devuelve.
+- `--quita` de la 18: todas las tablas (texturas, sprites, grupos, piezas, usos, pantallas, tramos) quedan iguales a las de
+  antes; el fichero queda 32 bytes mas largo por el relleno a 32 bytes del bloque MNU2 (`menu_musica.Dat` lo lee con el relleno y
+  lo vuelve a rellenar al escribir): no cambia nada de lo que se lee.
+- **Revision de los coches** (`tools/prueba/coche_revision.sh`, binarios -DPRUEBA_COCHES_TODOS y -DPRUEBA_FIN=500): cada coche en
+  ELEGIR COCHE, en OUTRUN (salida, gas, giros, freno, X, la vista Y, un cambio de etapa) y la salida de C2C. Resultados en el
+  informe de la revision y en la hoja53.
 
 ## Medidas en Flycast
 
