@@ -31,6 +31,7 @@ from collections import namedtuple
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+BLOSTE_A = False                    # (Rev 2.15.62, WIP) BLOSTE-A en la tabla (ficha 13); False = la 2.15.61 (por defecto: pendiente de una librea propia)
 Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp tarjeta barras', defaults=(True, None))
 # ficha: COCHEnn.DAT; modelo: car+0x11 (fisica, HUD); nombre: el de la ficha (logotipo, salon); lista: el de la lista
 # de abajo; banderas: las del kit del coche (KIT1 de su COCHEnn.DAT, tools/conv_*.py; aqui solo informativas);
@@ -53,10 +54,14 @@ COCHES = [
     # solo se puede montar desde el SPFE.DAT original (con las tarjetas de los Ferrari: tools/sp_tarjetas.py --desde-original)
     Coche(9, 5, 'VAINA RC', 'VAINA', 'KIT_VAINA', True, -1, 14, 'VAINA RC', None, True, (7, 10, 6)),
 ]
+# (Rev 2.15.62) BLOSTE-A: el coche del usuario (su modelo de Astra + Blender, tools/conv_bloste.py), en la ficha 13, con la fisica
+# del DeLorean (modelo 4 en la tabla, unico; demo/main.c BLOSTE_FISICA le pone la columna del DeLorean), la ficha de prestaciones
+# de la plantilla y las barras provisionales 6 / 6 / 5. Sin hueco en OUTRUN2SP
+if BLOSTE_A: COCHES.append(Coche(13, 4, 'BLOSTE-A', 'BLOSTE-A', '', True, -1, 8, 'BLOSTE-A', None, True, None))   # (las barras: las del DeLorean, su misma fisica; una ficha propia no cabe en el atlas)
 SP_VAINA = True                     # (Rev 2.15.61) la vaina en el frontal de OUTRUN2SP (hueco 4); False = la 2.15.41-60 (sin hueco)
-if SP_VAINA: COCHES[-1] = COCHES[-1]._replace(sp=4)
+if SP_VAINA: COCHES = [c._replace(sp=4) if c.ficha == 9 else c for c in COCHES]
 SP_TAXI_PLANTILLA = True            # (Rev 2.15.61) la tarjeta del taxi en OUTRUN2SP hecha como las demas (retrocars_graf.spfe), no la suya
-if SP_TAXI_PLANTILLA: COCHES[3] = COCHES[3]._replace(tarjeta=True)
+if SP_TAXI_PLANTILLA: COCHES = [c._replace(tarjeta=True) if c.ficha == 7 else c for c in COCHES]
 EMBLEMA = False                     # (Rev 2.15.51) --emblema: la tarjeta de la vaina con el emblema de tools/vaina_emblema.py
 EMBLEMA_PNG = None                  # (Rev 2.15.52) --emblema <png>: con el logo del usuario (su imagen; no va al repositorio)
 LOGO_EMBLEMA = (140, 34)            # (Rev 2.15.52) el logotipo de la vaina con el logo del usuario: mas alto, para que se lea
@@ -84,6 +89,8 @@ VAINA_DISCO = 'VAINA'               # (Rev 2.15.48) --vaina-disco: el rotulo de 
 SPR_BARRA, SPR_PUNTO_BARRA, PUNTO_DX = 164, 168, 10   # (Rev 2.15.48) la barra gris de una prestacion (10 puntos) y su punto rojo
 N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
 N_FICHAS = 15                       # fichas de COCHES.DAT
+ATLAS_DOBLE = True                  # (Rev 2.15.62) si el atlas de ELEGIR COCHE no cabe, al doble de alto
+LOGO_BLOSTE = (150, 20)             # (Rev 2.15.62) el de BLOSTE-A, mas pequeno: con seis coches el atlas de 512x256 va casi lleno
 LOGO_NUEVO = (192, 25)               # (Rev 2.15.45) el logotipo de un coche nuevo en un MENU.DAT compactado (cabe en el atlas)
 PLANTILLA = 13                      # (Rev 2.15.45) modelo cuya ficha de prestaciones lleva un coche nuevo en un MENU.DAT compactado
 FICHA_PRESENTACION = 12             # demo/main.c FICHA_INI: el coche del arranque y de la atraccion
@@ -233,7 +240,7 @@ def menu(D, coches=COCHES, mm=None, mc=None):
             nuevos[('logo', i)] = logo_usuario(EMBLEMA_PNG, *((254, 48) if not compacto else LOGO_EMBLEMA), nombre=c.logo.upper(), mc=mc)
         elif c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas:   # (Rev 2.15.51, --emblema) el emblema propio (tools/vaina_emblema.py)
             import vaina_emblema; nuevos[('logo', i)] = vaina_emblema.logo_tarjeta(*((254, 33) if not compacto else LOGO_NUEVO), nombre=c.logo.upper())
-        elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_NUEVO))
+        elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_BLOSTE if c.ficha == 13 else LOGO_NUEVO))
     piezas = []; usados = set()
     for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
         g = D.lay[D.u(nomg)][1]
@@ -304,11 +311,15 @@ def menu(D, coches=COCHES, mm=None, mc=None):
         trozos[si] = a
     trozos.update(nuevos)
     W, H, fmt, li = D.tex[t0][:4]
-    pos = empaqueta({k: (v.shape[1], v.shape[0]) for k, v in trozos.items()}, W, H)
+    try: pos = empaqueta({k: (v.shape[1], v.shape[0]) for k, v in trozos.items()}, W, H)
+    except SystemExit:                                          # (Rev 2.15.62) con seis coches no cabe: el atlas al doble de alto (+256 KB de VRAM en el menu)
+        if not ATLAS_DOBLE: raise
+        H *= 2; print('ELEGIR COCHE: el atlas no cabe en %dx%d: a %dx%d' % (W, H // 2, W, H))
+        pos = empaqueta({k: (v.shape[1], v.shape[0]) for k, v in trozos.items()}, W, H)
     atlas = np.zeros((H, W, 4), np.uint8)
     for k, (x, y) in pos.items(): a = trozos[k]; atlas[y:y + a.shape[0], x:x + a.shape[1]] = a
     vy, vx = [int(v[-1]) for v in np.nonzero(atlas[..., 3] == 0)]   # un texel transparente: lo que no se usa
-    datos = bytes(mo.codifica16(atlas, fmt & 0xff)); assert len(datos) == len(D.tex[t0][4])
+    datos = bytes(mo.codifica16(atlas, fmt & 0xff)); assert len(datos) == len(D.tex[t0][4]) * (H // D.tex[t0][1])
     D.tex[t0] = (W, H, fmt, li, datos)
     spr = list(D.spr)
     for si in del_panel:

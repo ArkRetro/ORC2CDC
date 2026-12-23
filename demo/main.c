@@ -3929,6 +3929,12 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
                                                                    la entrada (VAINA_SIN_CURVATURA, VAINA_DERRAPE y VAINA_ACEL sin efecto); lo visual,
                                                                    la camara y el sonido siguen. 0 = la 2.15.54-56 (modelo 5 con sus ajustes) */
 #endif
+#ifndef BLOSTE_FISICA
+#define BLOSTE_FISICA 1                                         /* (Rev 2.15.62) BLOSTE-A (ficha BLOSTE_FICHA, modelo 4 en la tabla) con la fisica del DeLorean */
+#endif
+#ifndef BLOSTE_FICHA
+#define BLOSTE_FICHA 13
+#endif
 #ifndef VAINA_FICHA_FISICA
 #define VAINA_FICHA_FISICA 10                                   /* la ficha del DeLorean (COCHES.DAT: modelo 11) */
 #endif
@@ -4210,7 +4216,8 @@ FRIO static int fisica_modelo(int m)
 #else
     {   /* (Rev 2.15.57, VAINA_FISICA_DELOREAN) la vaina con la columna del modelo del DeLorean (fpar.modelo sigue siendo el
            suyo: su forma contra el trafico) */
-        const int mf = VAINA_FISICA_DELOREAN && es_vaina() && ficha_modelo[VAINA_FICHA_FISICA] < 30 ? ficha_modelo[VAINA_FICHA_FISICA] : m;
+        const int mf = ((VAINA_FISICA_DELOREAN && es_vaina()) || (BLOSTE_FISICA && coche_ficha == BLOSTE_FICHA)) && ficha_modelo[VAINA_FICHA_FISICA] < 30
+                       ? ficha_modelo[VAINA_FICHA_FISICA] : m;   /* (Rev 2.15.62: BLOSTE-A tambien) */
         columna = or2_columna_modelo(&choq, mf);                /* la tabla de columnas del juego (5051D0) */
     }
     if (columna < 0) columna = 4;                               /* la del Testarossa si el fichero es antiguo */
