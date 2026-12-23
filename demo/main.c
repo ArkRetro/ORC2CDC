@@ -9248,6 +9248,7 @@ static int curso_paso(void)
 #ifdef DIAG_VRAMLOG
         vl_marca("entra en la etapa %s", sig.vl_nom);
 #endif
+        if (VAINA_DERRAPE_RESET && fis_ok) or2_derrape_reinicia(&fis, 0);   /* (Rev 2.15.56) la etapa nueva: sin toque ni volante a fondo pendientes */
         etapa = sig; memset(&sig, 0, sizeof sig); etapa_nodo = cur_sig; cielo = &etapa; etapa_movida = 1;
         { uint8_t *t_ = refl_reg[0]; refl_reg[0] = refl_reg[1]; refl_reg[1] = t_; refl_hay[0] = refl_hay[1]; refl_hay[1] = 0; refl_pend = 1; }
         somb_cambia();                                          /* la sombra horneada de la nueva (Rev 3.9.12) */
@@ -20555,7 +20556,13 @@ int main(int argc, char **argv)
                     dbglog(DBG_INFO, "RIVAL: mision %d-%d tipo %d, %d coches de carreras, curso de %d posiciones\n", rival_mis()->clave,
                            rival_mis()->sub, rival_mis()->tipo, rival_n(), rival_mis()->largo);
                 }
+#ifdef PRUEBA_VAINA
+                if (fis_ok) dbglog(DBG_INFO, "VDR salida antes: %d %d %d %d %d\n", fis.dv[0], fis.dv[1], fis.dv[2], fis.dv[3], fis.dv[4]);
+#endif
                 if (fis_ok) { float p[3], th; ruta_en(yo.s, p, &th, NULL, NULL); or2_coloca(&fis, &fpar, th + yo.a, 0); }
+#ifdef PRUEBA_VAINA
+                if (fis_ok) dbglog(DBG_INFO, "VDR salida despues: %d %d %d %d %d\n", fis.dv[0], fis.dv[1], fis.dv[2], fis.dv[3], fis.dv[4]);
+#endif
                 dbglog(DBG_INFO, "SALIDA: arbol %d etapa %d %.4s s %.2f x %.2f a %.4f coche %.2f %.2f %.2f%s\n", curso_id, cur_nodo,
                        curso[cur_nodo].zona, (double)yo.s, (double)yo.x, (double)yo.a, (double)yo.pos[0], (double)yo.pos[1],
                        (double)yo.pos[2], reintenta ? " (REINTENTAR)" : "");

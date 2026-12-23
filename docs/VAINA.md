@@ -634,6 +634,22 @@ el blanco), sin contorno como los del original. Vale para el rotulo de la lista 
 arranque 574 K, menu 586-622 K, OUTRUN 784-820 K, C2C 661 K. `.text` hasta 0x8c0d38c4 (1852 B libres: `traf_inicia`,
 `curso_lee`, `coches_lee` y `robot_lee` pasan a FRIO, codigo de una vez por carrera o al arrancar). Sello bien, pytest 158 / 14.
 
+## Rev 2.15.56: el estado del derrape de la vaina se reinicia en cada carrera
+
+`derrape_vaina` (comun/or2_fisica.c, 2.15.55) guardaba su estado (fuerte, sale, antes, lado, toque) en variables static
+que solo bajaban el rebote y la grua: pasaban de una carrera a la siguiente, del cambio de etapa y del cambio de coche.
+Con `VAINA_DERRAPE_RESET 1` (comun/or2_fisica.h, por defecto) el estado va en el coche (`or2_coche_t.dv[5]`), asi que
+`or2_inicia` (que llaman `or2_coloca` en cada salida, el reinicio y tras elegir otro coche) lo deja a cero. En el cambio
+de etapa, `or2_derrape_reinicia(&fis, 0)` quita solo lo pendiente (el toque de freno y el volante a fondo): el coche
+sigue rodando y un derrape en marcha no se corta. Con 0, las static de la 2.15.55. Nada mas cambia.
+
+Prueba: `tools/prueba/vaina_reinicio.sh` (binario -DPRUEBA_VAINA, lineas `VDR salida antes/despues`): primera carrera,
+derrape, pausa y ABANDONAR; en la segunda salida el estado traia `lado = -1` del derrape de la primera y tras
+`or2_coloca` queda `0 0 0 0 0`. `vaina_derrape.sh` (una pasada con cada interruptor): 6 derrapes con 6 toques en los
+dos casos, 147 / 150 km/h, 0 trompos; la perdida y la duracion cambian con los choques del trafico (2 / 4). Los 5 coches
+con `coche_revision.sh` y la vaina en C2C: 0 "Out of memory", 0 asserts, "VOZ: VOCES.DAT, 35 muestras"; RAM libre
+arranque 565 K, menu 577-614 K, OUTRUN 775-812 K, C2C 652 K. .text 1692 bytes libres; sello bien; pytest 157 / 15.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo

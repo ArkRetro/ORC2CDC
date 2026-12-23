@@ -320,3 +320,4 @@ modelo, algo mas limpias que el resto. El icono de la VMU (`tools/conv_vmu.py`) 
 Requisitos de cada revision: RAM libre al arrancar >= 450K, "VOZ: VOCES.DAT, 35 muestras" y ningun "Out of memory" en el
 registro de arranque.
 | 2.15.55 | Vaina: hueco cabina-propulsores x 0,85 (`VAINA_HUECO_85`), derrape propio con toque de freno y gas a fondo, angulo con el volante y salida limpia (`VAINA_DERRAPE` 7, `vaina_derrape.sh`), +10 % de empuje (`VAINA_ACEL`); rotulos RETROCARS legibles con las letras del original en verde oscuro (`menu_tema.py --rotulo-rc`); los otros 4 coches sin cambios (`coche_revision.sh`) |
+| 2.15.56 | El estado del derrape de la vaina en el coche (`VAINA_DERRAPE_RESET`, `or2_coche_t.dv`): a cero en cada salida, reinicio y cambio de coche; en el cambio de etapa, solo lo pendiente (`or2_derrape_reinicia`); prueba `tools/prueba/vaina_reinicio.sh` |

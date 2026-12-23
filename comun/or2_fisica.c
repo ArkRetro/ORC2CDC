@@ -938,9 +938,31 @@ static void ctrl_deriva(or2_coche_t *c, const or2_param_t *p)
 #ifndef DERRAPE_AMORT
 #define DERRAPE_AMORT     0.85f
 #endif
+#if !VAINA_DERRAPE_RESET
+static int dv_static[5];
+#endif
+void or2_derrape_reinicia(or2_coche_t *c, int todo)
+{
+#if VAINA_DERRAPE_RESET
+    int *const s = c->dv;
+#else
+    int *const s = dv_static;
+#endif
+    s[0] = s[4] = 0;                                            /* fuerte, toque: lo pendiente */
+    if (todo) s[1] = s[2] = s[3] = 0;                           /* sale, antes, lado */
+}
 static void __attribute__((noinline)) derrape_vaina(or2_coche_t *c, const or2_entrada_t *e, int fase)
 {
-    static int fuerte, sale, antes, lado, toque;
+#if VAINA_DERRAPE_RESET
+    int *const s = c->dv;
+#else
+    int *const s = dv_static;
+#endif
+#define fuerte s[0]
+#define sale s[1]
+#define antes s[2]
+#define lado s[3]
+#define toque s[4]
     const int st = c->stick16, ast = iabs(st);
     if (c->c283 > 0 || c->grua > 0) { sale = 0; antes = 0; toque = 0; return; }
     if (!fase) {
@@ -968,6 +990,11 @@ static void __attribute__((noinline)) derrape_vaina(or2_coche_t *c, const or2_en
         else sale = 0;
     }
     antes = c->d36;
+#undef fuerte
+#undef sale
+#undef antes
+#undef lado
+#undef toque
 }
 
 static void __attribute__((noinline)) endereza(or2_coche_t *c, const or2_entrada_t *e)

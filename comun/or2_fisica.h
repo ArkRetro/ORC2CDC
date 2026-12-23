@@ -398,6 +398,9 @@ typedef struct {
     int   nivel_etapa;      /* nivel de la etapa del ultimo paso (crush_threshold de CbwColiWall, PS2 0x1994c4)  */
     uint32_t muro_mascara;  /* work+670 de CbwColiWall (bit 31 - k: el punto k de la forma ha entrado en el muro);    */
                             /* 0 = no se sabe (el lado del choque fuerte sale entonces de la normal)                   */
+    int   dv[5];            /* (Rev 2.15.56) el estado del derrape de la vaina (or2_fisica.c derrape_vaina: fuerte, sale,
+                               antes, lado, toque); con el coche, asi que or2_inicia / or2_coloca lo dejan a cero al empezar
+                               cada carrera o reiniciarla y al cambiar de coche (VAINA_DERRAPE_RESET 0: las static de antes) */
 } or2_coche_t;
 
 /* Copia los campos de una columna. tabla = floats LE tal cual (filas*19).
@@ -461,6 +464,13 @@ int  or2_choque_muro(or2_coche_t *c, const or2_param_t *p, float nx, float ny, f
    coche en el centro de la carretera; esto deja la velocidad (0, o reducida en los estados 2 y 5 del choque) por el
    rumbo de la carretera alli (rad, + derecha) y sin giro */
 void or2_grua_inmediata(or2_coche_t *c, const or2_param_t *p, float rumbo);
+#ifndef VAINA_DERRAPE_RESET
+#define VAINA_DERRAPE_RESET 1                                   /* (Rev 2.15.56) 1: el estado de derrape_vaina en el coche (c->dv), a cero
+                                                                   con or2_inicia; 0: en variables static (2.15.55: solo las bajaban
+                                                                   el rebote y la grua, y pasaban de una carrera a la siguiente) */
+#endif
+void or2_derrape_reinicia(or2_coche_t *c, int todo);   /* (Rev 2.15.56) a cero el derrape de la vaina: todo, o solo lo
+                                                          pendiente (el toque de freno y el volante a fondo: cambio de etapa) */
 
 /* Rebufo (CheckSlipStream 4A4D20): los n coches cercanos (dx, dy, vx, vy de or2_otro_t). Llamar una vez por
    cuadro antes de or2_paso. Quita resistencia del aire y sube el corte en la ultima marcha. */
