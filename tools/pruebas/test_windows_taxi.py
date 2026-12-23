@@ -67,6 +67,46 @@ class TablaCoches(unittest.TestCase):
             vistos.clear(); retrocars.graficos(ent, sal, Dm, mm)
             self.assertEqual(vistos, [sal] * 3)                             # (como lo usa el desarrollo: la de salida)
 
+    def _disco(self, D, coches, ficheros):
+        """COCHES.DAT con esas fichas (las demas, 0xFF) y los ficheros dados, cada uno con su nombre dentro"""
+        t = bytearray(b'CCH1' + b'\xff' * 16)
+        for k in coches: t[4 + k] = k
+        with open(os.path.join(D, 'COCHES.DAT'), 'wb') as h: h.write(t)
+        for f in ficheros:
+            with open(os.path.join(D, f), 'wb') as h: h.write(f.encode())
+
+    def test_disco_al_dia(self):
+        """(Rev 2.15.62) BLOSTE-A (13) y la vaina (9) no son Ferrari; un disco con los 15 coches si los tiene"""
+        with tempfile.TemporaryDirectory() as D:
+            self._disco(D, (7, 9, 10, 11, 12, 13), ('COCHE09.DAT', 'COCHE13.DAT'))
+            self.assertFalse(outrun_taxi.con_ferrari(D)); self.assertTrue(outrun_taxi.al_dia(D))
+            self._disco(D, (7, 9, 10, 11, 12), ())                          # la 2.15.61
+            self.assertFalse(outrun_taxi.al_dia(D)); self.assertTrue(outrun_taxi.ficha_rc(D, 9))
+            self._disco(D, range(15), ())                                   # antes de la 2.15.40
+            self.assertTrue(outrun_taxi.con_ferrari(D)); self.assertFalse(outrun_taxi.al_dia(D)); self.assertFalse(outrun_taxi.ficha_rc(D, 9))
+
+    def test_disco_al_dia_no_cambia_datos(self):
+        """con un disco de la 2.15.62, todos los datos llegan iguales al GD-ROM (ni con --iso ni --racer se convierte nada)"""
+        fs = ['CURSO.DAT', 'EFECTOS.DAT', 'MENU.DAT', 'SPFE.DAT', 'VSILB.DAT', 'VSFX.DAT', 'COCHE07.DAT'] + \
+             ['COCHE%02d%s.DAT' % (k, l) for k in (9, 10, 11, 12, 13) for l in ('', 'L')]
+        with tempfile.TemporaryDirectory() as t:
+            g = os.path.join(t, 'gd'); os.makedirs(g); self._disco(g, (7, 9, 10, 11, 12, 13), fs)
+            for f in ('1ST_READ.BIN', 'IP.BIN'):
+                with open(os.path.join(t, f), 'wb') as h: h.write(b'x')
+            visto = {}
+            def escribe(car, primero, ip, D, **k):
+                for f in os.listdir(D):
+                    with open(os.path.join(D, f), 'rb') as h: visto[f] = h.read()
+            import gdi
+            argv = ['outrun_taxi.py', g, os.path.join(t, 'sal'), '--sin-dialogos', '--iso', '/no/hay.iso', '--racer', '/no/hay.cdi',
+                    '--bin', os.path.join(t, '1ST_READ.BIN'), '--ip', os.path.join(t, 'IP.BIN')]
+            with mock.patch.object(sys, 'argv', argv), mock.patch.object(preflight, 'comprueba', lambda *a, **k: []), \
+                 mock.patch.object(gdi, 'escribe', escribe), mock.patch.object(outrun_taxi.o2, 'informe', lambda *a: None):
+                outrun_taxi.main()
+            self.assertEqual(sorted(visto), sorted(fs + ['COCHES.DAT']))
+            for f in visto:
+                with open(os.path.join(g, f), 'rb') as h: self.assertEqual(visto[f], h.read(), f)
+
     def test_disco_sin_coches_de_retrocars(self):
         """un GD-ROM sin el DeLorean, el Ecto-1 o el Firebird: error que lo dice (antes salia un disco que no arrancaba bien)"""
         with tempfile.TemporaryDirectory() as t:

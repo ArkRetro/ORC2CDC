@@ -79,7 +79,20 @@ def con_ferrari(D):
     try:
         with open(os.path.join(D, 'COCHES.DAT'), 'rb') as f: b = f.read()
     except OSError: return True
-    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15] if k != 9)   # (Rev 2.15.45: la 9, la vaina)
+    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15] if k not in (9, 13))   # (la 9, la vaina, Rev 2.15.45; la 13, BLOSTE-A, 2.15.62)
+
+def ficha_rc(D, k):
+    """la ficha k (9 la vaina, 13 BLOSTE-A: las dos eran de un Ferrari) es del disco de RetroCars que hay en D: su
+    COCHEnn.DAT esta, COCHES.DAT le da coche y en esa tabla ya no quedan Ferrari"""
+    if con_ferrari(D) or not os.path.isfile(os.path.join(D, 'COCHE%02d.DAT' % k)): return False
+    with open(os.path.join(D, 'COCHES.DAT'), 'rb') as f: b = f.read()
+    return 4 + k < len(b) and b[4 + k] != 0xFF
+
+def al_dia(D):
+    """(Rev 2.15.62) el disco ya es de la 2.15.62 o posterior (lleva la vaina y BLOSTE-A): sus datos estan completos y no
+    se convierte nada, solo se cambia el programa de la Dreamcast. Antes, BLOSTE-A se tomaba por un Ferrari y se quitaba,
+    y la vaina volvia a ser la de serie"""
+    return ficha_rc(D, 9) and ficha_rc(D, 13)
 
 def tabla_coches(D, W, informe):
     """(winfix) con un disco de RetroCars de la 2.15.31 a la 2.15.39 (ELEGIR COCHE con los 15 coches, los Ferrari
@@ -133,6 +146,8 @@ def vaina(D, W, racer, informe):
     (tools/conv_vaina.py, aqui, en tu PC: no va en el paquete); sin el, la de serie (tools/vaina_serie.py, original). Despues,
     si ELEGIR COCHE aun no la tiene (COCHES.DAT con 0xFF en la ficha 9), tools/retrocars.py la anade al MENU.DAT"""
     import subprocess
+    if not racer and ficha_rc(D, 9):                                # (Rev 2.15.62) la de tu disco no se cambia por la de serie
+        informe('== vaina de carreras: se queda la de tu disco de RetroCars'); return
     don = os.path.join(D, 'COCHE12.DAT')
     reg = os.path.join(W, 'registro', 'vaina.txt')
     if racer:
@@ -217,6 +232,8 @@ def vaina_silbidos(D, W, audio, informe):
     """(Rev 2.15.58, docs/VAINA.md) VSILB.DAT, el claxon de la vaina: cortado de un audio tuyo (tools/vaina_silbidos.py --audio, aqui,
     en tu PC: ni el audio ni el fichero van en el paquete) o, sin audio, los silbidos sintetizados de la herramienta"""
     if audio and not os.path.isfile(audio): raise SystemExit('no esta el audio de los silbidos: %s' % audio)
+    if not audio and os.path.isfile(os.path.join(D, 'VSILB.DAT')):   # (Rev 2.15.62) el de tu disco (cortado de tu audio) no se pisa
+        informe('== claxon de la vaina: se queda el de tu disco'); return
     informe('== claxon de la vaina (tools/vaina_silbidos.py): %s' % (audio or 'sintetizado'))
     with open(os.path.join(W, 'registro', 'vaina_silbidos.txt'), 'w', encoding='utf-8', errors='replace') as log:
         r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'vaina_silbidos.py'), D] + (['--audio', audio] if audio else []),
@@ -296,8 +313,8 @@ def pista_datos(gdi):
     if tam not in (2048, 2352): raise SystemExit('%s: sectores de %d bytes (se esperan 2048 o 2352)' % (nombre, tam))
     return f, lba, tam
 
-def extrae(pista, base, tam, salida, informe):
-    """los ficheros del ISO 9660 de la pista (sin carpetas: el disco de OutRun los tiene todos en la raiz)"""
+def extrae(pista, base, tam, salida, informe, solo=None):
+    """los ficheros del ISO 9660 de la pista (sin carpetas: el disco de OutRun los tiene todos en la raiz); con solo, esos"""
     f = open(pista, 'rb'); off = 16 if tam == 2352 else 0
     def sec(lba, n=1):
         out = bytearray()
@@ -315,7 +332,7 @@ def extrae(pista, base, tam, salida, informe):
         nom = r[33:33 + r[32]]
         if nom in (b'\0', b'\1') or r[25] & 2: continue
         nom = nom.decode('latin1').split(';')[0]
-        if nom.upper() in NO_COPIA: continue
+        if nom.upper() in NO_COPIA or (solo and nom.upper() not in solo): continue
         ex, = struct.unpack('<I', r[2:6]); ta, = struct.unpack('<I', r[10:14])
         with open(os.path.join(salida, nom), 'wb') as o:
             k = ex; queda = ta
@@ -340,6 +357,75 @@ def consola():
         except (AttributeError, ValueError): pass
     os.environ.setdefault('PYTHONIOENCODING', 'utf-8'); os.environ.setdefault('PYTHONUTF8', '1')
 
+def convierte(D, W, car, iso, racer, logo, op, informe):
+    """los datos de un disco de antes de la Rev 2.15.62, puestos al dia en D (tabla de coches, ISO, vaina, sonidos)"""
+    tabla_coches(D, W, informe)                                     # (antes de quitar los Ferrari: lee el MENU.DAT de 15)
+    if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))   # (Mod 2.3: sin reflejo)
+    import regenera
+    if os.path.isfile(os.path.join(D, 'COCHE15.DAT')) and not regenera.iguales(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT')):
+        # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el taxi en COCHE15; en RetroCars COCHE15 es una copia del taxi)
+        shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
+        informe('  el taxi de COCHE15.DAT vuelve a la ficha 7 (COCHE07.DAT)')
+    vaina_rc = ficha_rc(D, 9)                                       # (Rev 2.15.62) la vaina de tu disco (Rev 2.15.45 o posterior) no es un Ferrari
+    fuera = [f for f in MOD_SIN if not (vaina_rc and f in VAINA)]
+    for f in fuera:                                                 # (el ligero de la 7 era del F50; los Ferrari, fuera)
+        if os.path.isfile(os.path.join(D, f)): os.remove(os.path.join(D, f))
+    sueltas_a_pak(D, informe)                                       # (winfix: antes de regenera.py, ver sueltas_a_pak)
+    os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
+    import subprocess
+    informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')
+    # (winfix) las etapas y uniones solo si tu disco no lleva ya los pasos de la entrega (aligera.ya_hecho: las fachadas
+    # de PALM nitidas, VQ con el libro de 256). Despues de ellos libros.py reducia esos libros, aligera.ya_hecho dejaba
+    # de verlo y la entrega se aplicaba otra vez: otro -15 % de decoracion y las fachadas emborronadas en cada pasada
+    # (en la conversion desde la ISO, libros.py va antes de aligera.py y no despues)
+    import aligera
+    pasadas = [[os.path.join(D, p) for p in ('TRAF*.DAT', 'CHR[0-9]*.DAT', 'BAND*.DAT', 'BO[0-9]*.DAT')]]
+    if aligera.ya_hecho(D): informe('  etapas y uniones: ya llevan los pasos de la entrega (no se tocan)')
+    else: pasadas.insert(0, ['--datos', D, os.path.join(W, 'libros')])
+    for args in pasadas:
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'libros.py')] + args, capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if r.returncode: raise SystemExit('fallo tools/libros.py:\n' + (r.stderr or r.stdout)[-2000:])
+        for l in r.stdout.splitlines()[-4:]: informe('  ' + l)
+    shutil.rmtree(os.path.join(W, 'libros'), ignore_errors=True)
+    if iso:
+        # Rev 2.9.9.d: lo que falta o es de antes, desde la ISO, con los pasos de la clasica (tools/regenera.py); los
+        # ficheros de tu disco no se sabe de que revision son: fuera la marca de la ultima vez (revision.txt) y el
+        # EFECTOS.DAT (el agua de las ruedas, segundos), y los de MOD_PROPIOS se quedan
+        import regenera
+        for f in (os.path.join(W, 'revision.txt'), os.path.join(D, 'EFECTOS.DAT')):
+            if os.path.isfile(f): os.remove(f)
+        cpus = os.cpu_count() or 2
+        jobs = int(op.get('jobs') or max(1, min(cpus, int(o2.ram_gb() // 1.5), 16)))
+        informe('== datos desde la ISO (tools/regenera.py, %d pasos a la vez; las uniones nuevas y los mipmaps son lo mas largo)' % jobs)
+        regenera.regenera(iso, D, W, jobs, informe=informe, extras=op.get('extras') or os.path.join(car, 'extras'),
+                          conserva=MOD_PROPIOS + (VAINA if vaina_rc else []), sin=fuera, mipmaps=False, logo=logo)   # (el Mod va sin mipmaps)
+        regenera.limpia(W)
+    else:
+        informe('== version lejana lowpoly de lo grande (tools/lod_grande.py, Mod 2.5.2.d; lo ya hecho no cambia; unos minutos)')
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'regenera.py'), '--interno', 'lodgrande', D, os.path.join(W, 'lodgrande')],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if r.returncode: raise SystemExit('fallo tools/lod_grande.py:\n' + (r.stderr or r.stdout)[-2000:])
+        informe('  ' + (r.stdout.strip().splitlines() or ['hecho'])[-1])
+        # Rev 3.4: sin la ISO, los pasos de la entrega que solo miran los datos (aligerado y recorte, cielos de las
+        # uniones, la piramide de MAYA: regenera.entrega; con la ISO los hace regenera.regenera). Las uniones de las
+        # misiones de C2C (BK498..508) no se pueden hacer sin la ISO: si tu disco las tiene rotas (descriptores del
+        # UNIONES.PAK de la clasica), se quitan y esas misiones quedan sin union (AVISO)
+        import regenera
+        regenera.descriptores_rotos(D, informe)
+        try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe, logo=logo)
+        except SystemExit as e: informe('AVISO: %s (se quedan los ficheros de tu disco)' % e)
+    global LOGO
+    LOGO = os.path.abspath(op['logo']) if op.get('logo') else None   # (Rev 2.15.52) tu logo (PNG): la tarjeta de la vaina y la de tu cancion
+    vaina(D, W, racer, informe)                                     # (Rev 2.15.45) la vaina de carreras
+    if op.get('musica-rc'): musica_rc(D, W, os.path.abspath(op['musica-rc']), informe)   # (Rev 2.15.52) la seccion RETROCARS
+    if op.get('vaina-audio'): vaina_sonido(D, W, os.path.abspath(op['vaina-audio']), informe)   # (Rev 2.15.46) su sonido
+    vaina_silbidos(D, W, os.path.abspath(op['vaina-silbidos']) if op.get('vaina-silbidos') else None, informe)   # (Rev 2.15.58) el claxon
+    if op.get('vaina-audio') and op.get('vaina-silbidos'):                  # (Rev 2.15.60) el despegue, con los dos audios
+        vaina_despegue(D, W, os.path.abspath(op['vaina-audio']), os.path.abspath(op['vaina-silbidos']), informe)
+    if op.get('voltea-taxi-sp'): voltea_taxi_sp(D, W, informe)
+    sp_cinco(D, W, op.get('spfe-original') or os.path.join(W, 'spfe_original', 'SPFE.DAT'), informe)   # (Rev 2.15.61) la vaina en OUTRUN2SP
+    espacio_gd(D, informe)
+
 def main():
     consola()
     a = sys.argv[1:]; op = {}; pos = []; k = 0
@@ -362,6 +448,17 @@ def main():
     else:
         pista, base, tam = pista_datos(g)
         informe('GD-ROM: %s (%s, sectores de %d)' % (g, os.path.basename(pista), tam))
+    if carpeta_gd: hecho = al_dia(g)
+    else:                                               # (Rev 2.15.62: antes de pedir la ISO y el disco de Racer, por si no hacen falta)
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            extrae(pista, base, tam, t, lambda *x: None, solo=('COCHES.DAT', 'COCHE09.DAT', 'COCHE13.DAT')); hecho = al_dia(t)
+    if hecho:
+        informe('Tu disco ya es de la Rev 2.15.62 o posterior: todos sus datos se quedan como estan (tus coches, sonidos y')
+        informe('musica) y solo se cambia el programa de la Dreamcast. No hacen falta la ISO de PS2 ni el disco de Racer.')
+        sobra = [x for x in ('iso', 'extras', 'racer', 'vaina-audio', 'vaina-silbidos', 'spfe-original', 'logo', 'musica-rc', 'voltea-taxi-sp') if op.pop(x, None)]
+        if sobra: informe('AVISO: con este disco no se usan: %s' % ', '.join('--' + x for x in sobra))
+        op['sin_iso'] = True
     iso = None
     if not op.get('sin_iso'):
         iso = op.get('iso') or (None if op.get('sin') else elige_iso_opcional())
@@ -369,15 +466,15 @@ def main():
         iso = os.path.abspath(iso)
         if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
         o2.comprueba_iso(iso); informe('ISO de PS2 (para los datos nuevos): %s' % iso)
-    else:
+    elif not hecho:
         informe('AVISO: sin ISO de PS2 no se hacen los datos nuevos (campeonatos de COAST 2 COAST, INFARTO, recorridos de')
         informe('OUTRUN2SP, mipmaps, el agua de las ruedas): se quedan los ficheros de tu disco tal cual')
-    racer = op.get('racer') or (None if op.get('sin') else elige_racer_opcional())   # (Rev 2.15.45) la vaina de tu disco
+    racer = op.get('racer') or (None if op.get('sin') or hecho else elige_racer_opcional())   # (Rev 2.15.45) la vaina de tu disco
     if racer:
         racer = os.path.abspath(racer)
         if not os.path.exists(racer): raise SystemExit('no esta el disco de Star Wars Episode I Racer: %s' % racer)
         informe('Disco de Star Wars Episode I Racer (la vaina de carreras): %s' % racer)
-    else: informe('Sin disco de Star Wars Episode I Racer: la vaina de carreras de serie')
+    elif not hecho: informe('Sin disco de Star Wars Episode I Racer: la vaina de tu disco o, si no la tiene, la de serie')
     car = pos[1] if len(pos) > 1 else (o2.pregunta('Carpeta de salida: ') if op.get('sin') else elige_carpeta())
     car = os.path.abspath(car)
     if os.path.basename(car) != SUB: car = os.path.join(car, SUB)
@@ -410,70 +507,8 @@ def main():
     if falta:                                                       # (winfix: antes salia un disco que no arrancaba bien)
         raise SystemExit('tu GD-ROM no es de Outrun RetroCars de la Rev 2.15.31 o posterior (le falta %s: el DeLorean, el '
                          'Ecto-1 y el Pontiac Firebird no salen de la ISO). Parte de un GD-ROM de RetroCars' % ', '.join(falta))
-    tabla_coches(D, W, informe)                                     # (antes de quitar los Ferrari: lee el MENU.DAT de 15)
-    if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))   # (Mod 2.3: sin reflejo)
-    import regenera
-    if os.path.isfile(os.path.join(D, 'COCHE15.DAT')) and not regenera.iguales(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT')):
-        # (Mod 2.5.1..2.5.9 dejaban el F50 en la ficha 7 y el taxi en COCHE15; en RetroCars COCHE15 es una copia del taxi)
-        shutil.copyfile(os.path.join(D, 'COCHE15.DAT'), os.path.join(D, 'COCHE07.DAT'))   # taxi en COCHE15: vuelve a la 7)
-        informe('  el taxi de COCHE15.DAT vuelve a la ficha 7 (COCHE07.DAT)')
-    for f in MOD_SIN:                                               # (el ligero de la 7 era del F50; los Ferrari, fuera)
-        if os.path.isfile(os.path.join(D, f)): os.remove(os.path.join(D, f))
-    sueltas_a_pak(D, informe)                                       # (winfix: antes de regenera.py, ver sueltas_a_pak)
-    os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
-    import subprocess
-    informe('== libros VQ reducidos de las texturas pequenas (tools/libros.py con pvrtex; si ya lo estan, sin cambios)')
-    # (winfix) las etapas y uniones solo si tu disco no lleva ya los pasos de la entrega (aligera.ya_hecho: las fachadas
-    # de PALM nitidas, VQ con el libro de 256). Despues de ellos libros.py reducia esos libros, aligera.ya_hecho dejaba
-    # de verlo y la entrega se aplicaba otra vez: otro -15 % de decoracion y las fachadas emborronadas en cada pasada
-    # (en la conversion desde la ISO, libros.py va antes de aligera.py y no despues)
-    import aligera
-    pasadas = [[os.path.join(D, p) for p in ('TRAF*.DAT', 'CHR[0-9]*.DAT', 'BAND*.DAT', 'BO[0-9]*.DAT')]]
-    if aligera.ya_hecho(D): informe('  etapas y uniones: ya llevan los pasos de la entrega (no se tocan)')
-    else: pasadas.insert(0, ['--datos', D, os.path.join(W, 'libros')])
-    for args in pasadas:
-        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'libros.py')] + args, capture_output=True, text=True, encoding='utf-8', errors='replace')
-        if r.returncode: raise SystemExit('fallo tools/libros.py:\n' + (r.stderr or r.stdout)[-2000:])
-        for l in r.stdout.splitlines()[-4:]: informe('  ' + l)
-    shutil.rmtree(os.path.join(W, 'libros'), ignore_errors=True)
-    if iso:
-        # Rev 2.9.9.d: lo que falta o es de antes, desde la ISO, con los pasos de la clasica (tools/regenera.py); los
-        # ficheros de tu disco no se sabe de que revision son: fuera la marca de la ultima vez (revision.txt) y el
-        # EFECTOS.DAT (el agua de las ruedas, segundos), y los de MOD_PROPIOS se quedan
-        import regenera
-        for f in (os.path.join(W, 'revision.txt'), os.path.join(D, 'EFECTOS.DAT')):
-            if os.path.isfile(f): os.remove(f)
-        cpus = os.cpu_count() or 2
-        jobs = int(op.get('jobs') or max(1, min(cpus, int(o2.ram_gb() // 1.5), 16)))
-        informe('== datos desde la ISO (tools/regenera.py, %d pasos a la vez; las uniones nuevas y los mipmaps son lo mas largo)' % jobs)
-        regenera.regenera(iso, D, W, jobs, informe=informe, extras=op.get('extras') or os.path.join(car, 'extras'),
-                          conserva=MOD_PROPIOS, sin=MOD_SIN, mipmaps=False, logo=logo)   # (el Mod va sin mipmaps)
-        regenera.limpia(W)
-    else:
-        informe('== version lejana lowpoly de lo grande (tools/lod_grande.py, Mod 2.5.2.d; lo ya hecho no cambia; unos minutos)')
-        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'regenera.py'), '--interno', 'lodgrande', D, os.path.join(W, 'lodgrande')],
-                           capture_output=True, text=True, encoding='utf-8', errors='replace')
-        if r.returncode: raise SystemExit('fallo tools/lod_grande.py:\n' + (r.stderr or r.stdout)[-2000:])
-        informe('  ' + (r.stdout.strip().splitlines() or ['hecho'])[-1])
-        # Rev 3.4: sin la ISO, los pasos de la entrega que solo miran los datos (aligerado y recorte, cielos de las
-        # uniones, la piramide de MAYA: regenera.entrega; con la ISO los hace regenera.regenera). Las uniones de las
-        # misiones de C2C (BK498..508) no se pueden hacer sin la ISO: si tu disco las tiene rotas (descriptores del
-        # UNIONES.PAK de la clasica), se quitan y esas misiones quedan sin union (AVISO)
-        import regenera
-        regenera.descriptores_rotos(D, informe)
-        try: regenera.entrega(D, W, int(op.get('jobs') or 2), informe, logo=logo)
-        except SystemExit as e: informe('AVISO: %s (se quedan los ficheros de tu disco)' % e)
-    global LOGO
-    LOGO = os.path.abspath(op['logo']) if op.get('logo') else None   # (Rev 2.15.52) tu logo (PNG): la tarjeta de la vaina y la de tu cancion
-    vaina(D, W, racer, informe)                                     # (Rev 2.15.45) la vaina de carreras
-    if op.get('musica-rc'): musica_rc(D, W, os.path.abspath(op['musica-rc']), informe)   # (Rev 2.15.52) la seccion RETROCARS
-    if op.get('vaina-audio'): vaina_sonido(D, W, os.path.abspath(op['vaina-audio']), informe)   # (Rev 2.15.46) su sonido
-    vaina_silbidos(D, W, os.path.abspath(op['vaina-silbidos']) if op.get('vaina-silbidos') else None, informe)   # (Rev 2.15.58) el claxon
-    if op.get('vaina-audio') and op.get('vaina-silbidos'):                  # (Rev 2.15.60) el despegue, con los dos audios
-        vaina_despegue(D, W, os.path.abspath(op['vaina-audio']), os.path.abspath(op['vaina-silbidos']), informe)
-    if op.get('voltea-taxi-sp'): voltea_taxi_sp(D, W, informe)
-    sp_cinco(D, W, op.get('spfe-original') or os.path.join(W, 'spfe_original', 'SPFE.DAT'), informe)   # (Rev 2.15.61) la vaina en OUTRUN2SP
-    espacio_gd(D, informe)
+    if hecho: informe('== datos: los %d ficheros de tu disco, sin cambios' % len(os.listdir(D)))
+    else: convierte(D, W, car, iso, racer, logo, op, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
     import gdi
