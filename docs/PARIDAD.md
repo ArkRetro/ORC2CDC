@@ -10635,3 +10635,12 @@ rehacen los vertices iluminados en cada cuadro (como en marcha). (5) Los tuneles
 el coche como tunel: sombra del sol, como antes. (6) Intensidades elegidas a ojo en Flycast (hoja lamp2/hoja.png): con TUNEL_SUMA 0,85 el coche rojo se quedaba blanco
 bajo cada lampara blanca y con 0,35 apenas se veia; se ajustan con los #define TUNEL_*. `-DDIAG_LAMP`: una linea LAMP con
 los emisores cercanos y lo que se suma por trozo.
+
+## Los pedales en la cuenta atras (Rev 3.9.22, rama salida11, 2026-12-23)
+
+Detalle, pruebas y como portarlo: docs/START_BURNOUT.md. De la decompilacion del PC (no contrastado con el ELF de PS2):
+OperationInput 49FAD0 pone los pedales a cero en START (0xF) y los lee en GAME; CommonPlCar 4A8100, con 8367BC > 60, pone
++4 & 8 y work+0 = 0: auto_clutch_control suelta el embrague (y borra el cambio a medias), ActionForce2 517410 no integra y
+CopyCarWork 4A1140 deja la velocidad a cero. En la demo: or2_entrada_t.espera / or2_coche_t.retenido, desde el cuadro 120
+de la escena y desde que se toca un pedal (sin tocarlo, la salida es identica a la 3.9.21). Humo, marcas y chirrido del
+patinaje en la salida anticipada con el deslizamiento y el agarre de la rueda; el umbral del humo es PROVISIONAL.

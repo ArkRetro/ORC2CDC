@@ -421,6 +421,10 @@ static void fin_embrague(or2_coche_t *c, const or2_param_t *p)
 static void embrague_auto(or2_coche_t *c, const or2_param_t *p)
 {
     int sh = c->cambio;
+    if (c->retenido) {                           /* +4 & 8 (lo puso el paso anterior): embrague suelto, sin cambio a medias */
+        c->embrague = 0; c->cambio = 0; c->emb_par = c->emb_frac = 0.0f; c->emb_estado = 1;
+        return;
+    }
     if (c->t_recup > 0.0f) {                     /* recuperandose de un choque: embrague suelto */
         c->embrague = 0; c->emb_estado = 1;
         fin_embrague(c, p);
@@ -1201,6 +1205,11 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
     rodadura(c, p);
     resistencia_tierra(c, e);
 
+    /* CommonPlCar (4A8100): en la cuenta atras (modo GAME, 8367BC > 60) pone +4 & 8 y work+0 = 0: ActionForce2 no
+       integra y CopyCarWork deja la velocidad a cero; el embrague lo suelta el paso siguiente. Aqui solo desde que se
+       toca un pedal: sin tocarlos la salida es, paso a paso, la de siempre */
+    c->retenido = e->espera && (c->retenido || c->pedal_ac > 0 || c->pedal_fr > 0);
+
     /* --- copy_physical_work + make_force_work_tire: fuerzas al cuerpo ---
        (cuerpo: x adelante, y izquierda; kgf). La correccion 0xa0 quita
        la componente de arrastre de la fuerza lateral durante el derrape
@@ -1474,7 +1483,8 @@ static void tick(or2_coche_t *c, const or2_param_t *p, const or2_entrada_t *e)
     }
 
     /* --- ActionForce2 final (con AssistWanderer, que gira la velocidad y la carroceria antes) --- */
-    {
+    if (c->retenido) c->vx = c->vy = c->w = 0.0f;        /* ActionForce2 no integra; CopyCarWork: velocidad 0 */
+    else {
         v2 vw = v0;
         float nx, ny, l, wn = w_p + cang * DT, fs = 0.0f, tc = tau_cab, tb = tau_bal;
         asiste_tierra(c, &vw);
