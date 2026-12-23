@@ -3947,8 +3947,8 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
 #define BLOSTE_CAM 0.75f                                        /* (Rev 2.15.62) m que sube (y el doble atras) la camara de persecucion con BLOSTE-A (2,37 m de alto: con la de siempre tapa la calzada de delante); 0 = la de siempre */
 #endif
 #define ARIETE_T 8.0f                                           /* s del modo */
-#define ARIETE_RITMO 1.4f                                       /* la barra se llena x esto mas deprisa que la del turbo boost (comun/boost.h: 7 s a 25 grados -> 5 s) */
-#define ARIETE_VACIA_T 30.0f                                    /* s en vaciarse entera sin derrapar */
+#define ARIETE_RITMO 1.75f                                      /* la barra se llena x esto mas deprisa que la del turbo boost (comun/boost.h: 7 s a 25 grados -> 4 s) */
+#define ARIETE_VACIA_T 45.0f                                    /* s en vaciarse entera sin derrapar */
 #define ARIETE_NDES 4                                           /* destellos a la vez */
 static struct { float carga, t; int on, n, id, cd; struct { float p[3], v[3], t; } d[ARIETE_NDES]; } ari;
 static int es_bloste(void);
@@ -7402,11 +7402,11 @@ static void camara_paso(int boton, int salida, int agotado)
     }
     cam_paso(&cam, &cam_tab, &e);
     if (BLOSTE_CAM > 0.0f && es_bloste()) {                     /* (Rev 2.15.62) la persecucion, mas alta; con un filtro de ~0,25 s al entrar y salir de los guiones */
-        static float k_, g_; int i_;                            /* y el guion de la salida, x 1,6 mas lejos (pasa pegado a un coche bajo: con este, por dentro) */
+        static float k_, g_; int i_;                            /* y el guion de la salida, x 2,4 mas lejos (pasa pegado a un coche bajo: con este, por dentro) */
         k_ += ((cam.vista >= 2 && cam.vista <= 21 && !e.guion ? 1.0f : 0.0f) - k_) * 0.065f; g_ += ((e.guion ? 1.0f : 0.0f) - g_) * 0.065f;
         if (cam.vista >= 2) for (i_ = 0; i_ < 3; i_++) {
-            cam.ojo[i_] += yo.up[i_] * k_ * BLOSTE_CAM - yo.fw[i_] * k_ * BLOSTE_CAM * 2.0f + (cam.ojo[i_] - yo.pos[i_]) * g_ * 0.6f;
-            cam.mira[i_] += yo.up[i_] * (k_ * BLOSTE_CAM * 0.4f + g_ * 0.3f);
+            cam.ojo[i_] += yo.up[i_] * k_ * BLOSTE_CAM - yo.fw[i_] * k_ * BLOSTE_CAM * 2.0f + (cam.ojo[i_] - yo.pos[i_]) * g_ * 1.4f;
+            cam.mira[i_] += yo.up[i_] * (k_ * BLOSTE_CAM * 0.4f + g_ * 0.5f);
         }
     }
     if (es_vaina()) {
@@ -14950,8 +14950,8 @@ static void __attribute__((noinline)) ariete_paso(void)
     int k, j; float c;
     if (!ari.on) return;
 #ifdef PRUEBA_ARIETE
-    {   static int n_; int v_ = 0; if (++n_ % 6 == 0) { for (k = 0; k < NTRAF; k++) v_ += traf[k].carril >= 0;   /* (t, barra, km/h, derrape, coches abiertos) */
-        dbglog(DBG_INFO, "ARV %d %d %.1f %d %d\n", (int)(ari.t * 100), (int)(ari.carga * 1000), (double)fis.velocidad_hud, yo.t_derrape, v_); } }
+    {   static int n_; int v_ = 0; if (++n_ % 6 == 0) { for (k = 0; k < NTRAF; k++) v_ += traf[k].carril >= 0;   /* (t, barra, km/h, derrape, coches abiertos, deriva) */
+        dbglog(DBG_INFO, "ARV %d %d %.1f %d %d %d\n", (int)(ari.t * 100), (int)(ari.carga * 1000), (double)fis.velocidad_hud, yo.t_derrape, v_, (int)fis.desliz_grados); } }
 #endif
     for (k = 0; k < ARIETE_NDES; k++) if (ari.d[k].t > 0.0f) { ari.d[k].t -= 1.0f / 24.0f; for (j = 0; j < 3; j++) ari.d[k].p[j] += ari.d[k].v[j]; }
     if (ari.cd) ari.cd--;
@@ -21090,14 +21090,27 @@ int main(int argc, char **argv)
                 if (!auto_) { float g_, a_, f_; piloto(&yo, &g_, &a_, &f_); giro = g_; }   /* prueba: solo el volante del piloto (gas, freno y X del mando) */
 #endif
 #ifdef PRUEBA_ARIETE_BUSCA
-                if (!auto_) piloto(&yo, &giro, &gas, &freno);  /* (Rev 2.15.62) prueba: conduce el piloto, a por el trafico */
+                if (!auto_ && estado == CARRERA) {              /* (Rev 2.15.62) prueba: conduce el piloto, a por el trafico; cada PRUEBA_ARIETE_BUSCA s el coche
+                                                                   de delante mas cercano se pone a 45 m en el carril del jugador (como PRUEBA_FADE): el choque es el de siempre */
+                    static int n_; int k_, m_ = -1; float d_ = 1e9f;
+                    if (++n_ % (60 * (PRUEBA_ARIETE_BUSCA)) == 0) {
+                        for (k_ = 0; k_ < NTRAF; k_++) if (traf[k_].carril >= 0 && !traf[k_].ha && !traf[k_].rc && !traf[k_].b64 && traf[k_].c.s > yo.s + 8.0f && traf[k_].c.s - yo.s < d_) { d_ = traf[k_].c.s - yo.s; m_ = k_; }
+                        if (m_ >= 0) {
+                            traf[m_].c.s = yo.s + 45.0f; traf[m_].carril = traf[m_].destino = carril_cerca(traf[m_].c.s, yo.x); traf[m_].b08 = 0;
+                            traf[m_].c.x = carril_x(traf[m_].c.s, traf[m_].carril); traf[m_].c.v = traf[m_].v_des = 25.0f; coche_coloca(&traf[m_].c); traf_pose_ant(traf + m_);
+                        }
+                    }
+                    piloto(&yo, &giro, &gas, &freno); gas = 1.0f; freno = 0.0f;
+                    if (n_ % 30 == 0) dbglog(DBG_INFO, "ARB x %.1f a %.3f giro %.2f; traf %d ds %.1f x %.1f\n", (double)yo.x, (double)yo.a, (double)giro, m_, (double)d_, m_ >= 0 ? (double)traf[m_].c.x : 0.0);
+                }
 #endif
 #ifdef PRUEBA_ARIETE_DERRAPA
-                if (!auto_ && estado == CARRERA) {              /* (Rev 2.15.62) prueba: el piloto, derrapando en las curvas (como PRUEBA_BOOST & 32): la barra, de verdad */
-                    static int derr_; float pa_[3], ta_, pb_[3], tb_;
-                    piloto(&yo, &giro, &gas, &freno); ruta_en(yo.s + 10.0f, pa_, &ta_, NULL, NULL); ruta_en(yo.s + 50.0f, pb_, &tb_, NULL, NULL);
-                    if (derr_ > 0) { derr_--; if (derr_ > 78) { freno = 1; gas = 0; giro = tb_ > ta_ ? 1.0f : -1.0f; } }
-                    else if (fabsf(tb_ - ta_) > 0.06f && fis.velocidad_hud > 130.0f && !yo.t_derrape) derr_ = 90;
+                if (!auto_ && estado == CARRERA) {              /* (Rev 2.15.62) prueba: el piloto, derrapando: la barra, de verdad */
+                    static int dir_, fr_;                       /* de lado a lado: hacia donde quiere ir el piloto, un toque de freno y el volante hasta 28 grados */
+                    piloto(&yo, &giro, &gas, &freno);
+                    if (!dir_ || giro * (float)dir_ < -0.3f) { dir_ = giro > 0.0f ? 1 : -1; fr_ = 12; }
+                    if (!yo.t_derrape && fis.velocidad_hud > 130.0f && fr_ < -30) fr_ = 12;
+                    giro = fabsf(fis.desliz_grados) > 28.0f ? 0.0f : (float)dir_; gas = fr_ > 0 ? 0.0f : 1.0f; freno = fr_ > 0 ? 1.0f : 0.0f; fr_--;
                 }
 #endif
 #ifdef PRUEBA_VOLANTE_FIJO
