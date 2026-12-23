@@ -3923,7 +3923,16 @@ static struct { int eje, izq, der, usa, nivel; } mando;
 #define FICHA_INI 12                                            /* (Rev 2.15.40) coche del arranque, de la atraccion y de respaldo: el
                                                                    Pontiac Firebird (tools/retrocars.py FICHA_PRESENTACION) */
 static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, coche_ficha = -1, coche_malo = -1, modelo_jug = MODELO;
-static int fisica_modelo(int m);
+#ifndef VAINA_FISICA_DELOREAN
+#define VAINA_FISICA_DELOREAN 1                                 /* (Rev 2.15.57, pedido del usuario) la vaina conduce y derrapa como el DeLorean: la
+                                                                   columna de fisica de PARAM.DAT de su modelo (VAINA_FICHA_FISICA) y sin nada suyo en
+                                                                   la entrada (VAINA_SIN_CURVATURA, VAINA_DERRAPE y VAINA_ACEL sin efecto); lo visual,
+                                                                   la camara y el sonido siguen. 0 = la 2.15.54-56 (modelo 5 con sus ajustes) */
+#endif
+#ifndef VAINA_FICHA_FISICA
+#define VAINA_FICHA_FISICA 10                                   /* la ficha del DeLorean (COCHES.DAT: modelo 11) */
+#endif
+static int fisica_modelo(int m); static int es_vaina(void);
 static or2_choques_t choq;                                      /* choques del original (bloques de PARAM.DAT) */
 static uint32_t sec_tab[16]; static int cjm_ok;                 /* efectos del golpe entre coches (SEC1 de TRAFC.DAT) */
 static float *param_dat;                                        /* se queda en memoria: las animaciones apuntan aqui */
@@ -4199,7 +4208,11 @@ FRIO static int fisica_modelo(int m)
 #ifdef COLUMNA
     columna = COLUMNA; (void)m;
 #else
-    columna = or2_columna_modelo(&choq, m);                     /* la tabla de columnas del juego (5051D0) */
+    {   /* (Rev 2.15.57, VAINA_FISICA_DELOREAN) la vaina con la columna del modelo del DeLorean (fpar.modelo sigue siendo el
+           suyo: su forma contra el trafico) */
+        const int mf = VAINA_FISICA_DELOREAN && es_vaina() && ficha_modelo[VAINA_FICHA_FISICA] < 30 ? ficha_modelo[VAINA_FICHA_FISICA] : m;
+        columna = or2_columna_modelo(&choq, mf);                /* la tabla de columnas del juego (5051D0) */
+    }
     if (columna < 0) columna = 4;                               /* la del Testarossa si el fichero es antiguo */
 #endif
     if (or2_carga_param(param_dat, 200, columna, &fpar) < 0) { fis_ok = 0; return -2; }
@@ -4216,6 +4229,9 @@ FRIO static int fisica_modelo(int m)
         DIAGLOG(DBG_INFO, "FIREBIRD OR: manejo 9/10 (grip +10%%, rigidez +6%%, curva 12, asistencia 0.6)\n");
     }
     if (ACEL != 1.0f) fpar.par_mult *= ACEL;                    /* opcional (ACEL): no es del original */
+#ifdef PRUEBA_VAINA
+    dbglog(DBG_INFO, "FISICA: modelo %d, columna %d de PARAM.DAT\n", m, columna);
+#endif
     fis_ok = 1; return 0;
 }
 /* El turbo solo existe en el taxi de Crazy Taxi (ficha 7 / modelo 0).  La punta normal sale de
@@ -4225,10 +4241,10 @@ static int turbo_taxi_es(void);                                 /* (mas abajo, d
 static int es_kitt(void);                                       /* (Rev 2.15.38, detras de kit) el Firebird: las voces de KITT */
 #define VAINA_PUNTA_KMH 330.0f                                  /* el Firebird 301: +10 % (justificacion en docs/VAINA.md); (2.15.50) solo el tono de VSFX */
 #ifndef VAINA_ACEL
-#define VAINA_ACEL 1.10f                                        /* (Rev 2.15.55) la vaina: x el empuje de las ruedas motrices (+10 % de aceleracion; 0 = el del Ferrari) */
+#define VAINA_ACEL 1.0f                                         /* (Rev 2.15.57: 1,0 por defecto, la del DeLorean; 1,10 = +10 % de la 2.15.55) (Rev 2.15.55) la vaina: x el empuje de las ruedas motrices (+10 % de aceleracion; 0 = el del Ferrari) */
 #endif
 #ifndef VAINA_DERRAPE
-#define VAINA_DERRAPE 7                                         /* (Rev 2.15.55) el derrape de la vaina (or2_fisica.c derrape_vaina): 1 entrada con el toque de freno y el gas
+#define VAINA_DERRAPE 0                                         /* (Rev 2.15.57: 0 por defecto, vuelta a la 2.15.54; el 7 de la 2.15.55-56 rompia la conduccion con mando real) (Rev 2.15.55) el derrape de la vaina (or2_fisica.c derrape_vaina): 1 entrada con el toque de freno y el gas
                                                                    a fondo, 2 angulo y sosten con el volante, 4 salida amortiguada, 8 (no) entrada con el volante a fondo
                                                                    a mucha velocidad; 0 = como la 2.15.54 */
 #endif
@@ -6856,8 +6872,8 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         vib_izq = e.dist_izq; vib_der = e.dist_der;             /* +268 / -+264 (vib_paso) */
         e.manual = manual_ && !auto_piloto; e.cambio_pide = pide_cambio; pide_cambio = 0;
         e.nivel = mando.nivel;
-        e.sin_curvatura = es_vaina() ? VAINA_SIN_CURVATURA : 0;   /* (Rev 2.15.51) la vaina: ningun giro que no venga del mando */
-        if (es_vaina()) { e.par_k = VAINA_ACEL; e.derrape = VAINA_DERRAPE; }   /* (Rev 2.15.55) +10 % de empuje y su derrape (0: como la 2.15.54) */
+        e.sin_curvatura = es_vaina() && !VAINA_FISICA_DELOREAN ? VAINA_SIN_CURVATURA : 0;   /* (Rev 2.15.51) la vaina: ningun giro que no venga del mando */
+        if (es_vaina() && !VAINA_FISICA_DELOREAN) { e.par_k = VAINA_ACEL; e.derrape = VAINA_DERRAPE; }   /* (Rev 2.15.55) +10 % de empuje y su derrape (0: como la 2.15.54) */
         if (mando.usa) {                                        /* el mando como el original (zona muerta, filtro) */
             e.volumen = or2_volante(&fis, mando.eje, mando.izq, mando.der, menu_sensibilidad(), 1, 0); e.volumen_ok = 1;
         }
@@ -20835,6 +20851,9 @@ int main(int argc, char **argv)
                        carrera (rectas y curvas de la carretera) y PRUEBA_VOLANTE_FIJO de 30 a 36 s; despues, 0 otra vez */
                     const int t_ = estado == CARRERA ? t_estado : 0;
                     if (estado == CARRERA) { gas = 1.0f; freno = 0.0f; giro = t_ >= 1800 && t_ < 2160 ? (float)(PRUEBA_VOLANTE_FIJO) : 0.0f; }
+#ifdef PRUEBA_TOQUE_FIJO
+                    if (estado == CARRERA && t_ >= 1800 && t_ < 1800 + (PRUEBA_TOQUE_FIJO)) freno = 1.0f;   /* (Rev 2.15.57) y un toque de freno de PRUEBA_TOQUE_FIJO cuadros al girar */
+#endif
                 }
 #endif
                 if (kit.ok && (kit.ban & KIT_ECTO)) {            /* la caza del Ecto-1: el claxon (X) recien pulsado */

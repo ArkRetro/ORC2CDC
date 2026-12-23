@@ -650,6 +650,28 @@ dos casos, 147 / 150 km/h, 0 trompos; la perdida y la duracion cambian con los c
 con `coche_revision.sh` y la vaina en C2C: 0 "Out of memory", 0 asserts, "VOZ: VOCES.DAT, 35 muestras"; RAM libre
 arranque 565 K, menu 577-614 K, OUTRUN 775-812 K, C2C 652 K. .text 1692 bytes libres; sello bien; pytest 157 / 15.
 
+## Rev 2.15.57: la vaina conduce y derrapa como el DeLorean
+
+El usuario probo la 2.15.56 en su Dreamcast: con el derrape de la 2.15.55 (VAINA_DERRAPE 7) la vaina era injugable. Pide
+que derrape igual que el DeLorean (ficha 10). `VAINA_FISICA_DELOREAN 1` (demo/main.c, por defecto): la vaina toma la
+columna de fisica de PARAM.DAT del modelo de `VAINA_FICHA_FISICA` (10, el DeLorean) y en `coche_paso` no lleva nada suyo:
+`VAINA_SIN_CURVATURA`, `VAINA_DERRAPE` y `VAINA_ACEL` quedan sin efecto. Lo medido: la vaina (modelo 5) y el DeLorean
+(modelo 11) ya usaban la misma columna (la 5, traza `FISICA:` con -DPRUEBA_VAINA); lo que cambiaba la conduccion eran
+esos ajustes propios. Sigue lo suyo: `fpar.modelo` (su forma contra el trafico), lo visual, la camara, el pendulo (solo
+visual) y el sonido. Ademas, por defecto, `VAINA_DERRAPE 0` (el 7 sigue en el codigo, detras del interruptor) y
+`VAINA_ACEL 1,0` (1,10 = +10 % de la 2.15.55; el usuario decide). Con 0 el interruptor nuevo vuelve a la 2.15.56 con
+esos dos valores.
+
+Medido en Flycast (una pasada de cada; el trafico cambia en cada una): aceleracion identica (punta 234, 0-100 en 3,0 s,
+0-200 en 17,8 s los dos). Derrapes (`vaina_derrape.py`): `vaina_derrape.sh` 7 / 4 (vaina / DeLorean), 144 / 129 km/h,
+0,56 / 0,50 s, deriva maxima 25,9 / 35,4; `vaina_deriva.sh` 11 / 3, 0,38 / 0,73 s, deriva maxima 27,0 / 27,0; 0 trompos.
+Las diferencias son del trafico (no hay ninguna diferencia de fisica en la entrada). El derrape de OutRun (d36) no
+arranca en ninguna con el gas a fondo (lo que se mide es el deslizamiento). La prueba con volante parcial
+(`-DPRUEBA_VOLANTE_FIJO` + `-DPRUEBA_TOQUE_FIJO`, `tools/prueba/vaina_analogico.py`) no sirvio: daba lo mismo con 0,3 y
+0,6 (el gancho no llega a aplicar el freno ni el volante en esa ventana; sin revisar). Los 5 coches y la vaina en C2C: 0
+"Out of memory", 0 asserts, VOZ 35; RAM libre arranque 565 K, menu 577-614 K, OUTRUN 775-812 K, C2C 652 K. .text 1724
+bytes libres; sello bien; pytest 157 / 15.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo
