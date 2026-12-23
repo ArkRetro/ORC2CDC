@@ -672,6 +672,27 @@ arranca en ninguna con el gas a fondo (lo que se mide es el deslizamiento). La p
 "Out of memory", 0 asserts, VOZ 35; RAM libre arranque 565 K, menu 577-614 K, OUTRUN 775-812 K, C2C 652 K. .text 1724
 bytes libres; sello bien; pytest 157 / 15.
 
+## Rev 2.15.58: el turbo volador de la vaina y su claxon
+
+**Vuelo** (`VAINA_TURBO_VUELO 1`, demo/main.c; 0 = la 2.15.57; el turbo guiado de antes, `VAINA_TURBO`, sigue en el
+codigo). La vaina usa el turbo boost del DeLorean con su vuelo largo: `bst_ban()` le da `KIT_SALTO | KIT_DELOREAN`, asi
+que tiene la barra (se carga como la del DeLorean: derrapes y rebufo), X (el claxon) despega con la barra llena y vuela
+`VAINA_VUELO_T` = 10 s (el DeLorean, `BOOST_HOVER_T` = 20) con la fisica de carretera, los muros y los limites como el
+DeLorean y sin chocar con el trafico; al tocar, chispas en las cuatro ruedas (`chispa_suelo`), `sfx_golpe` y el golpe de
+camara, tambien en la camara propia de la vaina (que ahora sube con el vuelo). Solo en OUTRUN, como el DeLorean (el turbo
+boost no va en COAST 2 COAST). Medido con `tools/prueba/vaina_vuelo.sh` (-DPRUEBA_BOOST=1 o 3, -DPRUEBA_BOOST_T=5,
+-DPRUEBA_VOLANTE; lineas `VUELO:`): 7 vuelos de 9,97 a 10,50 s, 0 golpes en el aire, la vaina a 4 m (camara de lado,
+-DPRUEBA_BOOST_LADO). Sin medir: pasar justo por encima de un coche (en las pasadas, 0 coches a menos de 2 m de lado:
+con el piloto la vaina se va hacia un lado en el aire y el trafico de la salida es escaso).
+
+**Claxon** (`VSILB.DAT`, formato DLS1, hasta 6 muestras; `tools/vaina_silbidos.py`): con `--audio` los silbidos se cortan
+de un audio del usuario por sus propios silencios (0,3 a 1,5 s, fundidos de 12 ms, mono 16 kHz, sin filtros); ese audio y
+su VSILB.DAT no van al repositorio (programa de Windows: `--vaina-silbidos`). Sin audio, seis silbidos sintetizados
+(tonos de FM en escalones, barridos y trinos: diseno propio). Cada X suena el siguiente; con la barra llena el mismo X
+despega. AICA: 42 KB los cortes del usuario; libre tras VSFX, VSILB y DLSFX 524 K. Los otros coches con
+`coche_revision.sh` y la vaina en C2C: 0 "Out of memory", 0 asserts, VOZ 35; RAM libre arranque 564-565 K, menu
+577-614 K, OUTRUN 775-812 K, C2C 650-652 K. .text 1404 bytes libres; sello bien; pytest 157 / 15; GD 11,1 MB libres.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo

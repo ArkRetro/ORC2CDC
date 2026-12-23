@@ -20,7 +20,7 @@ detras de ALL I WANT (tools/menu_musica.py y tools/fsp_musica.py, desde regenera
 Sin la ISO: solo los libros VQ reducidos (tools/libros.py), la version lejana de lo grande (tools/lod_grande.py) y los
 pasos de regenera.entrega sobre los ficheros de tu disco; los datos nuevos no se hacen (AVISO). El REFLEJO.DAT de tu disco se quita (Mod 2.3).
 Uso: outrun_taxi.py [disc.gdi] [carpeta] [--iso tu.iso | --sin-iso] [--jobs N] [--extras DIR] [--bin 1ST_READ.BIN
-     --ip IP.BIN] [--sin-dialogos] [--solo-datos] [--solo-preflight] [--racer tu.cdi] [--vaina-audio audio.mp3] [--logo tu.png] [--musica-rc cancion.mp3]
+     --ip IP.BIN] [--sin-dialogos] [--solo-datos] [--solo-preflight] [--racer tu.cdi] [--vaina-audio audio.mp3] [--vaina-silbidos silbidos.mp3] [--logo tu.png] [--musica-rc cancion.mp3]
 Antes de nada, el preflight (tools/preflight.py, segundos; Mod 2.15.14): modulos, ffmpeg, las fuentes del paquete y,
 con la ISO, la Segoe UI Emoji de Windows (ALL I WANT, tools/menu_allwant.py), las partes nativas, los scripts, el logo,
 la ISO (SYSTEM.CNF) y la carpeta (espacio, escritura, nombres Unicode). --solo-preflight: solo eso.
@@ -60,7 +60,10 @@ MOD_PROPIOS = ['COCHE07.DAT', 'COCHES.DAT', 'MUS67.ADP', 'MENU.DAT', 'SPFE.DAT',
                'MVTS.VQV',
                # (Mod 2.15.46, tools/vaina_sonido.py) el sonido propio de la vaina (arranque, motor, aceleracion y frenada)
                # cortado de un audio tuyo (--vaina-audio): no sale de la ISO ni de ningun paso; se queda el de tu disco.
-               'VSFX.DAT']
+               'VSFX.DAT',
+               # (Mod 2.15.58, tools/vaina_silbidos.py) el claxon de la vaina: cortado de un audio tuyo (--vaina-silbidos) o, sin el,
+               # los silbidos sintetizados de la herramienta
+               'VSILB.DAT']
 
 # (winfix) los coches propios de RetroCars: sin ellos el 1ST_READ.BIN de ahora no arranca bien (la presentacion es el
 # Firebird, retrocars.FICHA_PRESENTACION) y retrocars.py no puede hacer la tabla
@@ -208,6 +211,18 @@ def vaina_sonido(D, W, audio, informe):
     informe('  VSFX.DAT en los datos')
 
 
+def vaina_silbidos(D, W, audio, informe):
+    """(Rev 2.15.58, docs/VAINA.md) VSILB.DAT, el claxon de la vaina: cortado de un audio tuyo (tools/vaina_silbidos.py --audio, aqui,
+    en tu PC: ni el audio ni el fichero van en el paquete) o, sin audio, los silbidos sintetizados de la herramienta"""
+    if audio and not os.path.isfile(audio): raise SystemExit('no esta el audio de los silbidos: %s' % audio)
+    informe('== claxon de la vaina (tools/vaina_silbidos.py): %s' % (audio or 'sintetizado'))
+    with open(os.path.join(W, 'registro', 'vaina_silbidos.txt'), 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'vaina_silbidos.py'), D] + (['--audio', audio] if audio else []),
+                           stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode: raise SystemExit('fallo el claxon de la vaina (ver registro/vaina_silbidos.txt; con audio hace falta ffmpeg)')
+    informe('  VSILB.DAT en los datos')
+
+
 def elige_racer_opcional():
     """(Rev 2.15.45) tu disco de Star Wars Episode I Racer para Dreamcast (opcional): la vaina de carreras de tu disco"""
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
@@ -290,7 +305,7 @@ def main():
     consola()
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
-        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio', '--logo', '--musica-rc'): op[a[k][2:]] = a[k + 1]; k += 2
+        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio', '--vaina-silbidos', '--logo', '--musica-rc'): op[a[k][2:]] = a[k + 1]; k += 2
         elif a[k] == '--sin-iso': op['sin_iso'] = True; k += 1
         elif a[k] == '--solo-datos': op['solo_datos'] = True; k += 1
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
@@ -413,6 +428,7 @@ def main():
     vaina(D, W, racer, informe)                                     # (Rev 2.15.45) la vaina de carreras
     if op.get('musica-rc'): musica_rc(D, W, os.path.abspath(op['musica-rc']), informe)   # (Rev 2.15.52) la seccion RETROCARS
     if op.get('vaina-audio'): vaina_sonido(D, W, os.path.abspath(op['vaina-audio']), informe)   # (Rev 2.15.46) su sonido
+    vaina_silbidos(D, W, os.path.abspath(op['vaina-silbidos']) if op.get('vaina-silbidos') else None, informe)   # (Rev 2.15.58) el claxon
     espacio_gd(D, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return

@@ -4274,6 +4274,14 @@ static int cables_vaina_ok;                                     /* (Rev 2.15.53)
 #define VAINA_FUEGO2 1                                          /* (Rev 2.15.51) 1: el fuego en capas (tinte en la boca, halo, llama, nucleo) con el gas y parpadeo suave */
 #endif
 #ifndef VAINA_TURBO
+#ifndef VAINA_TURBO_VUELO
+#define VAINA_TURBO_VUELO 1                                     /* (Rev 2.15.58) 1: el turbo de la vaina es el vuelo del DeLorean (turbo boost con
+                                                                   KIT_SALTO | KIT_DELOREAN: barra de carga, X para despegar, VAINA_VUELO_T s por
+                                                                   encima del trafico) y X toca un silbido de VSILB.DAT; 0 = la 2.15.57 */
+#endif
+#ifndef VAINA_VUELO_T
+#define VAINA_VUELO_T 10.0f                                     /* s de vuelo de la vaina (el DeLorean: BOOST_HOVER_T, 20) */
+#endif
 #define VAINA_TURBO 0                                           /* (Rev 2.15.50) 1: el turbo de 20 s guiado de la vaina (desactivado: conduce como el Ferrari) */
 #endif
 #define VAINA_TURBO_EMPUJE 16.0f                                /* s de empuje (+ 4 de caida del taxi = 20 s guiados) */
@@ -6775,6 +6783,7 @@ static struct { uint32_t a[6], n[6], hz[6]; int ok, c[4], on, t, fr, ga, libre, 
 #ifndef VSF_CAPAS
 #define VSF_CAPAS 1                                             /* (Rev 2.15.51) 1: las capas del motor si VSFX.DAT trae 6 muestras (tools/vaina_sonido.py --capas) */
 #endif
+static struct { uint32_t a[6], n[6], hz[6]; int ok, c, k; } vsl;   /* (Rev 2.15.58) VSILB.DAT: los silbidos del claxon de la vaina (tools/vaina_silbidos.py) */
 static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); if (vsf.capas) { sfx_canal_calla(vsf.c[2]); sfx_canal_calla(vsf.c[3]); } vsf.on = 0; } }
 static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); 
 #if defined(PRUEBA_VAINA)
@@ -6787,7 +6796,8 @@ FRIO static void vsf_empieza(int vaina)
     vsf_calla();
     if (!vaina) {                                               /* otro coche: el AICA, libre para los suyos */
         if (vsf.ok > 0) for (k = 0; k < 6; k++) if (vsf.a[k]) { sfx_muestra_baja(vsf.a[k]); vsf.a[k] = 0; }
-        vsf.ok = 0; return;
+        if (vsl.ok > 0) for (k = 0; k < 6; k++) if (vsl.a[k]) { sfx_muestra_baja(vsl.a[k]); vsl.a[k] = 0; }
+        vsf.ok = 0; vsl.ok = 0; return;
     }
     if (!vsf.ok) {
         k = dls1_carga("VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);
@@ -6795,6 +6805,9 @@ FRIO static void vsf_empieza(int vaina)
         if (vsf.ok > 0 && (vsf.c[0] = sfx_canal_nuevo()) >= 0) vsf.c[1] = sfx_canal_nuevo();
         if (vsf.c[1] < 0) vsf.ok = -1;
         if (vsf.capas && ((vsf.c[2] = sfx_canal_nuevo()) < 0 || (vsf.c[3] = sfx_canal_nuevo()) < 0)) vsf.capas = 0;
+    }
+    if (VAINA_TURBO_VUELO && !vsl.ok) {                         /* (Rev 2.15.58) los silbidos del claxon (sin ellos, X no suena) */
+        vsl.ok = (k = dls1_carga("VSILB.DAT", vsl.a, vsl.n, vsl.hz, 6)) > 0 && (vsl.c = sfx_canal_nuevo()) >= 0 ? k : -1;
     }
     vsf.t = -1; vsf.tono = 0.72f; vsf.x = 0.0f; vsf.vol_act = 0x1400; vsf.fr = vsf.ga = 99;   /* el arranque, al primer cuadro con sonido */
 }
@@ -7314,10 +7327,15 @@ static void camara_paso(int boton, int salida, int agotado)
            y los motores delante, como un coche. El guion de la meta la quita con un filtro de ~0,25 s. Primera persona
            (vistas 0 y 1): el ojo en el hueco entre los motores y la cabina, a la altura de la cabina, mirando adelante */
         float m_[4], d_[3], l_, w_; int k_;
+        float hy_ = 0.0f;                                       /* (Rev 2.15.58, VAINA_TURBO_VUELO) la altura del vuelo y el golpe al tocar */
+        if (VAINA_TURBO_VUELO && bst.v.fase) hy_ = bst.v.h;
+        else if (VAINA_TURBO_VUELO && bst.on && bst.t_tierra < BOOST_CAM_GOLPE_T) {
+            const float u_ = (float)bst.t_tierra * (1.0f / BOOST_CAM_GOLPE_T); hy_ = -BOOST_CAM_GOLPE * sinf(u_ * 3.14159265f) * (1.0f - u_);
+        }
         vaina_marcas(m_);
         if (cam.vista <= 1) {
             for (k_ = 0; k_ < 3; k_++) {
-                cam.ojo[k_] = yo.pos[k_] + yo.up[k_] * m_[2] - yo.fw[k_] * m_[0];
+                cam.ojo[k_] = yo.pos[k_] + yo.up[k_] * m_[2] - yo.fw[k_] * m_[0] + (k_ == 1 ? hy_ : 0.0f);
                 cam.mira[k_] = cam.ojo[k_] + yo.fw[k_] * 30.0f - yo.up[k_] * 1.2f;
             }
         } else {
@@ -7330,8 +7348,8 @@ static void camara_paso(int boton, int salida, int agotado)
             if (l_ > 0.5f && d_[0] * yo.fw[0] + d_[1] * yo.fw[1] + d_[2] * yo.fw[2] < -0.3f * l_) for (k_ = 0; k_ < 3; k_++) d_[k_] /= l_;
             else for (k_ = 0; k_ < 3; k_++) d_[k_] = -yo.fw[k_];   /* (el ojo de OutRun delante o encima: detras del coche) */
             for (k_ = 0; k_ < 3; k_++) {
-                const float o_ = yo.pos[k_] + d_[k_] * (m_[1] + VAINA_CAM_D * m_[3]) + yo.up[k_] * VAINA_CAM_H * m_[3],
-                            q_ = yo.pos[k_] - d_[k_] * VAINA_CAM_F * m_[3] + yo.up[k_] * 0.8f * m_[3];
+                const float o_ = yo.pos[k_] + d_[k_] * (m_[1] + VAINA_CAM_D * m_[3]) + yo.up[k_] * VAINA_CAM_H * m_[3] + (k_ == 1 ? hy_ : 0.0f),
+                            q_ = yo.pos[k_] - d_[k_] * VAINA_CAM_F * m_[3] + yo.up[k_] * 0.8f * m_[3] + (k_ == 1 ? hy_ : 0.0f);
                 cam.ojo[k_] += (o_ - cam.ojo[k_]) * w_; cam.mira[k_] += (q_ - cam.mira[k_]) * w_;
             }
         }
@@ -14788,6 +14806,9 @@ static int es_vaina(void) { return 0; }                         /* (prueba, Rev 
 #else
 static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
 #endif
+#if 1
+static uint32_t bst_ban(void) { return kit.ban | (VAINA_TURBO_VUELO && es_vaina() ? KIT_SALTO | KIT_DELOREAN : 0u); }   /* (Rev 2.15.58) las banderas del turbo boost (la vaina vuela como el DeLorean) */
+#endif
 /* un paso de carrera de la vaina (detras de coche_paso): la cabina colgada, la barra del turbo y su disparo con X */
 static void vaina_carrera(int boton, float giro, float gas, float freno, float dt)
 {
@@ -15110,15 +15131,15 @@ FRIO static void boost_carrera(int piloto_)
     memset(&bst.v, 0, sizeof bst.v);
     bst.carga = 0.0f; bst.bajo = 0.0f; bst.puede = 0; bst.motivo = 0; bst.t_lleno = 0; bst.ofs = bst.ofs_sig = 0.0f;
     bst.rueda = 0.0f; bst.cam_k = 0.0f; bst.x_retiene = 0; bst.apoyo = bst.techo_bajo = 0.0f; bst.sin_apoyo = 0; bst.t_tierra = 1000; bst.n_saltos = bst.n_golpes = 0;
-    bst.on = bst.ok && kit.ok && (kit.ban & KIT_SALTO) && variante == 1 && fis_ok && cjm_ok && !piloto_;
+    bst.on = bst.ok && kit.ok && (bst_ban() & KIT_SALTO) && variante == 1 && fis_ok && cjm_ok && !piloto_;
 #ifdef PRUEBA_BOOST
-    bst.on = bst.ok && kit.ok && (kit.ban & KIT_SALTO) && variante == 1 && fis_ok && cjm_ok;   /* prueba: tambien con el piloto */
+    bst.on = bst.ok && kit.ok && (bst_ban() & KIT_SALTO) && variante == 1 && fis_ok && cjm_ok;   /* prueba: tambien con el piloto */
 #endif
     if (!bst.on) {
-        if (kit.ok && (kit.ban & KIT_SALTO)) DIAGLOG(DBG_INFO, "BOOST: no (variante %d, tabla %d, piloto %d)\n", variante, bst.ok, piloto_);
+        if (kit.ok && (bst_ban() & KIT_SALTO)) DIAGLOG(DBG_INFO, "BOOST: no (variante %d, tabla %d, piloto %d)\n", variante, bst.ok, piloto_);
         return;
     }
-    bst.hover = (kit.ban & KIT_DELOREAN) != 0; bst.alto = kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE;
+    bst.hover = (bst_ban() & KIT_DELOREAN) != 0; bst.alto = kit.alto > 0.0f ? kit.alto : BOOST_ALTO_COCHE;
     /* (Rev 2.15.38) el salto del Firebird un 10 % mas alto y con 0,10 m de holgura bajo lo libre de SALTO.DAT, como el
        disco del 2026-12-08 (cima 4,40 m y vuelo 1,50 s con el autobus; la 2.15.37 volvia a 4,00 m y 1,43 s) */
     /* (Rev 2.15.44, pedido: "he intentado saltar autobuses y siempre me choco") el Firebird un 30 % sobre la cima de
@@ -15272,6 +15293,7 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
     bst.carga = 0.0f; bst.t_lleno = 0; bst.puede = 0; bst.n_saltos++;
     if (bst.hover) {                                            /* (DeLorean) el vuelo largo */
         boost_hover_despega(&bst.v, bst.cima, yo.v); bst.x_lo = -1e9f; bst.x_hi = 1e9f;
+        if (VAINA_TURBO_VUELO && es_vaina()) bst.v.T = VAINA_VUELO_T;   /* (Rev 2.15.58) la vaina vuela menos que el DeLorean */
         boost_hover_alto(&yo, 0.0f);                            /* (el pasillo de aqui) y el coche dentro de el */
         if (yo.x < bst.x_lo) yo.x = bst.x_lo; else if (yo.x > bst.x_hi) yo.x = bst.x_hi;
         dls.zumba = dls.aterriza = 0; dls_toca(3); dls_toca(0);  /* el estallido y las ruedas plegandose */
@@ -20866,6 +20888,12 @@ int main(int argc, char **argv)
                 {   /* (Rev 2.15.45) la vaina: X (el claxon) recien pulsado dispara el turbo con la barra llena */
                     static int vx_ant_; const int b_ = !auto_ && bocina_x && !vx_ant_;
                     vx_ant_ = bocina_x;
+                    if (VAINA_TURBO_VUELO && b_ && es_vaina() && vsl.ok > 0 && sfx_ok) {   /* (Rev 2.15.58) el claxon: un silbido, uno tras otro */
+                        const int k_ = vsl.k++ % vsl.ok; sfx_muestra_toca_en(vsl.c, vsl.a[k_], vsl.n[k_], vsl.hz[k_], 0x3400);
+#ifdef PRUEBA_VAINA
+                        dbglog(DBG_INFO, "VSILB: silbido %d\n", k_);
+#endif
+                    }
 #ifdef PRUEBA_VAINA_TURBO
                     {   static int c_; if (es_vaina() && vna.carga >= 1.0f && ++c_ > 60) { c_ = 0; vna.boton_prueba = 1; } }
 #endif
@@ -20885,6 +20913,23 @@ int main(int argc, char **argv)
                 }
 #endif
                 {   int f_ = bst.v.fase == 1 ? 3 : 2; (void)f_; BMS(f_, coche_paso(&yo, giro, gas, freno, 1.0f / 60)); }
+#if defined(PRUEBA_VAINA) && VAINA_TURBO_VUELO
+                if (es_vaina()) {   /* (Rev 2.15.58) el vuelo de la vaina: los coches del trafico que pasa por encima (a menos de 2 m de
+                                       lado), los golpes y lo que dura, en el registro al tocar el suelo */
+                    static float ds_[NTRAF]; static int en_, n_sob, t_v; int k_;
+                    if (bst.v.fase == 4) {
+                        if (!en_) { en_ = 1; n_sob = 0; t_v = 0; for (k_ = 0; k_ < NTRAF; k_++) ds_[k_] = traf[k_].c.s - yo.s; dbglog(DBG_INFO, "VUELO: despega a %.0f km/h\n", (double)fis.velocidad_hud); }
+                        t_v++;
+                        for (k_ = 0; k_ < NTRAF; k_++) {
+                            const float d_ = traf[k_].c.s - yo.s;
+                            if (traf[k_].carril >= 0 && ds_[k_] > 0.0f && d_ <= 0.0f && fabsf(traf[k_].c.x - yo.x) < 2.0f) n_sob++;
+                            ds_[k_] = d_;
+                        }
+                    } else if (en_) {
+                        en_ = 0; dbglog(DBG_INFO, "VUELO: aterriza tras %.2f s, %d coches sobrevolados, %d golpes en el aire, a %.0f km/h\n", (double)t_v / 60.0, n_sob, bst.n_golpes, (double)fis.velocidad_hud);
+                    }
+                }
+#endif
                 if (es_vaina()) { vaina_carrera(vna.boton || vna.boton_prueba, giro, gas, freno, 1.0f / 60); vna.boton_prueba = 0; }
 #if defined(PRUEBA_VAINA)
                 {   /* (Rev 2.15.50) cada 0,1 s, con cualquier coche (la vaina y la referencia, -DPRUEBA_VAINA_FERRARI): s, x (cm), km/h,
