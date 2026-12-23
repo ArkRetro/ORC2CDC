@@ -57,7 +57,7 @@ COCHES = [
 ]
 # (Rev 2.15.62) BLOSTE-A: el coche del usuario (su modelo de Astra + Blender, tools/conv_bloste.py), en la ficha 13, con la fisica
 # del DeLorean (modelo 4 en la tabla, unico; demo/main.c BLOSTE_FISICA le pone la columna del DeLorean), la ficha de prestaciones
-# del Testarossa (sitio 8) y sin hueco en OUTRUN2SP
+# del Testarossa (sitio 8)
 BLOSTE = Coche(13, 4, 'BLOSTE-A', 'BLOSTE-A', '', True, -1, 8, 'BLOSTE-A', None, True, None)   # (las barras: las del DeLorean, su misma fisica; una ficha propia no cabe en el atlas)
 
 

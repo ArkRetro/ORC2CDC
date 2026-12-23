@@ -34,8 +34,8 @@ Flycast.
 
 - El velocimetro, rojo y negro, es el de la vaina con otra esfera (la primera de las dos texturas de `kit.rot`), con la caja de
   cambios en el hueco de abajo (`velo_propio` 2). Marca km/h.
-- La barra va en el borde, como la del vuelo de la vaina (`vvel_borde`, comun a las dos). Se llena al derrapar con la ley del turbo
-  boost x `ARIETE_RITMO` (unos 4 s de derrape a 25 grados) y se vacia entera en `ARIETE_VACIA_T` (45 s).
+- La barra va en el borde, como la del vuelo de la vaina (`vvel_borde`, comun a las dos). Se llena con la trasera a mas de 8,4
+  grados y mas de 60 km/h, tambien con el gas a fondo y rozando el muro (los trompos de un golpe no cuentan), con la ley del turbo boost x `ARIETE_RITMO` (4 s de derrape a 25 grados) y se vacia entera en `ARIETE_VACIA_T` (90 s).
 - Llena, entra sola: «MODO ARIETE» en pantalla, su sonido y `ARIETE_T` (8 s), que la barra va descontando.
 - En el modo, un coche del trafico tocado desaparece (`ariete_toca`, desde `traf_choques`) con un destello, chispas y un golpe, sin
   reaccion ni cambio de velocidad del jugador. Su plaza queda libre y `traf_aparece` abre otro mas adelante, como siempre.
@@ -47,7 +47,15 @@ Flycast.
 `comun/registro.c` lleva `printf`, `vprintf` y `fprintf` propios sobre `vsnprintf` (`REG_PRINTF_PROPIO`): los de newlib
 enlazaban un segundo formateador entero de 12,8 KB. Una linea de mas de 767 bytes sale cortada.
 
+## Probado en Flycast (2.15.62)
+
+- Barra: un derrape de 4 s con el teclado (la trasera a 12-18 grados) la lleva de 48 a 1000 (de 1000) y entra el modo
+  (`DERRAPA=1 bloste.sh` con -DPRUEBA_ARIETE=0).
+- Golpe normal: de 135 a 68, de 164 a 69, de 188 a 72 y de 211 a 74 km/h. En el modo: 16 coches retirados en OUTRUN y la velocidad
+  de los 0,1 s de antes y de despues sigue igual (de 203,6 a 205,3; de 215,4 a 217,0 km/h...); tambien en COAST 2 COAST. Con -DPRUEBA_ARIETE=2 la barra se llena sola y con -DPRUEBA_ARIETE_BUSCA=2 un coche del trafico se pone a 22 m por
+  delante cada 2 s: el contacto y la reaccion son los del juego.
+
 ## Limites
 
-- No esta en OUTRUN2SP. El programa de Windows no lo monta.
+- No esta en OUTRUN2SP (ver el commit siguiente). El programa de Windows no lo monta.
 - La caja de choque es la del modelo 4 de la tabla del juego, no la medida de la furgoneta.

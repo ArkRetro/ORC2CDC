@@ -3947,8 +3947,8 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
 #define BLOSTE_CAM 0.75f                                        /* (Rev 2.15.62) m que sube (y el doble atras) la camara de persecucion con BLOSTE-A (2,37 m de alto: con la de siempre tapa la calzada de delante); 0 = la de siempre */
 #endif
 #define ARIETE_T 8.0f                                           /* s del modo */
-#define ARIETE_RITMO 1.75f                                      /* la barra se llena x esto mas deprisa que la del turbo boost (comun/boost.h: 7 s a 25 grados -> 4 s) */
-#define ARIETE_VACIA_T 45.0f                                    /* s en vaciarse entera sin derrapar */
+#define ARIETE_RITMO 1.75f                                      /* la barra se llena x esto mas deprisa que la del turbo boost (comun/boost.h: 7 s a 25 grados -> 4 s: un derrape de esta fisica dura 0,5-0,7 s) */
+#define ARIETE_VACIA_T 90.0f                                    /* s en vaciarse entera sin derrapar */
 #define ARIETE_NDES 4                                           /* destellos a la vez */
 static struct { float carga, t; int on, n, id, cd; struct { float p[3], v[3], t; } d[ARIETE_NDES]; } ari;
 static int es_bloste(void);
@@ -4315,6 +4315,9 @@ static int cables_vaina_ok;                                     /* (Rev 2.15.53)
 #ifndef VSF_NIVEL
 #define VSF_NIVEL 1.8f                                          /* (Rev 2.15.59) el volumen de las capas del motor de la vaina en el AICA x esto (+5 dB;
                                                                    1 = la 2.15.51-58); el canal satura en 255 (vol_se), sin pasarse */
+#endif
+#ifndef BLOSTE_MENU_CAM
+#define BLOSTE_MENU_CAM 1.15f                                   /* (Rev 2.15.62) ELEGIR COCHE: BLOSTE-A mas lejos (2,37 m de alto: tocaba la cabecera) */
 #endif
 #ifndef SP_VAINA_CAM
 #define SP_VAINA_CAM 0.62f                                      /* (Rev 2.15.61) en Elige coche de OUTRUN2SP la camara de la vaina a esto de la de los demas (el
@@ -8272,7 +8275,7 @@ static void __attribute__((noinline)) ariete_destellos(void)
         if (w < cerca || !ta_cabe(8)) continue;
         pvr_prim(&cab_chispa[0], sizeof(pvr_poly_hdr_t));
         for (j = 0; j < 2; j++) {
-            const float m = fminf((j ? 1.6f : 3.6f) * (1.4f - a * 0.7f) * fx, 300.0f * w);   /* m de radio (x fx / w: px) */
+            const float m = fminf((j ? 1.4f : 2.7f) * (1.4f - a * 0.7f) * fx, 300.0f * w);   /* m de radio (x fx / w: px) */
             const uint32_t g = (uint32_t)(a * 255.0f), c = 0xff000000u | (g << 16) | ((j ? g : g >> 1) << 8) | (j ? (g * 3u) >> 2 : g >> 3);
             for (k = 0; k < 4; k++) {
                 t[k].x = x + ((k & 1) ? m : -m); t[k].y = y + ((k & 2) ? m : -m); t[k].w = w;
@@ -14931,7 +14934,7 @@ static void __attribute__((noinline, optimize("Os"))) ariete_toca(int i)
 {
     int j, k; const coche_t *c = &traf[i].c;
     for (k = 0; k < 3; k++) {
-        ari.d[ari.id].p[k] = c->pos[k] + 0.8f * c->up[k];
+        ari.d[ari.id].p[k] = c->pos[k] + 1.5f * c->up[k];
         ari.d[ari.id].v[k] = yo.fw[k] * yo.v * (0.92f / 60.0f);
     }
     ari.d[ari.id].t = 1.0f;
@@ -14960,7 +14963,9 @@ static void __attribute__((noinline)) ariete_paso(void)
         if (ari.t <= 0.0f) { ari.t = ari.carga = 0.0f; dbglog(DBG_INFO, "ARIETE: fin, %d coches, %d km/h\n", ari.n, (int)fis.velocidad_hud); }
         return;
     }
-    c = boost_carga_paso(ari.carga, yo.t_derrape != 0, fis.desliz_grados, fis.velocidad_hud, ARIETE_RITMO / 60.0f);
+    /* (derrapa: con la trasera a mas de BOOST_DESLIZ_MIN grados, lo mira boost_carga_paso; no hace falta el temporizador del derrape de
+       OutRun, que con el gas a fondo no arranca. Los trompos y rebotes de un golpe no cuentan; rozar el muro derrapando, si) */
+    c = boost_carga_paso(ari.carga, !(fis.t_choque > 0.0f) && fis.c283 <= 0 && fis.grua <= 0, fis.desliz_grados, fis.velocidad_hud, ARIETE_RITMO / 60.0f);
     if (c <= ari.carga) c = fmaxf(c - 1.0f / (60.0f * ARIETE_VACIA_T), 0.0f);
 #if defined(PRUEBA_ARIETE) && PRUEBA_ARIETE > 0
     c = fminf(c + 1.0f / (60.0f * (PRUEBA_ARIETE)), 1.0f);      /* prueba: se llena sola en PRUEBA_ARIETE s */
@@ -21091,26 +21096,35 @@ int main(int argc, char **argv)
 #endif
 #ifdef PRUEBA_ARIETE_BUSCA
                 if (!auto_ && estado == CARRERA) {              /* (Rev 2.15.62) prueba: conduce el piloto, a por el trafico; cada PRUEBA_ARIETE_BUSCA s el coche
-                                                                   de delante mas cercano se pone a 45 m en el carril del jugador (como PRUEBA_FADE): el choque es el de siempre */
+                                                                   de delante mas cercano se pone a 22 m en el carril del jugador (como PRUEBA_FADE): el choque es el de siempre */
                     static int n_; int k_, m_ = -1; float d_ = 1e9f;
                     if (++n_ % (60 * (PRUEBA_ARIETE_BUSCA)) == 0) {
                         for (k_ = 0; k_ < NTRAF; k_++) if (traf[k_].carril >= 0 && !traf[k_].ha && !traf[k_].rc && !traf[k_].b64 && traf[k_].c.s > yo.s + 8.0f && traf[k_].c.s - yo.s < d_) { d_ = traf[k_].c.s - yo.s; m_ = k_; }
                         if (m_ >= 0) {
-                            traf[m_].c.s = yo.s + 45.0f; traf[m_].carril = traf[m_].destino = carril_cerca(traf[m_].c.s, yo.x); traf[m_].b08 = 0;
+                            traf[m_].c.s = yo.s + 22.0f; traf[m_].carril = traf[m_].destino = carril_cerca(traf[m_].c.s, yo.x); traf[m_].b08 = 0;
                             traf[m_].c.x = carril_x(traf[m_].c.s, traf[m_].carril); traf[m_].c.v = traf[m_].v_des = 25.0f; coche_coloca(&traf[m_].c); traf_pose_ant(traf + m_);
                         }
                     }
-                    piloto(&yo, &giro, &gas, &freno); gas = 1.0f; freno = 0.0f;
+                    piloto(&yo, &giro, &gas, &freno);
+                    {   /* el volante, mas suave que el del piloto (con esta fisica va de lado a lado): la curva y, poco a poco, el coche puesto (1,5 s a 72 km/h) o el carril */
+                        static int pu_, pt_; float p_[3], t0_, t1_, x_; const float g_ = fmaxf(0.05f, fminf(yo.v / 8.0f, 1.0f) * (1.0f - 0.45f * yo.v / VMAX));
+                        if (m_ >= 0) { pu_ = m_; pt_ = 90; }
+                        if (pt_ > 0 && --pt_ && traf[pu_].carril >= 0 && !traf[pu_].b6c) { traf[pu_].c.v = traf[pu_].v_des = 20.0f; x_ = traf[pu_].c.x; } else x_ = carril_x(yo.s + 20.0f, carril_cerca(yo.s + 20.0f, yo.x));
+                        ruta_en(yo.s, p_, &t0_, NULL, NULL); ruta_en(yo.s + 8.0f, p_, &t1_, NULL, NULL);
+                        giro = fmaxf(-1.0f, fminf(1.0f, (dif_ang(t1_ - t0_) / 8.0f * yo.v + (fmaxf(-0.12f, fminf(0.12f, 0.025f * (x_ - yo.x))) - yo.a) * 1.6f) / (1.6f * g_)));
+                    }
                     if (n_ % 30 == 0) dbglog(DBG_INFO, "ARB x %.1f a %.3f giro %.2f; traf %d ds %.1f x %.1f\n", (double)yo.x, (double)yo.a, (double)giro, m_, (double)d_, m_ >= 0 ? (double)traf[m_].c.x : 0.0);
                 }
 #endif
 #ifdef PRUEBA_ARIETE_DERRAPA
                 if (!auto_ && estado == CARRERA) {              /* (Rev 2.15.62) prueba: el piloto, derrapando: la barra, de verdad */
-                    static int dir_, fr_;                       /* de lado a lado: hacia donde quiere ir el piloto, un toque de freno y el volante hasta 28 grados */
-                    piloto(&yo, &giro, &gas, &freno);
-                    if (!dir_ || giro * (float)dir_ < -0.3f) { dir_ = giro > 0.0f ? 1 : -1; fr_ = 12; }
-                    if (!yo.t_derrape && fis.velocidad_hud > 130.0f && fr_ < -30) fr_ = 12;
-                    giro = fabsf(fis.desliz_grados) > 28.0f ? 0.0f : (float)dir_; gas = fr_ > 0 ? 0.0f : 1.0f; freno = fr_ > 0 ? 1.0f : 0.0f; fr_--;
+                    static int dir_, t_; float p_[3], t0_, t1_, x_, cv_; const float g_ = fmaxf(0.05f, fminf(yo.v / 8.0f, 1.0f) * (1.0f - 0.45f * yo.v / VMAX));
+                    piloto(&yo, &giro, &gas, &freno);           /* cada 3,5 s: 1,2 s de volante a fondo (hacia la curva o el centro) con un toque de freno de 0,2 s sin gas */
+                    ruta_en(yo.s, p_, &t0_, NULL, NULL); ruta_en(yo.s + 8.0f, p_, &t1_, NULL, NULL); cv_ = dif_ang(t1_ - t0_); x_ = carril_x(yo.s + 20.0f, carril_cerca(yo.s + 20.0f, yo.x));
+                    if (t_ > 20 && t_ < 72 && fabsf(fis.desliz_grados) > 7.0f && fabsf(yo.x) < 12.0f) t_--;   /* (mientras derrapa, sigue) */
+                    if (++t_ >= 210) { t_ = 0; dir_ = fabsf(cv_) > 0.02f ? (cv_ > 0.0f ? 1 : -1) : yo.x > 0.0f ? -1 : 1; }
+                    if (t_ < 72 && fis.velocidad_hud > 100.0f && dir_) { giro = fabsf(fis.desliz_grados) > 35.0f ? 0.0f : (float)dir_; freno = t_ >= 6 && t_ < 18 ? 1.0f : 0.0f; gas = freno > 0.0f ? 0.0f : 1.0f; }
+                    else giro = fmaxf(-1.0f, fminf(1.0f, (cv_ / 8.0f * yo.v + (fmaxf(-0.12f, fminf(0.12f, 0.025f * (x_ - yo.x))) - yo.a) * 1.6f) / (1.6f * g_)));
                 }
 #endif
 #ifdef PRUEBA_VOLANTE_FIJO
@@ -21607,6 +21621,7 @@ int main(int argc, char **argv)
                borde derecho. Solo para la ficha 7 se aleja la camara; el resto de coches sigue igual. */
             float d = coche_ficha == 7 ? 8.6f : MENU_CAM_D;
             if (SP_TAXI_GIRO && coche_ficha == 7 && menu_sp()) a += 3.14159265f;   /* (Rev 2.15.59) OUTRUN2SP: el capo a la izquierda */
+            if (es_bloste()) d *= BLOSTE_MENU_CAM;   /* (Rev 2.15.62) */
             if (SP_VAINA_CAM != 1.0f && coche_ficha == 9 && menu_sp()) d *= SP_VAINA_CAM;   /* (Rev 2.15.61) OUTRUN2SP: la vaina mas cerca */
             yo.s = SALIDA; yo.x = SALIDA_X; yo.v = 0; yo.y_ok = 0; coche_paso(&yo, 0, 0, 0, 0); cam_y = yo.pos[1];
             ojo_[0] = yo.pos[0] + d * sinf(a); ojo_[1] = yo.pos[1] + MENU_CAM_Y; ojo_[2] = yo.pos[2] + d * cosf(a);
