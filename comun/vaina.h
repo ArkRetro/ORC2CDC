@@ -40,7 +40,12 @@ extern "C" {
 #ifndef VAINA_HUECO_85
 #define VAINA_HUECO_85 1        /* (Rev 2.15.55) el hueco cabina-propulsores un 15 % menos (x 0,85 sobre el de la 2.15.49); 0 = el de la 2.15.49-54 */
 #endif
-#if VAINA_HUECO_85
+#ifndef VAINA_HUECO_72
+#define VAINA_HUECO_72 1        /* (Rev 2.15.59) otro 15 % menos (x 0,85 x 0,85 = 0,7225 sobre el de la 2.15.49): ~1,07 m la del disco; 0 = el de la 2.15.55-58 */
+#endif
+#if VAINA_HUECO_85 && VAINA_HUECO_72
+#define VAINA_CABINA_CERCA (0.70f * 0.85f * 0.85f) /* (Rev 2.15.59) 1,26 -> ~1,07 m la del disco */
+#elif VAINA_HUECO_85
 #define VAINA_CABINA_CERCA (0.70f * 0.85f) /* (Rev 2.15.55) 2,11 -> 1,26 m la del disco (1,48 en la 2.15.49-54) */
 #else
 #define VAINA_CABINA_CERCA 0.70f /* (Rev 2.15.49) el hueco en z entre las toberas y el morro de la cabina, x esto (solo se recoloca) */

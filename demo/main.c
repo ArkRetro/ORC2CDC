@@ -3678,7 +3678,7 @@ static int muro_interior(float s, float x, float m, float *xa, float *xb)
 /* mueve el centro del punto a de la ruta o metros a la derecha (r: vector a la derecha) sin mover la calzada: los
    desvios se miden desde el centro nuevo (anchos, carriles, limites y franjas; el perfil y las alturas exteriores van
    de borde a borde y no cambian) */
-static void ruta_recentra(float *a, float o, float rx, float rz)
+FRIO static void __attribute__((noinline)) ruta_recentra(float *a, float o, float rx, float rz)   /* (Rev 2.15.59: FRIO, 25 veces al cambiar de etapa) */
 {
     int k;
     a[0] += o * rx; a[2] += o * rz; a[3] += o; a[4] -= o;
@@ -4279,6 +4279,22 @@ static int cables_vaina_ok;                                     /* (Rev 2.15.53)
                                                                    KIT_SALTO | KIT_DELOREAN: barra de carga, X para despegar, VAINA_VUELO_T s por
                                                                    encima del trafico) y X toca un silbido de VSILB.DAT; 0 = la 2.15.57 */
 #endif
+#ifndef VAINA_VUELO_SONIDO
+#define VAINA_VUELO_SONIDO 1                                    /* (Rev 2.15.59) 1: la vaina vuela sin los sonidos del DeLorean (DLSFX.DAT): el despegue, el
+                                                                   vuelo y la bajada con las capas de su motor (VSFX.DAT); el golpe al tocar, sfx_golpe */
+#endif
+#ifndef VAINA_VELO_VUELO
+#define VAINA_VELO_VUELO 1                                      /* (Rev 2.15.59) 1: la barra del vuelo en el borde del velocimetro de la vaina (no la del
+                                                                   turbo boost suelta a su izquierda) */
+#endif
+#ifndef VSF_NIVEL
+#define VSF_NIVEL 1.8f                                          /* (Rev 2.15.59) el volumen de las capas del motor de la vaina en el AICA x esto (+5 dB;
+                                                                   1 = la 2.15.51-58); el canal satura en 255 (vol_se), sin pasarse */
+#endif
+#ifndef SP_TAXI_GIRO
+#define SP_TAXI_GIRO 1                                          /* (Rev 2.15.59) 1: en ELEGIR COCHE de OUTRUN2SP el taxi (ficha 7) con el capo a la izquierda, como
+                                                                   los demas (la camara del menu media vuelta: el modelo no cambia) */
+#endif
 #ifndef VAINA_VUELO_T
 #define VAINA_VUELO_T 10.0f                                     /* s de vuelo de la vaina (el DeLorean: BOOST_HOVER_T, 20) */
 #endif
@@ -4825,7 +4841,7 @@ static int __attribute__((noinline)) traf_modelo_de(int id)                     
     return -1;
 }
 /* final comun de 478B90 / 4787E0 (abre el coche en s) */
-static void traf_abre(trafico_t *t, float s, int carril, int m, int color, int pos_jug)
+FRIO static void __attribute__((noinline)) traf_abre(trafico_t *t, float s, int carril, int m, int color, int pos_jug)   /* (Rev 2.15.59: FRIO, al aparecer un coche) */
 {
     int nd, ps, u = traf_lugar(s, &nd, &ps); const uint8_t *rv = traf_reg_velocidad(u, nd, ps);
     t->modelo = m; t->color = color < 0 || color >= traf_ncol[m] ? 0 : color;
@@ -6601,9 +6617,10 @@ FRIO static void dls_carga(void)
     for (k = 0; k < 3; k++) dls.c[k] = sfx_canal_nuevo();
     if (dls.c[2] < 0) dls.ok = -1;
 }
+static int es_vaina(void);
 static void __attribute__((noinline)) dls_toca(int k)
 {
-    if (dls.ok < 1) return;
+    if (dls.ok < 1 || (VAINA_VUELO_SONIDO && es_vaina())) return;   /* (Rev 2.15.59) la vaina: ningun sonido del DeLorean */
     if (k == 1) sfx_muestra_bucle_en(dls.c[2], dls.a[1], dls.n[1], dls.hz[1], 0x2400);
     else sfx_muestra_toca_en(dls.c[k == 3], dls.a[k], dls.n[k], dls.hz[k], 0x3000);
     dbglog(DBG_INFO, "DLSFX: toca %d\n", k);
@@ -6833,16 +6850,27 @@ static void vsf_paso(int listo)
                de tono con x lo suyo (x 0,85-1,30 de su frecuencia: sin saltos) y el gas la sube 0,06 (la subida se oye clara);
                x y el volumen siguen al objetivo con filtros de 0,15 y 0,1 s */
             static const uint8_t mu_[3] = { 4, 1, 5 }; static const float nom_[3] = { 0.80f, 1.05f, 1.30f };
-            const float xo = fminf(u + (ga ? 0.15f : 0.0f) - (fr ? 0.10f : 0.0f), 1.2f), P = 0.80f + 0.50f * vsf.x + (ga ? 0.06f : 0.0f) + (turbo_taxi.activo ? 0.10f : 0.0f);
-            float w_[3]; int j_;
+            float xo = fminf(u + (ga ? 0.15f : 0.0f) - (fr ? 0.10f : 0.0f), 1.2f), P = 0.80f + 0.50f * vsf.x + (ga ? 0.06f : 0.0f) + (turbo_taxi.activo ? 0.10f : 0.0f);
+            float w_[3]; int j_, va_ = 0;
+            {   /* (Rev 2.15.59, VAINA_VUELO_SONIDO) el vuelo con las capas: el despegue (1,5 s) empuja la capa alta y sube el tono,
+                   en vuelo el motor alto con algo mas de tono y un vibrato de 5 Hz; al tocar, el de siempre */
+                const int vf_ = VAINA_VUELO_SONIDO && bst.v.fase == 4 ? (bst.v.t < 1.5f ? 1 : 2) : 0;
+                if (vf_ == 1) { const float k_ = bst.v.t * (1.0f / 1.5f); xo = 0.9f + 0.3f * k_; P += 0.30f * k_; va_ = 0x0800; }
+                else if (vf_ == 2) { xo = 1.05f; P += 0.18f + 0.03f * sinf(bst.v.t * 31.4159f); va_ = 0x0400; }
+#if defined(PRUEBA_VAINA)
+                {   static int vf_ant;
+                    if (vf_ != vf_ant) { dbglog(DBG_INFO, "VSF: vuelo fase %d (%s), capas de VSFX, tono x %.2f\n", vf_, vf_ == 1 ? "despegue" : vf_ == 2 ? "vuelo" : "suelo", (double)P); vf_ant = vf_; }
+                }
+#endif
+            }
             vsf.x += (fmaxf(xo, 0.0f) - vsf.x) * 0.11f;
             w_[0] = fminf(fmaxf(1.0f - vsf.x * 2.5f, 0.0f), 1.0f); w_[2] = fminf(fmaxf((vsf.x - 0.55f) * (1.0f / 0.35f), 0.0f), 1.0f);
             w_[1] = fmaxf(1.0f - w_[0] - w_[2], 0.0f);
-            vsf.vol_act += (0x1800 + (int)(0x1400 * fminf(u, 1.0f)) + (ga ? 0x0800 : 0) - vsf.vol_act) >> 3;
+            vsf.vol_act += (0x1800 + (int)(0x1400 * fminf(u, 1.0f)) + (ga ? 0x0800 : 0) + va_ - vsf.vol_act) >> 3;
             for (j_ = 0; j_ < 3; j_++) {
                 const int ch_ = j_ == 0 ? vsf.c[2] : j_ == 1 ? vsf.c[0] : vsf.c[3], m_ = mu_[j_];
                 const uint32_t hz_ = (uint32_t)((float)vsf.hz[m_] * fminf(fmaxf(P / nom_[j_], 0.85f), 1.30f));
-                const int vol_ = (int)((float)vsf.vol_act * sqrtf(w_[j_]));
+                const int vol_ = (int)fminf((float)vsf.vol_act * sqrtf(w_[j_]) * VSF_NIVEL, 16383.0f);   /* (VSF_NIVEL: 0x3fff = 255 en vol_se) */
                 if (!vsf.on) sfx_muestra_bucle_en(ch_, vsf.a[m_], vsf.n[m_], hz_, vol_); else sfx_canal_tono(ch_, hz_, vol_);
                 if (j_ == 1) vsf.hz_act = hz_;
             }
@@ -15147,7 +15175,7 @@ FRIO static void boost_carrera(int piloto_)
     bst.techo = boost_techos(); bst.cima = boost_cima(bst.techo);
     if (!bst.hover) bst.cima = fminf(bst.cima * 1.3f, bst.z.libre - bst.alto - 0.10f);
     bst.crucero_max = 0.0f;   /* (el crucero de la rama: lo sustituye el vuelo largo) */
-    if (bst.hover) { vuelo_carga(); dls_carga(); }
+    if (bst.hover) { vuelo_carga(); if (!(VAINA_VUELO_SONIDO && es_vaina())) dls_carga(); }
     bst.t_base = boost_tiempo(bst.cima); boost_ley(1);
     bst.medio = fpar.modelo >= 0 && fpar.modelo < 30 ? fmaxf(fabsf(cjm[fpar.modelo].caja[2]), fabsf(cjm[fpar.modelo].caja[5])) : 2.4f;
     if (!bst.hover && bst.cima + bst.alto + 0.10f > bst.z.libre) {   /* (el alto: cola KT2 del coche) */
@@ -15420,6 +15448,24 @@ static void vvel_seg(float a0, float a1, float r0, float r1, uint32_t c, float z
     v.x = VVEL_X + r0 * c0; v.y = VVEL_Y - r0 * s0; pvr_prim(&v, sizeof v);
     v.flags = PVR_CMD_VERTEX_EOL; v.x = VVEL_X + r0 * c1; v.y = VVEL_Y - r0 * s1; pvr_prim(&v, sizeof v);
 }
+/* (Rev 2.15.59, VAINA_VELO_VUELO) la barra del vuelo de la vaina en el borde de su velocimetro: 30 segmentos por fuera del
+   anillo de la velocidad, en el mismo arco (de 225 a -45 grados), con un carril oscuro debajo y un filo fino por fuera para
+   el contraste. Se llena con la carga del turbo boost (bst.carga) en cian; llena y con permiso (LISTO), la barra y el filo
+   parpadean en blanco; en el vuelo, lo que
+   queda de los VAINA_VUELO_T s, de un cian palido, que se vacia hacia el principio. Graficos propios (geometria).
+   (llena sin permiso: cian sin parpadeo) */
+static void __attribute__((noinline)) vvel_vuelo(uint32_t cuadro_)
+{
+    const float A0 = 225.0f * 0.0174533f, D = -270.0f * 0.0174533f / 30.0f;
+    const int vuela = bst.v.fase == 4, listo = !vuela && bst.carga >= 1.0f && bst.puede, luz = listo && (cuadro_ % 20u) < 12u;
+    const float q = vuela ? 30.0f - 30.0f * bst.v.t / bst.v.T : 30.0f * bst.carga; int i;   /* (en vuelo T > 0; la carga no pasa de 1) */
+    for (i = 0; i < 30; i++) {
+        const float a0 = A0 + D * ((float)i + 0.10f), a1 = a0 + D * 0.80f;
+        vvel_seg(a0, a1, VVEL_R * 0.995f, VVEL_R * 1.03f, luz ? 0xffe8ffffu : 0x9030c8e8u, 20.15f);   /* el filo (LISTO: parpadea) */
+        vvel_seg(a0, a1, VVEL_R * 0.865f, VVEL_R * 0.985f, (float)i >= q ? 0xa0081828u                /* el carril */
+                 : luz ? 0xffffffffu : vuela ? 0xffb0f8ffu : boost_mezcla(0xff20c8ffu, 0xff60ffffu, (float)i * (1.0f / 30.0f)), 20.17f);
+    }
+}
 static void vaina_velo_dibuja(uint32_t cuadro_)
 {
     pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; pvr_vertex_t v; char b[8]; int i, kmh = fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f);
@@ -15444,11 +15490,16 @@ static void vaina_velo_dibuja(uint32_t cuadro_)
     }
     carga = turbo_taxi.activo ? (turbo_taxi.estado == 2 ? 1.0f - turbo_taxi.t / (VAINA_TURBO_EMPUJE + 4.0f) : turbo_taxi.estado == 3 ? (4.0f - turbo_taxi.t) / (VAINA_TURBO_EMPUJE + 4.0f) : 0.0f) : vna.carga;
     q = carga * 20.0f;
+#if !VAINA_VELO_VUELO || VAINA_TURBO                            /* (Rev 2.15.59: con la barra del vuelo en el borde y sin el turbo viejo, sin la de dentro) */
     for (i = 0; i < 20; i++) {                                  /* la barra del turbo, por dentro */
         const float a0 = A0 + (A1 - A0) * ((float)i + 0.15f) / 20.0f, a1 = A0 + (A1 - A0) * ((float)i + 0.85f) / 20.0f;
         uint32_t c = (float)i < q ? (turbo_taxi.activo ? 0xffff6020u : vna.carga >= 1.0f && (cuadro_ % 24u) < 12u ? 0xffffffa0u : 0xffffb020u) : 0x50303018u;
         vvel_seg(a0, a1, VVEL_R * 0.60f, VVEL_R * 0.66f, c, 20.2f);
     }
+#else
+    (void)q;
+#endif
+    if (VAINA_VELO_VUELO && bst.on) vvel_vuelo(cuadro_);       /* (Rev 2.15.59) la barra del vuelo en el borde */
     sprintf(b, "%03d", kmh < 0 ? 0 : kmh > 999 ? 999 : kmh);
     hud_cifras("VELOCIDAD", b, VVEL_X - 30.0f, VVEL_Y + 18.0f, turbo_taxi.activo ? 0xff6040u : 0xc0f4ffu);
 }
@@ -19033,7 +19084,7 @@ static void sombra_dibuja(matrix_t mc)
 }
 
 /* el menu suelta el coche 3D cuando una pantalla no cabe en la VRAM (se vuelve a cargar al hacer falta) */
-static void coche_suelta(void)
+FRIO static void coche_suelta(void)                                /* (Rev 2.15.59: FRIO) */
 {
     if (!coche.tv) return;
     dbglog(DBG_INFO, "coche: ficha %d fuera de la VRAM (la pide el menu)\n", coche_ficha);
@@ -19578,7 +19629,7 @@ FRIO static void meta_sale(void)
     cerca = CERCA_PS2; lejos_guion = LEJOS_MAX;
 }
 /* un paso de logica del modo 19: suceso 7 (4874A0), el coche (475720) y sus efectos */
-static void meta_juego_paso(void)
+FRIO static void __attribute__((noinline)) meta_juego_paso(void)   /* (Rev 2.15.59: FRIO, la escena de la meta: ya sin carrera) */
 {
     int k; float o[3] = { 0, 0, 0 }, x[3] = { 1, 0, 0 }, y[3] = { 0, 1, 0 }, z[3] = { 0, 0, 1 }, w[3];
     meta_paso(&meta);
@@ -21354,6 +21405,7 @@ int main(int argc, char **argv)
             /* el taxi mide 5,715 m (1,24 m mas que el F50): a 6,0 m la vista lateral del Salon lo sacaba por el
                borde derecho. Solo para la ficha 7 se aleja la camara; el resto de coches sigue igual. */
             float d = coche_ficha == 7 ? 8.6f : MENU_CAM_D;
+            if (SP_TAXI_GIRO && coche_ficha == 7 && menu_sp()) a += 3.14159265f;   /* (Rev 2.15.59) OUTRUN2SP: el capo a la izquierda */
             yo.s = SALIDA; yo.x = SALIDA_X; yo.v = 0; yo.y_ok = 0; coche_paso(&yo, 0, 0, 0, 0); cam_y = yo.pos[1];
             ojo_[0] = yo.pos[0] + d * sinf(a); ojo_[1] = yo.pos[1] + MENU_CAM_Y; ojo_[2] = yo.pos[2] + d * cosf(a);
             mira[0] = yo.pos[0]; mira[1] = yo.pos[1] + MENU_CAM_MIRA; mira[2] = yo.pos[2];
@@ -21720,7 +21772,7 @@ int main(int argc, char **argv)
                     he.velo_propio = es_vaina();
                     if (navi) hud_dibuja(&he);
                     if (navi && he.velo_propio && !he.solo_puntos) vaina_velo_dibuja((uint32_t)cuadro);   /* (Rev 2.15.45) */
-                    if (navi && bst.on && (estado == CUENTA || estado == CARRERA)) BMS(1, boost_hud_dibuja((uint32_t)cuadro));   /* (turbo boost) la barra */
+                    if (navi && bst.on && (estado == CUENTA || estado == CARRERA) && !(VAINA_VELO_VUELO && es_vaina())) BMS(1, boost_hud_dibuja((uint32_t)cuadro));   /* (turbo boost) la barra */
                     if (navi && variante == 6 && estado == CARRERA && !pausa) c2c_dibuja();   /* NAVI_PUB 0x1bd6f4 */
                     if (navi && variante != 2 && variante != 5 && variante != 6) {
                         for (i = 0; i < PT_MSGS; i++)           /* mensajes de puntos (4BD480) */

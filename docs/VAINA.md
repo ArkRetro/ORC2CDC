@@ -693,6 +693,31 @@ despega. AICA: 42 KB los cortes del usuario; libre tras VSFX, VSILB y DLSFX 524 
 `coche_revision.sh` y la vaina en C2C: 0 "Out of memory", 0 asserts, VOZ 35; RAM libre arranque 564-565 K, menu
 577-614 K, OUTRUN 775-812 K, C2C 650-652 K. .text 1404 bytes libres; sello bien; pytest 157 / 15; GD 11,1 MB libres.
 
+## Rev 2.15.59: correcciones de la 2.15.58 (taxi en OUTRUN2SP, sonido y barra del vuelo, volumen y hueco)
+
+Todo detras de interruptores (demo/main.c y comun/vaina.h), sin borrar lo anterior:
+
+- `SP_TAXI_GIRO 1`: en Elige coche de OUTRUN2SP el taxi (ficha 7) salia con el morro a la derecha; ahora la camara del menu da
+  media vuelta solo para el en OUTRUN2SP y queda con el capo a la izquierda como el DeLorean, el Firebird y el Ecto-1. El
+  modelo no se toca. La miniatura del carrusel ya miraba como las demas.
+- `VAINA_VUELO_SONIDO 1`: con la vaina no se carga DLSFX.DAT y `dls_toca` no suena (ningun sonido del DeLorean). El vuelo
+  suena con las capas de su motor (VSFX.DAT, de vaina_usuario.mp3): despegue de 1,5 s con la capa alta y el tono subiendo,
+  vuelo con mas tono y un vibrato de 5 Hz, y al tocar `sfx_golpe` (el golpe generico del juego) y el motor de siempre. Con
+  -DPRUEBA_VAINA, lineas `VSF: vuelo fase 1/2/0`.
+- `VAINA_VELO_VUELO 1`: la barra del turbo boost suelta (cuadritos amarillos) no se dibuja con la vaina; en su lugar, 30
+  segmentos en el borde de su velocimetro (carril oscuro y filo), cian al cargar, barra y filo parpadeando en blanco cuando
+  esta llena y se puede despegar (LISTO), y cian palido vaciandose durante los 10 s del vuelo. Fuera, la barra de dentro del
+  turbo viejo (con `VAINA_TURBO 0` no servia).
+- `VSF_NIVEL 1,8`: el volumen de las capas en el AICA (+5 dB; el canal no pasa de 255). Medido con `tools/vaina_niveles.py`:
+  las muestras de la vaina (RMS -14 a -17 dBFS) ya estaban al nivel de las del DeLorean y el Ecto-1 (-14 a -20); lo bajo era
+  la mezcla. Mezcla offline a 200 km/h: RMS -16,9 -> -12,1 dBFS, pico -5,1 -> -0,3 (sin recorte); en vuelo, -15,4 -> -13,9
+  (el techo de 255 limita la subida). Ningun sonido de otro coche.
+- `VAINA_HUECO_72 1`: el hueco cabina-propulsores otro 15 % menos (x 0,85 x 0,85 sobre el de la 2.15.49: ~1,07 m la del
+  disco). Cables, arco, sombra, menu y camaras se recolocan solos; `vaina.sh`: 0 mm de error y 0 cuadros sin cables.
+
+Pruebas: `tools/prueba/sp_coche.sh` (nuevo), `vaina_vuelo.sh`, `vaina_hueco.sh`, `vaina.sh`, `coche_revision.sh`. .text 1052
+bytes libres (FRIO en `meta_juego_paso`, `traf_abre`, `ruta_recentra` y `coche_suelta`); sello bien; pytest 157 / 15.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo
