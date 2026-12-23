@@ -280,6 +280,8 @@ typedef struct {
        con el volante a fondo a mucha velocidad; ver or2_fisica.c derrape_vaina) */
     float par_k;
     int derrape;
+    int espera;             /* (Rev 2.15.63) 1 = cuenta atras de la salida leyendo ya los pedales (modo GAME con 8367BC > 60: +4 & 8 de
+                               CommonPlCar 4A8100): con gas o freno retiene el coche (or2_coche_t.retenido); docs/START_BURNOUT.md */
 } or2_entrada_t;
 
 /* materiales de tierra/arena/hierba (2, 3, 4 y 15): mu 0,7 y resistencia de rodadura (SetRunningResistance) */
@@ -401,6 +403,7 @@ typedef struct {
     int   dv[5];            /* (Rev 2.15.56) el estado del derrape de la vaina (or2_fisica.c derrape_vaina: fuerte, sale,
                                antes, lado, toque); con el coche, asi que or2_inicia / or2_coloca lo dejan a cero al empezar
                                cada carrera o reiniciarla y al cambiar de coche (VAINA_DERRAPE_RESET 0: las static de antes) */
+    int   retenido;         /* event+4 & 8: retenido en la cuenta atras con el motor vivo (or2_entrada_t.espera)       */
 } or2_coche_t;
 
 /* Copia los campos de una columna. tabla = floats LE tal cual (filas*19).

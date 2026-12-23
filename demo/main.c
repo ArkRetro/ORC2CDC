@@ -3831,6 +3831,25 @@ static int fin24, mundo_fuera, fin_rue, fin24_como;
 /* la escena de la salida (demo/meta.c, SALIDA.DAT): corre con meta_paso sobre el mismo meta_t (nunca a la vez que la
    meta). sal_f: su cuadro (82E7C4 del paso); sal_rue: 486EF0 ha escrito las ruedas y la carroceria (+2D8..+2EC) */
 static int sal_on, sal_f, sal_rue; static float sal_cam[8];
+/* (Rev 2.15.63, como la 3.9.22 de la clasica; docs/START_BURNOUT.md): los pedales en la cuenta atras. El original los lee desde que empieza GAME
+   (OperationInput 49FAD0: en START, modo 0xF, a cero) con el coche retenido hasta el GO (4A8100: 8367BC > 60);
+   aqui el cuadro SALIDA_GAS_DESDE de la escena (el "2"). SALIDA_GAS 0: como la 2.15.62 (gas a cero hasta el GO).
+   SALIDA_HUMO 0: sin el humo, la marca ni el chirrido del patinaje de las traseras en la salida anticipada */
+#ifndef SALIDA_GAS
+#define SALIDA_GAS 1
+#endif
+#ifndef SALIDA_GAS_DESDE
+#define SALIDA_GAS_DESDE 120
+#endif
+#ifndef SALIDA_HUMO
+#define SALIDA_HUMO SALIDA_GAS
+#endif
+#define SALIDA_HUMO_MIN 0.4f                                    /* PROVISIONAL: el de 74FF5C esta en el .EXE, que no tenemos (ver START_BURNOUT.md) */
+#if SALIDA_GAS
+static int sal_espera;                                          /* retenido hasta el GO (or2_entrada_t.espera) */
+static int sal_patina;                                          /* pasos tras el GO en que se mira el patinaje */
+#define SALIDA_PATINA 90
+#endif
 static float meta_rueda_y[4];                                  /* 475720: rueda +134 por el suelo bajo cada rueda */
 static uint32_t efe_mascara;                                   /* 95AFAC del guion (82E7C8): humo y marcas por rueda */
 /* chispas (41D810 = PS2 0x10b698): las piden el choque con el muro y con otro coche en cada paso, por rueda de la
@@ -6892,9 +6911,20 @@ FRIO static void vsf_paso(int listo)   /* (Rev 2.15.60: -Os; la mezcla de sonido
        siguiendo al objetivo con un filtro de ~0,1 s (sin escalones); la frenada baja el bucle (-0,10) y las sueltas
        (aceleracion y frenada) suenan UNA vez por accion: el pedal suelto 0,5 s antes, la muestra anterior acabada y mas
        bajas (0x2000) */
-    const float v = fis.velocidad_hud, u = fminf(v * (1.0f / VAINA_PUNTA_KMH), 1.0f);
+    const float v = fis.velocidad_hud;
+#if SALIDA_GAS
+    /* (Rev 2.15.63) en la cuenta atras estos motores, que van con la velocidad, siguen a las rpm; tras el GO, de las rpm a la velocidad en
+       SALIDA_PATINA pasos. Sin gas antes del GO, 0: como siempre */
+    const float rv = fis.retenido || sal_patina ? fminf(fmaxf(((float)fis.rpm_i - 1500.0f) * (0.75f / 7800.0f), 0.0f), 0.75f) * (fis.retenido ? 1.0f : (float)sal_patina * (1.0f / SALIDA_PATINA)) : 0.0f;
+#else
+    const float rv = 0.0f;
+#endif
+    const float u = fmaxf(fminf(v * (1.0f / VAINA_PUNTA_KMH), 1.0f), rv);
     const int fr = fis.pedal_fr > 60, ga = fis.pedal_ac > 200;
     if (vsf.t < 0) { vsf_toca(0); vsf.t = (int)(vsf.n[0] / (vsf.hz[0] / 60u)) - 20; vsf.libre = vsf.t; }
+#if SALIDA_GAS
+    else if (vsf.t > 0 && fis.retenido) { vsf.libre += vsf.t; vsf.t = 0; }   /* (Rev 2.15.63) con el gas en la cuenta atras, el motor ya, sobre el arranque; las sueltas, a la hora de siempre */
+#endif
     else if (vsf.t > 0) vsf.t--;
     else {
         if (vsf.capas) {
@@ -6968,6 +6998,9 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         vib_izq = e.dist_izq; vib_der = e.dist_der;             /* +268 / -+264 (vib_paso) */
         e.manual = manual_ && !auto_piloto; e.cambio_pide = pide_cambio; pide_cambio = 0;
         e.nivel = mando.nivel;
+#if SALIDA_GAS
+        e.espera = sal_espera;
+#endif
         e.sin_curvatura = es_vaina() && !VAINA_FISICA_DELOREAN ? VAINA_SIN_CURVATURA : 0;   /* (Rev 2.15.51) la vaina: ningun giro que no venga del mando */
         if (es_vaina() && !VAINA_FISICA_DELOREAN) { e.par_k = VAINA_ACEL; e.derrape = VAINA_DERRAPE; }   /* (Rev 2.15.55) +10 % de empuje y su derrape (0: como la 2.15.54) */
         if (mando.usa) {                                        /* el mando como el original (zona muerta, filtro) */
@@ -7037,6 +7070,10 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
                    activo a 1, que en la cola (estado 4, velocidad a ras de la punta) va y viene cada pocos cuadros y repetia
                    la frase del aceleron hasta 15 veces al acabar */
             const int d0_ = turbo_taxi.disparos;
+#if SALIDA_GAS
+            /* (Rev 2.15.63) en la cuenta atras el aceleron no ve los pedales, como hasta ahora: ni se arma, ni cuenta freno, ni dispara */
+            if (sal_espera) turbo_taxi_paso(&turbo_taxi, 0.0f, 0.0f, fis.velocidad, dt); else
+#endif
             turbo_taxi_paso(&turbo_taxi, gas, te_ >= 2 ? 0.0f : freno, fis.velocidad, dt);
             if (turbo_taxi.disparos != d0_ && voz_ok && es_kitt()) voces_kitt_aceleron();   /* (Rev 2.15.38) */
             }
@@ -7135,6 +7172,9 @@ static void coche_paso(coche_t *c, float giro, float gas, float freno, float dt)
         } else {
         c->v = fis.velocidad; c->a = dif_ang(fis.rumbo_vel - th0); c->deriva = fis.beta;
         c->derrape = fis.temporizador > 0 ? (fis.beta >= 0 ? 1 : -1) : 0; c->t_derrape = fis.temporizador;
+#if SALIDA_GAS
+        if (fis.retenido) c->derrape = c->t_derrape = 0;       /* el freno en la cuenta atras no es un derrape (humo, voces) */
+#endif
         c->s += c->v * cosf(c->a) * dt * jug_escala;           /* (x car+0xDBC: ActionForce2, las misiones 1 / 6) */
         c->x += c->v * sinf(c->a) * dt * jug_escala + fis.corr_lat;   /* + la correccion lateral del rebote */
         }
@@ -7529,6 +7569,20 @@ static void camara_paso(int boton, int salida, int agotado)
 }
 
 /* ---------------------------------------------------------------- marcas de las ruedas y humo del derrape */
+/* patinaje longitudinal de la rueda i de la fisica (2, 3) en la salida anticipada, 0..1: raiz del deslizamiento (+E0,
+   slip_ratio) + 1 - el agarre (+E4, menor que 0,999), como PlaySkid 4260E0 y la prueba del humo 41D180. Solo
+   SALIDA_PATINA pasos tras el GO y si se salio con el gas ya pisado: el resto de la carrera sigue como estaba */
+static __attribute__((noinline)) float salida_patina(int i)
+{
+#if SALIDA_HUMO
+    const or2_rueda_t *q = fis.r + i; float pr, om;
+    if (!sal_patina || !fis_ok || es_vaina() || q->esc >= 0.999f || fis.velocidad < 0.2f) return 0;
+    pr = fabsf(q->vel / fpar.radio[i >> 1] * cosf((float)q->desliz * 9.58738019e-05f)); om = fabsf(q->omega);
+    return om > pr ? fminf(sqrtf((om - pr) / om) + 1.0f - q->esc, 1.0f) : 0;
+#else
+    (void)i; return 0;
+#endif
+}
 #ifdef DIAG_SALIDA                                              /* medida de la escena de la salida: us de logica y de dibujo
                                                                    del cuadro y pantallas (x 100) que tapa el humo */
 static uint32_t diag_log_us, diag_dib_us, diag_humo_pct;
@@ -7950,7 +8004,7 @@ static void humo_pide(const coche_t *c, const float *vc)       /* 0x10a0d8 */
     if (efe_mascara) { humo_m1 |= efe_mascara; humo_m2 = humo_m1; ev = 0; }   /* 0x1f5108 / 0x10aee0: la mascara del guion */
     for (n = 0; n < 4; n++) {
         neum_t *t = neum + n; uint32_t f = t->sup; int prueba, caliente = t->mov > 0.150000006f, pon = 0;
-        prueba = c->derrape && n >= 2;                          /* 0x10ad98: PROVISIONAL (ver arriba) */
+        prueba = n >= 2 && (c->derrape || salida_patina(n ^ 1) > SALIDA_HUMO_MIN);   /* 0x10ad98: PROVISIONAL (ver arriba) */
         if (fis_ok && fis.t_choque > 0.0f) pon = ev;
         else if (f & 0xd02u) {
             if (prueba) { clase = 0; if (impar) pon = 1; else { humo_m1 |= 1u << ((1 - (n & 1)) | (n & 2)); humo_m2 = humo_m1; } }
@@ -8204,7 +8258,7 @@ static void efectos_paso(const coche_t *c, float dt)
         for (k = 0; k < 3; k++) { L[k] = q[k] + a[k]; R[k] = q[k] - a[k]; }
         mov = sqrtf((mk->izq[0] - q[0]) * (mk->izq[0] - q[0]) + (mk->izq[1] - q[1]) * (mk->izq[1] - q[1]) + (mk->izq[2] - q[2]) * (mk->izq[2] - q[2]));
         if (mov <= MARCA_MIN) continue;
-        if (f & 0xC02u) pone = (c->derrape && i >= 2) || ((efe_mascara >> i) & 1);   /* asfalto: PROVISIONAL (ver arriba); la mascara del guion de la meta */
+        if (f & 0xC02u) pone = (i >= 2 && (c->derrape || salida_patina(i) > SALIDA_HUMO_MIN)) || ((efe_mascara >> i) & 1);   /* asfalto: PROVISIONAL (ver arriba); la mascara del guion de la meta */
         else if (f & 0x8004u) { pone = 1; clase = 1; }
         else if (f & 0x18u) { pone = 1; clase = 2; }
         if (pone && clase == mk->clase && clase < marca_tex_ok) {
@@ -20090,6 +20144,119 @@ FRIO static void salida_entra(void)                              /* (Rev 2.15.49
     sal_on = 1; t_cuenta = 9999;                                /* la cuenta (2C000A) la pone el guion (op 0) */
     dbglog(DBG_INFO, "SALIDA: escena %d (modelo %d)\n", e, modelo_jug);
 }
+#ifdef PRUEBA_SALIDA_GAS
+/* prueba de la salida (tools/prueba/salida_gas.sh, con -DPRUEBA_JUGADOR): pone el gas, el freno y el cambio de cada caso
+   por cuadros de la escena (240 = GO), guarda la traza de cada paso en la RAM, la vuelca SG_CARRERA pasos tras el GO y
+   reintenta con el siguiente. Sirve igual con SALIDA_GAS 0 (la referencia) */
+#define SG_CARRERA 420
+#define SG_N (240 + SG_CARRERA)
+static const struct { const char *nom; int16_t d0, h0, d1; uint8_t gas, freno, manual; int16_t sube; } SG[] = {
+    { "01_sin_gas", 999, 999, 999, 0, 0, 0, -1 },     { "02_25%", 0, 999, 999, 64, 0, 0, -1 },
+    { "03_50%", 0, 999, 999, 128, 0, 0, -1 },         { "04_75%", 0, 999, 999, 191, 0, 0, -1 },
+    { "05_100%", 0, 999, 999, 255, 0, 0, -1 },        { "06_en_el_3", 60, 999, 999, 255, 0, 0, -1 },
+    { "07_en_el_2", 125, 999, 999, 255, 0, 0, -1 },   { "08_en_el_1", 185, 999, 999, 255, 0, 0, -1 },
+    { "09_en_el_GO", 240, 999, 999, 255, 0, 0, -1 },  { "10_GO+30", 270, 999, 999, 255, 0, 0, -1 },
+    { "11_suelta", 130, 200, 240, 255, 0, 0, -1 },    { "11b_suelta_225", 130, 225, 240, 255, 0, 0, -1 },
+    { "12_con_freno", 130, 999, 999, 255, 255, 0, -1 }, { "13_manual", 130, 999, 999, 255, 0, 1, -1 },
+    { "13b_manual_GO", 240, 999, 999, 255, 0, 1, -1 }, { "13c_manual_2a", 130, 999, 999, 255, 0, 1, 180 },
+    { "13d_man_2a_GO", 240, 999, 999, 255, 0, 1, 180 }, { "05b_100%", 0, 999, 999, 255, 0, 0, -1 },
+    { "09b_en_el_GO", 240, 999, 999, 255, 0, 0, -1 } };
+#define SG_CASOS ((int)(sizeof SG / sizeof SG[0]))
+typedef struct { float v, hud, s, x, w2, w3, e2, pr; int32_t rpm, rpms; int16_t emb, us, d36; uint8_t gas, ac, fr, m, est, eemb, humo; } sg_t;
+#define SGT_BASE 100                                            /* (Rev 2.15.63) sg_k desde aqui: los casos de los turbos (SGT) */
+static sg_t sg_r[SG_N]; static int sg_k = PRUEBA_SALIDA_GAS - 1 ? SGT_BASE : 0, sg_n;   /* -DPRUEBA_SALIDA_GAS=2: solo los de los turbos */
+static int sgt_entrada(float *giro, float *gas, float *freno, uint32_t *nuevo), sgt_paso(int est, float gas, float freno);
+static void sg_entrada(float *giro, float *gas, float *freno, uint32_t *nuevo)
+{
+    if (sg_k >= SGT_BASE) { sgt_entrada(giro, gas, freno, nuevo); return; }
+    int c = sg_k % SG_CASOS, f = sg_n;
+    manual_ = SG[c].manual;
+    *gas = (f >= SG[c].d0 && f < SG[c].h0) || f >= SG[c].d1 ? SG[c].gas / 255.0f : 0;
+    *freno = f >= SG[c].d0 && f < 240 ? SG[c].freno / 255.0f : 0;
+    if (f == SG[c].sube || (manual_ && f > 240 && fis.rpm > 8300.0f && !fis.cambio && fis.embrague >= 255 && fis.marcha < fpar.marchas)) pide_cambio = 1;
+}
+static int sg_paso(int est, float gas, float freno, unsigned us)   /* 1: caso acabado (volcado) */
+{
+    int i; sg_t *q = sg_r + sg_n;
+    if (sg_k >= SGT_BASE) return sgt_paso(est, gas, freno);
+    q->v = fis.velocidad; q->hud = fis.velocidad_hud; q->s = yo.s; q->x = yo.x; q->w2 = fis.r[2].omega; q->w3 = fis.r[3].omega;
+    q->e2 = fis.r[2].esc; q->pr = fis.r[2].vel / fpar.radio[1]; q->rpm = fis.rpm_i; q->rpms = fis.rpm_suave; q->emb = (int16_t)fis.embrague;
+    q->us = (int16_t)us; q->d36 = (int16_t)fis.d36; q->gas = (uint8_t)(gas * 255 + 0.5f); q->ac = (uint8_t)fis.ac_motor; q->fr = (uint8_t)fis.freno_op;
+    q->m = (uint8_t)fis.marcha; q->est = (uint8_t)est; q->eemb = (uint8_t)fis.emb_estado; q->humo = (uint8_t)humo_n;
+    if (++sg_n < SG_N) return 0;
+    printf("SGCASO %d %s modelo %d SALIDA_GAS %d\n", sg_k, SG[sg_k % SG_CASOS].nom, modelo_jug, SALIDA_GAS);
+    for (int j = 0; j < 3 * SG_N; j++) {                        /* tres veces, a distinto paso: la consola serie de Flycast */
+        i = j < SG_N ? j : j * 7 % SG_N; q = sg_r + i;          /* pierde y estropea lineas (salida_gas.py se queda con la repetida) */
+        if (j % 8 == 7) thd_sleep(6);
+        printf("SG %d %d %d %u %u %u %ld %ld %u %d %u %.7g %.5g %.7g %.7g %.5g %.5g %.4f %.5g %d %u %d\n", sg_k, i, q->est, q->gas, q->ac, q->fr, (long)q->rpm,
+               (long)q->rpms, q->m, q->emb, q->eemb, (double)q->v, (double)q->hud, (double)q->s, (double)q->x, (double)q->w2, (double)q->w3, (double)q->e2,
+               (double)q->pr, q->d36, q->humo, q->us);
+    }
+    sg_k++; sg_n = 0;
+    if (sg_k == SG_CASOS) { printf("SGFIN\n"); sg_k = SGT_BASE; }
+    return 1;
+}
+/* (Rev 2.15.63) los turbos de RetroCars con la aceleracion anticipada, a continuacion de los de arriba: lo que hacen los pedales y X
+   en la cuenta, y despues del GO el turbo del coche: en el paso SGT_T la secuencia de freno y gas (taxi, Firebird, con X callado), la barra
+   llena y X (Firebird en su caso, DeLorean, vaina), X (Ecto-1) o la barra de BLOSTE-A llena. El volante, el del piloto; el trafico de
+   delante, aparcado (menos con el Ecto-1). Traza "ST": cada 6 pasos y en cada cambio de estado */
+#define SGT_T 600
+enum { PZ_NADA, PZ_GAS, PZ_FRENO, PZ_LOS2, PZ_GOLPES, PZ_SIGUE };   /* que se pisa de 130 al GO */
+enum { TU_NO, TU_PEDAL, TU_BARRA, TU_DERRAPE, TU_PUNTA };           /* y despues */
+static const struct { const char *nom; uint8_t antes, tras; int16_t n; } SGT[] = {
+    { "T0_gas_en_GO_pedales", PZ_NADA, TU_PEDAL, 1560 }, { "T1_antes_pedales", PZ_GAS, TU_PEDAL, 1560 },
+    { "T2_freno_en_cuenta", PZ_FRENO, TU_NO, 560 }, { "T3_gas_y_freno", PZ_LOS2, TU_NO, 560 }, { "T4_golpes_y_X", PZ_GOLPES, TU_NO, 560 },
+    { "T5_freno_sigue", PZ_SIGUE, TU_NO, 1200 }, { "T6_gas_en_GO_barra", PZ_NADA, TU_BARRA, 2100 }, { "T7_antes_barra", PZ_GAS, TU_BARRA, 2100 },
+    { "T8_gas_en_GO_derrapa", PZ_NADA, TU_DERRAPE, 1200 }, { "T9_antes_derrapa", PZ_GAS, TU_DERRAPE, 1200 },
+    { "T10_antes_punta", PZ_GAS, TU_PUNTA, 2700 }, { "T11_gas_en_GO_pedales", PZ_NADA, TU_PEDAL, 1560 } };
+#define SGT_CASOS ((int)(sizeof SGT / sizeof SGT[0]))
+#define SGT_N 700
+static int32_t st_r[SGT_N][20]; static int st_n; static float sgt_giro;
+static int sgt_entrada(float *giro, float *gas, float *freno, uint32_t *nuevo)
+{
+    const int c = sg_k - SGT_BASE, f = sg_n; int x = 0, k; float g_, a_, f_;
+    if (c < 0 || c >= SGT_CASOS) return 0;
+    const int an = SGT[c].antes, tr = SGT[c].tras, ec = kit.ok && (kit.ban & KIT_ECTO) != 0;
+    manual_ = 0; *gas = f >= 241; *freno = 0; *giro = 0;
+    if (f >= 130 && f < 240) {
+        *gas = an == PZ_GAS || an == PZ_LOS2 || (an == PZ_GOLPES && (f / 10 & 1)); *freno = an == PZ_FRENO || an == PZ_LOS2 || an == PZ_SIGUE || (an == PZ_GOLPES && (f / 14 & 1));
+        x = an == PZ_GOLPES && f % 15 < 4;
+    } else if (f == 240) { *gas = an != PZ_NADA && an != PZ_SIGUE; *freno = an == PZ_SIGUE; }
+    else if (f < 306 && an == PZ_SIGUE) { *gas = 0; *freno = 1; }   /* 66 pasos mas de freno: arma y dispara en los dos */
+    if (f > 240 && fis_ok) { piloto(&yo, &g_, &a_, &f_); *giro = g_; }
+    if (f >= SGT_T && tr == TU_PEDAL) { if (f < SGT_T + 72) { *gas = 0; *freno = 1; } else if (f < SGT_T + 80) *gas = 0; x = ec && f < SGT_T + 4; }
+    if (tr == TU_BARRA && f >= SGT_T) {
+        if (f == SGT_T) { bst.carga = 1.0f; ari.carga = 1.01f; }
+        x = !ec && f > SGT_T + 20 && f % 30 < 4 && !bst.v.fase && bst.n_saltos == 0;
+    }
+    if (tr == TU_DERRAPE && f >= SGT_T) { k = (f - SGT_T) % 150; if (k < 90) { *giro = ((f - SGT_T) / 150 & 1) ? 1.0f : -1.0f; if (k >= 6 && k < 16) { *freno = 1; *gas = 0; } } }
+    if (!ec) for (k = 0; k < NTRAF; k++) if (f > 240 && traf[k].carril >= 0 && traf[k].c.s > yo.s - 30.0f && traf[k].c.s < yo.s + 400.0f) traf_aparca(traf + k);
+    {   static int xa_; bocina_x = vaina_x = x; if (x && !xa_) *nuevo |= bst.boton; xa_ = x; }
+    sgt_giro = *giro; return 1;
+}
+static int sgt_paso(int est, float gas, float freno)
+{
+    const int c = sg_k - SGT_BASE; int i, j, cam = 0; int32_t q[20];
+    if (c < 0 || c >= SGT_CASOS) return 0;
+    q[0] = sg_n; q[1] = est; q[2] = (int32_t)(gas * 255); q[3] = (int32_t)(freno * 255); q[4] = turbo_taxi_ok ? turbo_taxi.estado : -1; q[5] = turbo_taxi.paso;
+    q[6] = (int32_t)(turbo_taxi.t_freno * 1000); q[7] = turbo_taxi.disparos; q[8] = bst.v.fase; q[9] = ecto.fase; q[10] = ari.t > 0.0f;
+    q[11] = (int32_t)(bst.carga * 10000); q[12] = (int32_t)(ari.carga * 10000); q[13] = (int32_t)(ecto.premio * 100); q[14] = (int32_t)(fis.velocidad_hud * 100);
+    q[15] = (int32_t)(yo.s * 100); q[16] = fis.rpm_i; q[17] = yo.t_derrape; q[18] = (int32_t)(vsf.x * 1000); q[19] = vsf.on ? vsf.vol_act : 0;
+    if (st_n) for (i = 4; i < 11; i++) if (i != 6 && q[i] != st_r[st_n - 1][i]) cam = 1;
+    if ((cam || sg_n % 6 == 0 || (sg_n >= 236 && sg_n < 246)) && st_n < SGT_N) memcpy(st_r[st_n++], q, sizeof q);
+    if (++sg_n < SGT[c].n) return 0;
+    printf("STCASO %d %s ficha %d SALIDA_GAS %d punta %d objetivo %d n %d\n", c, SGT[c].nom, coche_ficha, SALIDA_GAS, (int)(turbo_taxi.punta * fpar.hud * 360.0f), (int)(turbo_taxi.objetivo * fpar.hud * 360.0f), st_n);
+    for (j = 0; j < 3 * st_n; j++) {
+        const int32_t *r = st_r[j < st_n ? j : (int)((long)j * 7 % st_n)];
+        if (j % 8 == 7) thd_sleep(6);
+        printf("ST %d %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld\n", c, (long)r[0], (long)r[1], (long)r[2], (long)r[3], (long)r[4], (long)r[5], (long)r[6], (long)r[7],
+               (long)r[8], (long)r[9], (long)r[10], (long)r[11], (long)r[12], (long)r[13], (long)r[14], (long)r[15], (long)r[16], (long)r[17], (long)r[18], (long)r[19]);
+    }
+    sg_k++; sg_n = 0; st_n = 0; (void)sgt_giro;
+    if (c + 1 == SGT_CASOS) printf("STFIN\n");
+    return 1;
+}
+#endif
 /* un paso de logica de la escena de la salida (suceso 7, 4874A0, antes del coche y de la camara); su cuadro */
 FRIO static int __attribute__((noinline)) salida_juego_paso(void)   /* (Rev 2.15.60: FRIO, la escena de la salida: aun sin carrera) */
 {
@@ -20551,6 +20718,10 @@ int main(int argc, char **argv)
         /* estados (una vez por paso de logica) */
         for (paso = 0; paso < pasos; paso++) {
         if (paso) { nuevo = 0; t_estado++; }
+#ifdef PRUEBA_SALIDA_GAS
+        if (estado == CUENTA || estado == CARRERA) sg_entrada(&giro, &gas, &freno, &nuevo);
+        uint64_t sg_t0 = timer_us_gettime64();
+#endif
         if (t_cuenta < 9999) t_cuenta++;
         if (t_ext < 9999) t_ext++;
         if (golpe_cd) golpe_cd--;
@@ -20926,8 +21097,22 @@ int main(int argc, char **argv)
 #endif
             curso_paso();                                       /* la union ya se puede ir leyendo */
             if (auto_ && (nuevo & CONT_START)) { estado = TITULO; auto_ = 0; nuevo = 0; texto_centro(""); hud_baja_tex(); menu_entra(manual_, pista, NPISTAS); }
+#if SALIDA_GAS
+            {   /* 8367BC <= 180: el juego lee el gas y el freno; hasta el GO el coche esta retenido (sal_espera) */
+                int lee = !auto_piloto && fis_ok && (estado == CARRERA || (estado == CUENTA && (sal_on ? sal_f >= SALIDA_GAS_DESDE : t_estado >= 180)));
+                sal_espera = lee && estado == CUENTA;
+                sal_patina = lee && !sal_espera && fis_ok && fis.retenido && gas > 0 ? SALIDA_PATINA : 0;
+                coche_paso(&yo, 0, lee ? gas : 0, lee ? freno : 0, 1.0f / 60);
+                sal_espera = 0;
+                if (es_vaina() && fis.retenido) vna.gas += (gas - vna.gas) * (1.0f / 60 / VAINA_T_FLAP);   /* el fuego sigue al gas (vaina_carrera) */
+            }
+#else
             coche_paso(&yo, 0, 0, 0, 1.0f / 60);
+#endif
             if (sal_on) efectos_posado();                       /* humo y marcas del guion (op 8) */
+#ifdef PRUEBA_SALIDA_GAS
+            sg_paso(estado, gas, freno, (unsigned)(timer_us_gettime64() - sg_t0));
+#endif
         } else if (estado == CARRERA) {
             if (sal_on) salida_juego_paso();                    /* la escena acaba en su cuadro 300 (op 30) */
             if (t_estado == 50 && !aviso_rama) texto_centro("");
@@ -21090,6 +21275,9 @@ int main(int argc, char **argv)
                 if (t_estado >= 60) { giro = yo.x < 0 ? -(CHOQUE_GIRO) : CHOQUE_GIRO; gas = 1; freno = 0; }   /* prueba: roza el muro */
 #endif
                 mando.usa = st && !auto_;
+#if defined(PRUEBA_SALIDA_GAS)
+                if (sg_k >= SGT_BASE) mando.usa = 0;            /* (el volante del guion) */
+#endif
 #ifdef PRUEBA_GUION
                 mando.usa = 0;
 #endif
@@ -21183,6 +21371,9 @@ int main(int argc, char **argv)
                 }
 #endif
                 {   int f_ = bst.v.fase == 1 ? 3 : 2; (void)f_; BMS(f_, coche_paso(&yo, giro, gas, freno, 1.0f / 60)); }
+#if SALIDA_GAS
+                if (sal_patina) sal_patina--;
+#endif
 #if defined(PRUEBA_VAINA) && VAINA_TURBO_VUELO
                 if (es_vaina()) {   /* (Rev 2.15.58) el vuelo de la vaina: los coches del trafico que pasa por encima (a menos de 2 m de
                                        lado), los golpes y lo que dura, en el registro al tocar el suelo */
@@ -21253,6 +21444,9 @@ int main(int argc, char **argv)
                 if (BLOSTE_ARIETE) ariete_paso();               /* (Rev 2.15.62) BLOSTE-A: la barra de derrape y el modo */
                 traf_paso(1.0f / 60);
                 efectos_paso(&yo, 1.0f / 60);
+#ifdef PRUEBA_SALIDA_GAS
+                if (sg_paso(estado, gas, freno, (unsigned)(timer_us_gettime64() - sg_t0))) { estado = TITULO; reintenta = 1; continue; }
+#endif
                 tim_cuadros--; tiempo = tim_cuadros / TIM_HZ;  /* 450AC0: un cuadro de logica */
                 if (voz_ok) {                                   /* la acompanante (489A90) y el aviso de tiempo (4B9CD0) */
                     voces_coche_t vc;
@@ -21655,7 +21849,7 @@ int main(int argc, char **argv)
                 sfx_vuela = bst.hover && bst.v.fase;            /* (Rev 2.15.42) el DeLorean volando: solo los efectos del vuelo */
                 if (vsf.ok > 0 && (es_vaina() || (BLOSTE_V8 && es_bloste()))) { sfx_vuela = es_vaina() ? 2 : 3; vsf_paso(estado == CARRERA && t_estado > 30); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun (2.15.48: a 0 desde el primer cuadro) */
                 sfx_motor((float)fis.rpm_i, fis.ac_motor / 256.0f, fis.marcha);
-                sfx_derrape(yo.t_derrape ? fminf(fabsf(fis.desliz_grados) / 30.0f, 1.0f) : 0.0f);
+                sfx_derrape(yo.t_derrape ? fminf(fabsf(fis.desliz_grados) / 30.0f, 1.0f) : fmaxf(salida_patina(2), salida_patina(3)));
             }
             {   static int voz_antes = -1;                      /* las voces se cortan al volver al menu o en pausa */
                 int calla = estado == TITULO || pausa || estado == FIN;

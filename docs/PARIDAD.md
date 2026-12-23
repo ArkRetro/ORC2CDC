@@ -11497,3 +11497,11 @@ realista, sustituyendo un Ferrari por el delorean (tal y como hemos hecho con el
 `docs/DELOREAN.md`, `docs/DELOREAN_STATUS.md` y `docs/DELOREAN_REFERENCIAS.md`. Código: demo/main.c `boost_ley`,
 `boost_motivo_zona`, `kit.alto` (cola KT2 de 13 palabras); comun/boost.c `boost_vuelo_crucero`. TODO VISTO SOLO EN
 FLYCAST (no emula el coste de relleno de la PVR).
+
+## Los pedales en la cuenta atras (Rev 2.15.63, 2026-12-23)
+
+Detalle, auditoria de los turbos y pruebas: docs/START_BURNOUT.md. Es el cambio de la Rev 3.9.22 de la clasica (OperationInput
+49FAD0, CommonPlCar 4A8100, ActionForce2 517410 y CopyCarWork 4A1140 del PC; no contrastado con el ELF de PS2):
+or2_entrada_t.espera / or2_coche_t.retenido, desde el cuadro 120 de la escena y desde que se toca un pedal. DESVIACION propia de
+RetroCars: hasta el GO el aceleron (comun/turbo_taxi.c) no ve los pedales, la vaina no hace humo, marcas ni chirrido, y los
+motores de la vaina y de BLOSTE-A siguen las rpm mientras el coche esta retenido.
