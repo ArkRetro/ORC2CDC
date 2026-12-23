@@ -286,7 +286,11 @@ static void fn12_init_4bfb90(void)
                                es 0xFF y no sale nunca */
 #endif
 #define SP_MODELO_VAINA 5
-static int sp_fuera(int m) { return !SP_VAINA && m == SP_MODELO_VAINA; }
+#ifndef SP_BLOSTE
+#define SP_BLOSTE 1         /* (Rev 2.15.62) lo mismo con BLOSTE-A (modelo 4, el hueco 5: tools/sp_tarjetas.py --bloste-a) */
+#endif
+#define SP_MODELO_BLOSTE 4
+static int sp_fuera(int m) { return (!SP_VAINA && m == SP_MODELO_VAINA) || (!SP_BLOSTE && m == SP_MODELO_BLOSTE); }
 static uint32_t elige_4bfbd0(void)
 {
     int8_t bl; int k, r, e;

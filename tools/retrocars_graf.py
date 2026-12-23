@@ -404,6 +404,23 @@ def spfe(B, coches, datos, gl, F, log=print, nombre_vaina=None):
     return hechas, nc
 
 
+ESC_RESUMEN = 0x11                         # 2E0011: la ficha pequena del coche elegido, a la derecha en las pantallas siguientes (un cuadro por hueco)
+
+
+def ficha_resumen(B, k, nombre, gl, F):
+    """(Rev 2.15.62) la ficha pequena del hueco k con nombre en vez del Ferrari: el fondo, el de la del hueco 3
+    (F40, el nombre mas corto) con sus letras borradas; el dibujo es el mismo en las diez"""
+    S = [next(p['tex'] for p in B.piezas(ESC_RESUMEN, f)) for f in range(10)]; assert len(set(S)) == 10
+    fondo = B.imagen(S[3]).copy(); h, w = fondo.shape[:2]; a = fondo.astype(int)
+    m = (a[..., 3] > 128) & (a[..., 0] > a[..., 2] - 5) & (a[..., 2] < 200); m[int(h * 0.45):] = False; m[:int(h * 0.12)] = False; m[:, int(w * 0.62):] = False
+    m = np.pad(m, 1); m = (m[1:-1, 1:-1] | m[:-2, 1:-1] | m[2:, 1:-1] | m[1:-1, :-2] | m[1:-1, 2:] | m[2:, 2:] | m[2:, :-2])
+    m &= a[..., :3].min(-1) < 200                               # (sin comerse el borde blanco del coche)
+    fondo[m] = np.median(fondo[int(h * 0.55):int(h * 0.7), int(w * 0.14):int(w * 0.24)].reshape(-1, 4), 0)   # (el azul liso de la izquierda)
+    # (como las de siempre: naranja con una sombra marron de 1 px)
+    B.pon(S[k], compone(fondo, rotulo(nombre, int(w * 0.70), int(h * 0.28), gl, F, relleno=(248, 164, 72, 255), sombra=(1, 1, (96, 72, 56, 255)),
+                                      cursiva=0.15), int(w * 0.15), int(h * 0.16)))
+
+
 # ---------------------------------------------------------------- rotulos por modelo (TABLERO / RANKSP)
 GENERICO = 'FERRARI'                        # records de un Ferrari de antes (modelos que no son de la tabla)
 

@@ -62,5 +62,28 @@ class Tarjetas(unittest.TestCase):
             self.assertTrue(any('AVISO' in a for a in avisos))
 
 
+DATOS13 = Path(os.environ.get('DATOS_RC13', '/tmp/claude-0/s/366134611502/scratchpad/vaina/datos_disco13'))
+SPFE5 = Path(os.environ.get('SPFE_RC5', '/tmp/claude-0/s/366134611502/scratchpad/vaina/datos_disco12/SPFE.DAT'))
+
+
+@unittest.skipUnless(SPFE.is_file() and SPFE5.is_file() and (DATOS13 / 'COCHE13.DAT').is_file(), 'sin los datos del usuario')
+class Seis(unittest.TestCase):
+    def test_bloste_a(self):
+        """(Rev 2.15.62) --bloste-a --conserva-de: seis tarjetas, las cinco de antes sin un pixel cambiado y la sexta con su coche"""
+        sys.path.insert(0, str(TOOLS))
+        import numpy as np, retrocars_graf as rg, sp_tarjetas as st
+        with tempfile.TemporaryDirectory() as t:
+            o, s = Path(t) / 'o.DAT', Path(t) / 's.DAT'
+            _corre(TOOLS / 'prueba' / 'sp_original_sintetico.py', SPFE, o)
+            _corre(TOOLS / 'sp_tarjetas.py', o, s, '--desde-original', '--vaina-disco', '--bloste-a', '--conserva-de', SPFE5,
+                   '--datos', DATOS13, '--menu', DATOS13 / 'MENU.DAT')
+            B, V = rg.Banco(str(s)), rg.Banco(str(SPFE5)); T, W = st.tarjetas(B, 10), st.tarjetas(V, 10)
+            self.assertEqual((len(T), len(W)), (6, 5))
+            for k in range(5):
+                for c in ('peq', 'gra', 'nom', 'logo'): self.assertTrue(np.array_equal(B.imagen(T[k][c]), V.imagen(W[k][c])), (k, c))
+            g = B.imagen(T[5]['gra']).astype(int); h = g.shape[0]; ab = g[int(h * 0.42):]
+            self.assertGreater(((ab[..., 3] > 200) & (ab[..., :3].sum(-1) < 160)).sum(), 400)   # (la furgoneta negra)
+
+
 if __name__ == '__main__':
     unittest.main()

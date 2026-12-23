@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 def tarjetas(B, n=4):
-    """(hueco -> {'peq', 'gra'}) de un SPFE.DAT con la tira compactada (n tarjetas)"""
+    """(hueco -> {'peq', 'gra', 'nom', 'logo'}) de un SPFE.DAT con la tira compactada (n tarjetas)"""
     import retrocars_graf as rg, conv_fin as cf
     f = cf.duracion(B.A, rg.ESC_TIRA) - 10
     peq = sorted([(p['M'][2, 0], p['tex']) for p in B.piezas(rg.ESC_TIRA, f) if (p['w'], p['h']) == (82, 70)])
@@ -32,7 +32,10 @@ def tarjetas(B, n=4):
     for k in range(min(n, len(peq))):
         d = {'peq': peq[k][1]}
         for p in B.piezas(rg.ESC_ELEGIDO, 30 * k + 10):
+            x, y = p['M'][2, 0], p['M'][2, 1]
             if (p['w'], p['h']) == (122, 110): d['gra'] = p['tex']
+            elif p['h'] == 64 and abs(y - 76) < 2: d['nom'] = p['tex']   # (Rev 2.15.62: como retrocars_graf.sp_sprites)
+            elif x >= 390 and 80 <= y <= 100 and p['h'] in (38, 40, 46): d['logo'] = p['tex']
         out.append(d)
     return out
 
@@ -45,21 +48,31 @@ def main():
     ap.add_argument('--conserva-de', help='(Rev 2.15.61) un SPFE.DAT ya hecho (el de 4 tarjetas del disco): las tarjetas de sus huecos 1..3 '
                     '(DeLorean, Firebird y Ecto-1) se copian tal cual, pixel a pixel; se rehacen la del taxi y la de la vaina')
     ap.add_argument('--mapa-y-records', action='store_true', help='con --desde-original: RUTASP.DAT y RANKSP.DAT de --datos con los coches de ahora')
+    ap.add_argument('--bloste-a', action='store_true', help='(Rev 2.15.62) con BLOSTE-A (retrocars.SP_BLOSTE: el hueco 5); con --conserva-de, '
+                    'TODAS las tarjetas, nombres y rotulos de ese fichero se quedan pixel a pixel y solo se hace la nueva')
     a = ap.parse_args()
     import retrocars_graf as rg
     B = rg.Banco(a.entrada)
     if a.desde_original:
         import retrocars as rc, menu_musica as mm
+        if a.bloste_a: rc.activa_bloste()
         if not a.datos or not a.menu: ap.error('--desde-original necesita --datos y --menu')
         Dm = mm.Dat(a.menu); F = Dm.fuente(); gl = mm.glifos(Dm, F)
         rg.spfe(B, rc.COCHES, a.datos, gl, F, nombre_vaina=rc.VAINA_DISCO if a.vaina_disco else None)
-        if a.conserva_de:                                      # (las de DeLorean, Firebird y Ecto-1, las de antes sin un pixel cambiado)
+        if a.conserva_de and a.bloste_a:                       # (Rev 2.15.62) las de antes, todas
+            V = rg.Banco(a.conserva_de); TV = tarjetas(V, 10); TN = tarjetas(B, 10)
+            for k in range(len(TV)):
+                for c in ('peq', 'gra', 'nom', 'logo'):
+                    im = V.imagen(TV[k][c]); assert im.shape == B.imagen(TN[k][c]).shape, (k, c); B.pon(TN[k][c], im)
+                    assert np.array_equal(B.imagen(TN[k][c]), im), 'SPFE.DAT: hueco %d %s: no queda igual' % (k, c)
+        elif a.conserva_de:                                      # (las de DeLorean, Firebird y Ecto-1, las de antes sin un pixel cambiado)
             V = rg.Banco(a.conserva_de); TV = tarjetas(V, 4); TN = tarjetas(B, 10)
             for k in (1, 2, 3):
                 for c in ('peq', 'gra'):
                     im = V.imagen(TV[k][c])
                     if im.shape == B.imagen(TN[k][c]).shape: B.pon(TN[k][c], im)
                     else: print('SPFE.DAT: hueco %d %s de otro tamano: se queda la nueva' % (k, c))
+        if a.bloste_a and rc.BLOSTE.sp is not None: rg.ficha_resumen(B, rc.BLOSTE.sp, rc.BLOSTE.nombre, gl, F)
         if os.path.islink(a.salida): os.unlink(a.salida)
         B.escribe(a.salida)
         with open(a.salida, 'rb') as f: b = f.read()

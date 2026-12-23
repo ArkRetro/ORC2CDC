@@ -4319,6 +4319,9 @@ static int cables_vaina_ok;                                     /* (Rev 2.15.53)
 #ifndef BLOSTE_MENU_CAM
 #define BLOSTE_MENU_CAM 1.15f                                   /* (Rev 2.15.62) ELEGIR COCHE: BLOSTE-A mas lejos (2,37 m de alto: tocaba la cabecera) */
 #endif
+#ifndef SP_BLOSTE_CAM
+#define SP_BLOSTE_CAM 1.42f                                     /* (Rev 2.15.62) lo mismo en Elige coche de OUTRUN2SP (tapaba el rotulo de la derecha) */
+#endif
 #ifndef SP_VAINA_CAM
 #define SP_VAINA_CAM 0.62f                                      /* (Rev 2.15.61) en Elige coche de OUTRUN2SP la camara de la vaina a esto de la de los demas (el
                                                                    modelo del menu es de 0,62 y alli se veia pequena y lejos); 1 = como los demas */
@@ -21621,7 +21624,7 @@ int main(int argc, char **argv)
                borde derecho. Solo para la ficha 7 se aleja la camara; el resto de coches sigue igual. */
             float d = coche_ficha == 7 ? 8.6f : MENU_CAM_D;
             if (SP_TAXI_GIRO && coche_ficha == 7 && menu_sp()) a += 3.14159265f;   /* (Rev 2.15.59) OUTRUN2SP: el capo a la izquierda */
-            if (es_bloste()) d *= BLOSTE_MENU_CAM;   /* (Rev 2.15.62) */
+            if (es_bloste()) d *= menu_sp() ? SP_BLOSTE_CAM : BLOSTE_MENU_CAM;   /* (Rev 2.15.62) */
             if (SP_VAINA_CAM != 1.0f && coche_ficha == 9 && menu_sp()) d *= SP_VAINA_CAM;   /* (Rev 2.15.61) OUTRUN2SP: la vaina mas cerca */
             yo.s = SALIDA; yo.x = SALIDA_X; yo.v = 0; yo.y_ok = 0; coche_paso(&yo, 0, 0, 0, 0); cam_y = yo.pos[1];
             ojo_[0] = yo.pos[0] + d * sinf(a); ojo_[1] = yo.pos[1] + MENU_CAM_Y; ojo_[2] = yo.pos[2] + d * cosf(a);

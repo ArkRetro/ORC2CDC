@@ -70,12 +70,12 @@ def test_empaqueta():
 
 
 def test_bloste_a():
-    """(Rev 2.15.62) --bloste-a: una sola vez, al final, sin hueco en OUTRUN2SP y con ficha y modelo libres; sin la opcion, los de siempre"""
+    """(Rev 2.15.62) --bloste-a: una sola vez, al final, con el hueco 5 de OUTRUN2SP (SP_BLOSTE) y con ficha y modelo libres; sin la opcion, los de siempre"""
     antes = list(rc.COCHES); assert rc.BLOSTE not in antes
     try:
         rc.activa_bloste(); rc.activa_bloste(); assert rc.COCHES == antes + [rc.BLOSTE]
         rc.comprueba(); b = rc.coches_dat(); assert b[4 + 13] == 4 and b[4 + 9] == 5
-        assert rc.BLOSTE.sp is None and rc.BLOSTE.ficha not in [c.ficha for c in antes] and rc.BLOSTE.modelo not in [c.modelo for c in antes]
+        assert rc.BLOSTE.sp == (5 if rc.SP_BLOSTE else None) and rc.BLOSTE.ficha not in [c.ficha for c in antes] and rc.BLOSTE.modelo not in [c.modelo for c in antes]
     finally: rc.COCHES[:] = antes
 
 

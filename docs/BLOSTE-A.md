@@ -42,6 +42,18 @@ Flycast.
 - No cambian los muros, ni los rivales y los coches de las misiones (`t->rc`, `t->ha`): con esos, el choque normal, para no
   romper las misiones de COAST 2 COAST.
 
+## En OUTRUN2SP (`SP_BLOSTE` en `comun/fsp.c` y `tools/retrocars.py`)
+
+    python3 -I tools/sp_tarjetas.py <SPFE.DAT original> <salida> --desde-original --vaina-disco --bloste-a \
+        --conserva-de <SPFE.DAT de 5 tarjetas> --datos <datos> --menu <MENU.DAT>
+
+Sexta tarjeta, con la plantilla comun. Con `--conserva-de`, las tarjetas, nombres y rotulos de los otros cinco se copian y se
+comprueban pixel a pixel. El atlas sigue en 512x256. RUTASP.DAT (el coche del mapa) y RANKSP.DAT (el rotulo de los records) se
+rehacen con `retrocars_graf.rutasp` / `ranksp`; RUTASP, siempre desde el de 4 coches (al de 5 no le quedan escenas libres con
+seis). Sin su hueco en SPFE.DAT la lista acaba antes y no sale tarjeta vacia. `SP_BLOSTE_CAM` aleja el coche grande para que no
+tape su rotulo. La ficha pequena de las pantallas siguientes lleva tambien su nombre (`ficha_resumen`); la de los otros cinco sigue
+con el del Ferrari de cada hueco (F50, Enzo...), como hasta ahora. La fisica, el motor, la barra y el MODO ARIETE son los mismos que en OUTRUN.
+
 ## Codigo
 
 `comun/registro.c` lleva `printf`, `vprintf` y `fprintf` propios sobre `vsnprintf` (`REG_PRINTF_PROPIO`): los de newlib
@@ -52,10 +64,11 @@ enlazaban un segundo formateador entero de 12,8 KB. Una linea de mas de 767 byte
 - Barra: un derrape de 4 s con el teclado (la trasera a 12-18 grados) la lleva de 48 a 1000 (de 1000) y entra el modo
   (`DERRAPA=1 bloste.sh` con -DPRUEBA_ARIETE=0).
 - Golpe normal: de 135 a 68, de 164 a 69, de 188 a 72 y de 211 a 74 km/h. En el modo: 16 coches retirados en OUTRUN y la velocidad
-  de los 0,1 s de antes y de despues sigue igual (de 203,6 a 205,3; de 215,4 a 217,0 km/h...); tambien en COAST 2 COAST. Con -DPRUEBA_ARIETE=2 la barra se llena sola y con -DPRUEBA_ARIETE_BUSCA=2 un coche del trafico se pone a 22 m por
+  de los 0,1 s de antes y de despues sigue igual (de 203,6 a 205,3; de 215,4 a 217,0 km/h...); tambien en COAST 2 COAST y en
+  OUTRUN2SP. Con -DPRUEBA_ARIETE=2 la barra se llena sola y con -DPRUEBA_ARIETE_BUSCA=2 un coche del trafico se pone a 22 m por
   delante cada 2 s: el contacto y la reaccion son los del juego.
 
 ## Limites
 
-- No esta en OUTRUN2SP (ver el commit siguiente). El programa de Windows no lo monta.
+- El programa de Windows no lo monta.
 - La caja de choque es la del modelo 4 de la tabla del juego, no la medida de la furgoneta.
