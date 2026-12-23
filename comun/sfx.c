@@ -377,7 +377,7 @@ void sfx_derrape(float intensidad)
     { static int ant; int on = der_g > 0.0f; if (on != ant) dbglog(DBG_INFO, "DIAGSND %u ms derrape %s\n", (unsigned)(timer_us_gettime64() / 1000), on ? "si" : "no"); ant = on; }
 #endif
     if (der_g <= 0.0f) { calla_grupo(G_DERRAPE); return; }
-    pon_grupo(G_DERRAPE, der_x, der_g * sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * duck * vuelo_g * (1.0f / CANAL_MAX));
+    pon_grupo(G_DERRAPE, der_x, der_g * sqrtf(0.4f + 0.6f) * D_ORIG * 151.2f * duck * (sfx_vuela == 3 ? 1.0f : vuelo_g) * (1.0f / CANAL_MAX));
 }
 
 void sfx_golpe(float fuerza)

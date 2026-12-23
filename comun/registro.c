@@ -85,3 +85,22 @@ void registro_inicia(void)
    (nada leido): fs_pty y tzset_r lo tratan como un nombre o un TZ invalido. */
 int sscanf(const char *s, const char *f, ...) { (void)s; (void)f; return 0; }
 int siscanf(const char *s, const char *f, ...) { (void)s; (void)f; return 0; }
+
+/* (Rev 2.15.62) printf, vprintf y fprintf propios, sobre vsnprintf: los de newlib enlazan un segundo formateador entero
+   (vfprintf, 12,8 KB de .text) ademas del de vsnprintf / sprintf, que ya esta. El mismo formato y la misma salida (fwrite en el
+   FILE de siempre); una linea de mas de REG_LINEA - 1 bytes sale cortada. REG_PRINTF_PROPIO 0 = los de newlib */
+#ifndef REG_PRINTF_PROPIO
+#define REG_PRINTF_PROPIO 1
+#endif
+#if REG_PRINTF_PROPIO
+#define REG_LINEA 768
+__attribute__((optimize("Os"))) static int reg_escribe(FILE *f, const char *fmt, va_list ap)
+{
+    char b[REG_LINEA]; int n = vsnprintf(b, sizeof b, fmt, ap);
+    if (n > 0) fwrite(b, 1, n < REG_LINEA ? (size_t)n : REG_LINEA - 1, f);
+    return n;
+}
+int vprintf(const char *fmt, va_list ap) { return reg_escribe(stdout, fmt, ap); }
+__attribute__((optimize("Os"))) int printf(const char *fmt, ...) { va_list ap; int n; va_start(ap, fmt); n = reg_escribe(stdout, fmt, ap); va_end(ap); return n; }
+__attribute__((optimize("Os"))) int fprintf(FILE *f, const char *fmt, ...) { va_list ap; int n; va_start(ap, fmt); n = reg_escribe(f, fmt, ap); va_end(ap); return n; }
+#endif

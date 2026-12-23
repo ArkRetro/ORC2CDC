@@ -33,6 +33,11 @@ MENU_DE_RACE = True                      # Menu.glb da 11675 vertices en tiras, 
                                          # TOPE): el del menu sale tambien de Race.glb (--menu-glb: el de Menu.glb, pasandose)
 PINTURA_GRAFITO = 0xFF1C1E22             # el color de la pintura (Gloss_Black_Graphite: negro con barniz)
 ALFA_CRISTAL = 0.38
+ALTO_SOMBRA, FRANJAS_SOMBRA = 2.10, 9    # m: lo que hace sombra (el techo; sin el aleron, los focos ni las antenas) y los trozos
+# (la pintura del GLB saca su color de la paleta del atlas: negro, grafito claro, el rojo de la franja, el aleron y las llantas y el
+# rojo oscuro) color de la paleta (centro de la casilla, en px de Van.png) -> color de su ranura de CEX2. La 1 es la del donante
+PINTURAS = (((32, 32), PINTURA_GRAFITO, 0), ((96, 32), 0xFF3A3A3E, 2), ((160, 32), 0xFFF02418, 3), ((160, 96), 0xFFB01018, 4))
+BRILLO, F0 = 0.75, 0.40                  # el reflejo de la pintura en KIT1 (los Ferrari, 0,75; menos f0: el negro no se vuelve plata)
 EJES_GLB = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)   # juego = EJES_GLB @ glb
 
 
@@ -80,6 +85,42 @@ def atlas(ruta):
     return np.asarray(im.resize((ATLAS_LADO, ATLAS_LADO), Image.LANCZOS)), grande
 
 
+def velocimetro(n=128):
+    """la esfera del velocimetro de BLOSTE-A (dibujo propio, sin datos de nadie; la escala de tools/vaina_comun.py, que es la que la
+    demo enciende): redonda, negra, con las marcas y las cifras en blanco y rojo y, abajo, el hueco de la caja de cambios. RGBA"""
+    from PIL import Image, ImageDraw
+    import fuentes, vaina_comun as vc
+    E = 4; W = n * E; c = W / 2.0; im = Image.new('RGBA', (W, W), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    def disco(r, **k): d.ellipse([c - r, c - r, c + r, c + r], **k)
+    disco(W * 0.495, fill=(8, 8, 10, 215)); disco(W * 0.495, outline=(210, 24, 20, 255), width=2 * E)
+    disco(W * 0.34, outline=(90, 14, 12, 220), width=E)
+    f = fuentes.cargar('DejaVuSans-Bold.ttf', int(W * 0.075))
+    for v in range(0, vc.VEL_MAX + 1, 20):
+        t = np.radians(vc.VEL_A0 + (vc.VEL_A1 - vc.VEL_A0) * v / vc.VEL_MAX); g = v % 100 == 0; ct, st = np.cos(t), np.sin(t)
+        r0, r1 = (W * 0.27, W * 0.33) if g else (W * 0.30, W * 0.33)
+        d.line([(c + r0 * ct, c - r0 * st), (c + r1 * ct, c - r1 * st)], fill=(255, 255, 255, 255) if g else (200, 70, 60, 255), width=E * (2 if g else 1))
+        if g:
+            s = str(v // 100); bb = d.textbbox((0, 0), s, font=f); r = W * 0.205
+            d.text((c + r * ct - (bb[2] + bb[0]) / 2, c - r * st - (bb[3] + bb[1]) / 2), s, font=f, fill=(255, 255, 255, 255))
+    f2 = fuentes.cargar('DejaVuSans-Bold.ttf', int(W * 0.05)); bb = d.textbbox((0, 0), 'KM/H', font=f2)
+    d.text((c - (bb[2] + bb[0]) / 2, c + W * 0.055 - bb[1]), 'KM/H', font=f2, fill=(230, 60, 50, 255))
+    return np.asarray(im.resize((n, n), Image.LANCZOS), np.uint8)
+
+
+def rotulo_ariete(w=256, h=32, texto='MODO ARIETE'):
+    """el aviso del HUD: negrita cursiva, de blanco a rojo y contorno negro"""
+    from PIL import Image, ImageDraw, ImageFilter
+    import fuentes
+    E = 4; W, H = w * E, h * E; f = fuentes.cargar('DejaVuSans-Bold.ttf', 25 * E)
+    m = Image.new('L', (W, H), 0); d = ImageDraw.Draw(m); bb = d.textbbox((0, 0), texto, font=f)
+    d.text(((W - (bb[2] - bb[0])) / 2 - bb[0], (H - (bb[3] - bb[1])) / 2 - bb[1]), texto, font=f, fill=255)
+    m = m.transform((W, H), Image.AFFINE, (1, 0.24, -0.12 * H, 0, 1, 0), Image.BICUBIC)
+    rl, bo = [np.asarray(x.resize((w, h), Image.LANCZOS)).astype(float)[..., None] / 255 for x in (m, m.filter(ImageFilter.MaxFilter(4 * E + 1)))]
+    g = np.clip((np.arange(h) - h * 0.3) / (h * 0.45), 0, 1)[:, None, None]
+    rel = np.array([255., 255., 255.]) * (1 - g) + np.array([255., 32., 24.]) * g
+    return np.clip(np.round(np.concatenate([np.broadcast_to(rel * rl, (h, w, 3)), np.maximum(rl, bo) * 255], 2)), 0, 255).astype(np.uint8)
+
+
 SOLDAR_COS = np.cos(np.radians(40.0))   # vertices en el mismo sitio y con la misma UV se juntan si sus normales no se apartan mas de esto
 
 
@@ -109,6 +150,9 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
     w_, h_, fmt_, _, off_, tam_ = D['tex'][env]
     t_env = Sa.textura(('env', 0), w_, h_, fmt_, 0, D['blob'][off_:off_ + tam_])
     t_env2 = Sa.textura(('env', 2), w_, h_, fmt_, 2, D['blob'][off_:off_ + tam_])
+    if ligero:                                                       # (solo en carrera) el velocimetro (kit.rot) y, detras, el rotulo del MODO ARIETE
+        t_vel = Sa.textura_rgba('velocimetro', velocimetro(), 2, 2); t_rot = Sa.textura_rgba('ariete', rotulo_ariete(), 2, 2)
+        assert t_rot == t_vel + 1
     pz = D['pz'].copy(); cuerpo = None; ruedas = {}
     for nd in nodos:
         if nd['nombre'].startswith('Body'): cuerpo = nd
@@ -124,8 +168,16 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
     for k, (nom, c) in piv.items():
         for b in (csc.P_PINZA, csc.P_RUEDA): pz[b + k][:3] = c
     stats = dict(tri=0, tiras=0)
-    def mete(prims, pieza, centro):
+    def por_pintura(prims):
+        """la pintura partida por su color del atlas (PINTURAS): (primitiva, ranura)"""
         for p in prims:
+            if p['mat'] != 'Gloss_Black_Graphite': yield p, 0; continue
+            c = p['uv'][p['F']].mean(1) * 512.0
+            k = np.argmin(np.stack([np.abs(c - np.array(q[0])).max(1) for q in PINTURAS], 1), 1)
+            for i, q in enumerate(PINTURAS):
+                if (k == i).any(): yield dict(p, F=p['F'][k == i]), q[2]
+    def mete(prims, pieza, centro):
+        for p, ranura in por_pintura(prims):
             P = (EJES_GLB @ p['P'].T).T + centro; N = (EJES_GLB @ p['N'].T).T
             N /= np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]; uv = p['uv']; F = p['F']
             P, N, uv, F = suelda(P, N, uv, F)
@@ -138,7 +190,7 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
                     c = (csc.ESP_CRISTAL & 0xFFFFFF) | int(round(ALFA_CRISTAL * 255)) << 24
                     Sa.malla(2, t_env2, Pl, c, np.zeros((len(s), 2)), pieza=pieza, esp=(2, -1, csc.FIJO_CRISTAL), N=N[s])
                 elif p['mat'] == 'Gloss_Black_Graphite':
-                    Sa.malla(0, t_env, Pl, csc.ESP_PINTURA, np.zeros((len(s), 2)), pieza=pieza, esp=(2, 0, 0), N=N[s])
+                    Sa.malla(0, t_env, Pl, csc.ESP_PINTURA, np.zeros((len(s), 2)), pieza=pieza, esp=(2, ranura, 0), N=N[s])
                 else:
                     l = 0.55 + 0.45 * np.clip(N[s] @ csc.LUZ, 0, 1); g = np.round(l * 255).astype(np.uint32)
                     Sa.malla(0, t_atlas, Pl, 0xFF000000 | (g << 16) | (g << 8) | g, uv[s], pieza=pieza)
@@ -156,16 +208,24 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
         Sa.malla(sum(1 for l in range(1, 5) if k >= D['ini'][l]), ts, P, dv['c'][i0:i0 + n], np.stack([dv['u'][i0:i0 + n], dv['v'][i0:i0 + n]], 1), pieza=csc.P_SOMBRA)
     # volumenes de sombra y fantasma: cajas por franjas de z del cuerpo
     ruedas_v = [(float(c[0]), float(c[1]), float(c[2]), 0.37, 0.12) for k, (nom, c) in sorted(piv.items())]
-    Vg = V[::max(1, len(V) // 3000)]
-    vols = csc.volumenes(Vg, ruedas_v, 6, None)
+    # (solo la chapa, la malla cortada por franjas: con todos los vertices, las antenas, los focos del techo y la defensa hacian cajas
+    # mas grandes que el coche y, al verse el volumen por encima, un recuadro oscuro delante del techo)
+    ch = [p for p in cuerpo['prims'] if p['mat'] == 'Gloss_Black_Graphite']; o = np.cumsum([0] + [len(p['P']) for p in ch])
+    Vg = np.vstack([(EJES_GLB @ p['P'].T).T for p in ch]); Fg = np.vstack([p['F'] + k for p, k in zip(ch, o)])
+    b_ = (Vg[:, 1] <= ALTO_SOMBRA)[Fg].all(1) & (np.abs(Vg[:, 0]) <= 1.04)[Fg].all(1); Fg = Fg[b_]
+    u, i = np.unique(Fg, return_inverse=True); Vg = Vg[u] * (0.98, 1.0, 1.0) - (0, 0.02, 0); Fg = i.reshape(-1, 3)
+    vols = csc.volumenes(Vg, ruedas_v, FRANJAS_SOMBRA, Fg)
     import conv_coche as cc
-    svl = cc.bloque_svl(vols); gho, nc, nf = cc.fantasma(csc.volumenes(Vg, ruedas_v, 6, None, 0.0))
+    svl = cc.bloque_svl(vols); gho, nc, nf = cc.fantasma(csc.volumenes(Vg, ruedas_v, FRANJAS_SOMBRA, Fg, 0.0))
     cab = struct.pack('<I6f', D['ani'][0], 0.37, *D['ani'][2:])
     ani = b'ANI1' + struct.pack('<I', (4 + len(cab) + pz.nbytes + 4) // 4) + cab + pz.astype('<f4').tobytes()
-    col = [[PINTURA_GRAFITO] * 8] + [list(int(x) for x in r) for r in D['col'][1:]]
+    col = [[PINTURA_GRAFITO] * 8] + [list(int(x) for x in r) for r in D['col'][1:2]]
+    assert len(col) == 2
+    for _, c, ran in PINTURAS[1:]: assert ran == len(col); col.append([c] * 8)
     import conv_delorean as cdl                                  # (menos cabeceras: tiras opacas iguales unidas con dos vertices)
     cdl.junta_tiras(Sa, MALLAS_MAX)
-    b, info = Sa.bytes(col, svl, ani, gho, csc.KIT_OCULTA | csc.KIT_COLOR_FIJO)
+    b, info = Sa.bytes(col, svl, ani, gho, csc.KIT_OCULTA | csc.KIT_COLOR_FIJO, brillo=BRILLO, f0=F0,
+                       cola=dict(asiento=(0, 0, 0, 1), rotulo=t_vel) if ligero else None)
     info.update(stats); info['largo'] = float(hi[2] - lo[2]); info['ancho'] = float(hi[0] - lo[0]); info['alto'] = float(hi[1] - lo[1])
     return b, info
 

@@ -56,6 +56,24 @@ def pcm(y, pico=10 ** (-3 / 20)):
     return np.clip(np.round(y * g * 32767), -32768, 32767).astype(np.int16)
 
 
+def ariete(rng):
+    """BARIE.DAT (demo/main.c MODO ARIETE): 0 la entrada (dos golpes graves, un barrido que sube y un acorde de bocina, 1,5 s) y
+    1 el golpe a un coche (estallido grave con ruido, 0,55 s)"""
+    t = np.arange(int(1.5 * HZ)) / HZ; y = np.zeros(len(t))
+    for t0 in (0.0, 0.16):
+        u = np.maximum(t - t0, 0); y += (t >= t0) * np.exp(-u * 14) * np.sin(2 * np.pi * (55 * u + 6 * (1 - np.exp(-u * 18))))
+    f = 110 * 2 ** (np.clip(t / 0.55, 0, 1) * 2); fa = np.cumsum(f) / HZ; s = 2 * (fa % 1) - 1
+    y += 0.35 * s * np.clip(t / 0.5, 0, 1) * (t < 0.55)
+    e = (t >= 0.55) * np.exp(-np.maximum(t - 0.55, 0) * 2.6)
+    for n in (220.0, 277.2, 329.6, 440.0): y += 0.22 * e * (np.sign(np.sin(2 * np.pi * n * t)) * 0.5 + np.sin(2 * np.pi * n * 1.003 * t) * 0.5)
+    u = np.arange(int(0.55 * HZ)) / HZ; r = np.convolve(rng.standard_normal(len(u)), np.ones(5) / 5, 'same')
+    z = np.exp(-u * 9) * np.sin(2 * np.pi * (48 * u + 5 * (1 - np.exp(-u * 25)))) + 1.3 * r * np.exp(-u * 13)
+    P = []
+    for x in (y, z):
+        x = np.tanh(1.8 * x / np.abs(x).max()); g = np.linspace(1, 0, 320); x[-320:] *= g; P.append(pcm(x))
+    return P
+
+
 def main():
     ap = argparse.ArgumentParser(description='un V8 sintetizado (BSFX.DAT)'); ap.add_argument('salida'); ap.add_argument('--wav', action='store_true')
     a = ap.parse_args(); rng = np.random.default_rng(SEMILLA)
@@ -68,8 +86,12 @@ def main():
     import delorean_sonido as ds
     os.makedirs(a.salida, exist_ok=True)
     with open(os.path.join(a.salida, 'BSFX.DAT'), 'wb') as f: f.write(ds.empaqueta(P))
+    A = ariete(np.random.default_rng(SEMILLA + 1))
+    with open(os.path.join(a.salida, 'BARIE.DAT'), 'wb') as f: f.write(ds.empaqueta(A))
+    print('BARIE.DAT: %s' % ', '.join('%.2f s' % (len(p) / HZ) for p in A))
     if a.wav:
-        for k, (n, p) in enumerate(zip(('arranque', 'medio', 'acelera', 'retencion', 'ralenti', 'alto'), P)):
+        P = P + A
+        for k, (n, p) in enumerate(zip(('arranque', 'medio', 'acelera', 'retencion', 'ralenti', 'alto', 'ariete', 'golpe'), P)):
             with wave.open(os.path.join(a.salida, 'v8_%d_%s.wav' % (k, n)), 'wb') as w:
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(HZ); w.writeframes(p.tobytes())
     print('BSFX.DAT: %d bytes; %s' % (os.path.getsize(os.path.join(a.salida, 'BSFX.DAT')), ', '.join('%.2f s' % (len(p) / HZ) for p in P)))

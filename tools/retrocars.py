@@ -3,7 +3,7 @@
 (Rev 2.15.40, pedido del usuario: fuera los Ferrari del jugador en todos los modos; docs/RETROCARS.md, "Coches de
 RetroCars (tabla unica)").
 
-Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen] [--vaina-disco] [--emblema [logo.png]]
+Uso: python3 -I tools/retrocars.py <datos de entrada> <datos de salida> [--maqueta hoja.png] [--titulo imagen] [--vaina-disco] [--emblema [logo.png]] [--bloste-a]
   <datos de entrada>: una carpeta de datos con el MENU.DAT de 15 coches (el de la 2.15.39 o anterior, con los
   Ferrari): de su carrusel salen la ficha de prestaciones y el logotipo de cada coche (campo 'origen').
   Escribe en <datos de salida> (fichero nuevo; si alli hay un enlace, se quita el enlace, su destino no se toca):
@@ -31,7 +31,8 @@ from collections import namedtuple
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-BLOSTE_A = False                    # (Rev 2.15.62) BLOSTE-A en la tabla (ficha 13); False = la 2.15.61 (por defecto: pendiente de una librea propia)
+BLOSTE_A = False                    # (Rev 2.15.62) --bloste-a: BLOSTE-A (ficha 13) en la tabla. Sin la opcion, los 5 coches de la 2.15.61: su
+                                    # COCHE13.DAT sale del modelo del usuario (tools/conv_bloste.py) y sin el la tarjeta no tendria coche
 Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp tarjeta barras', defaults=(True, None))
 # ficha: COCHEnn.DAT; modelo: car+0x11 (fisica, HUD); nombre: el de la ficha (logotipo, salon); lista: el de la lista
 # de abajo; banderas: las del kit del coche (KIT1 de su COCHEnn.DAT, tools/conv_*.py; aqui solo informativas);
@@ -56,12 +57,20 @@ COCHES = [
 ]
 # (Rev 2.15.62) BLOSTE-A: el coche del usuario (su modelo de Astra + Blender, tools/conv_bloste.py), en la ficha 13, con la fisica
 # del DeLorean (modelo 4 en la tabla, unico; demo/main.c BLOSTE_FISICA le pone la columna del DeLorean), la ficha de prestaciones
-# de la plantilla y las barras provisionales 6 / 6 / 5. Sin hueco en OUTRUN2SP
-if BLOSTE_A: COCHES.append(Coche(13, 4, 'BLOSTE-A', 'BLOSTE-A', '', True, -1, 8, 'BLOSTE-A', None, True, None))   # (las barras: las del DeLorean, su misma fisica; una ficha propia no cabe en el atlas)
+# del Testarossa (sitio 8) y sin hueco en OUTRUN2SP
+BLOSTE = Coche(13, 4, 'BLOSTE-A', 'BLOSTE-A', '', True, -1, 8, 'BLOSTE-A', None, True, None)   # (las barras: las del DeLorean, su misma fisica; una ficha propia no cabe en el atlas)
+
+
+def activa_bloste():
+    """anade BLOSTE-A al final de COCHES (la tarjeta 6), una sola vez"""
+    if BLOSTE not in COCHES: COCHES.append(BLOSTE)
+
+
 SP_VAINA = True                     # (Rev 2.15.61) la vaina en el frontal de OUTRUN2SP (hueco 4); False = la 2.15.41-60 (sin hueco)
 if SP_VAINA: COCHES = [c._replace(sp=4) if c.ficha == 9 else c for c in COCHES]
 SP_TAXI_PLANTILLA = True            # (Rev 2.15.61) la tarjeta del taxi en OUTRUN2SP hecha como las demas (retrocars_graf.spfe), no la suya
 if SP_TAXI_PLANTILLA: COCHES = [c._replace(tarjeta=True) if c.ficha == 7 else c for c in COCHES]
+if BLOSTE_A: activa_bloste()
 EMBLEMA = False                     # (Rev 2.15.51) --emblema: la tarjeta de la vaina con el emblema de tools/vaina_emblema.py
 EMBLEMA_PNG = None                  # (Rev 2.15.52) --emblema <png>: con el logo del usuario (su imagen; no va al repositorio)
 LOGO_EMBLEMA = (140, 34)            # (Rev 2.15.52) el logotipo de la vaina con el logo del usuario: mas alto, para que se lea
@@ -482,6 +491,7 @@ def main(a):
     if '--emblema' in a:
         i = a.index('--emblema'); EMBLEMA = True; del a[i]
         if i < len(a) and a[i].lower().endswith('.png'): EMBLEMA_PNG = a[i]; del a[i]   # (Rev 2.15.52) --emblema <png>: el logo del usuario
+    if '--bloste-a' in a: a.remove('--bloste-a'); activa_bloste()   # (Rev 2.15.62; antes de cambiar COCHES: los valores por defecto son esta lista)
     if '--vaina-disco' in a:                                # (Rev 2.15.48) la vaina del disco del usuario: su rotulo, VAINA_DISCO
         a.remove('--vaina-disco')
         COCHES = [c._replace(nombre=VAINA_DISCO, logo=VAINA_DISCO) if 'KIT_VAINA' in c.banderas else c for c in COCHES]

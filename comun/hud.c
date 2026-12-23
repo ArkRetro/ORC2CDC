@@ -866,10 +866,10 @@ void hud_dibuja(const hud_estado_t *e)
     if (!e->velo_propio) dibuja(e->mph && busca_uso("MPH") >= 0 ? "MPH" : "KMH", e->rebufo, 0, 1);   /* 0x1bd0e4 */
     if (e->rebufo && (e->cuadro % 30) <= 20) dibuja("REBUFO", 0, 0, 1);
     zcapa = 80.0f;
-    if (!e->velo_propio) dibuja("CAJA", e->seis, 0, 1);
+    if (e->velo_propio != 1) dibuja("CAJA", e->seis, 0, 1);
     zcapa = 90.0f;
     m = e->marcha; if (m < 1) m = 1; if (m > 6) m = 6;
-    if (!e->velo_propio) dibuja("MARCHA", 0, m, 1);
+    if (e->velo_propio != 1) dibuja("MARCHA", 0, m, 1);
     /* capa 9: numeros */
     t = e->tiempo < 0 ? 0 : e->tiempo; if (t > 999) t = 999;
     if (t >= 100) { sprintf(b, "%03d", t); numero("TIEMPO", 0, b, 276); }

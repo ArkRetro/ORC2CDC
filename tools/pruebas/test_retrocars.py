@@ -67,3 +67,26 @@ def test_empaqueta():
     t = [(256, 83), (256, 83), (128, 83), (282, 29), (6, 6)]
     for k, (x, y) in pos.items(): ocup[y:y + t[k][1], x:x + t[k][0]] += 1
     assert ocup.max() == 1
+
+
+def test_bloste_a():
+    """(Rev 2.15.62) --bloste-a: una sola vez, al final, sin hueco en OUTRUN2SP y con ficha y modelo libres; sin la opcion, los de siempre"""
+    antes = list(rc.COCHES); assert rc.BLOSTE not in antes
+    try:
+        rc.activa_bloste(); rc.activa_bloste(); assert rc.COCHES == antes + [rc.BLOSTE]
+        rc.comprueba(); b = rc.coches_dat(); assert b[4 + 13] == 4 and b[4 + 9] == 5
+        assert rc.BLOSTE.sp is None and rc.BLOSTE.ficha not in [c.ficha for c in antes] and rc.BLOSTE.modelo not in [c.modelo for c in antes]
+    finally: rc.COCHES[:] = antes
+
+
+def test_conv_bloste_atlas():
+    """(Rev 2.15.62) el atlas de BLOSTE-A: el rectangulo del logotipo queda liso y la matricula cambia (con un atlas sintetico)"""
+    import tempfile, conv_bloste as cb
+    from PIL import Image
+    a = np.zeros((512, 512, 4), np.uint8); a[...] = (16, 17, 18, 255); a[320:360, 60:200] = (230, 30, 20, 255)   # "logotipo"
+    a[290:414, 258:510] = (26, 58, 106, 255); a[308:322, 330:430] = (240, 203, 115, 255)
+    with tempfile.TemporaryDirectory() as d:
+        r = os.path.join(d, 'Van.png'); Image.fromarray(a).save(r); ch, gr = cb.atlas(r)
+    x0, y0, x1, y1 = cb.ATLAS_LOGO
+    assert ch.shape == (cb.ATLAS_LADO, cb.ATLAS_LADO, 4) and (gr[y0:y1, x0:x1, :3].reshape(-1, 3).max(0) < 40).all()
+    x0, y0, x1, y1 = cb.ATLAS_PLACA_LINEA; assert (gr[y0:y1, x0:x1, 0] > 170).any() and not np.array_equal(gr, a)
