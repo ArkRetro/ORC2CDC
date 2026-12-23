@@ -7408,11 +7408,13 @@ static void camara_paso(int boton, int salida, int agotado)
     }
     cam_paso(&cam, &cam_tab, &e);
     if (BLOSTE_CAM > 0.0f && es_bloste()) {                     /* (Rev 2.15.62) la persecucion, mas alta; con un filtro de ~0,25 s al entrar y salir de los guiones */
-        static float k_, g_; int i_;                            /* y el guion de la salida, x 2,4 mas lejos (pasa pegado a un coche bajo: con este, por dentro) */
+        static float k_, g_; int i_;                            /* y el guion de la salida, a 7 m como poco (x 2,4 como mucho: pasa pegado a un coche bajo y con este iria por dentro; de lejos, igual) */
         k_ += ((cam.vista >= 2 && cam.vista <= 21 && !e.guion ? 1.0f : 0.0f) - k_) * 0.065f; g_ += ((e.guion ? 1.0f : 0.0f) - g_) * 0.065f;
+        const float dx_ = cam.ojo[0] - yo.pos[0], dy_ = cam.ojo[1] - yo.pos[1], dz_ = cam.ojo[2] - yo.pos[2];
+        const float f_ = fmaxf(fminf(7.0f / fmaxf(sqrtf(dx_ * dx_ + dy_ * dy_ + dz_ * dz_), 0.1f), 2.4f) - 1.0f, 0.0f) * g_;
         if (cam.vista >= 2) for (i_ = 0; i_ < 3; i_++) {
-            cam.ojo[i_] += yo.up[i_] * k_ * BLOSTE_CAM - yo.fw[i_] * k_ * BLOSTE_CAM * 2.0f + (cam.ojo[i_] - yo.pos[i_]) * g_ * 1.4f;
-            cam.mira[i_] += yo.up[i_] * (k_ * BLOSTE_CAM * 0.4f + g_ * 0.5f);
+            cam.ojo[i_] += yo.up[i_] * k_ * BLOSTE_CAM - yo.fw[i_] * k_ * BLOSTE_CAM * 2.0f + (cam.ojo[i_] - yo.pos[i_]) * f_;
+            cam.mira[i_] += yo.up[i_] * (k_ * BLOSTE_CAM * 0.4f + f_ * 0.36f);
         }
     }
     if (es_vaina()) {

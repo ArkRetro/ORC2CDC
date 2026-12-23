@@ -28,7 +28,7 @@ Flycast.
 | `BLOSTE_FISICA 1` | la columna de fisica del DeLorean |
 | `BLOSTE_V8 1` | su motor: un V8 sintetizado, sin grabaciones (BSFX.DAT, la mezcla por capas de la vaina). El motor de OutRun queda a 0 (`sfx_vuela` 3); el chirrido de las ruedas si suena |
 | `BLOSTE_ARIETE 1` | el velocimetro propio, la barra de derrape y el MODO ARIETE |
-| `BLOSTE_CAM 0.75f` | la persecucion 0,75 m mas alta y 1,5 m mas atras (el coche mide 2,37 m y tapaba la calzada) y el guion de la salida, mas lejos. 0 = la camara de siempre |
+| `BLOSTE_CAM 0.75f` | la persecucion 0,75 m mas alta y 1,5 m mas atras (el coche mide 2,37 m y tapaba la calzada) y el guion de la salida a 7 m como poco. 0 = la camara de siempre |
 
 ### Barra de derrape y MODO ARIETE
 
