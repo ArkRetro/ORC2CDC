@@ -68,7 +68,7 @@ cp "$REPO/windows/outrun2dc.py" "$G/"
 # LOGO=logo.png (Rev 3.9.7): el logo del usuario para las vallas de AMD (tools/vallas.py) en programa/logo/; es del
 # usuario: va en el paquete, nunca en el repositorio. Sin LOGO, el paso de las vallas solo las quita.
 if [ -n "${LOGO:-}" ]; then mkdir -p "$G/logo"; cp "$LOGO" "$G/logo/$(basename "$LOGO")"; echo "   logo: $(basename "$LOGO")"; fi
-for f in OutRun2DC.bat LEEME.txt; do sed 's/\r*$/\r/' "$REPO/windows/$f" > "$P/$f"; done
+for f in OutRun2DC.bat LEEME.txt INSTRUCCIONES.txt; do sed 's/\r*$/\r/' "$REPO/windows/$f" > "$P/$f"; done
 {
     printf 'Componentes de este paquete y sus licencias\r\n\r\n'
     printf ' - programa/tools, programa/outrun2dc.py, OutRun2DC.bat: orc2cdc (codigo propio).\r\n'

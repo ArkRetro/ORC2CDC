@@ -15,10 +15,10 @@ Que hace cada version
 Hay dos paquetes de este programa. Los dos tienen los mismos pasos de conversion
 (tools/regenera.py) y se diferencian en de donde sale cada fichero:
 
-- Clasica, Rev 3.9.7 (OutRun2DC.zip, OutRun2DC.bat): TODO sale de tu ISO de PS2. Despues de
+- Clasica, Rev 3.9.22 (OutRun2DC.zip, OutRun2DC.bat): TODO sale de tu ISO de PS2. Despues de
   convertir (etapas, uniones, coches, menus, musica, peliculas, COAST 2 COAST, INFARTO,
   OUTRUN2SP) y de los mipmaps en lo lejano (tools/remip.py), hace en este orden los pasos de
-  la entrega de la Rev 3.9.7:
+  la entrega (y los que se han anadido despues, hasta la Rev 3.9.22):
    1. tools/aligera.py: decoracion -15 % en todas las etapas, fachadas de los edificios de
       PALM nitidas (a su tamano, VQ de 256 entradas, sin mipmaps), y el recorte: carteles de
       la carretera y farolas de las bifurcaciones -50 %, muros de las bifurcaciones a 32x32.
