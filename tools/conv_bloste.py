@@ -27,6 +27,14 @@ import stl_malla as sm
 ATLAS_LOGO = (0, 296, 252, 386)          # x0, y0, x1, y1 en Van.png (512): el rotulo grande (rojo con canto gris) sobre negro
 ATLAS_PLACA_LINEA = (262, 303, 506, 327) # la linea pequena de arriba de la matricula (amarilla sobre azul)
 TEXTO_PLACA = 'RETROCARS'
+ATLAS_PLACA_NOMBRE = (266, 342, 502, 400)   # (Rev 2.15.64) la linea grande de la matricula: el nombre nuevo del coche
+NOMBRE_PLACA = 'BlosTeam-A'
+# (Rev 2.15.64) las luces de freno (el GLB solo trae las lentes, pintadas: frenando no cambiaba nada): encima de cada lente roja de
+# atras, en su plano y con su tamano, la lente encendida y su resplandor (grupo G_FRENO de CEX2: demo/main.c coche_luces)
+LENTE_ROJA = (256, 420, 384, 512)        # la casilla de las lentes rojas en Van.png
+FRENO_DELANTE = 0.006                    # m por fuera de la lente
+FRENO_LENTE, FRENO_CENTRO, FRENO_HALO = 0xFFFF2010, 0xFFFFA080, 0xFFC01808
+FRENO_RESPLANDOR = 1.3                   # veces la lente (GUIA_RENDER 3: como mucho 1,3)
 ATLAS_LADO = 256
 MALLAS_MAX = 1000                        # (Rev 2.15.62: las del menu del DeLorean, docs/DELOREAN.md; con 900 eran 9051 vertices, con 1000 menos)
 MENU_DE_RACE = True                      # Menu.glb da 11675 vertices en tiras, mas que el tope de 11000 por coche (tools/conv_coche.py
@@ -76,8 +84,15 @@ def atlas(ruta):
     azul = np.median(z.reshape(-1, 4), 0); am = z[(z[..., 0] > 170) & (z[..., 1] > 140) & (z[..., 2] < 140)]
     amarillo = tuple(int(v) for v in np.median(am, 0)[:3]) if len(am) else (240, 203, 115)
     a[y0:y1, x0:x1] = azul
+    nx0, ny0, nx1, ny1 = ATLAS_PLACA_NOMBRE; a[ny0:ny1, nx0:nx1] = azul
     im = Image.fromarray(a); d = ImageDraw.Draw(im)
     import fuentes
+    t = 60
+    while True:                                                      # (el nombre, tan grande como quepa)
+        f = fuentes.cargar('DejaVuSans-Bold.ttf', t); bb = d.textbbox((0, 0), NOMBRE_PLACA, font=f)
+        if bb[2] - bb[0] <= nx1 - nx0 - 6 and bb[3] - bb[1] <= ny1 - ny0 - 6: break
+        t -= 1
+    d.text((nx0 + (nx1 - nx0 - (bb[2] - bb[0])) / 2 - bb[0], ny0 + (ny1 - ny0 - (bb[3] - bb[1])) / 2 - bb[1]), NOMBRE_PLACA, font=f, fill=amarillo + (255,))
     f = fuentes.cargar('DejaVuSans-Bold.ttf', y1 - y0 - 4)
     bb = d.textbbox((0, 0), TEXTO_PLACA, font=f)
     d.text((x0 + (x1 - x0 - (bb[2] - bb[0])) / 2 - bb[0], y0 + (y1 - y0 - (bb[3] - bb[1])) / 2 - bb[1]), TEXTO_PLACA, font=f, fill=amarillo + (255,))
@@ -140,6 +155,39 @@ def suelda(P, N, uv, F):
     return P[idx], Nn, uv[idx], F2[ok]
 
 
+def lentes_freno(cuerpo):
+    """(Rev 2.15.64) las lentes rojas de atras del GLB, en los ejes del juego: [(centro, semieje horizontal, semieje vertical, normal
+    hacia fuera)]. Las de los costados (posicion) no son del freno: solo las que miran hacia atras"""
+    out = []; x0, y0, x1, y1 = LENTE_ROJA
+    for p in cuerpo['prims']:
+        if p['mat'] != 'Van': continue
+        c = p['uv'][p['F']].mean(1) * 512.0
+        F = p['F'][(c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 1] > y0) & (c[:, 1] < y1)]
+        P = (EJES_GLB @ p['P'].T).T; N = (EJES_GLB @ p['N'].T).T
+        F = F[N[F].mean(1)[:, 2] > 0.8]
+        for lado in (-1, 1):
+            i = np.unique(F[np.sign(P[F].mean(1)[:, 0]) == lado]); q = P[i]
+            if not len(i): continue
+            n = N[i].mean(0); n /= np.linalg.norm(n); u = np.cross((0, 1, 0), n); u /= np.linalg.norm(u); v = np.cross(n, u)
+            a, b = (q @ u), (q @ v); m = q.mean(0)
+            cen = m + u * ((a.min() + a.max()) / 2 - m @ u) + v * ((b.min() + b.max()) / 2 - m @ v)
+            out.append((cen, u * (a.max() - a.min()) / 2, v * (b.max() - b.min()) / 2, n))
+    return out
+
+
+def pon_freno(Sa, cuerpo):
+    """(Rev 2.15.64) las dos luces de freno: la lente encendida (opaca, del tamano de la roja), su centro claro y el resplandor"""
+    import ecto1_extras as ex
+    L = lentes_freno(cuerpo); assert len(L) == 2, 'lentes de freno: %d' % len(L)
+    luz = ex.textura_halo(Sa)
+    for c, u, v, n in L:
+        P = c + n * FRENO_DELANTE
+        csc._cuad(Sa, 0, -1, [P - u + v, P + u + v, P + u - v, P - u - v], FRENO_LENTE, grupo=csc.G_FRENO)
+        ex._halo(Sa, luz, P + n * 0.004, u * 0.9, v * 0.9, FRENO_CENTRO, grupo=csc.G_FRENO)
+        ex._halo(Sa, luz, P + n * 0.008, u * FRENO_RESPLANDOR, v * FRENO_RESPLANDOR, FRENO_HALO, grupo=csc.G_FRENO)
+    return L
+
+
 def construye(nodos, D, tex_atlas, ligero, dice=print):
     Sa = csc.Sal()
     t_atlas = Sa.textura_rgba('van', tex_atlas, 0, 1)                # (RGB565, opaco)
@@ -196,6 +244,7 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
                     Sa.malla(0, t_atlas, Pl, 0xFF000000 | (g << 16) | (g << 8) | g, uv[s], pieza=pieza)
     mete(cuerpo['prims'], 0, np.zeros(3))
     for k, (nom, c) in piv.items(): mete(ruedas[nom]['prims'], csc.P_RUEDA + k, c)
+    pon_freno(Sa, cuerpo)                                        # (Rev 2.15.64)
     # la sombra plana del donante, a la planta del coche
     V = np.vstack([(EJES_GLB @ p['P'].T).T for p in cuerpo['prims']]); lo, hi = V.min(0), V.max(0)
     dv = D['v']; Pd = np.stack([dv['x'], dv['y'], dv['z']], 1).astype(np.float64)

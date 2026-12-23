@@ -1,7 +1,11 @@
-# BLOSTE-A (ficha 13)
+# BlosTeam-A (ficha 13; BLOSTE-A hasta la 2.15.63)
+
+(Rev 2.15.64) El coche se llama ahora **BlosTeam-A**: `NOMBRE_BLOSTE` en `tools/retrocars.py` (ELEGIR COCHE, OUTRUN2SP y records) y
+`NOMBRE_PLACA` en `tools/conv_bloste.py` (la matricula). El fichero, las opciones (`--bloste-a`) y los interruptores siguen con el nombre
+de antes.
 
 (Rev 2.15.62) Una furgoneta negra con la franja, el aleron y las llantas en rojo, focos en el techo y defensa: el coche que el
-usuario ha modelado en Blender para su mod. En ELEGIR COCHE es la sexta tarjeta, «BLOSTE-A», con «Diseño: ArkRetro» debajo. El
+usuario ha modelado en Blender para su mod. En ELEGIR COCHE es la sexta tarjeta, «BlosTeam-A», con «Diseño: ArkRetro» debajo. El
 modelo (Race.glb, Menu.glb, Van.png) es suyo y **no va al repositorio**; aqui solo estan el conversor y el codigo. Visto solo en
 Flycast.
 
@@ -14,6 +18,10 @@ Flycast.
 - 5.062 triangulos, 8.754 vertices en tiras; COCHE13.DAT 452 KB y COCHE13L.DAT 502 KB. Menu.glb pasa del tope de 11.000
   vertices por coche, asi que el menu usa tambien Race.glb (`--menu-glb` para forzarlo).
 - Atlas: sin el logotipo que llevaba en la parrilla y el porton, y «RETROCARS» en la linea de arriba de la matricula.
+- Luces de freno (Rev 2.15.64, `pon_freno`): el GLB solo trae las lentes, pintadas, y al frenar no cambiaba nada. Encima de cada lente
+  roja de atras (`lentes_freno`: salen del modelo por su casilla del atlas y porque miran hacia atras; las de los costados no cuentan), en
+  su plano, 6 mm por fuera y con su tamano, la lente encendida, su centro claro y un resplandor 1,3 veces mayor. Grupo `G_FRENO` de
+  CEX2: las enciende `coche_luces` con el pedal, como en los demas coches. 24 vertices mas en tiras y ningun cambio en la demo.
 - La pintura va con el mapa de entorno. El GLB saca su color de la paleta del atlas: cada color, su ranura de CEX2 (`PINTURAS`).
 - `--param`: la vista interior del modelo 4, a la altura del conductor de la furgoneta (`OJO`, 1,66 m; la del Ferrari, 1,17). Como el modelo no lleva
   pieza de habitaculo para esa vista, se ve la calzada sin salpicadero.

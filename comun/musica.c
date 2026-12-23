@@ -184,13 +184,18 @@ void musica_nivel(float n)
     mutex_lock(&m_poll); if (activa && !arranca) snd_stream_volume(hs, volumen); mutex_unlock(&m_poll);
 }
 
-/* el tema de mas del selector (musica.h) */
+/* los temas de mas del selector (musica.h). (Rev 2.15.64) los de tarjeta propia van seguidos: el tema 29 + i, la pista 70 + 2 i
+   y su avance, la siguiente (antes, uno a uno: ocupaba mas con cada cancion) */
+_Static_assert(MUSICA_TEMA_EXTRA2 == 30 && MUSICA_TEMA_EXTRA3 == 31 && MUSICA_TEMA_EXTRA4 == 32 && MUSICA_TEMA_EXTRA5 == 33 && MUSICA_TEMA_EXTRA6 == 34
+               && MUSICA_PISTA_EXTRA2 == 72 && MUSICA_PISTA_EXTRA3 == 74 && MUSICA_PISTA_EXTRA4 == 76 && MUSICA_PISTA_EXTRA5 == 78 && MUSICA_PISTA_EXTRA6 == 80
+               && MUSICA_AVANCE_EXTRA == 71 && MUSICA_AVANCE_EXTRA6 == 81, "los temas de mas, seguidos");
 int musica_pista_tema(int k)
 {
-    return k == MUSICA_TEMA_EXTRA5 ? MUSICA_PISTA_EXTRA5 : k == MUSICA_TEMA_EXTRA4 ? MUSICA_PISTA_EXTRA4 : k == MUSICA_TEMA_EXTRA3 ? MUSICA_PISTA_EXTRA3 : k == MUSICA_TEMA_EXTRA2 ? MUSICA_PISTA_EXTRA2 : k == MUSICA_TEMA_EXTRA ? MUSICA_PISTA_EXTRA : k == MUSICA_TEMA_ALL_I_WANT ? MUSICA_PISTA_ALL_I_WANT : k;
+    return MUSICA_ES_EXTRA(k) ? MUSICA_PISTA_EXTRA + 2 * (k - MUSICA_TEMA_EXTRA) : k == MUSICA_TEMA_ALL_I_WANT ? MUSICA_PISTA_ALL_I_WANT : k;
 }
-int musica_avance_tema(int k) { return k == MUSICA_TEMA_EXTRA5 ? MUSICA_AVANCE_EXTRA5 : k == MUSICA_TEMA_EXTRA4 ? MUSICA_AVANCE_EXTRA4 : k == MUSICA_TEMA_EXTRA3 ? MUSICA_AVANCE_EXTRA3 : k == MUSICA_TEMA_EXTRA2 ? MUSICA_AVANCE_EXTRA2 : k == MUSICA_TEMA_EXTRA ? MUSICA_AVANCE_EXTRA : 0x21 + k; }
+int musica_avance_tema(int k) { return MUSICA_ES_EXTRA(k) ? MUSICA_AVANCE_EXTRA + 2 * (k - MUSICA_TEMA_EXTRA) : 0x21 + k; }
 int musica_tema_pista(int n)
 {
-    return n == MUSICA_PISTA_EXTRA5 ? MUSICA_TEMA_EXTRA5 : n == MUSICA_PISTA_EXTRA4 ? MUSICA_TEMA_EXTRA4 : n == MUSICA_PISTA_EXTRA3 ? MUSICA_TEMA_EXTRA3 : n == MUSICA_PISTA_EXTRA2 ? MUSICA_TEMA_EXTRA2 : n == MUSICA_PISTA_EXTRA ? MUSICA_TEMA_EXTRA : n == MUSICA_PISTA_ALL_I_WANT ? MUSICA_TEMA_ALL_I_WANT : n;
+    const int i = n - MUSICA_PISTA_EXTRA;
+    return i >= 0 && i <= MUSICA_PISTA_EXTRA6 - MUSICA_PISTA_EXTRA && !(i & 1) ? MUSICA_TEMA_EXTRA + i / 2 : n == MUSICA_PISTA_ALL_I_WANT ? MUSICA_TEMA_ALL_I_WANT : n;
 }

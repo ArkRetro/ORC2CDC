@@ -59,7 +59,9 @@ COCHES = [
 # del DeLorean (modelo 4 en la tabla, unico; demo/main.c BLOSTE_FISICA le pone la columna del DeLorean), la ficha de prestaciones
 # del Testarossa (sitio 8)
 SP_BLOSTE = True                    # (Rev 2.15.62) BLOSTE-A tambien en el frontal de OUTRUN2SP (hueco 5, detras de la vaina); False = solo en ELEGIR COCHE
-BLOSTE = Coche(13, 4, 'BLOSTE-A', 'BLOSTE-A', '', True, -1, 8, 'BLOSTE-A', 5 if SP_BLOSTE else None, True, None)   # (las barras: las del DeLorean, su misma fisica; una ficha propia no cabe en el atlas)
+# (Rev 2.15.64) se llama BlosTeam-A (antes BLOSTE-A), escrito asi, con minusculas, en todas partes
+NOMBRE_BLOSTE = 'BlosTeam-A'
+BLOSTE = Coche(13, 4, NOMBRE_BLOSTE, NOMBRE_BLOSTE, '', True, -1, 8, NOMBRE_BLOSTE, 5 if SP_BLOSTE else None, True, None)   # (las barras: las del DeLorean, su misma fisica; una ficha propia no cabe en el atlas)
 
 
 def activa_bloste():
@@ -268,8 +270,8 @@ def menu(D, coches=COCHES, mm=None, mc=None):
         elif c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas:   # (Rev 2.15.51, --emblema) el emblema propio (tools/vaina_emblema.py)
             import vaina_emblema; nuevos[('logo', i)] = vaina_emblema.logo_tarjeta(*((254, 33) if not compacto else LOGO_NUEVO), nombre=c.logo.upper())
         elif c.logo and c.ficha == 13 and BLOSTE_LINEA:           # (Rev 2.15.62) BLOSTE-A y debajo "Diseno: ArkRetro"
-            nuevos[('logo', i)] = logo_dos_lineas(mc, c.logo.upper(), BLOSTE_LINEA, *((254, 33) if not compacto else LOGO_BLOSTE))
-        elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_BLOSTE if c.ficha == 13 else LOGO_NUEVO))
+            nuevos[('logo', i)] = logo_dos_lineas(mc, c.logo, BLOSTE_LINEA, *((254, 33) if not compacto else LOGO_BLOSTE))
+        elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo if c.ficha == 13 else c.logo.upper(), *((254, 33) if not compacto else LOGO_BLOSTE if c.ficha == 13 else LOGO_NUEVO))
     piezas = []; usados = set()
     for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
         g = D.lay[D.u(nomg)][1]

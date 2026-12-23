@@ -504,6 +504,13 @@ logo de caratula). La lista 2 se queda con los suyos (16-27 y 29, SPLASH WAVE RE
   (y `--logo`); `tools/musica_frec.py` la pasa a 22 kHz como las otras canciones del Mod. Su cancion no va al repositorio.
 - VRAM de MUSICA2: 1200 -> 1250 KB.
 
+**(Rev 2.15.64) COASTAL DRIVE-A**, la sexta: `tools/menu_tema.py --sitio 18 --caratula <imagen> --cancion <mp3>` sobre un MENU.DAT con la
+18: tema 34, MUS80 (181 s) y avance MUS81, a 44,1 kHz (8,7 MB; quedan 0,8 MB en el GD), marca 'RC34' en el segundo campo libre de
+MUSICA1 (sin ella, la seccion sigue con cinco: `n_rc` en `comun/menu.c`). La caratula es la imagen entera, 128 x 128 en VQ (6 KB). Con
+otros 34 KB la lista no cabia en la VRAM del selector (`MUSICA_VRAM_MAX`): el visor de la 18 y la 19 y el rotulo de la seccion van en
+VQ, cada uno con su libro (`VISOR_VQ`), y MUSICA2 queda en 1246 KB (antes 1250). La cancion y la imagen son del usuario: no van al
+repositorio.
+
 **Pendiente de la 2.15.51:** el recuento corregido de cuadros sin cables (lo cuenta el dibujo): 0 cuadros sin cables y 0
 mm de error en `vaina.sh` con la vaina.
 

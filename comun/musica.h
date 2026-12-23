@@ -48,7 +48,13 @@ void musica_nivel(float n);         /* volumen de la musica 0..1 (opcion de musi
 #define MUSICA_PISTA_EXTRA5 78
 #define MUSICA_AVANCE_EXTRA5 79
 #define MUSICA_MARCA_RC 0x33334352u        /* 'RC33' */
-#define MUSICA_ES_EXTRA(k) ((k) == MUSICA_TEMA_EXTRA || (k) == MUSICA_TEMA_EXTRA2 || (k) == MUSICA_TEMA_EXTRA3 || (k) == MUSICA_TEMA_EXTRA4 || (k) == MUSICA_TEMA_EXTRA5)   /* con tarjeta y avance propios */
+/* (Rev 2.15.64) la tarjeta 19, detras de la 18: tema 34, MUS80.ADP y avance MUS81.ADP (otra cancion del usuario, COASTAL
+   DRIVE-A, tools/menu_tema.py --sitio 18), marca 'RC34' en el segundo campo libre de MUSICA1: la sexta de la seccion RETROCARS */
+#define MUSICA_TEMA_EXTRA6 34
+#define MUSICA_PISTA_EXTRA6 80
+#define MUSICA_AVANCE_EXTRA6 81
+#define MUSICA_MARCA_RC2 0x34334352u       /* 'RC34' */
+#define MUSICA_ES_EXTRA(k) ((unsigned)((k) - MUSICA_TEMA_EXTRA) <= MUSICA_TEMA_EXTRA6 - MUSICA_TEMA_EXTRA)   /* con tarjeta y avance propios (29..34) */
 int musica_pista_tema(int k);       /* pista de carrera del tema k del selector (k; el 28, la 67; el 29, la 70; el 30, la 72) */
 int musica_avance_tema(int k);      /* pista del avance del tema k (0x21 + k; el 29, la 71; el 30, la 73; el 28 no tiene) */
 int musica_tema_pista(int n);       /* al reves (la 67: el 28; la 70: el 29; la 72: el 30) */

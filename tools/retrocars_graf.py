@@ -202,14 +202,17 @@ def foto_vaina(ruta, w, h, yaw=-155.0, elev=18.0, ss=6, margen=1):
     return np.asarray(img, np.uint8)
 
 
+TAL_CUAL = ('BlosTeam-A',)                # (Rev 2.15.64) nombres con minusculas (retrocars.NOMBRE_BLOSTE)
+
+
 def rotulo(texto, w, h, gl, F, relleno=(255, 255, 255, 255), relleno2=None, borde=None, grosor=1, cursiva=0.0,
            sombra=None, alinea='izq', alto_max=None, grueso=0.0, SS=4):
-    """texto con la fuente 14 (mayusculas) tan grande como quepa en w x h (alto_max: tope del alto de las letras):
+    """texto con la fuente 14 (en mayusculas, menos los de TAL_CUAL) tan grande como quepa en w x h (alto_max: tope del alto de las letras):
     relleno (con degradado hasta relleno2), borde de 'grosor' pixeles, sombra (dx, dy, color), cursiva (inclinacion)
     y grueso (pixeles de engorde del trazo). Se compone a SS veces el tamano y se reduce al final"""
     import menu_musica as mm
     from PIL import Image, ImageFilter
-    s = texto.upper().encode('ascii')
+    s = (texto if texto in TAL_CUAL else texto.upper()).encode('ascii')
     pad = (grosor if borde else 0) + (max(abs(sombra[0]), abs(sombra[1])) if sombra else 0) + grueso
     hh = h if alto_max is None else min(h, alto_max)
     def dib(esc, ex):                                           # la mascara de las letras a SS veces (sin margen)

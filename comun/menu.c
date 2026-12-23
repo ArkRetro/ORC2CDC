@@ -579,6 +579,7 @@ int menu_taxi_comprado(void)
 }
 static int lista, curs[N_LISTAS], elegido;                  /* 84B0F4, 84B0EC y 830364 del PC */
 static int n_listas = 3;                                    /* (Rev 2.15.52) 4 con la seccion RETROCARS */
+static int n_rc = 5;                                        /* (Rev 2.15.64) temas de esa seccion: 6 con la tarjeta 19 (marca 'RC34') */
 static int l3_ok;                                           /* (Rev 2.15.54) la seccion con su carrusel propio */
 
 static int tramo(int u, const char *n, int *ini, int *fin, int *modo)
@@ -913,8 +914,11 @@ int menu_inicia(void)
        GHOSTBUSTERS del Ecto-1) y el 33 (NEON COAST OVERDRIVE), y la lista 2 se queda con los suyos (16-27 y 29). Los temas no
        cambian de numero (lo guardado, el desbloqueo y la musica de cada coche siguen igual): las listas solo dicen en que
        orden se ven; la lista 3 usa el carrusel y la radio de la 2 (sus tarjetas) */
-    if (MUSICA_RETROCARS && TEMAS_LISTA[2] == 17 && pidx[V_MUS1] >= 0 && pan[pidx[V_MUS1]]._r[0] == MUSICA_MARCA_RC) { TEMAS_LISTA[2] = 18; n_listas = 4; l3_ok = us[U_L3] >= 0 && us[U_T3] >= 0; }
-    dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? "; seccion RETROCARS (lista 3) con 5" : "");
+    if (MUSICA_RETROCARS && TEMAS_LISTA[2] == 17 && pidx[V_MUS1] >= 0 && pan[pidx[V_MUS1]]._r[0] == MUSICA_MARCA_RC) {
+        TEMAS_LISTA[2] = 18; n_listas = 4; l3_ok = us[U_L3] >= 0 && us[U_T3] >= 0;
+        if (pan[pidx[V_MUS1]]._r[1] == MUSICA_MARCA_RC2) { TEMAS_LISTA[2] = 19; n_rc = 6; }   /* (Rev 2.15.64) y el 34 (COASTAL DRIVE-A) */
+    }
+    dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? n_rc > 5 ? "; seccion RETROCARS (lista 3) con 6" : "; seccion RETROCARS (lista 3) con 5" : "");
     {   /* la VRAM del selector de musica (COMUN, MUSICA y la lista mayor) frente a la que deja libre el menu con el
            coche 3D fuera (1824K medidos), con pan[].vram (la de MUSICA2 es la suma real desde tools/menu_tema.py de la
            2.15.33; la del original se quedaba 162K corta): tools/pruebas/test_menu_vram.py lo mide en bloques de
@@ -1040,8 +1044,8 @@ static void musica_menu(void)
     if (pon_pista(PISTA_MENU) && pista_sonando < 0) pon_pista(menu_pista());
 }
 /* 4C9750: tema de la lista y el cursor actuales */
-static const uint8_t RC_TEMAS[5] = { 28, 30, 31, 32, 33 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
-static int lista_n(int l) { return n_listas < 4 ? TEMAS_LISTA[l] : l == 3 ? 5 : l == 2 ? 13 : TEMAS_LISTA[l]; }   /* temas de la lista l */
+static const uint8_t RC_TEMAS[6] = { 28, 30, 31, 32, 33, 34 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
+static int lista_n(int l) { return n_listas < 4 ? TEMAS_LISTA[l] : l == 3 ? n_rc : l == 2 ? 13 : TEMAS_LISTA[l]; }   /* temas de la lista l */
 static int lista_tema(int l, int c)                         /* el tema c de la lista l */
 {
     int k = c, i;
@@ -1160,9 +1164,7 @@ void menu_entra(int man, int pista, int npistas)
 {
     manual = man; pista_sonando = -2; n_ok = npistas < N_TEMAS ? npistas : N_TEMAS;
     pista = musica_tema_pista(pista);                      /* (la 70 y la 67: los temas de mas) */
-    elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (pista == MUSICA_TEMA_EXTRA && TEMAS_LISTA[2] > 13)
-                            || (pista == MUSICA_TEMA_EXTRA2 && TEMAS_LISTA[2] > 14) || (pista == MUSICA_TEMA_EXTRA3 && TEMAS_LISTA[2] > 15) || (pista == MUSICA_TEMA_EXTRA4 && TEMAS_LISTA[2] > 16)
-                            || (pista == MUSICA_TEMA_EXTRA5 && TEMAS_LISTA[2] > 17)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
+    elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (MUSICA_ES_EXTRA(pista) && TEMAS_LISTA[2] > 13 + pista - MUSICA_TEMA_EXTRA)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
     inact = 0; a_cab.u = -1; pant = -1;
     /* vuelta a los menus: 4457B7 del PC guarda (416420) si la licencia activa tiene cambios (+3F4 bit 1), p. ej. el
        tiempo de juego que suma la carrera (menu_suma_tiempo) */
@@ -1601,11 +1603,11 @@ static void control(unsigned n)
             int k = 0, i;                                   /* (rand & 0x1F) * 27 >> 5: 0..26, 100 intentos o el 0 */
             for (i = 1; i < 100; i++) { k = ((rand() & 0x1f) * 0x1b) >> 5; if (tema_libre(k)) break; }
             if (i == 100) k = 0;
-            if (vuelta) k = RC_TEMAS[rand() % 5];           /* (Rev 2.15.54) en la RETROCARS, uno de los suyos */
+            if (vuelta) k = RC_TEMAS[rand() % n_rc];        /* (Rev 2.15.54) en la RETROCARS, uno de los suyos */
 #ifdef PRUEBA_VAINA
             if (vuelta) {                                   /* (prueba) 40 sorteos mas como este, para ver que solo salen los suyos */
                 char b_[160]; int p_ = 0, j_;
-                for (j_ = 0; j_ < 40; j_++) p_ += sprintf(b_ + p_, " %d", RC_TEMAS[rand() % 5]);
+                for (j_ = 0; j_ < 40; j_++) p_ += sprintf(b_ + p_, " %d", RC_TEMAS[rand() % n_rc]);
                 dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d; sorteos:%s\n", lista, k, b_);
             } else dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d\n", lista, k);
 #endif

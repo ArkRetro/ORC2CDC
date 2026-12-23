@@ -90,3 +90,48 @@ def test_conv_bloste_atlas():
     x0, y0, x1, y1 = cb.ATLAS_LOGO
     assert ch.shape == (cb.ATLAS_LADO, cb.ATLAS_LADO, 4) and (gr[y0:y1, x0:x1, :3].reshape(-1, 3).max(0) < 40).all()
     x0, y0, x1, y1 = cb.ATLAS_PLACA_LINEA; assert (gr[y0:y1, x0:x1, 0] > 170).any() and not np.array_equal(gr, a)
+    x0, y0, x1, y1 = cb.ATLAS_PLACA_NOMBRE; z = gr[y0:y1, x0:x1, 0] > 170     # (Rev 2.15.64) el nombre nuevo, sin salirse
+    assert z.any() and not (z[0].any() or z[-1].any() or z[:, 0].any() or z[:, -1].any())
+
+
+def test_nombre_bloste():
+    """(Rev 2.15.64) BlosTeam-A, con sus minusculas, en la tabla, la matricula y los rotulos (rotulo() no lo pasa a mayusculas)"""
+    import conv_bloste as cb, retrocars_graf as rg
+    assert rc.NOMBRE_BLOSTE == 'BlosTeam-A' == cb.NOMBRE_PLACA and rc.NOMBRE_BLOSTE in rg.TAL_CUAL
+    assert rc.BLOSTE.nombre == rc.BLOSTE.lista == rc.BLOSTE.logo == rc.NOMBRE_BLOSTE
+
+
+def test_freno_bloste():
+    """(Rev 2.15.64) las luces de freno: solo sobre las lentes rojas que miran hacia atras, en su plano, por fuera y con su tamano"""
+    import conv_bloste as cb, conv_stl_coche as csc
+    P, N, uv, F = [], [], [], []
+    def lente(c, u, v, n, px):                               # (en los ejes del juego; el GLB, con la inversa)
+        k = len(P)
+        for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            P.append(cb.EJES_GLB.T @ (np.array(c) + a * np.array(u) + b * np.array(v))); N.append(cb.EJES_GLB.T @ np.array(n)); uv.append((px[0] / 512, px[1] / 512))
+        F.extend([(k, k + 1, k + 2), (k, k + 2, k + 3)])
+    rojo, blanco = (320, 460), (60, 460)
+    for s in (-1, 1):
+        n = np.array([s * 0.34, 0, 0.94]); n /= np.linalg.norm(n); u = np.cross((0, 1, 0), n) * 0.063
+        lente((s * 0.787, 0.84, 2.469), u, (0, 0.082, 0), n, rojo); lente((s * 0.787, 0.69, 2.469), u, (0, 0.04, 0), n, blanco)
+        lente((s * 0.97, 0.69, 2.28), (0.02, 0, -0.04 * s), (0, 0.035, 0), (s * 0.89, 0, 0.45), rojo)   # (la del costado: no es de freno)
+    cuerpo = dict(prims=[dict(mat='Van', P=np.array(P), N=np.array(N), uv=np.array(uv), F=np.array(F))])
+    L = cb.lentes_freno(cuerpo); assert len(L) == 2
+    for (c, u, v, n), s in zip(L, (-1, 1)):
+        assert np.allclose(c, (s * 0.787, 0.84, 2.469), atol=1e-6) and abs(np.linalg.norm(u) - 0.063) < 1e-6 and abs(np.linalg.norm(v) - 0.082) < 1e-6
+    Sa = csc.Sal(); cb.pon_freno(Sa, cuerpo); assert len(Sa.mallas) == 6 and all(m['grupo'] == csc.G_FRENO for m in Sa.mallas)
+    for m in Sa.mallas:
+        assert abs(m['v']['y'].mean() - 0.84) < 1e-4 and np.ptp(m['v']['y']) <= 2 * 0.082 * 1.3 + 1e-4 and 2.47 < m['v']['z'].mean() < 2.49
+
+
+def test_temas_retrocars():
+    """(Rev 2.15.64) la tarjeta 19 (--sitio 18) y comun/musica.h dicen lo mismo: tema, pistas y marca"""
+    import re, menu_tema as mt
+    h = (open(os.path.join(os.path.dirname(rc.__file__), '..', 'comun', 'musica.h'), encoding='utf-8').read())
+    d = {k: int(v.rstrip('u'), 0) for k, v in re.findall(r'#define (MUSICA_\w+) (0x[0-9A-Fa-f]+u?|\d+)\b', h)}
+    antes = dict(vars(mt))
+    try:
+        for sitio, t, m in ((17, 'EXTRA5', 'MUSICA_MARCA_RC'), (18, 'EXTRA6', 'MUSICA_MARCA_RC2')):
+            mt.configura(sitio)
+            assert (16 + mt.TEMA, mt.PISTA, mt.PISTA_AVANCE, mt.MARCA) == (d['MUSICA_TEMA_' + t], d['MUSICA_PISTA_' + t], d['MUSICA_AVANCE_' + t], d[m])
+    finally: vars(mt).update(antes)
