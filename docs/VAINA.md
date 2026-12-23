@@ -768,6 +768,14 @@ pytest `test_sp_tarjetas.py`: 5 tarjetas en su sitio sin pisarse, el modelo de c
 en 4. RAM libre en SP 486-551 K; VRAM del frontal 1824 K libre. .text 1052 bytes: `vsf_paso` sigue en -Os (sin margen para
 quitarlo).
 
+**El disco 2.15.61 ya trae las 5 tarjetas** (segunda entrega): SPFE.DAT de 5 compactado a 512x256, hecho con `--desde-original`
+sobre el original reconstruido del SPFE.DAT de 4 tarjetas del propio disco, `--vaina-disco` (rotulo VAINA en el panel y los
+records) y `--conserva-de` con el de 4 (DeLorean, Firebird y Ecto-1 copiadas pixel a pixel: 0 distintos); RUTASP.DAT y RANKSP.DAT
+con la vaina. La tarjeta de la vaina: `foto_vaina` en 3/4 mas de frente (-155 grados, elevacion 18) para que entre entera y
+llene como las demas, a 6x y reducida con Lanczos. `SP_VAINA_CAM 0,62` (demo/main.c): la camara de Elige coche de OUTRUN2SP mas
+cerca de la vaina (alli salia pequena y lejos). Con el binario de serie y el disco final en Flycast: 5 tarjetas, la vaina elegida,
+la salida y el cambio de etapa. Sin capturar: el mapa de la ruta y los records con la vaina (no se llego a la meta en la prueba).
+
 ### Pasos del usuario
 1. Sacar SPFE.DAT del disco ORIGINAL del juego (el de antes de RetroCars, con las tarjetas de los Ferrari).
 2. Montar el disco con el programa de Windows y `--spfe-original <ese SPFE.DAT>` (o dejarlo en `<trabajo>/spfe_original/`).

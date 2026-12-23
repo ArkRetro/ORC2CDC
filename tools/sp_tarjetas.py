@@ -41,6 +41,9 @@ def main():
     ap = argparse.ArgumentParser(description='retoques de las tarjetas de OUTRUN2SP (SPFE.DAT)')
     ap.add_argument('entrada'); ap.add_argument('salida'); ap.add_argument('--voltea-taxi', action='store_true'); ap.add_argument('--png')
     ap.add_argument('--desde-original', action='store_true'); ap.add_argument('--datos'); ap.add_argument('--menu')
+    ap.add_argument('--vaina-disco', action='store_true', help='la vaina del disco del usuario: rotulo VAINA (como en ELEGIR COCHE)')
+    ap.add_argument('--conserva-de', help='(Rev 2.15.61) un SPFE.DAT ya hecho (el de 4 tarjetas del disco): las tarjetas de sus huecos 1..3 '
+                    '(DeLorean, Firebird y Ecto-1) se copian tal cual, pixel a pixel; se rehacen la del taxi y la de la vaina')
     ap.add_argument('--mapa-y-records', action='store_true', help='con --desde-original: RUTASP.DAT y RANKSP.DAT de --datos con los coches de ahora')
     a = ap.parse_args()
     import retrocars_graf as rg
@@ -49,7 +52,14 @@ def main():
         import retrocars as rc, menu_musica as mm
         if not a.datos or not a.menu: ap.error('--desde-original necesita --datos y --menu')
         Dm = mm.Dat(a.menu); F = Dm.fuente(); gl = mm.glifos(Dm, F)
-        rg.spfe(B, rc.COCHES, a.datos, gl, F)
+        rg.spfe(B, rc.COCHES, a.datos, gl, F, nombre_vaina=rc.VAINA_DISCO if a.vaina_disco else None)
+        if a.conserva_de:                                      # (las de DeLorean, Firebird y Ecto-1, las de antes sin un pixel cambiado)
+            V = rg.Banco(a.conserva_de); TV = tarjetas(V, 4); TN = tarjetas(B, 10)
+            for k in (1, 2, 3):
+                for c in ('peq', 'gra'):
+                    im = V.imagen(TV[k][c])
+                    if im.shape == B.imagen(TN[k][c]).shape: B.pon(TN[k][c], im)
+                    else: print('SPFE.DAT: hueco %d %s de otro tamano: se queda la nueva' % (k, c))
         if os.path.islink(a.salida): os.unlink(a.salida)
         B.escribe(a.salida)
         with open(a.salida, 'rb') as f: b = f.read()
@@ -58,7 +68,8 @@ def main():
         print('SPFE.DAT: %d tarjetas de OUTRUN2SP desde el original (huecos %s)' % (len(huecos), huecos))
         if a.mapa_y_records:                                   # (el coche del mapa de la ruta y los rotulos de los records: se rehacen enteros)
             R = rg.Banco(os.path.join(a.datos, 'RUTASP.DAT')); rg.rutasp(R, rc.COCHES, a.datos); R.escribe(os.path.join(a.datos, 'RUTASP.DAT'))
-            R = rg.Banco(os.path.join(a.datos, 'RANKSP.DAT')); rg.ranksp(R, rc.COCHES, gl, F); R.escribe(os.path.join(a.datos, 'RANKSP.DAT'))
+            cs = [c._replace(nombre=rc.VAINA_DISCO) if a.vaina_disco and 'KIT_VAINA' in c.banderas else c for c in rc.COCHES]
+            R = rg.Banco(os.path.join(a.datos, 'RANKSP.DAT')); rg.ranksp(R, cs, gl, F); R.escribe(os.path.join(a.datos, 'RANKSP.DAT'))
         return
     T = tarjetas(B)
     if a.voltea_taxi and rg.mira_a_la_izquierda(B.imagen(T[0]['gra'])):

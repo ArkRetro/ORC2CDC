@@ -4291,6 +4291,10 @@ static int cables_vaina_ok;                                     /* (Rev 2.15.53)
 #define VSF_NIVEL 1.8f                                          /* (Rev 2.15.59) el volumen de las capas del motor de la vaina en el AICA x esto (+5 dB;
                                                                    1 = la 2.15.51-58); el canal satura en 255 (vol_se), sin pasarse */
 #endif
+#ifndef SP_VAINA_CAM
+#define SP_VAINA_CAM 0.62f                                      /* (Rev 2.15.61) en Elige coche de OUTRUN2SP la camara de la vaina a esto de la de los demas (el
+                                                                   modelo del menu es de 0,62 y alli se veia pequena y lejos); 1 = como los demas */
+#endif
 #ifndef SP_TAXI_GIRO
 #define SP_TAXI_GIRO 1                                          /* (Rev 2.15.59) 1: en ELEGIR COCHE de OUTRUN2SP el taxi (ficha 7) con el capo a la izquierda, como
                                                                    los demas (la camara del menu media vuelta: el modelo no cambia) */
@@ -21436,6 +21440,7 @@ int main(int argc, char **argv)
                borde derecho. Solo para la ficha 7 se aleja la camara; el resto de coches sigue igual. */
             float d = coche_ficha == 7 ? 8.6f : MENU_CAM_D;
             if (SP_TAXI_GIRO && coche_ficha == 7 && menu_sp()) a += 3.14159265f;   /* (Rev 2.15.59) OUTRUN2SP: el capo a la izquierda */
+            if (SP_VAINA_CAM != 1.0f && coche_ficha == 9 && menu_sp()) d *= SP_VAINA_CAM;   /* (Rev 2.15.61) OUTRUN2SP: la vaina mas cerca */
             yo.s = SALIDA; yo.x = SALIDA_X; yo.v = 0; yo.y_ok = 0; coche_paso(&yo, 0, 0, 0, 0); cam_y = yo.pos[1];
             ojo_[0] = yo.pos[0] + d * sinf(a); ojo_[1] = yo.pos[1] + MENU_CAM_Y; ojo_[2] = yo.pos[2] + d * cosf(a);
             mira[0] = yo.pos[0]; mira[1] = yo.pos[1] + MENU_CAM_MIRA; mira[2] = yo.pos[2];

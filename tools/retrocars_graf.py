@@ -167,10 +167,11 @@ def mira_a_la_izquierda(img):
 VAINA_CERCA = 0.70 * 0.85 * 0.85     # (Rev 2.15.61) comun/vaina.h VAINA_CABINA_CERCA (VAINA_HUECO_85 y VAINA_HUECO_72)
 
 
-def foto_vaina(ruta, w, h, yaw=-140.0, elev=15.0, ss=4, margen=1):
+def foto_vaina(ruta, w, h, yaw=-155.0, elev=18.0, ss=6, margen=1):
     """(Rev 2.15.61) la vaina (COCHE09.DAT, el modelo del menu) como foto(), con lo que la demo pone en el juego: la cabina
     acercada a los motores (el hueco de VAINA_CERCA, como demo/main.c vaina_matrices: dz = (1 - cerca) (morro - 1,00 e)),
-    los dos cables (tools/vaina_comun.py CABLE_MOTOR -> CABLE_CABINA) y el arco entre los motores (zigzag cian y blanco)"""
+    los dos cables (tools/vaina_comun.py CABLE_MOTOR -> CABLE_CABINA) y el arco entre los motores (zigzag cian y blanco). Un 3/4
+    mas de frente que los coches (-155 grados, como la vaina es larga y estrecha, para que llene la tarjeta como ellos) y a 6x"""
     import visor_coche_ord7 as v, vaina_comun as vc
     from conv_stl_coche import lee_ord7
     from PIL import Image, ImageDraw
@@ -365,7 +366,7 @@ def compacta_tarjetas(B, S, n, log=print):
     return ah
 
 
-def spfe(B, coches, datos, gl, F, log=print):
+def spfe(B, coches, datos, gl, F, log=print, nombre_vaina=None):
     """las tarjetas del frontal de OUTRUN2SP (B: Banco de SPFE.DAT): tarjetas, nombres y rotulos de los coches con
     hueco; las tarjetas de la tira de los huecos sin coche, sin dibujar"""
     S = sp_sprites(B); huecos = {c.sp: c for c in coches if c.sp is not None}
@@ -385,11 +386,12 @@ def spfe(B, coches, datos, gl, F, log=print):
         nombre = c.nombre if c.ficha == 7 else c.lista             # (Rev 2.15.61) "CRAZY TAXI"
         for clase, an, vis in (('peq', 15, 0.68), ('gra', 20, 1.0)):
             B.pon(S[k][clase], _tarjeta(fondos[clase], nombre, ruta, gl, F, an, vis, fot))
+        nom_ = nombre_vaina if nombre_vaina and 'KIT_VAINA' in c.banderas else c.nombre   # (Rev 2.15.61) la del disco: VAINA
         _, (x0, y0, x1, y1) = B.rect(S[k]['nom'])
-        B.pon(S[k]['nom'], rotulo(c.nombre, x1 - x0, y1 - y0, gl, F, relleno=NARANJA, relleno2=NARANJA2, borde=MARRON,
+        B.pon(S[k]['nom'], rotulo(nom_, x1 - x0, y1 - y0, gl, F, relleno=NARANJA, relleno2=NARANJA2, borde=MARRON,
                                   grosor=2, cursiva=0.2, grueso=0.75))
         _, (x0, y0, x1, y1) = B.rect(S[k]['logo'])
-        B.pon(S[k]['logo'], rotulo(c.nombre, x1 - x0, y1 - y0, gl, F, relleno=(255, 255, 255, 255), borde=(16, 16, 16, 255),
+        B.pon(S[k]['logo'], rotulo(nom_, x1 - x0, y1 - y0, gl, F, relleno=(255, 255, 255, 255), borde=(16, 16, 16, 255),
                                    grosor=1.5, cursiva=0.12, alto_max=28, grueso=0.5))
         hechas.append(k)
     ahorro = compacta_tarjetas(B, S, n, log)
