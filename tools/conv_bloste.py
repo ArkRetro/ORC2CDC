@@ -72,9 +72,8 @@ def atlas(ruta):
     amarillo = tuple(int(v) for v in np.median(am, 0)[:3]) if len(am) else (240, 203, 115)
     a[y0:y1, x0:x1] = azul
     im = Image.fromarray(a); d = ImageDraw.Draw(im)
-    f = ImageFont.truetype(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'fuentes', 'DejaVuSans-Bold.ttf')
-                           if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fuentes', 'DejaVuSans-Bold.ttf'))
-                           else '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', y1 - y0 - 4)
+    import fuentes
+    f = fuentes.cargar('DejaVuSans-Bold.ttf', y1 - y0 - 4)
     bb = d.textbbox((0, 0), TEXTO_PLACA, font=f)
     d.text((x0 + (x1 - x0 - (bb[2] - bb[0])) / 2 - bb[0], y0 + (y1 - y0 - (bb[3] - bb[1])) / 2 - bb[1]), TEXTO_PLACA, font=f, fill=amarillo + (255,))
     grande = np.asarray(im)
