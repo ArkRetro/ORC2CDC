@@ -83,6 +83,16 @@ class Seis(unittest.TestCase):
                 for c in ('peq', 'gra', 'nom', 'logo'): self.assertTrue(np.array_equal(B.imagen(T[k][c]), V.imagen(W[k][c])), (k, c))
             g = B.imagen(T[5]['gra']).astype(int); h = g.shape[0]; ab = g[int(h * 0.42):]
             self.assertGreater(((ab[..., 3] > 200) & (ab[..., :3].sum(-1) < 160)).sum(), 400)   # (la furgoneta negra)
+            # (Rev 2.15.63) las fichas pequenas: los seis nombres; --fichas sobre un disco ya hecho no toca otro sprite y, repetido, nada
+            FB, FV = rg.fondo_resumen(B)[0], rg.fondo_resumen(V)[0]
+            for k in range(6): self.assertGreater(np.abs(B.imagen(FB[k]).astype(int) - V.imagen(FV[k])).sum(), 5000, k)
+            f, r = Path(t) / 'f.DAT', Path(t) / 'r.DAT'
+            for a_, b_ in ((SPFE5, f), (f, r)): _corre(TOOLS / 'sp_tarjetas.py', a_, b_, '--fichas', '--menu', DATOS13 / 'MENU.DAT')
+            self.assertEqual(f.read_bytes(), r.read_bytes()); N = rg.Banco(str(f))
+            for s_ in range(V.ns):
+                try: x = V.imagen(s_)
+                except (IndexError, ValueError): continue
+                self.assertEqual(np.array_equal(x, N.imagen(s_)), s_ not in FV[:5], s_)
 
 
 if __name__ == '__main__':

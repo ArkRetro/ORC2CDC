@@ -16,7 +16,8 @@ del taxi), con el mismo metodo de la 2.15.41 (el atlas compactado a esas tarjeta
 fotos) y --menu: un MENU.DAT de RetroCars (la fuente de los rotulos). Siempre parte del original: se puede repetir.
 
 Uso: python3 -I tools/sp_tarjetas.py <SPFE.DAT> <salida/SPFE.DAT> --voltea-taxi [--png dir]
-     python3 -I tools/sp_tarjetas.py <SPFE.DAT original> <salida/SPFE.DAT> --desde-original --datos <dir> --menu <MENU.DAT>"""
+     python3 -I tools/sp_tarjetas.py <SPFE.DAT original> <salida/SPFE.DAT> --desde-original --datos <dir> --menu <MENU.DAT>
+     python3 -I tools/sp_tarjetas.py <SPFE.DAT> <salida/SPFE.DAT> --fichas --bloste-a --menu <MENU.DAT>   (Rev 2.15.63)"""
 import argparse, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -50,9 +51,18 @@ def main():
     ap.add_argument('--mapa-y-records', action='store_true', help='con --desde-original: RUTASP.DAT y RANKSP.DAT de --datos con los coches de ahora')
     ap.add_argument('--bloste-a', action='store_true', help='(Rev 2.15.62) con BLOSTE-A (retrocars.SP_BLOSTE: el hueco 5); con --conserva-de, '
                     'TODAS las tarjetas, nombres y rotulos de ese fichero se quedan pixel a pixel y solo se hace la nueva')
+    ap.add_argument('--fichas', action='store_true', help='(Rev 2.15.63) solo las fichas pequenas del coche elegido (escena 2E0011) de un '
+                    'SPFE.DAT de RetroCars ya hecho: el nombre de cada coche en vez del Ferrari de su hueco; necesita --menu')
     a = ap.parse_args()
     import retrocars_graf as rg
     B = rg.Banco(a.entrada)
+    if a.fichas:
+        import retrocars as rc, menu_musica as mm
+        if a.bloste_a: rc.activa_bloste()
+        if not a.menu: ap.error('--fichas necesita --menu')
+        Dm = mm.Dat(a.menu); F = Dm.fuente(); rg.fichas_resumen(B, rc.COCHES, mm.glifos(Dm, F), F)
+        if os.path.islink(a.salida): os.unlink(a.salida)
+        B.escribe(a.salida); return
     if a.desde_original:
         import retrocars as rc, menu_musica as mm
         if a.bloste_a: rc.activa_bloste()
@@ -72,7 +82,7 @@ def main():
                     im = V.imagen(TV[k][c])
                     if im.shape == B.imagen(TN[k][c]).shape: B.pon(TN[k][c], im)
                     else: print('SPFE.DAT: hueco %d %s de otro tamano: se queda la nueva' % (k, c))
-        if a.bloste_a and rc.BLOSTE.sp is not None: rg.ficha_resumen(B, rc.BLOSTE.sp, rc.BLOSTE.nombre, gl, F)
+        rg.fichas_resumen(B, rc.COCHES, gl, F)                 # (Rev 2.15.63: todas; en la 2.15.62, solo la de BLOSTE-A)
         if os.path.islink(a.salida): os.unlink(a.salida)
         B.escribe(a.salida)
         with open(a.salida, 'rb') as f: b = f.read()

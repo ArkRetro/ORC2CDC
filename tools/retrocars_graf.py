@@ -407,18 +407,38 @@ def spfe(B, coches, datos, gl, F, log=print, nombre_vaina=None):
 ESC_RESUMEN = 0x11                         # 2E0011: la ficha pequena del coche elegido, a la derecha en las pantallas siguientes (un cuadro por hueco)
 
 
-def ficha_resumen(B, k, nombre, gl, F):
-    """(Rev 2.15.62) la ficha pequena del hueco k con nombre en vez del Ferrari: el fondo, el de la del hueco 3
-    (F40, el nombre mas corto) con sus letras borradas; el dibujo es el mismo en las diez"""
+def fondo_resumen(B):
+    """(los 10 sprites de las fichas pequenas, el fondo sin letras): el de la del hueco 3 (F40, el nombre mas corto)"""
     S = [next(p['tex'] for p in B.piezas(ESC_RESUMEN, f)) for f in range(10)]; assert len(set(S)) == 10
     fondo = B.imagen(S[3]).copy(); h, w = fondo.shape[:2]; a = fondo.astype(int)
     m = (a[..., 3] > 128) & (a[..., 0] > a[..., 2] - 5) & (a[..., 2] < 200); m[int(h * 0.45):] = False; m[:int(h * 0.12)] = False; m[:, int(w * 0.62):] = False
     m = np.pad(m, 1); m = (m[1:-1, 1:-1] | m[:-2, 1:-1] | m[2:, 1:-1] | m[1:-1, :-2] | m[1:-1, 2:] | m[2:, 2:] | m[2:, :-2])
     m &= a[..., :3].min(-1) < 200                               # (sin comerse el borde blanco del coche)
     fondo[m] = np.median(fondo[int(h * 0.55):int(h * 0.7), int(w * 0.14):int(w * 0.24)].reshape(-1, 4), 0)   # (el azul liso de la izquierda)
+    return S, fondo
+
+
+def ficha_resumen(B, k, nombre, gl, F, base=None):
+    """(Rev 2.15.62) la ficha pequena del hueco k con nombre en vez del Ferrari; el dibujo es el mismo en las diez.
+    base: fondo_resumen de antes de tocar el hueco 3"""
+    S, fondo = base or fondo_resumen(B); h, w = fondo.shape[:2]
     # (como las de siempre: naranja con una sombra marron de 1 px)
-    B.pon(S[k], compone(fondo, rotulo(nombre, int(w * 0.70), int(h * 0.28), gl, F, relleno=(248, 164, 72, 255), sombra=(1, 1, (96, 72, 56, 255)),
-                                      cursiva=0.15), int(w * 0.15), int(h * 0.16)))
+    n = compone(fondo, rotulo(nombre, int(w * 0.70), int(h * 0.28), gl, F, relleno=(248, 164, 72, 255), sombra=(1, 1, (96, 72, 56, 255)),
+                              cursiva=0.15), int(w * 0.15), int(h * 0.16))
+    # (Rev 2.15.63: el borde de la ficha, el suyo: con el de otra, en VQ quedaban puntos sueltos)
+    img = B.imagen(S[k]).copy(); z = (slice(int(h * 0.12), int(h * 0.64)), slice(int(w * 0.10), int(w * 0.88))); img[z] = n[z]
+    B.pon(S[k], img)
+
+
+def fichas_resumen(B, coches, gl, F, log=print):
+    """(Rev 2.15.63) la ficha pequena de todos los coches con hueco, con el nombre de su tarjeta (retrocars_graf.spfe). El fondo sale de
+    la del F40 original: si el hueco 3 ya esta hecho, no toca nada"""
+    huecos = {c.sp: c.nombre if c.ficha == 7 else c.lista for c in coches if c.sp is not None}
+    base = fondo_resumen(B); S = base[0]; antes = B.imagen(S[3]); ficha_resumen(B, 3, huecos[3], gl, F, base)
+    if np.abs(B.imagen(S[3]).astype(int) - antes).mean() < 3.0:
+        B.pon(S[3], antes); log('SPFE.DAT: las fichas pequenas ya llevan los nombres de RetroCars'); return 0
+    for k, n in sorted(huecos.items()): ficha_resumen(B, k, n, gl, F, base)
+    log('SPFE.DAT: fichas pequenas %s' % ', '.join('%d=%s' % q for q in sorted(huecos.items()))); return len(huecos)
 
 
 # ---------------------------------------------------------------- rotulos por modelo (TABLERO / RANKSP)

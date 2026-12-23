@@ -56,6 +56,7 @@ class TablaCoches(unittest.TestCase):
         with tempfile.TemporaryDirectory() as ent, tempfile.TemporaryDirectory() as sal, \
              mock.patch.object(rg, 'Banco', Banco), \
              mock.patch.object(rg, 'spfe', lambda B, c, datos, gl, F: vistos.append(datos)), \
+             mock.patch.object(rg, 'fichas_resumen', lambda *a: None), \
              mock.patch.object(rg, 'tablero', lambda *a: None), mock.patch.object(rg, 'ranksp', lambda *a: None), \
              mock.patch.object(rg, 'rutasp', lambda B, c, datos: vistos.append(datos)), \
              mock.patch.object(rg, 'salon', lambda B, c, datos, Dm: vistos.append(datos)):

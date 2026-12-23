@@ -460,7 +460,8 @@ def graficos(ent, sal, Dm, mm):
     import retrocars_graf as rg
     F = Dm.fuente(); gl = mm.glifos(Dm, F)
     fotos = sal if all(os.path.isfile(os.path.join(sal, 'COCHE%02d.DAT' % c.ficha)) for c in COCHES) else ent
-    B = rg.Banco(os.path.join(sal, 'SPFE.DAT')); rg.spfe(B, COCHES, fotos, gl, F); B.escribe(os.path.join(sal, 'SPFE.DAT'))
+    B = rg.Banco(os.path.join(sal, 'SPFE.DAT')); rg.spfe(B, COCHES, fotos, gl, F)
+    rg.fichas_resumen(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'SPFE.DAT'))   # (Rev 2.15.63)
     B = rg.Banco(os.path.join(ent, 'TABLERO.DAT')); rg.tablero(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'TABLERO.DAT'))
     B = rg.Banco(os.path.join(ent, 'RANKSP.DAT')); rg.ranksp(B, COCHES, gl, F); B.escribe(os.path.join(sal, 'RANKSP.DAT'))
     B = rg.Banco(os.path.join(ent, 'RUTASP.DAT')); rg.rutasp(B, COCHES, fotos); B.escribe(os.path.join(sal, 'RUTASP.DAT'))

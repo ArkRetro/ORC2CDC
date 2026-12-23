@@ -53,8 +53,8 @@ Sexta tarjeta, con la plantilla comun. Con `--conserva-de`, las tarjetas, nombre
 comprueban pixel a pixel. El atlas sigue en 512x256. RUTASP.DAT (el coche del mapa) y RANKSP.DAT (el rotulo de los records) se
 rehacen con `retrocars_graf.rutasp` / `ranksp`; RUTASP, siempre desde el de 4 coches (al de 5 no le quedan escenas libres con
 seis). Sin su hueco en SPFE.DAT la lista acaba antes y no sale tarjeta vacia. `SP_BLOSTE_CAM` aleja el coche grande para que no
-tape su rotulo. La ficha pequena de las pantallas siguientes lleva tambien su nombre (`ficha_resumen`); la de los otros cinco sigue
-con el del Ferrari de cada hueco (F50, Enzo...), como hasta ahora. La fisica, el motor, la barra y el MODO ARIETE son los mismos que en OUTRUN.
+tape su rotulo. La ficha pequena de las pantallas siguientes lleva tambien su nombre (`ficha_resumen`); desde la
+2.15.63, la de los otros cinco tambien (`fichas_resumen`; antes, la del Ferrari de cada hueco). La fisica, el motor, la barra y el MODO ARIETE son los mismos que en OUTRUN.
 
 ## Codigo
 
