@@ -62,7 +62,7 @@ int main(int argc, char **argv)
         const float v = (float)atof(argv[8]), dt = (float)atof(argv[9]), t_on = (float)atof(argv[10]), dura = (float)atof(argv[11]);
         const float al = argc > 13 ? (float)atof(argv[12]) : a, dl = argc > 13 ? (float)atof(argv[13]) : d;
         ecto_guia_t g; float t;
-        g.peso = 0.0f; g.aparta = 0.0f; g.x_lo = (float)atof(argv[6]); g.x_hi = (float)atof(argv[7]);
+        g.peso = 0.0f; g.aparta = 0.0f; g.lateral = argc > 14 ? (float)atof(argv[14]) : 0.0f; g.x_lo = (float)atof(argv[6]); g.x_hi = (float)atof(argv[7]);
         for (t = 0; t < dura; t += dt) {
             g.peso = ecto_guia_peso(g.peso, t < t_on, dt);
             ecto_guia_paso(&g, &x, &a, &d, argc > 13 ? al : a, argc > 13 ? dl : d, v, giro, dt);

@@ -3958,20 +3958,27 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
 #define BLOSTE_FICHA 13
 #endif
 #ifndef BLOSTE_ARIETE
-#define BLOSTE_ARIETE 1                                         /* (Rev 2.15.62) BLOSTE-A: la barra de derrape en el borde del velocimetro (rojo sobre negro); llena, entra sola en
+#define BLOSTE_ARIETE 1                                         /* (Rev 2.15.62) BLOSTE-A: la barra de derrape en el borde del velocimetro (rojo sobre negro); llena, el boton
+                                                                   del claxon (2.15.66; antes entraba sola) enciende el
                                                                    MODO ARIETE: ARIETE_T s en los que el trafico normal no le quita velocidad y desaparece al tocarlo
                                                                    (docs/BLOSTE-A.md). 0 = ni barra ni modo */
 #endif
 #ifndef BLOSTE_CAM
 #define BLOSTE_CAM 0.75f                                        /* (Rev 2.15.62) m que sube (y el doble atras) la camara de persecucion con BLOSTE-A (2,37 m de alto: con la de siempre tapa la calzada de delante); 0 = la de siempre */
 #endif
-#define ARIETE_T 8.0f                                           /* s del modo */
-#define ARIETE_RITMO 1.75f                                      /* la barra se llena x esto mas deprisa que la del turbo boost (comun/boost.h: 7 s a 25 grados -> 4 s: un derrape de esta fisica dura 0,5-0,7 s) */
-#define ARIETE_VACIA_T 90.0f                                    /* s en vaciarse entera sin derrapar */
+#define ARIETE_T 20.0f                                          /* s del modo (2.15.66: 8 -> 20, los del turbo: el empuje y TT_CAIDA de caida) */
+#define ARIETE_CAIDA 4.0f                                       /* s de caida del turbo (TT_CAIDA de comun/turbo_taxi.c), dentro de los ARIETE_T */
+#define ARIETE_LATERAL 7.0f                                     /* m/s que mueve el volante de lado con el turbo semiguiado (el aceleron de los demas, ECTO_GUIA_LATERAL: 4) */
+#define ARIETE_RITMO 1.75f                                      /* la barra se llena x esto mas deprisa que la del turbo boost (comun/boost.h: 7 s de derrape a 25 grados -> 4 s, 10 s de rebufo -> 5,7 s) */
+#define HALO_Z 0.7f                                             /* m: el halo del morro (ariete_halo): su centro por delante del del coche, su altura y sus semiejes */
+#define HALO_Y 1.15f
+#define HALO_LARGO 2.5f
+#define HALO_ANCHO 2.25f
+#define HALO_ALTO 2.2f
 #define ARIETE_NDES 4                                           /* destellos a la vez */
-static struct { float carga, t; int on, n, id, cd; struct { float p[3], v[3], t; } d[ARIETE_NDES]; } ari;
+static struct { float carga, t; int on, n, id, cd, re; struct { float p[3], v[3], t; } d[ARIETE_NDES]; } ari;
 static int es_bloste(void);
-static void ariete_toca(int i);
+static void ariete_toca(int i); static void ariete_halo(void);
 #ifndef VAINA_FICHA_FISICA
 #define VAINA_FICHA_FISICA 10                                   /* la ficha del DeLorean (COCHES.DAT: modelo 11) */
 #endif
@@ -6814,6 +6821,8 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
         lo = xa; hi = xb;
     }
     eg.x_lo = lo; eg.x_hi = hi;
+    if (turbo_taxi_es() == 4) { eg.aparta = 0.0f; eg.lateral = ARIETE_LATERAL; return 1; }   /* (Rev 2.15.66) el MODO ARIETE: a por el trafico, sin apartarse */
+    eg.lateral = ECTO_GUIA_LATERAL;
     /* (Rev 2.15.42) el trafico: el mas cercano por delante en el camino del coche (a menos de ECTO_GUIA_HUECO de lado,
        hasta donde lo alcanza en ECTO_GUIA_ANTE s) aparta la guia hacia el lado con hueco dentro del pasillo (el sitio a
        ECTO_GUIA_HUECO de el que no tapa otro); sin hueco, nada (lo atraviesa: traf_choques) */
@@ -8323,7 +8332,7 @@ static int pt_cuad_humo(const float p[4][3], const float *uv, const uint32_t *c)
 }
 /* (Rev 2.15.62) MODO ARIETE: el destello del coche que desaparece: un resplandor aditivo naranja y su centro blanco (la textura
    de las chispas, estirada) que crece y se apaga en 0,4 s y que va con el jugador (v), para que se vea a 300 km/h */
-static void __attribute__((noinline)) ariete_destellos(void)
+static void __attribute__((noinline, optimize("Os"))) ariete_destellos(void)
 {
     int i, j, k; pt_t t[4];
     if (!chispa_tex_ok) return;
@@ -8343,6 +8352,49 @@ static void __attribute__((noinline)) ariete_destellos(void)
             }
         }
     }
+}
+/* (Rev 2.15.66) el halo del MODO ARIETE: una cupula rojiza translucida delante del morro (media elipse de revolucion, sin el suelo),
+   que se apaga donde se ve de canto (sin borde): desde atras asoma alrededor de la furgoneta. Entra en 0,3 s, late y parpadea en los 2 ultimos.
+   204 vertices sin textura; una banda con algun vertice detras del plano cercano no se dibuja */
+#define HALO_N 16
+static void __attribute__((noinline, optimize("Os"))) ariete_halo(void)
+{
+    static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
+    static const float C[7] = { 1.0f, 0.93f, 0.75f, 0.47f, 0.13f, -0.24f, -0.58f }, S[7] = { 0.0f, 0.37f, 0.66f, 0.88f, 0.99f, 0.97f, 0.81f },   /* coseno y seno desde la punta */
+                       A[7] = { 0.42f, 0.44f, 0.50f, 0.60f, 0.66f, 0.66f, 0.0f };
+    pvr_vertex_t v[2][HALO_N + 1]; int i, j, k, ok[2] = { 0, 0 };
+    float m = fminf((ARIETE_T - ari.t) * 3.3f, 1.0f) * (0.88f + 0.12f * sinf(ari.t * 9.0f));
+    if (ari.t < 2.0f && ((int)(ari.t * 10.0f) & 1)) m *= 0.45f;
+    if (cam.vista < 2) m *= 0.4f;                               /* (desde dentro, solo un tinte: que se vea la carretera) */
+    if (!ta_cabe(12 * (HALO_N + 1))) return;
+    if (!cab_ok) {
+        pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY); cx.gen.culling = PVR_CULLING_NONE; cx.depth.write = PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&cab, &cx); cab_ok = 1;
+    }
+    pvr_prim(&cab, sizeof cab);
+    for (j = 0; j < 7; j++) {
+        pvr_vertex_t *q = v[j & 1]; ok[j & 1] = 1;
+        for (i = 0; i <= HALO_N; i++) {
+            const float t = (float)i * (6.2831853f / HALO_N), a = S[j] * cosf(t), b = S[j] * sinf(t), h = fmaxf(HALO_Y + HALO_ALTO * b, 0.06f);
+            float n[3], p[3], e[3], c, w;
+            const float d[3] = { -yo.fw[2], 0.0f, yo.fw[0] };
+            for (k = 0; k < 3; k++) {
+                n[k] = yo.fw[k] * C[j] + d[k] * a + yo.up[k] * b;
+                p[k] = yo.pos[k] + yo.fw[k] * (HALO_Z + HALO_LARGO * C[j]) + d[k] * HALO_ANCHO * a + yo.up[k] * h; e[k] = p[k] - ojo[k];
+            }
+            c = m * A[j] * fminf(1.5f * fabsf(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / (sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) + 0.01f), 1.0f);
+            mat_trans_single3_nodivw(p[0], p[1], p[2], w);
+            if (!(w > cerca)) { ok[j & 1] = 0; w = cerca; }
+            q[i].flags = PVR_CMD_VERTEX; q[i].x = p[0] / w; q[i].y = p[1] / w; q[i].z = 1.0f / w; q[i].u = q[i].v = 0; q[i].oargb = 0;
+            q[i].argb = (uint32_t)(fminf(c, 1.0f) * 255.0f) << 24 | 0xff2814u;
+        }
+        if (j && ok[0] && ok[1]) for (i = 0; i <= HALO_N; i++) {
+            pvr_prim(&v[0][i], sizeof(pvr_vertex_t));
+            if (i < HALO_N) pvr_prim(&v[1][i], sizeof(pvr_vertex_t));
+            else { v[1][i].flags = PVR_CMD_VERTEX_EOL; pvr_prim(&v[1][i], sizeof(pvr_vertex_t)); v[1][i].flags = PVR_CMD_VERTEX; }
+        }
+    }
+    vtx_env += 12 * (HALO_N + 1);
 }
 /* en la lista translucida, con la matriz de vista cargada */
 static void efectos_dibuja(void)
@@ -10142,8 +10194,9 @@ FRIO static void camp_paso_jug(int toca)
     memcpy(c.sup, sup_rueda, sizeof c.sup); c.derrapa = yo.t_derrape != 0;
     c.rebufo = fis_ok ? fis.rebufo : 0.0f; c.rebufo_ang = fis_ok ? (int)(fabsf(fis.beta) * 10430.3779f) : 0;
     memcpy(c.xyz, yo.pos, sizeof c.xyz); c.fx = yo.fw[0]; c.fz = yo.fw[2];
-    {   static int x_ant; c.foto = bocina_x && !x_ant; x_ant = bocina_x; }   /* (tipos 24 / 22: el boton de la bocina, X; */
-    c.bocina = bocina_x;                                        /* 0x1b4548 / 0x1b4518 con 0x10 / 8 en los dos: PROBABLE) */
+    const int bx_ = bocina_x || (ari.on && vaina_x);            /* (Rev 2.15.66) con BlosTeam-A, tambien la X que enciende el MODO ARIETE */
+    {   static int x_ant; c.foto = bx_ && !x_ant; x_ant = bx_; }   /* (tipos 24 / 22: el boton de la bocina, X; */
+    c.bocina = bx_;                                             /* 0x1b4548 / 0x1b4518 con 0x10 / 8 en los dos: PROBABLE) */
 #ifdef PRUEBA_C22
     c.bocina = camp_bocina22();                                 /* prueba: la bocina en cada ventana */
 #endif
@@ -14971,6 +15024,7 @@ static int turbo_taxi_es(void)
 {
     if (VAINA_TURBO && kit.ok && (kit.ban & KIT_VAINA)) return 3;   /* (Rev 2.15.45) la vaina: lo dispara la barra con X (2.15.50: VAINA_TURBO 0, sin el) */
     if (kit.ok && (kit.ban & KIT_ECTO)) return 2;
+    if (BLOSTE_ARIETE && es_bloste()) return 4;                 /* (Rev 2.15.66) BlosTeam-A: lo dispara el MODO ARIETE (ariete_paso) */
     return (coche_ficha == TURBO_TAXI_FICHA && modelo_jug == TURBO_TAXI_MODELO) || (kit.ok && (kit.ban & KIT_TURBO));
 }
 /* (Rev 2.15.38) el Firebird: turbo boost sin el vuelo largo del DeLorean ni la caza del Ecto-1. Con el hablan las voces
@@ -14983,9 +15037,10 @@ static int es_vaina(void) { return 0; }                         /* (prueba, Rev 
 static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
 #endif
 static int es_bloste(void) { return coche_ficha == BLOSTE_FICHA; }
-/* (Rev 2.15.62, BLOSTE_ARIETE) MODO ARIETE de BLOSTE-A (docs/BLOSTE-A.md). La barra carga con el derrape como la del turbo boost
-   (boost_carga_paso, x ARIETE_RITMO) y, sin derrapar, se vacia en ARIETE_VACIA_T s; al llenarse entra sola en el modo y la barra
-   ensena lo que queda. Los muros, como siempre */
+/* (Rev 2.15.62, BLOSTE_ARIETE) MODO ARIETE de BlosTeam-A (docs/BLOSTE-A.md). (Rev 2.15.66, pedido del usuario) la barra carga con el
+   derrape y con el rebufo (las leyes del turbo boost, x ARIETE_RITMO) y no baja; llena, el boton del claxon lo enciende: ARIETE_T s
+   con el turbo semiguiado (el del taxi con la guia del aceleron: la furgoneta sigue la carretera y el volante la lleva de lado),
+   el halo del morro y su sonido en vez del claxon. La barra ensena lo que queda */
 FRIO static void ariete_carrera(int piloto_) { memset(&ari, 0, sizeof ari); ari.on = BLOSTE_ARIETE && es_bloste() && fis_ok && !piloto_; }
 /* un coche del trafico tocado en el modo (traf_choques): fuera ya, sin tocar la velocidad del jugador; la plaza queda libre y el
    trafico del juego abre otro mas adelante (traf_aparece). Destello, chispas y golpe */
@@ -15007,32 +15062,40 @@ static void __attribute__((noinline, optimize("Os"))) ariete_toca(int i)
     dbglog(DBG_INFO, "ARIETE: fuera el %d a %.1f km/h\n", i, (double)fis.velocidad_hud);
     traf_aparca(traf + i);
 }
-static void __attribute__((noinline)) ariete_paso(void)
+static void __attribute__((noinline, optimize("Os"))) ariete_paso(int boton)
 {
     int k, j; float c;
     if (!ari.on) return;
 #ifdef PRUEBA_ARIETE
     {   static int n_; int v_ = 0; if (++n_ % 6 == 0) { for (k = 0; k < NTRAF; k++) v_ += traf[k].carril >= 0;   /* (t, barra, km/h, derrape, coches abiertos, deriva) */
-        dbglog(DBG_INFO, "ARV %d %d %.1f %d %d %d\n", (int)(ari.t * 100), (int)(ari.carga * 1000), (double)fis.velocidad_hud, yo.t_derrape, v_, (int)fis.desliz_grados); } }
+        dbglog(DBG_INFO, "ARV %d %d %.1f %d %d %d %d %d\n", (int)(ari.t * 100), (int)(ari.carga * 1000), (double)fis.velocidad_hud, yo.t_derrape, v_, (int)fis.desliz_grados, (int)(yo.x * 100), (int)(fis.rebufo * 100)); } }
 #endif
     for (k = 0; k < ARIETE_NDES; k++) if (ari.d[k].t > 0.0f) { ari.d[k].t -= 1.0f / 24.0f; for (j = 0; j < 3; j++) ari.d[k].p[j] += ari.d[k].v[j]; }
     if (ari.cd) ari.cd--;
     if (ari.t > 0.0f) {
         ari.t -= 1.0f / 60.0f; ari.carga = ari.t * (1.0f / ARIETE_T);
         if (ari.t <= 0.0f) { ari.t = ari.carga = 0.0f; dbglog(DBG_INFO, "ARIETE: fin, %d coches, %d km/h\n", ari.n, (int)fis.velocidad_hud); }
+        /* el turbo, hasta el final del modo: al entrar y, si un golpe o un paso sin pasillo lo corta, otra vez */
+        if (ari.re) ari.re--;
+        else if (ari.t > ARIETE_CAIDA + 1.0f && turbo_taxi_ok && turbo_taxi.estado != 2 && !(fis.t_choque > 0.0f) && fis.grua <= 0) {
+            turbo_taxi.empuje = ari.t - ARIETE_CAIDA; turbo_taxi_dispara(&turbo_taxi, fis.velocidad); ari.re = 30;
+        }
         return;
     }
     /* (derrapa: con la trasera a mas de BOOST_DESLIZ_MIN grados, lo mira boost_carga_paso; no hace falta el temporizador del derrape de
        OutRun, que con el gas a fondo no arranca. Los trompos y rebotes de un golpe no cuentan; rozar el muro derrapando, si) */
     c = boost_carga_paso(ari.carga, !(fis.t_choque > 0.0f) && fis.c283 <= 0 && fis.grua <= 0, fis.desliz_grados, fis.velocidad_hud, ARIETE_RITMO / 60.0f);
-    if (c <= ari.carga) c = fmaxf(c - 1.0f / (60.0f * ARIETE_VACIA_T), 0.0f);
+    c = boost_carga_rebufo(c, fis.rebufo > 0.18f && fabsf(fis.beta) < 0.144f, fis.velocidad_hud, ARIETE_RITMO / 60.0f);   /* (el rebufo que senala el HUD, como el DeLorean) */
 #if defined(PRUEBA_ARIETE) && PRUEBA_ARIETE > 0
     c = fminf(c + 1.0f / (60.0f * (PRUEBA_ARIETE)), 1.0f);      /* prueba: se llena sola en PRUEBA_ARIETE s */
 #endif
     ari.carga = c;
-    if (c >= 1.0f) {
-        ari.t = ARIETE_T; ari.n = 0;
-        if (sfx_ok) { if (vdp.ok == 2) sfx_muestra_toca_en(vsf.c[1], vdp.a[0], vdp.n[0], vdp.hz[0], 0x3fff); else sfx_menu(SFX_ACEPTA); }
+    if (c >= 1.0f && boton && !(fis.t_choque > 0.0f) && fis.grua <= 0) {
+        ari.t = ARIETE_T; ari.n = ari.re = 0;
+        if (sfx_ok) {                                           /* BARIE.DAT 0, el turbo (tools/v8_sintetico.py); las sueltas del motor, detras */
+            if (vdp.ok == 2) { sfx_muestra_toca_en(vsf.c[1], vdp.a[0], vdp.n[0], vdp.hz[0], 0x3fff); vsf.libre = (int)(vdp.n[0] / (vdp.hz[0] / 60u)); }
+            else sfx_menu(SFX_ACEPTA);
+        }
         dbglog(DBG_INFO, "ARIETE: entra a %d km/h\n", (int)fis.velocidad_hud);
     }
 }
@@ -15040,7 +15103,7 @@ static void __attribute__((noinline)) ariete_paso(void)
 static uint32_t bst_ban(void) { return kit.ban | (VAINA_TURBO_VUELO && es_vaina() ? KIT_SALTO | KIT_DELOREAN : 0u); }   /* (Rev 2.15.58) las banderas del turbo boost (la vaina vuela como el DeLorean) */
 #endif
 /* un paso de carrera de la vaina (detras de coche_paso): la cabina colgada, la barra del turbo y su disparo con X */
-static void vaina_carrera(int boton, float giro, float gas, float freno, float dt)
+static __attribute__((optimize("Os"))) void vaina_carrera(int boton, float giro, float gas, float freno, float dt)
 {
     {   /* (Rev 2.15.47) solo visual: los frenos aerodinamicos de los motores, cerrados al acelerar, los dos abiertos al
            frenar y, al girar, el del motor de dentro de la curva en proporcion al volante (con el freno, hasta el tope);
@@ -15141,7 +15204,7 @@ static void __attribute__((noinline)) ecs_toca(int k)
     else if (k == 3) { if (ecs.a[3] && ecs.c[2] >= 0) { sfx_muestra_bucle_en(ecs.c[2], ecs.a[3], ecs.n[3], ecs.hz[3], 0x2000); ecs.sirena = 1; } }
     else sfx_muestra_toca_en(ecs.c[0], ecs.a[k], ecs.n[k], ecs.hz[k], 0x3000);
 }
-static void ecto_carrera(int boton)
+static __attribute__((optimize("Os"))) void ecto_carrera(int boton)
 {
     float rel[NTRAF][2]; unsigned char vale[NTRAF]; int i, obj = -1;
     if (boton && ecto_listo(&ecto)) {
@@ -15213,7 +15276,7 @@ static void ecto_carrera(int boton)
    Sin textura (color por vertice). En la lista translucida, 108 vertices mientras dura la fase del rayo */
 /* (Rev 2.15.46) comun a la caza del Ecto-1 y al arco de la vaina: de a a b, las cuatro cintas con los colores col (ARGB,
    el alfa es la intensidad), la onda con amplitud x ea por rr (lado) y up, la fase y el destello en a (dest) */
-static void rayo_dibuja(const float *a, const float *b, const float *rr, const uint32_t *col, float ea, float fase, int dest)
+static __attribute__((optimize("Os"))) void rayo_dibuja(const float *a, const float *b, const float *rr, const uint32_t *col, float ea, float fase, int dest)
 {
     static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok;
     static const float ancho[4] = { 0.14f, 0.045f, 0.03f, 0.03f }, amp[4] = { 0.03f, 0.03f, 0.16f, 0.26f }, frec[4] = { 5.0f, 7.0f, 11.0f, 15.0f };
@@ -15606,7 +15669,7 @@ static uint32_t __attribute__((noinline)) boost_mezcla(uint32_t a, uint32_t b, f
     return ((((a & 0xff00ffu) * (256u - t) + (b & 0xff00ffu) * t) >> 8) & 0xff00ffu) |
            ((((a >> 8) & 0xff00ffu) * (256u - t) + ((b >> 8) & 0xff00ffu) * t) & 0xff00ff00u);
 }
-static void boost_hud_dibuja(uint32_t cuadro_)
+static __attribute__((optimize("Os"))) void boost_hud_dibuja(uint32_t cuadro_)
 {
     pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; int i, lleno = bst.carga >= 1.0f || BOOST_AIRE;
     float f = BOOST_AIRE ? 0.0f : bst.carga * BOOST_HUD_NSEG, at = lleno && !bst.puede && !bst.v.fase ? 0.45f : 1.0f;
@@ -15647,7 +15710,7 @@ static void boost_hud_dibuja(uint32_t cuadro_)
 #define VVEL_X 104.0f
 #define VVEL_Y 376.0f
 #define VVEL_R 88.0f                                            /* radio de la textura en pantalla (128 px -> 176) */
-static void vvel_seg(float a0, float a1, float r0, float r1, uint32_t c, float z)
+static void __attribute__((noinline, optimize("Os"))) vvel_seg(float a0, float a1, float r0, float r1, uint32_t c, float z)
 {
     pvr_vertex_t v; const float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
     v.oargb = 0; v.z = z; v.u = v.v = 0; v.argb = c;
@@ -15662,7 +15725,7 @@ static void vvel_seg(float a0, float a1, float r0, float r1, uint32_t c, float z
    parpadean en blanco; en el vuelo, lo que
    queda de los VAINA_VUELO_T s, de un cian palido, que se vacia hacia el principio. Graficos propios (geometria).
    (llena sin permiso: cian sin parpadeo) */
-static void __attribute__((noinline)) vvel_borde(float q, uint32_t filo, uint32_t carril, uint32_t c0, uint32_t c1)
+static void __attribute__((noinline, optimize("Os"))) vvel_borde(float q, uint32_t filo, uint32_t carril, uint32_t c0, uint32_t c1)
 {
     const float A0 = 225.0f * 0.0174533f, D = -270.0f * 0.0174533f / 30.0f; int i;
     for (i = 0; i < 30; i++) {
@@ -15671,7 +15734,7 @@ static void __attribute__((noinline)) vvel_borde(float q, uint32_t filo, uint32_
         vvel_seg(a0, a1, VVEL_R * 0.865f, VVEL_R * 0.985f, (float)i >= q ? carril : boost_mezcla(c0, c1, (float)i * (1.0f / 30.0f)), 20.17f);
     }
 }
-static void vvel_vuelo(uint32_t cuadro_)
+static void __attribute__((noinline, optimize("Os"))) vvel_vuelo(uint32_t cuadro_)
 {
     const int vuela = bst.v.fase == 4, listo = !vuela && bst.carga >= 1.0f && bst.puede, luz = listo && (cuadro_ % 20u) < 12u;
     vvel_borde(vuela ? 30.0f - 30.0f * bst.v.t / bst.v.T : 30.0f * bst.carga, luz ? 0xffe8ffffu : 0x9030c8e8u, 0xa0081828u,   /* (en vuelo T > 0; la carga no pasa de 1) */
@@ -15680,9 +15743,9 @@ static void vvel_vuelo(uint32_t cuadro_)
 /* (Rev 2.15.62) BLOSTE-A: la barra de derrape en el mismo borde, roja sobre negro; en el MODO ARIETE, lo que queda, encendida y
    parpadeando, y el aviso (la textura de detras de la del velocimetro, tools/conv_bloste.py rotulo_ariete): 2 s grande en el
    centro y despues pequeno encima del velocimetro */
-static void __attribute__((noinline)) ariete_hud(uint32_t cuadro_)
+static void __attribute__((noinline, optimize("Os"))) ariete_hud(uint32_t cuadro_)
 {
-    const int act = ari.t > 0.0f, luz = act && (cuadro_ % 16u) < 9u;
+    const int act = ari.t > 0.0f, luz = act ? (cuadro_ % 16u) < 9u : ari.carga >= 1.0f && (cuadro_ % 24u) < 14u;   /* (2.15.66: llena, parpadea hasta pulsar el claxon) */
     vvel_borde(30.0f * ari.carga, luz ? 0xffffd0c0u : 0xb0b01810u, 0xd0100404u, luz ? 0xffff7050u : 0xffa00c08u, luz ? 0xffffe0d0u : 0xffff3018u);
     if (act && kit.rot && kit.rot < coche.ntex && coche.tv && coche.tv[kit.rot]) {
         const tex_t *t = coche.texs + kit.rot; pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; pvr_vertex_t v;
@@ -15697,7 +15760,7 @@ static void __attribute__((noinline)) ariete_hud(uint32_t cuadro_)
         v.flags = PVR_CMD_VERTEX_EOL; v.x = x + w; v.u = 1; pvr_prim(&v, sizeof v);
     }
 }
-static void vaina_velo_dibuja(uint32_t cuadro_)
+static void __attribute__((noinline, optimize("Os"))) vaina_velo_dibuja(uint32_t cuadro_)
 {
     pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; pvr_vertex_t v; char b[8]; int i, kmh = fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f);
     const float A0 = 225.0f * 0.0174533f, A1 = -45.0f * 0.0174533f; float f, q, carga;
@@ -18267,7 +18330,7 @@ static void coche_anima_matrices(int titulo)
 /* las luces animadas de KIT1, una vez por cuadro: el escaner del morro (canales 0..ncol-1: una lampara que va y
    viene en kit.per s, con estela: cada columna se apaga sola), los digitos de 7 segmentos de la velocidad (32..52), la
    barra de revoluciones (64..79) y las lamparas que parpadean (96..111). vel: lo que marca el HUD; rev: 0..1 */
-static void kit_paso(int vel, float rev, int interior)
+static __attribute__((optimize("Os"))) void kit_paso(int vel, float rev, int interior)
 {
     static const uint8_t SEG[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };   /* a..g = bits 0..6 */
     uint64_t ahora = timer_ms_gettime64(); float dt = kit.ms ? (float)(ahora - kit.ms) * 0.001f : 0.0f, p, cae; uint32_t k, i; int d, n;
@@ -20699,7 +20762,7 @@ int main(int argc, char **argv)
                 {   uint32_t u_ = dp->gas | dp->freno | dp->sube | dp->baja;
                     bst.boton = !(u_ & CONT_X) ? CONT_X : !(u_ & CONT_B) ? CONT_B : 0;
                     if (!(b & CONT_X)) bst.x_retiene = 0;
-                    else if (bst.on && bst.boton == CONT_X && (bst.carga >= 1.0f || bst.v.fase)) bst.x_retiene = 1;
+                    else if (bst.boton == CONT_X && ((bst.on && (bst.carga >= 1.0f || bst.v.fase)) || (ari.on && ari.carga >= 1.0f && !(ari.t > 0.0f)))) bst.x_retiene = 1;   /* (2.15.66: y el MODO ARIETE) */
                     if (bst.x_retiene) bocina_x = 0;
                 }
             }
@@ -21441,7 +21504,7 @@ int main(int argc, char **argv)
                         dbglog(DBG_INFO, "RIVAL: mision fallada, nota %d\n", mision_nota());
                     }
                 }
-                if (BLOSTE_ARIETE) ariete_paso();               /* (Rev 2.15.62) BLOSTE-A: la barra de derrape y el modo */
+                if (BLOSTE_ARIETE) ariete_paso(!auto_ && bst.boton && (nuevo & bst.boton) != 0);               /* (Rev 2.15.62) BLOSTE-A: la barra de derrape y el modo */
                 traf_paso(1.0f / 60);
                 efectos_paso(&yo, 1.0f / 60);
 #ifdef PRUEBA_SALIDA_GAS
@@ -22148,7 +22211,7 @@ int main(int argc, char **argv)
 #ifdef DIAG_CICLO
             if (dg_fase != 2)
 #endif
-            if (l == 2 && estado != TITULO && !mundo_fuera) { mat_load(&vista); efectos_dibuja(); }
+            if (l == 2 && estado != TITULO && !mundo_fuera) { mat_load(&vista); efectos_dibuja(); if (BLOSTE_ARIETE && ari.t > 0.0f && estado == CARRERA) ariete_halo(); }
 #ifdef DIAG_CICLO
             if (dg_fase != 1)
 #endif

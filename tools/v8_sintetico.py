@@ -9,7 +9,7 @@ El sonido: un V8 de cigueñal cruzado da cuatro explosiones por vuelta a interva
 un ruido de admision filtrado; todo por un pasa-bajos suave y un limitador (tanh). Los bucles duran BUCLE s con un numero entero de
 ciclos de motor (sin salto al empalmar) y un fundido de cola con el principio. Repetible (semilla fija).
 
-Uso: python3 -I tools/v8_sintetico.py <dir de salida> [--wav]"""
+Uso: python3 -I tools/v8_sintetico.py <dir de salida> [--wav] [--solo-ariete]"""
 import argparse, os, sys, wave
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,16 +56,25 @@ def pcm(y, pico=10 ** (-3 / 20)):
     return np.clip(np.round(y * g * 32767), -32768, 32767).astype(np.int16)
 
 
+def turbo(dur=1.9):
+    """el turbo del MODO ARIETE (sintetizado): el golpe del encendido, la turbina que sube de 500 a 4300 Hz en 0,9 s con su soplo de aire
+    (ruido por un paso banda que la sigue) y el empuje grave; se apaga desde 1,2 s"""
+    n = int(dur * HZ); t = np.arange(n) / HZ; rng = np.random.default_rng(SEMILLA + 2)
+    k = 1 - np.exp(-t * 3.4); f = 500 + 3800 * k; fa = 2 * np.pi * np.cumsum(f * (1 + 0.004 * np.sin(2 * np.pi * 11 * t))) / HZ
+    sube = np.clip(t / 0.45, 0, 1) ** 1.5; baja = np.clip((dur - t) / 0.7, 0, 1) ** 1.3
+    silba = (np.sin(fa) + 0.35 * np.sin(0.5 * fa) + 0.2 * np.sin(1.5 * fa)) * sube
+    r = rng.standard_normal(n); aire = np.zeros(n); lo = ba = 0.0
+    g = 2 * np.sin(np.pi * np.minimum(0.55 * f + 250, 2600) / HZ)     # (filtro de estado: la banda, a la mitad de la turbina)
+    for i in range(n): lo += g[i] * ba; ba += g[i] * (r[i] - lo - 0.7 * ba); aire[i] = ba
+    fg = np.cumsum(62 + 55 * k) / HZ; grave = np.tanh(2.5 * np.sin(2 * np.pi * fg)) * np.clip(t / 0.15, 0, 1)
+    golpe = np.exp(-t * 13) * np.sin(2 * np.pi * (52 * t + 5 * (1 - np.exp(-t * 22))))
+    return (0.34 * silba + 0.62 * aire / np.abs(aire).max() * (0.3 + 0.7 * sube) + 0.30 * grave) * baja + 1.1 * golpe
+
+
 def ariete(rng):
-    """BARIE.DAT (demo/main.c MODO ARIETE): 0 la entrada (dos golpes graves, un barrido que sube y un acorde de bocina, 1,5 s) y
-    1 el golpe a un coche (estallido grave con ruido, 0,55 s)"""
-    t = np.arange(int(1.5 * HZ)) / HZ; y = np.zeros(len(t))
-    for t0 in (0.0, 0.16):
-        u = np.maximum(t - t0, 0); y += (t >= t0) * np.exp(-u * 14) * np.sin(2 * np.pi * (55 * u + 6 * (1 - np.exp(-u * 18))))
-    f = 110 * 2 ** (np.clip(t / 0.55, 0, 1) * 2); fa = np.cumsum(f) / HZ; s = 2 * (fa % 1) - 1
-    y += 0.35 * s * np.clip(t / 0.5, 0, 1) * (t < 0.55)
-    e = (t >= 0.55) * np.exp(-np.maximum(t - 0.55, 0) * 2.6)
-    for n in (220.0, 277.2, 329.6, 440.0): y += 0.22 * e * (np.sign(np.sin(2 * np.pi * n * t)) * 0.5 + np.sin(2 * np.pi * n * 1.003 * t) * 0.5)
+    """BARIE.DAT (demo/main.c MODO ARIETE): 0 la entrada (Rev 2.15.66: turbo(); antes, golpes graves y un acorde de bocina) y 1 el
+    golpe a un coche (estallido grave con ruido, 0,55 s)"""
+    y = turbo()
     u = np.arange(int(0.55 * HZ)) / HZ; r = np.convolve(rng.standard_normal(len(u)), np.ones(5) / 5, 'same')
     z = np.exp(-u * 9) * np.sin(2 * np.pi * (48 * u + 5 * (1 - np.exp(-u * 25)))) + 1.3 * r * np.exp(-u * 13)
     P = []
@@ -76,15 +85,20 @@ def ariete(rng):
 
 def main():
     ap = argparse.ArgumentParser(description='un V8 sintetizado (BSFX.DAT)'); ap.add_argument('salida'); ap.add_argument('--wav', action='store_true')
+    ap.add_argument('--solo-ariete', action='store_true', help='(Rev 2.15.66) solo BARIE.DAT')
     a = ap.parse_args(); rng = np.random.default_rng(SEMILLA)
+    import delorean_sonido as ds
+    os.makedirs(a.salida, exist_ok=True)
+    if a.solo_ariete:
+        b = ds.empaqueta(ariete(np.random.default_rng(SEMILLA + 1)))   # (entero antes de abrir: si falla, el de antes sigue)
+        with open(os.path.join(a.salida, 'BARIE.DAT'), 'wb') as f: f.write(b)
+        return
     arr = np.concatenate([motor(0.1, 0.25, rng, 0.2, 900) * np.linspace(0, 1, int(0.25 * HZ)), motor(900, 0.6, rng, 0.9, 2600), motor(2600, 1.2, rng, 0.4, 850)])
     m = [arr, bucle(CAPAS_RPM['medio'], rng, 0.7), motor(1800, 2.3, rng, 1.0, 5200), motor(4200, 2.4, rng, 0.0, 1400),
          bucle(CAPAS_RPM['ralenti'], rng, 0.3), bucle(CAPAS_RPM['alto'], rng, 0.9)]
     for k in (0, 2, 3):                                            # (las sueltas: entrada y salida de 20 ms)
         f = int(0.02 * HZ); r = np.linspace(0, 1, f); m[k][:f] *= r; m[k][-f:] *= r[::-1]
     P = [pcm(x) for x in m]
-    import delorean_sonido as ds
-    os.makedirs(a.salida, exist_ok=True)
     with open(os.path.join(a.salida, 'BSFX.DAT'), 'wb') as f: f.write(ds.empaqueta(P))
     A = ariete(np.random.default_rng(SEMILLA + 1))
     with open(os.path.join(a.salida, 'BARIE.DAT'), 'wb') as f: f.write(ds.empaqueta(A))

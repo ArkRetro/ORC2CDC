@@ -278,6 +278,17 @@ def fichas_sp(D, W, informe):
     os.replace(n, sp); return True
 
 
+def turbo_furgoneta(D, W, informe):
+    """(Rev 2.15.66) con un disco 2.15.62 a 2.15.65: BARIE.DAT, el sonido del MODO ARIETE de la furgoneta, con el turbo en vez de la bocina
+    (sintetizado aqui: tools/v8_sintetico.py --solo-ariete; no sale de ningun juego). Con uno de la 2.15.66 sale el mismo"""
+    if not os.path.isfile(os.path.join(D, 'BARIE.DAT')): return False
+    informe('== sonido del turbo de la furgoneta (tools/v8_sintetico.py)')
+    with open(os.path.join(W, 'registro', 'barie.txt'), 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'v8_sintetico.py'), D, '--solo-ariete'], stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode: informe('  AVISO: no se pudo hacer (ver registro/barie.txt): se queda el de tu disco')
+    return not r.returncode
+
+
 def sp_cinco(D, W, original, informe):
     """(Rev 2.15.61) las tarjetas de OUTRUN2SP desde el SPFE.DAT ORIGINAL (con las de los Ferrari): las 5 de RetroCars con la misma
     plantilla (taxi, DeLorean, Firebird, Ecto-1 y la vaina: tools/sp_tarjetas.py --desde-original; siempre desde el original, se
@@ -523,7 +534,7 @@ def main():
         raise SystemExit('tu GD-ROM no es de Outrun RetroCars de la Rev 2.15.31 o posterior (le falta %s: el DeLorean, el '
                          'Ecto-1 y el Pontiac Firebird no salen de la ISO). Parte de un GD-ROM de RetroCars' % ', '.join(falta))
     if hecho:
-        informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe)
+        informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe); turbo_furgoneta(D, W, informe)
     else: convierte(D, W, car, iso, racer, logo, op, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return

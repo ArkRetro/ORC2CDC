@@ -110,7 +110,7 @@ void ecto_guia_paso(const ecto_guia_t *g, float *x, float *a, float *d, float a_
     ag = *a - *a * k;                                       /* hacia la carretera */
     *a = a_libre + (ag - a_libre) * p;
     *d = d_libre + (*d - *d * k - d_libre) * p;
-    xn = x0 + (v * sinf(*a) + giro * ECTO_GUIA_LATERAL * p) * dt;
+    xn = x0 + (v * sinf(*a) + giro * (g->lateral > 0.0f ? g->lateral : ECTO_GUIA_LATERAL) * p) * dt;
     if (x0 < g->x_lo) xn = x0 + c < g->x_lo ? (xn > x0 + c ? xn : x0 + c) : (xn > g->x_lo ? xn : g->x_lo);
     else if (xn < g->x_lo) xn = g->x_lo;
     if (x0 > g->x_hi) xn = x0 - c > g->x_hi ? (xn < x0 - c ? xn : x0 - c) : (xn < g->x_hi ? xn : g->x_hi);

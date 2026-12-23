@@ -45,12 +45,21 @@ Flycast.
 - El velocimetro, rojo y negro, es el de la vaina con otra esfera (la primera de las dos texturas de `kit.rot`), con la caja de
   cambios en el hueco de abajo (`velo_propio` 2). Marca km/h.
 - La barra va en el borde, como la del vuelo de la vaina (`vvel_borde`, comun a las dos). Se llena con la trasera a mas de 8,4
-  grados y mas de 60 km/h, tambien con el gas a fondo y rozando el muro (los trompos de un golpe no cuentan), con la ley del turbo boost x `ARIETE_RITMO` (4 s de derrape a 25 grados) y se vacia entera en `ARIETE_VACIA_T` (90 s).
-- Llena, entra sola: «MODO ARIETE» en pantalla, su sonido y `ARIETE_T` (8 s), que la barra va descontando.
+  grados y mas de 60 km/h, tambien con el gas a fondo y rozando el muro (los trompos de un golpe no cuentan), y con el rebufo que
+  senala el HUD: las leyes del turbo boost x `ARIETE_RITMO` (4 s de derrape a 25 grados; 5,7 s de rebufo). No baja sola.
+- (Rev 2.15.66, pedido del usuario) Llena, parpadea y espera al boton del claxon (X; en las disposiciones que usan X, B). Con la
+  barra llena esa pulsacion no toca el claxon: suena el turbo (BARIE.DAT 0, `v8_sintetico.turbo`). En las misiones de COAST 2
+  COAST que piden la bocina, cuenta igual. En la 2.15.62-65 entraba solo y duraba 8 s.
+- `ARIETE_T` (20 s), que la barra va descontando, con el aviso «MODO ARIETE».
+- Turbo semiguiado: el aceleron del taxi (`turbo_taxi`, 400 km/h de velocimetro: sube en 3 s y cae en los 4 ultimos) con la guia
+  comun (`comun/ecto.h`): la furgoneta sigue la carretera sin salirse y el volante la lleva de lado a `ARIETE_LATERAL` (7 m/s;
+  los demas, 4). No se aparta del trafico, al reves que los demas. Si un golpe corta el turbo, vuelve hasta el final del modo.
+- Halo (`ariete_halo`): una cupula rojiza translucida delante del morro, que late y parpadea en los 2 ultimos segundos. 204
+  vertices sin textura (nada en la VRAM). En la vista interior queda en un tinte suave.
 - En el modo, un coche del trafico tocado desaparece (`ariete_toca`, desde `traf_choques`) con un destello, chispas y un golpe, sin
   reaccion ni cambio de velocidad del jugador. Su plaza queda libre y `traf_aparece` abre otro mas adelante, como siempre.
-- No cambian los muros, ni los rivales y los coches de las misiones (`t->rc`, `t->ha`): con esos, el choque normal, para no
-  romper las misiones de COAST 2 COAST.
+- Los rivales y los coches de las misiones (`t->rc`, `t->ha`) no desaparecen, para no romper las misiones de COAST 2 COAST: con el
+  turbo empujando se atraviesan, como con los demas acelerones.
 
 ## En OUTRUN2SP (`SP_BLOSTE` en `comun/fsp.c` y `tools/retrocars.py`)
 
@@ -78,7 +87,16 @@ enlazaban un segundo formateador entero de 12,8 KB. Una linea de mas de 767 byte
   OUTRUN2SP. Con -DPRUEBA_ARIETE=2 la barra se llena sola y con -DPRUEBA_ARIETE_BUSCA=2 un coche del trafico se pone a 22 m por
   delante cada 2 s: el contacto y la reaccion son los del juego.
 
+## Probado en Flycast (2.15.66)
+
+- MODO ARIETE con X en OUTRUN, COAST 2 COAST (vista interior) y OUTRUN2SP: 400,5 km/h en unos 3,5 s, 1201 pasos (20 s) y fin a
+  293 km/h; de 1 a 3 coches retirados sin perder velocidad. `salida_gas.sh` con la ficha 13 da empuje 960 y caida 240 pasos.
+- Barra con la ley de verdad (-DPRUEBA_ARIETE=0): sube derrapando y con el rebufo, sin ninguna bajada.
+- Con `LADO=16 bloste.sh` (volante a los lados) la furgoneta se mueve hasta 5 m dentro de la calzada a 400 km/h, sin salirse.
+- Taxi y Ecto-1 (`salida_gas.sh`): disparo, duraciones y maximas iguales que antes (360/240/61 y 400,49; 359/240/61 y 354,77).
+- No probado en la consola. No medidos: Firebird, DeLorean (no cambia su codigo) ni la union con el turbo puesto.
+
 ## Limites
 
-- El programa de Windows no lo monta.
+- El programa de Windows no lo monta: lo toma de tu disco (y desde la 2.15.66 rehace BARIE.DAT).
 - La caja de choque es la del modelo 4 de la tabla del juego, no la medida de la furgoneta.

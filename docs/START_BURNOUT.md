@@ -39,10 +39,10 @@ Lo único que podía cambiar al dejar pasar los pedales es el acelerón: un segu
 | Salto del Firebird | barra llena y X (B si X está ocupada) | el vuelo: según el techo del tráfico y la zona | conserva la velocidad del despegue | desde 100 km/h, en zonas de SALTO.DAT, sobre asfalto, sin choque y casi recto |
 | Vuelo del DeLorean | barra llena y X | 20 s | conserva la velocidad del despegue, con la física de carretera | desde 100 km/h, sin túnel ni techo bajo, lejos de la unión |
 | Vuelo de la vaina | igual | 10 s | igual | igual |
-| MODO ARIETE | solo, al llenarse la barra | 8 s | no cambia la velocidad: el tráfico tocado desaparece | la barra se vacía en 90 s sin derrapar |
+| MODO ARIETE (desde la 2.15.66) | barra llena y X | 20 s: sube 3 s, empuje hasta el segundo 16, caída 4 s | 400,5 km/h, con la guía del acelerón; el tráfico tocado desaparece | la barra no baja; no arranca durante un choque o la grúa. En la 2.15.62-65: solo, al llenarse la barra, 8 s sin cambiar la velocidad |
 
 - **Barra del salto y del vuelo**: sube derrapando a más de 8,4° y 60 km/h (7 s a 25°) y no baja. La del DeLorean y la
-  vaina, también con 10 s de rebufo. La de BLOSTE-A usa la misma ley, 1,75 veces más rápida.
+  vaina, también con 10 s de rebufo. La de BLOSTE-A usa las mismas leyes, 1,75 veces más rápidas (el rebufo, desde la 2.15.66).
 - **Entradas**: el acelerón, los pedales; la caza y los vuelos, X; las barras, el derrape de la física (`t_derrape`,
   `desliz_grados`), la velocidad del velocímetro y el rebufo. Ninguna lee las rpm.
 - **Estados internos**: `turbo_taxi` (`estado`, `paso`, `t_freno`, `gas_ant`, `disparos`, `chispa_t`), `eg.peso`,

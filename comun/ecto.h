@@ -103,6 +103,7 @@ float ecto_tramo(float u, float a, float b);
 typedef struct {
     float peso;         /* 0 control normal .. 1 del todo guiado */
     float x_lo, x_hi;   /* el pasillo de este paso */
+    float lateral;      /* (Rev 2.15.66) m/s que mueve el volante de lado; 0: ECTO_GUIA_LATERAL */
     float aparta;       /* (Rev 2.15.42) -1..1: el volante que la guia anade para ir al hueco libre del trafico */
 } ecto_guia_t;
 

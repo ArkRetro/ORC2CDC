@@ -1,12 +1,12 @@
-OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.65)
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.66)
 ====================================================================
 
-Pone la version 2.15.65 del juego en un disco de RetroCars que ya tengas.
+Pone la version 2.15.66 del juego en un disco de RetroCars que ya tengas.
 
 QUE NECESITAS
 - Windows 10 u 11 de 64 bits. No hay que instalar nada mas.
 - Tu disco de RetroCars: disc.gdi, track01.iso, track02.raw y track03.iso, juntos en una carpeta.
-  Lo recomendado es partir del disco 2.15.65. Con el 2.15.62 o el 2.15.63 tambien funciona y conserva sus seis coches,
+  Lo recomendado es partir del disco 2.15.65 o 2.15.66. Con el 2.15.62 o el 2.15.63 tambien funciona y conserva sus seis coches,
   sus sonidos y su musica, pero no trae lo nuevo de los datos (mira mas abajo).
 - Unos 3 GB libres.
 
@@ -21,6 +21,9 @@ PASOS
 El disco nuevo queda en <tu carpeta>\OR_RetroCars : disc.gdi y sus tres pistas.
 - Flycast: abre disc.gdi.
 - GDEMU: copia los cuatro ficheros a una carpeta numerada de la tarjeta SD.
+
+SI PARTES DEL DISCO 2.15.65
+- Sale el mismo juego que en el disco 2.15.66: el programa pone el MODO ARIETE nuevo de la furgoneta y su sonido.
 
 SI PARTES DEL DISCO 2.15.62 O 2.15.63
 - La cancion COASTAL DRIVE-A, el nombre BlosTeam-A y las luces de freno de la furgoneta estan en los datos del disco

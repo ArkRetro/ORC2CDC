@@ -107,6 +107,18 @@ class TablaCoches(unittest.TestCase):
             for f in visto:
                 with open(os.path.join(g, f), 'rb') as h: self.assertEqual(visto[f], h.read(), f)
 
+    def test_turbo_furgoneta(self):
+        """(Rev 2.15.66) BARIE.DAT: con un disco que lo lleva, el del turbo (dos muestras, el mismo siempre); sin el, no se crea"""
+        with tempfile.TemporaryDirectory() as t:
+            D = os.path.join(t, 'd'); os.makedirs(D); os.makedirs(os.path.join(t, 'registro')); f = os.path.join(D, 'BARIE.DAT')
+            self.assertFalse(outrun_taxi.turbo_furgoneta(D, t, lambda *a: None)); self.assertFalse(os.path.exists(f))
+            r = []
+            for _ in range(2):
+                with open(f, 'wb') as h: h.write(b'viejo')
+                self.assertTrue(outrun_taxi.turbo_furgoneta(D, t, lambda *a: None))
+                with open(f, 'rb') as h: r.append(h.read())
+            self.assertEqual(r[0], r[1]); self.assertEqual(r[0][:4], b'DLS1'); self.assertEqual(int.from_bytes(r[0][4:8], 'little'), 2)
+
     def test_disco_sin_coches_de_retrocars(self):
         """un GD-ROM sin el DeLorean, el Ecto-1 o el Firebird: error que lo dice (antes salia un disco que no arrancaba bien)"""
         with tempfile.TemporaryDirectory() as t:

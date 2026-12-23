@@ -161,6 +161,13 @@ class Guia(unittest.TestCase):
         f = self.guia(0.0, 0.0, 0.0, 0.6, -20.0, 20.0, t_on=1.0, t=1.0)
         self.assertAlmostEqual((f[-1][2] - f[0][2]) / (f[-1][0] - f[0][0]), self.LAT * .5, delta=1e-2)
 
+    def test_lateral_del_ariete(self):
+        """(Rev 2.15.66) con lateral puesto (el MODO ARIETE, 7 m/s) el volante mueve eso, tambien sin pasarse del pasillo"""
+        f = self.guia(-10.0, 0.0, 0.0, 1.0, -20.0, 20.0, t_on=3.0, t=3.0, libre=(0.0, 0.0, 7.0))
+        for a, b in zip(f, f[1:]): self.assertAlmostEqual((b[2] - a[2]) * 60, 7.0, delta=1e-2)
+        f = self.guia(0.0, 0.0, 0.0, 1.0, -3.0, 3.0, t_on=3.0, t=3.0, libre=(0.0, 0.0, 7.0))
+        self.assertAlmostEqual(max(l[2] for l in f), 3.0, delta=1e-3)
+
     def test_vuelve_al_pasillo(self):
         """fuera del pasillo (p. ej. en el arcen al disparar el aceleron), vuelve hacia dentro a ECTO_GUIA_CORRIGE m/s como
         mucho, aunque el volante empuje hacia fuera, y no se pasa del borde"""
