@@ -8,13 +8,19 @@ de la tarjeta es un degradado vertical, el de cada fila sale de la mediana de su
 que se aparta mas de LIMITE de ese fondo, de la fila FILA0 de la tarjeta hacia abajo) se borra con ese fondo y se vuelve a poner
 volteado dentro de su propio recuadro.
 
-Uso: python3 -I tools/sp_tarjetas.py <SPFE.DAT> <salida/SPFE.DAT> --voltea-taxi [--png dir]"""
+(Rev 2.15.61) --voltea-taxi solo voltea si el coche aun mira a la derecha (retrocars_graf.mira_a_la_izquierda): dos veces no lo
+deja como estaba. --desde-original: <SPFE.DAT> es el ORIGINAL del disco del usuario (con las tarjetas de los Ferrari) y se montan
+desde el las tarjetas de los coches de RetroCars con hueco en OUTRUN2SP (tools/retrocars.py COCHES, campo sp: con SP_VAINA, 5:
+taxi, DeLorean, Firebird, Ecto-1 y vaina, todas con la misma plantilla de retrocars_graf.spfe; con SP_TAXI_PLANTILLA tambien la
+del taxi), con el mismo metodo de la 2.15.41 (el atlas compactado a esas tarjetas); --datos: la carpeta con los COCHEnn.DAT (las
+fotos) y --menu: un MENU.DAT de RetroCars (la fuente de los rotulos). Siempre parte del original: se puede repetir.
+
+Uso: python3 -I tools/sp_tarjetas.py <SPFE.DAT> <salida/SPFE.DAT> --voltea-taxi [--png dir]
+     python3 -I tools/sp_tarjetas.py <SPFE.DAT original> <salida/SPFE.DAT> --desde-original --datos <dir> --menu <MENU.DAT>"""
 import argparse, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-FILA0 = 0.43            # (fraccion del alto) desde aqui, la foto del coche; por encima, el nombre
-LIMITE = 60.0           # distancia de color (suma de |R|,|G|,|B|) al fondo de la fila para ser coche
 
 
 def tarjetas(B, n=4):
@@ -31,36 +37,35 @@ def tarjetas(B, n=4):
     return out
 
 
-def voltea_coche(img):
-    a = img.astype(np.float64).copy(); h, w = a.shape[:2]; y0 = int(h * FILA0)
-    op = a[..., 3] > 200
-    fondo = np.zeros((h, 3))
-    for y in range(y0, h):
-        xs = np.nonzero(op[y])[0]
-        if len(xs) < 8: continue
-        lado = np.concatenate([xs[:max(3, len(xs) // 8)], xs[-max(3, len(xs) // 8):]])
-        fondo[y] = np.median(a[y, lado, :3], axis=0)
-    m = np.zeros((h, w), bool)
-    m[y0:] = op[y0:] & (np.abs(a[y0:, :, :3] - fondo[y0:, None, :]).sum(2) > LIMITE)
-    ys, xs = np.nonzero(m)
-    if not len(xs): return img
-    x0, x1 = xs.min(), xs.max() + 1; ya, yb = ys.min(), ys.max() + 1
-    coche = a[ya:yb, x0:x1].copy(); mc = m[ya:yb, x0:x1].copy()
-    for y in range(ya, yb): a[y, x0:x1][mc[y - ya], :3] = fondo[y]
-    coche = coche[:, ::-1]; mc = mc[:, ::-1]
-    reg = a[ya:yb, x0:x1]; reg[mc] = coche[mc]
-    return np.clip(np.round(a), 0, 255).astype(np.uint8)
-
-
 def main():
     ap = argparse.ArgumentParser(description='retoques de las tarjetas de OUTRUN2SP (SPFE.DAT)')
     ap.add_argument('entrada'); ap.add_argument('salida'); ap.add_argument('--voltea-taxi', action='store_true'); ap.add_argument('--png')
+    ap.add_argument('--desde-original', action='store_true'); ap.add_argument('--datos'); ap.add_argument('--menu')
+    ap.add_argument('--mapa-y-records', action='store_true', help='con --desde-original: RUTASP.DAT y RANKSP.DAT de --datos con los coches de ahora')
     a = ap.parse_args()
     import retrocars_graf as rg
-    B = rg.Banco(a.entrada); T = tarjetas(B)
+    B = rg.Banco(a.entrada)
+    if a.desde_original:
+        import retrocars as rc, menu_musica as mm
+        if not a.datos or not a.menu: ap.error('--desde-original necesita --datos y --menu')
+        Dm = mm.Dat(a.menu); F = Dm.fuente(); gl = mm.glifos(Dm, F)
+        rg.spfe(B, rc.COCHES, a.datos, gl, F)
+        if os.path.islink(a.salida): os.unlink(a.salida)
+        B.escribe(a.salida)
+        with open(a.salida, 'rb') as f: b = f.read()
+        b, huecos = rc.spfe(b, rc.COCHES)                     # (el modelo de cada hueco en FSP1: el de su coche o 0xFF)
+        with open(a.salida, 'wb') as f: f.write(b)
+        print('SPFE.DAT: %d tarjetas de OUTRUN2SP desde el original (huecos %s)' % (len(huecos), huecos))
+        if a.mapa_y_records:                                   # (el coche del mapa de la ruta y los rotulos de los records: se rehacen enteros)
+            R = rg.Banco(os.path.join(a.datos, 'RUTASP.DAT')); rg.rutasp(R, rc.COCHES, a.datos); R.escribe(os.path.join(a.datos, 'RUTASP.DAT'))
+            R = rg.Banco(os.path.join(a.datos, 'RANKSP.DAT')); rg.ranksp(R, rc.COCHES, gl, F); R.escribe(os.path.join(a.datos, 'RANKSP.DAT'))
+        return
+    T = tarjetas(B)
+    if a.voltea_taxi and rg.mira_a_la_izquierda(B.imagen(T[0]['gra'])):
+        print('SPFE.DAT: el taxi ya mira a la izquierda (nada que voltear)'); a.voltea_taxi = False
     if a.voltea_taxi:
         for c in ('peq', 'gra'):
-            si = T[0][c]; antes = B.imagen(si); despues = voltea_coche(antes); B.pon(si, despues)
+            si = T[0][c]; antes = B.imagen(si); despues = rg.voltea_coche(antes); B.pon(si, despues)
             if a.png:
                 from PIL import Image
                 os.makedirs(a.png, exist_ok=True)

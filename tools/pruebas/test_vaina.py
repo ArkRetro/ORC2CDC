@@ -250,7 +250,7 @@ class Tabla(unittest.TestCase):
         import retrocars
         self.assertTrue(retrocars.comprueba())
         v = [c for c in retrocars.COCHES if c.ficha == vc.FICHA]
-        self.assertEqual(len(v), 1); self.assertEqual(v[0].sp, None); self.assertTrue(v[0].logo)
+        self.assertEqual(len(v), 1); self.assertEqual(v[0].sp, 4 if retrocars.SP_VAINA else None); self.assertTrue(v[0].logo)   # (Rev 2.15.61: hueco 4 de OUTRUN2SP)
         self.assertNotIn(vc.FICHA, [c.ficha for c in retrocars.COCHES if c.ficha == 7 and c is v[0]])
 
     def test_empaqueta_reintenta(self):

@@ -20,7 +20,7 @@ detras de ALL I WANT (tools/menu_musica.py y tools/fsp_musica.py, desde regenera
 Sin la ISO: solo los libros VQ reducidos (tools/libros.py), la version lejana de lo grande (tools/lod_grande.py) y los
 pasos de regenera.entrega sobre los ficheros de tu disco; los datos nuevos no se hacen (AVISO). El REFLEJO.DAT de tu disco se quita (Mod 2.3).
 Uso: outrun_taxi.py [disc.gdi] [carpeta] [--iso tu.iso | --sin-iso] [--jobs N] [--extras DIR] [--bin 1ST_READ.BIN
-     --ip IP.BIN] [--sin-dialogos] [--solo-datos] [--solo-preflight] [--racer tu.cdi] [--vaina-audio audio.mp3] [--vaina-silbidos silbidos.mp3] [--voltea-taxi-sp] [--logo tu.png] [--musica-rc cancion.mp3]
+     --ip IP.BIN] [--sin-dialogos] [--solo-datos] [--solo-preflight] [--racer tu.cdi] [--vaina-audio audio.mp3] [--vaina-silbidos silbidos.mp3] [--voltea-taxi-sp] [--spfe-original SPFE.DAT] [--logo tu.png] [--musica-rc cancion.mp3]
 Antes de nada, el preflight (tools/preflight.py, segundos; Mod 2.15.14): modulos, ffmpeg, las fuentes del paquete y,
 con la ISO, la Segoe UI Emoji de Windows (ALL I WANT, tools/menu_allwant.py), las partes nativas, los scripts, el logo,
 la ISO (SYSTEM.CNF) y la carpeta (espacio, escritura, nombres Unicode). --solo-preflight: solo eso.
@@ -246,6 +246,22 @@ def voltea_taxi_sp(D, W, informe):
     if r.returncode: raise SystemExit('fallo la tarjeta del taxi (ver registro/sp_tarjetas.txt)')
 
 
+def sp_cinco(D, W, original, informe):
+    """(Rev 2.15.61) las tarjetas de OUTRUN2SP desde el SPFE.DAT ORIGINAL (con las de los Ferrari): las 5 de RetroCars con la misma
+    plantilla (taxi, DeLorean, Firebird, Ecto-1 y la vaina: tools/sp_tarjetas.py --desde-original; siempre desde el original, se
+    puede repetir) y el coche del mapa de la ruta y los rotulos de los records de cada una (RUTASP y RANKSP). Sin el original,
+    se queda el SPFE.DAT de 4 tarjetas y la vaina no sale en OUTRUN2SP"""
+    if not original or not os.path.isfile(original):
+        informe('== AVISO: sin el SPFE.DAT original (--spfe-original o %s): OUTRUN2SP sigue con 4 coches (sin la vaina)' % os.path.join(W, 'spfe_original', 'SPFE.DAT'))
+        return False
+    informe('== OUTRUN2SP con 5 coches (tools/sp_tarjetas.py --desde-original): %s' % original)
+    with open(os.path.join(W, 'registro', 'sp_tarjetas.txt'), 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'sp_tarjetas.py'), original, os.path.join(D, 'SPFE.DAT'), '--desde-original',
+                            '--datos', D, '--menu', os.path.join(D, 'MENU.DAT'), '--mapa-y-records'], stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode: raise SystemExit('fallo las tarjetas de OUTRUN2SP (ver registro/sp_tarjetas.txt)')
+    informe('  SPFE.DAT (5 tarjetas), RUTASP.DAT y RANKSP.DAT en los datos'); return True
+
+
 def elige_racer_opcional():
     """(Rev 2.15.45) tu disco de Star Wars Episode I Racer para Dreamcast (opcional): la vaina de carreras de tu disco"""
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
@@ -328,7 +344,7 @@ def main():
     consola()
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
-        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio', '--vaina-silbidos', '--logo', '--musica-rc'): op[a[k][2:]] = a[k + 1]; k += 2
+        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio', '--vaina-silbidos', '--spfe-original', '--logo', '--musica-rc'): op[a[k][2:]] = a[k + 1]; k += 2
         elif a[k] == '--sin-iso': op['sin_iso'] = True; k += 1
         elif a[k] == '--solo-datos': op['solo_datos'] = True; k += 1
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
@@ -456,6 +472,7 @@ def main():
     if op.get('vaina-audio') and op.get('vaina-silbidos'):                  # (Rev 2.15.60) el despegue, con los dos audios
         vaina_despegue(D, W, os.path.abspath(op['vaina-audio']), os.path.abspath(op['vaina-silbidos']), informe)
     if op.get('voltea-taxi-sp'): voltea_taxi_sp(D, W, informe)
+    sp_cinco(D, W, op.get('spfe-original') or os.path.join(W, 'spfe_original', 'SPFE.DAT'), informe)   # (Rev 2.15.61) la vaina en OUTRUN2SP
     espacio_gd(D, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return

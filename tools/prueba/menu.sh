@@ -11,6 +11,7 @@ tecla x; espera 6; foto ${P}_4                                       # menu prin
 if [ -n "${MENU_SP:-}" ]; then                                       # MENU_SP=1: OUTRUN2SP (uno a la derecha; sin
     tecla Right; espera 3; foto ${P}_5                               # MULTIPLAYER): el frontal de recreativa (fsp.c)
     tecla x; espera_log 'FSP: frontal' 30; espera 5; foto ${P}_6     # elige coche (el coche 3D)
+    for _c in $(seq 1 ${SP_COCHE:-0}); do tecla Right; espera 2; done; [ "${SP_COCHE:-0}" = 0 ] || foto ${P}_6c   # (Rev 2.15.61) SP_COCHE=n: n a la derecha
     tecla x; espera 5; foto ${P}_7                                   # elige transmision
     tecla x; espera 5; foto ${P}_8                                   # elige modo de juego (OutRun, lado 0 "Recorrido
     if [ "${SP_LADO:-1}" = 1 ]; then                                 # OutRun2SP": preset 0, arbol 1); SP_LADO=0 sin el R

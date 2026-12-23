@@ -110,16 +110,90 @@ def escudos(D, dibuja, de_ref, log=print):
 
 
 # ---------------------------------------------------------------- fotos y rotulos
-def foto(ruta, w, h, yaw=-140.0, elev=15.0, ss=4, margen=1):
+def foto(ruta, w, h, yaw=-140.0, elev=15.0, ss=4, margen=1, sin_piezas=()):
     """el coche de ruta (COCHEnn.DAT) dibujado con el visor por software, recortado a lo que ocupa y escalado a caber
-    en w x h (RGBA, fondo transparente)"""
+    en w x h (RGBA, fondo transparente); sin_piezas (Rev 2.15.61): piezas de ANI1 que no se dibujan"""
     import visor_coche_ord7 as v
     from conv_stl_coche import lee_ord7
     from PIL import Image
     m = lee_ord7(ruta); im = v.textures(m); W, H = 96 * ss, 64 * ss
+    if sin_piezas: m['mall'] = [r if (r[7] >> 8) & 255 not in sin_piezas else tuple(r[:5]) + (0,) + tuple(r[6:]) for r in m['mall']]
     fondo = np.array([52, 59, 65], np.uint8)
     a = np.asarray(v.view(m, im, yaw, elev, W, H, 22 * ss)); al = np.any(a != fondo, -1)
     ys, xs = np.nonzero(al)
+    rgba = np.dstack([a, (al * 255).astype(np.uint8)])[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    img = Image.fromarray(rgba, 'RGBA')
+    k = min((w - 2 * margen) / img.width, (h - 2 * margen) / img.height)
+    img = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
+    return np.asarray(img, np.uint8)
+
+
+SP_TAXI_VOLTEA = True                # (Rev 2.15.61) la tarjeta del taxi en OUTRUN2SP con el coche mirando a la izquierda, como los demas
+TARJ_FILA0, TARJ_LIMITE = 0.43, 60.0 # desde que fila (fraccion del alto) va la foto del coche; distancia de color al fondo para ser coche
+
+
+def voltea_coche(img):
+    """(Rev 2.15.60-61) el dibujo del coche de una tarjeta, volteado en horizontal (ni las letras ni el marco): el fondo de cada fila
+    (un degradado vertical) es la mediana de sus pixeles de los lados; el coche (lo que se aparta mas de TARJ_LIMITE de ese fondo,
+    de TARJ_FILA0 hacia abajo) se borra con el y se pone volteado en su recuadro"""
+    a = img.astype(np.float64).copy(); h, w = a.shape[:2]; y0 = int(h * TARJ_FILA0); op = a[..., 3] > 200
+    fondo = np.zeros((h, 3))
+    for y in range(y0, h):
+        xs = np.nonzero(op[y])[0]
+        if len(xs) < 8: continue
+        lado = np.concatenate([xs[:max(3, len(xs) // 8)], xs[-max(3, len(xs) // 8):]]); fondo[y] = np.median(a[y, lado, :3], axis=0)
+    m = np.zeros((h, w), bool); m[y0:] = op[y0:] & (np.abs(a[y0:, :, :3] - fondo[y0:, None, :]).sum(2) > TARJ_LIMITE)
+    ys, xs = np.nonzero(m)
+    if not len(xs): return img
+    x0, x1 = xs.min(), xs.max() + 1; ya, yb = ys.min(), ys.max() + 1
+    coche = a[ya:yb, x0:x1].copy(); mc = m[ya:yb, x0:x1].copy()
+    for y in range(ya, yb): a[y, x0:x1][mc[y - ya], :3] = fondo[y]
+    reg = a[ya:yb, x0:x1]; reg[mc[:, ::-1]] = coche[:, ::-1][mc[:, ::-1]]
+    return np.clip(np.round(a), 0, 255).astype(np.uint8)
+
+
+def mira_a_la_izquierda(img):
+    """(Rev 2.15.61) el coche de la tarjeta del taxi mira a la izquierda: sus pilotos (los pixeles rojos: la trasera) quedan a la
+    derecha del centro de lo amarillo (la carroceria). Para no voltearlo dos veces (sp_tarjetas.py --voltea-taxi sobre un disco
+    ya hecho). Sin rojo o sin amarillo, se da por bueno"""
+    a = img.astype(np.int32); h = a.shape[0]; r, g, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    abajo = np.zeros(a.shape[:2], bool); abajo[int(h * TARJ_FILA0):] = True
+    rojo = abajo & (al > 200) & (r > 150) & (g < 90) & (b < 90)
+    amarillo = abajo & (al > 200) & (r > 170) & (g > 140) & (b < 90)
+    if rojo.sum() < 2 or amarillo.sum() < 20: return True
+    return np.nonzero(rojo)[1].mean() > np.nonzero(amarillo)[1].mean()
+
+
+VAINA_CERCA = 0.70 * 0.85 * 0.85     # (Rev 2.15.61) comun/vaina.h VAINA_CABINA_CERCA (VAINA_HUECO_85 y VAINA_HUECO_72)
+
+
+def foto_vaina(ruta, w, h, yaw=-140.0, elev=15.0, ss=4, margen=1):
+    """(Rev 2.15.61) la vaina (COCHE09.DAT, el modelo del menu) como foto(), con lo que la demo pone en el juego: la cabina
+    acercada a los motores (el hueco de VAINA_CERCA, como demo/main.c vaina_matrices: dz = (1 - cerca) (morro - 1,00 e)),
+    los dos cables (tools/vaina_comun.py CABLE_MOTOR -> CABLE_CABINA) y el arco entre los motores (zigzag cian y blanco)"""
+    import visor_coche_ord7 as v, vaina_comun as vc
+    from conv_stl_coche import lee_ord7
+    from PIL import Image, ImageDraw
+    m = lee_ord7(ruta); im = v.textures(m); W, H = 96 * ss, 64 * ss
+    e = float(m['pz'][vc.P_CABINA][2]) / vc.CABINA_C[2]               # la escala del modelo (la del menu)
+    f0 = float(m['pz'][vc.P_CABINA][2]) - 0.92 * e; dz = (1.0 - VAINA_CERCA) * (f0 - 1.0 * e)
+    # (las piezas de la vaina van en coordenadas del coche, no alrededor de su pivote: sin sumarlo; la cabina, dz adelante)
+    m['pz'] = np.zeros_like(m['pz']); m['v'] = m['v'].copy()
+    for r in m['mall']:
+        if (r[7] >> 8) & 255 == vc.P_CABINA: m['v']['z'][r[4]:r[4] + r[5]] -= dz
+    fondo = np.array([52, 59, 65], np.uint8); escala = 22 * ss
+    a = np.asarray(v.view(m, im, yaw, elev, W, H, escala)).copy()
+    ya, el = np.radians([yaw, elev]); der = np.array([np.cos(ya), 0, -np.sin(ya)])
+    ojo = np.array([np.sin(ya) * np.cos(el), np.sin(el), np.cos(ya) * np.cos(el)]); arriba = np.cross(ojo, der)
+    def pr(p):
+        q = np.asarray(p, float) - np.array([0, .64, 0]); return (W / 2 + q @ der * escala, H / 2 - q @ arriba * escala)
+    img = Image.fromarray(a); d = ImageDraw.Draw(img)
+    for (mx, my, mz), (cx, cy, cz) in zip(vc.CABLE_MOTOR, vc.CABLE_CABINA):
+        d.line([pr((mx * e, my * e, mz * e)), pr((cx * e, cy * e, cz * e - dz))], fill=(24, 24, 28), width=max(1, ss // 2))
+    (x0, y0, z0), (x1, y1, z1) = vc.CABLE_MOTOR; n = 9
+    pts = [pr(((x0 + (x1 - x0) * k / n) * e, (y0 + (0.10 if k % 2 else -0.10)) * e, z0 * e)) for k in range(n + 1)]
+    d.line(pts, fill=(120, 220, 255), width=ss); d.line(pts, fill=(235, 250, 255), width=max(1, ss // 2))
+    a = np.asarray(img); al = np.any(a != fondo, -1); ys, xs = np.nonzero(al)
     rgba = np.dstack([a, (al * 255).astype(np.uint8)])[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     img = Image.fromarray(rgba, 'RGBA')
     k = min((w - 2 * margen) / img.width, (h - 2 * margen) / img.height)
@@ -243,7 +317,7 @@ def _fondo_tarjeta(imgs):
     return o
 
 
-def _tarjeta(fondo, nombre, ruta_coche, gl, F, alto_nombre, visible=1.0):
+def _tarjeta(fondo, nombre, ruta_coche, gl, F, alto_nombre, visible=1.0, fotografo=None):
     """la tarjeta: el fondo, el nombre arriba (naranja con borde marron, cursiva) y la foto del coche abajo; visible:
     la parte de la izquierda que se ve (en la tira la tapa la tarjeta siguiente): el nombre va ahi"""
     h, w = fondo.shape[:2]; al = fondo[..., 3] > 128
@@ -257,7 +331,7 @@ def _tarjeta(fondo, nombre, ruta_coche, gl, F, alto_nombre, visible=1.0):
                alinea='centro', grueso=0.25)
     img = compone(fondo, t, x0, y_nom)
     y0 = int(h * 0.42); fh = int(h * 0.52); fw = int(w * 0.86)
-    ph = foto(ruta_coche, fw, fh)
+    ph = (fotografo or foto)(ruta_coche, fw, fh)
     img = compone(img, ph, centro(y0, y0 + fh) - ph.shape[1] / 2.0 - w * 0.04, y0 + (fh - ph.shape[0]) / 2.0 + h * 0.02)
     img = img.copy(); img[..., 3] = np.where(fondo[..., 3] > 0, np.maximum(img[..., 3], fondo[..., 3]), img[..., 3])
     return img
@@ -301,10 +375,16 @@ def spfe(B, coches, datos, gl, F, log=print):
     fondos = {c: _fondo_tarjeta([B.imagen(S[k][c]) for k in ferrari]) for c in ('peq', 'gra')}
     hechas = []
     for k, c in sorted(huecos.items()):
-        if not c.tarjeta: continue
+        if not c.tarjeta:
+            if SP_TAXI_VOLTEA and c.ficha == 7:                 # (Rev 2.15.61) la del taxi (la suya del original), el coche a la izquierda
+                for clase in ('peq', 'gra'): B.pon(S[k][clase], voltea_coche(B.imagen(S[k][clase])))
+            continue
         ruta = os.path.join(datos, 'COCHE%02d.DAT' % c.ficha)
+        fot = foto_vaina if 'KIT_VAINA' in c.banderas else None   # (Rev 2.15.61) la vaina: cables, arco y su hueco
+        if c.ficha == 7: fot = lambda r, w_, h_: foto(r, w_, h_, sin_piezas=(1, 2, 3))   # (Rev 2.15.61) el taxi, sin el taxista ni su volante (sueltos en la foto)
+        nombre = c.nombre if c.ficha == 7 else c.lista             # (Rev 2.15.61) "CRAZY TAXI"
         for clase, an, vis in (('peq', 15, 0.68), ('gra', 20, 1.0)):
-            B.pon(S[k][clase], _tarjeta(fondos[clase], c.lista, ruta, gl, F, an, vis))
+            B.pon(S[k][clase], _tarjeta(fondos[clase], nombre, ruta, gl, F, an, vis, fot))
         _, (x0, y0, x1, y1) = B.rect(S[k]['nom'])
         B.pon(S[k]['nom'], rotulo(c.nombre, x1 - x0, y1 - y0, gl, F, relleno=NARANJA, relleno2=NARANJA2, borde=MARRON,
                                   grosor=2, cursiva=0.2, grueso=0.75))

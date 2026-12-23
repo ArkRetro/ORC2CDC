@@ -280,13 +280,20 @@ static void fn12_init_4bfb90(void)
     WP8(8, WU8(8) & 0xfc); WP8(0xa, WU8(0xa) & 0xfc);
     WP16(0x3c, 0); WP16(0x3e, 0); WP32(0x40, 0xffffffffu);
 }
+#ifndef SP_VAINA
+#define SP_VAINA 1          /* (Rev 2.15.61) la vaina (modelo 5) en el frontal de OUTRUN2SP si SPFE.DAT trae su hueco (tools/sp_tarjetas.py
+                               --desde-original); 0: ni aunque lo traiga (la lista acaba antes). Sin su tarjeta en SPFE.DAT el hueco
+                               es 0xFF y no sale nunca */
+#endif
+#define SP_MODELO_VAINA 5
+static int sp_fuera(int m) { return !SP_VAINA && m == SP_MODELO_VAINA; }
 static uint32_t elige_4bfbd0(void)
 {
     int8_t bl; int k, r, e;
     if (!pulsa(8) && !r_4bfb20() && (WU8(8) & 3) != 1) return 0;
     bl = WI8(0x19); k = bl;
     /* taxi sin comprar ni ENTIRETY; (Rev 2.15.40, tools/retrocars.py) hueco sin coche de RetroCars: modelo 0xFF */
-    if (T && (T->coche[k][0] >= 30 || (T->coche[k][0] == 0 && !menu_taxi_comprado()))) { sonido(3); return 0; }
+    if (T && (T->coche[k][0] >= 30 || (T->coche[k][0] == 0 && !menu_taxi_comprado()) || sp_fuera(T->coche[k][0]))) { sonido(3); return 0; }
     r = T->coche[k][4];
     if (!pulsa(8) && T->voz_coche[k] < 64) sonido_4bee60(T->son[T->voz_coche[k]]);   /* (0xFF: sin voz) */
     suelta(0x8449c4); suelta(0x8449cc); suelta(0x84497c); suelta(0x844980); suelta(0x844984);
@@ -895,7 +902,7 @@ static void fn6_init_4c18c0(void)
     WP16(0x10, 0x4b0); WP16(0x12, 0x3c);
     /* (Rev 2.15.41, tools/retrocars.py) la lista llega hasta el ultimo hueco seguido con coche de RetroCars (los
        huecos sin coche, modelo 0xFF, van al final y SPFE.DAT no dibuja su tarjeta); sin ninguno, los 10 */
-    if (first == 1) { int8_t n = 0; while (n < 10 && T->coche[n][0] < 30) n++;
+    if (first == 1) { int8_t n = 0; while (n < 10 && T->coche[n][0] < 30 && !sp_fuera(T->coche[n][0])) n++;
                       lista_4bee90(T->tok19[0], n ? n : 0xa, T->lx, T->ly, 0.0f, 7); }
     WP8(0x1b, 1);
     musica_401000(0x1e);

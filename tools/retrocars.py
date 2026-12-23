@@ -49,8 +49,14 @@ COCHES = [
     # (tools/conv_vaina.py); la ficha de prestaciones del Enzo (sitio 14, modelo 5). Sin hueco en OUTRUN2SP (sp None:
     # su mapa de la ruta, RUTASP, solo tiene 4 cuadros de coche que tomar)
     # (Rev 2.15.48) ficha de prestaciones propia: punta 330 km/h (la mas alta), agarre x 1,18 y la aceleracion del Firebird
+    # (Rev 2.15.61, SP_VAINA) hueco 4 de OUTRUN2SP: su tarjeta (tools/retrocars_graf.py foto_vaina: cables, arco y el hueco de ahora)
+    # solo se puede montar desde el SPFE.DAT original (con las tarjetas de los Ferrari: tools/sp_tarjetas.py --desde-original)
     Coche(9, 5, 'VAINA RC', 'VAINA', 'KIT_VAINA', True, -1, 14, 'VAINA RC', None, True, (7, 10, 6)),
 ]
+SP_VAINA = True                     # (Rev 2.15.61) la vaina en el frontal de OUTRUN2SP (hueco 4); False = la 2.15.41-60 (sin hueco)
+if SP_VAINA: COCHES[-1] = COCHES[-1]._replace(sp=4)
+SP_TAXI_PLANTILLA = True            # (Rev 2.15.61) la tarjeta del taxi en OUTRUN2SP hecha como las demas (retrocars_graf.spfe), no la suya
+if SP_TAXI_PLANTILLA: COCHES[3] = COCHES[3]._replace(tarjeta=True)
 EMBLEMA = False                     # (Rev 2.15.51) --emblema: la tarjeta de la vaina con el emblema de tools/vaina_emblema.py
 EMBLEMA_PNG = None                  # (Rev 2.15.52) --emblema <png>: con el logo del usuario (su imagen; no va al repositorio)
 LOGO_EMBLEMA = (140, 34)            # (Rev 2.15.52) el logotipo de la vaina con el logo del usuario: mas alto, para que se lea

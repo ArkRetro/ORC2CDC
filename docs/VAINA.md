@@ -742,6 +742,37 @@ bytes libres (FRIO en `meta_juego_paso`, `traf_abre`, `ruta_recentra` y `coche_s
 .text 1052 bytes libres (FRIO en `salida_juego_paso`, `pt_bonus_etapa`, `col_en_hueco`, `traf_tap_arbol` y, por excepcion,
 `vsf_paso`: la mezcla de sonido de la vaina, una vez por cuadro, sin dibujo ni fisica). Sello bien; pytest 157 / 15.
 
+## Rev 2.15.61: la vaina en OUTRUN2SP y las cinco tarjetas con una sola plantilla
+
+- **Tarjetas desde el SPFE.DAT original** (`tools/sp_tarjetas.py --desde-original <SPFE.DAT original> <salida> --datos <dir>
+  --menu <MENU.DAT> [--mapa-y-records]`): parte siempre del original (con las tarjetas de los Ferrari) y monta con
+  `retrocars_graf.spfe` (el metodo de la 2.15.41: el atlas compactado) las de los coches de `tools/retrocars.py` con hueco:
+  taxi, DeLorean, Firebird, Ecto-1 y vaina, con la misma plantilla (marco y fondo del original, rotulo naranja de una linea,
+  el coche en 3/4 mirando a la izquierda). `SP_TAXI_PLANTILLA`: la del taxi tambien (antes la suya: rotulo enorme y el coche
+  cortado), su foto sin el taxista ni el volante (`foto(..., sin_piezas=(1, 2, 3))`) y el rotulo CRAZY TAXI.
+  `retrocars_graf.foto_vaina`: la vaina con la cabina en el hueco de ahora (`VAINA_CERCA`), los dos cables y el arco.
+  `SP_VAINA` (tools/retrocars.py): la vaina en el hueco 4. Con `--mapa-y-records`, RUTASP.DAT y RANKSP.DAT de `--datos` con
+  los coches de ahora. Idempotente (mismos bytes si se repite). `--voltea-taxi` (el de la 2.15.60) ya no voltea dos veces
+  (`retrocars_graf.mira_a_la_izquierda`: los pilotos rojos a la derecha de la carroceria).
+- **Programa de Windows** (`windows/outrun_taxi.py sp_cinco`): con `--spfe-original RUTA` (o `<trabajo>/spfe_original/SPFE.DAT`)
+  hace lo anterior sobre los datos; sin el original avisa y deja el SPFE.DAT de 4 tarjetas (la vaina no sale en SP).
+- **Juego** (`SP_VAINA` en comun/fsp.c): la vaina (modelo 5) sale en el carrusel si SPFE.DAT trae su hueco (sin su tarjeta el
+  hueco es 0xFF y no sale); con 0, nunca. En carrera de OUTRUN2SP (variante 1) funciona como en OUTRUN: fisica del DeLorean,
+  silbidos, motor, despegue, velocimetro y vuelo (hay SALTO.DAT en sus etapas).
+
+**Probado aqui con un SPFE.DAT original SINTETICO** (`tools/prueba/sp_original_sintetico.py`: el del disco de 4 tarjetas con 6 de
+relleno; no es el del usuario). El disco 2.15.61 lleva el de 4 tarjetas; la vaina sale en SP cuando el usuario monte su disco con
+el programa de Windows y su SPFE.DAT original. En Flycast con el de prueba: las 5 tarjetas, la vaina elegida en OUTRUN2SP, salida,
+cambio de etapa y final; claxon 20 X / 20 silbidos (6 en el suelo, 6 al despegar, 8 en vuelo) y dos vuelos de 9,97 s.
+pytest `test_sp_tarjetas.py`: 5 tarjetas en su sitio sin pisarse, el modelo de cada hueco, idempotente y sin original se queda
+en 4. RAM libre en SP 486-551 K; VRAM del frontal 1824 K libre. .text 1052 bytes: `vsf_paso` sigue en -Os (sin margen para
+quitarlo).
+
+### Pasos del usuario
+1. Sacar SPFE.DAT del disco ORIGINAL del juego (el de antes de RetroCars, con las tarjetas de los Ferrari).
+2. Montar el disco con el programa de Windows y `--spfe-original <ese SPFE.DAT>` (o dejarlo en `<trabajo>/spfe_original/`).
+3. En OUTRUN2SP, Elige coche: cinco tarjetas; la quinta, VAINA RC.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo
