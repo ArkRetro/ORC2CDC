@@ -230,11 +230,27 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
     return b, info
 
 
+OJO = (-0.46, 1.66, -0.80)               # m: la vista interior, en la cabeza del conductor, delante de su asiento (ejes del juego)
+
+
+def camara(origen, destino, modelo=4):
+    """PARAM.DAT con el ojo de la vista interior de ese modelo en OJO (CAM1, como tools/ecto1_camara.py; el del Ferrari iba a 1,17 m
+    y detras de los asientos). La persecucion la cambia la demo (BLOSTE_CAM). Los demas modelos, igual"""
+    from stl_interior import CAM_BYTES
+    with open(origen, 'rb') as f: d = bytearray(f.read())
+    ini = d.index(b'TIM1', d.index(b'CAM1') + CAM_BYTES) - CAM_BYTES; assert d[ini - 4:ini] == b'CAM1', 'CAM1 desconocida'
+    p = ini + 4 * 31 * 13 + 4 * 9 * (20 * 30 + modelo); antes = struct.unpack_from('<3f', d, p); struct.pack_into('<3f', d, p, *OJO)
+    if os.path.islink(destino): os.unlink(destino)
+    with open(destino, 'wb') as f: f.write(d)
+    print('PARAM.DAT: ojo interior del modelo %d de (%.2f, %.2f, %.2f) a (%.2f, %.2f, %.2f)' % ((modelo,) + antes + OJO))
+
+
 def main():
     ap = argparse.ArgumentParser(description='BLOSTE-A (el modelo del usuario) a COCHEnn.DAT / COCHEnnL.DAT')
     ap.add_argument('entrada'); ap.add_argument('salida'); ap.add_argument('--ficha', type=int, required=True); ap.add_argument('--donante', required=True)
     ap.add_argument('--atlas-png', help='guarda tambien el atlas cambiado (a 512) para mirarlo')
     ap.add_argument('--menu-glb', action='store_true', help='el COCHEnn.DAT del menu de Menu.glb (pasa del tope de vertices)')
+    ap.add_argument('--param', help='un PARAM.DAT: escribe tambien <salida>/PARAM.DAT con la vista interior en el asiento del conductor')
     a = ap.parse_args()
     if a.ficha in (5, 7, 9, 10, 11, 12): ap.error('la ficha %d es de otro coche' % a.ficha)
     D = csc.lee_ord7(a.donante)
@@ -242,6 +258,7 @@ def main():
     if a.atlas_png:
         from PIL import Image; Image.fromarray(grande).save(a.atlas_png)
     os.makedirs(a.salida, exist_ok=True)
+    if a.param: camara(a.param, os.path.join(a.salida, 'PARAM.DAT'))
     menu = 'Menu.glb' if a.menu_glb or not MENU_DE_RACE else 'Race.glb'
     for glb, nom, lig in ((menu, 'COCHE%02d.DAT' % a.ficha, False), ('Race.glb', 'COCHE%02dL.DAT' % a.ficha, True)):
         b, info = construye(lee_glb(os.path.join(a.entrada, glb)), D, tex, lig)

@@ -7,7 +7,7 @@ Flycast.
 
 ## Del GLB al juego (`tools/conv_bloste.py`)
 
-    python3 -I tools/conv_bloste.py <dir con Race.glb, Menu.glb y Van.png> <salida> --ficha 13 --donante <COCHE10.DAT>
+    python3 -I tools/conv_bloste.py <dir con Race.glb, Menu.glb y Van.png> <salida> --ficha 13 --donante <COCHE10.DAT> --param <PARAM.DAT>
     python3 -I tools/v8_sintetico.py <salida>                       # BSFX.DAT (motor) y BARIE.DAT (MODO ARIETE)
     python3 -I tools/retrocars.py <datos> <salida> --vaina-disco --emblema <logo.png> --bloste-a
 
@@ -15,6 +15,8 @@ Flycast.
   vertices por coche, asi que el menu usa tambien Race.glb (`--menu-glb` para forzarlo).
 - Atlas: sin el logotipo que llevaba en la parrilla y el porton, y «RETROCARS» en la linea de arriba de la matricula.
 - La pintura va con el mapa de entorno. El GLB saca su color de la paleta del atlas: cada color, su ranura de CEX2 (`PINTURAS`).
+- `--param`: la vista interior del modelo 4, a la altura del conductor de la furgoneta (`OJO`, 1,66 m; la del Ferrari, 1,17). Como el modelo no lleva
+  pieza de habitaculo para esa vista, se ve la calzada sin salpicadero.
 - Los cristales, en la lista translucida (alfa 0,38), detras de lo opaco.
 - La sombra sale solo de la chapa (`ALTO_SOMBRA`, 9 franjas): con las antenas y los focos dentro, el volumen era mas grande que el
   coche y se veia un recuadro oscuro delante del techo.
