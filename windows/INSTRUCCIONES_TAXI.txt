@@ -1,12 +1,12 @@
-OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.62)
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.63)
 ====================================================================
 
-Pone la version 2.15.62 del juego en un disco de RetroCars que ya tengas.
+Pone la version 2.15.63 del juego en un disco de RetroCars que ya tengas.
 
 QUE NECESITAS
 - Windows 10 u 11 de 64 bits. No hay que instalar nada mas.
 - Tu disco de RetroCars: disc.gdi, track01.iso, track02.raw y track03.iso, juntos en una carpeta.
-  Lo recomendado es partir del disco 2.15.62: conserva los seis coches, sus sonidos y tu musica.
+  Lo recomendado es partir del disco 2.15.62 o 2.15.63: conserva los seis coches, sus sonidos y tu musica.
 - Unos 3 GB libres.
 
 PASOS
@@ -23,7 +23,7 @@ El disco nuevo queda en <tu carpeta>\OR_RetroCars : disc.gdi y sus tres pistas.
 
 SI PARTES DE UN DISCO ANTERIOR AL 2.15.62
 - El programa te pide ademas tu ISO de PS2 (y el disco de Racer si lo tienes) y tarda mas.
-- BLOSTE-A no aparece: sus datos solo estan en el disco 2.15.62.
+- BLOSTE-A no aparece: sus datos solo estan en los discos 2.15.62 y 2.15.63.
 
 SI ALGO FALLA
 - Lee el mensaje de la ventana y vuelve a lanzarlo con la misma carpeta.

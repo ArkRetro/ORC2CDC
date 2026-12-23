@@ -1,10 +1,11 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.62, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.63, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Con un disco de la Rev 2.15.62 o posterior
 ------------------------------------------
 Sus datos ya estan completos: el programa los deja todos como estan (los seis coches con BLOSTE-A y la vaina,
-los sonidos, la musica y OUTRUN2SP) y solo cambia el programa de la Dreamcast. No pide la ISO ni el disco de
+los sonidos, la musica y OUTRUN2SP) y cambia el programa de la Dreamcast y, en OUTRUN2SP, los nombres de las
+fichas pequenas del coche elegido (con un disco 2.15.62 eran de Ferrari). No pide la ISO ni el disco de
 Racer. Todo lo que sigue es para discos anteriores.
 
 Que hace

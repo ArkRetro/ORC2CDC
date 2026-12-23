@@ -263,6 +263,21 @@ def voltea_taxi_sp(D, W, informe):
     if r.returncode: raise SystemExit('fallo la tarjeta del taxi (ver registro/sp_tarjetas.txt)')
 
 
+def fichas_sp(D, W, informe):
+    """(Rev 2.15.63) con un disco de la 2.15.62: la ficha pequena del coche elegido en OUTRUN2SP con el nombre de cada coche en vez del
+    Ferrari de su hueco (tools/sp_tarjetas.py --fichas; con uno que ya los lleva no cambia nada). Solo toca SPFE.DAT, y si
+    falla se queda el del disco"""
+    sp = os.path.join(D, 'SPFE.DAT'); n = sp + '.nuevo'; mn = os.path.join(D, 'MENU.DAT')
+    if not os.path.isfile(sp) or not os.path.isfile(mn): return False
+    informe('== nombres de las fichas de OUTRUN2SP (tools/sp_tarjetas.py --fichas)')
+    with open(os.path.join(W, 'registro', 'sp_fichas.txt'), 'w', encoding='utf-8', errors='replace') as log:
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'sp_tarjetas.py'), sp, n, '--fichas', '--bloste-a', '--menu', mn], stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode or not os.path.isfile(n):
+        if os.path.isfile(n): os.remove(n)
+        informe('  AVISO: no se pudieron cambiar (ver registro/sp_fichas.txt): se queda el SPFE.DAT de tu disco'); return False
+    os.replace(n, sp); return True
+
+
 def sp_cinco(D, W, original, informe):
     """(Rev 2.15.61) las tarjetas de OUTRUN2SP desde el SPFE.DAT ORIGINAL (con las de los Ferrari): las 5 de RetroCars con la misma
     plantilla (taxi, DeLorean, Firebird, Ecto-1 y la vaina: tools/sp_tarjetas.py --desde-original; siempre desde el original, se
@@ -454,8 +469,8 @@ def main():
         with tempfile.TemporaryDirectory() as t:
             extrae(pista, base, tam, t, lambda *x: None, solo=('COCHES.DAT', 'COCHE09.DAT', 'COCHE13.DAT')); hecho = al_dia(t)
     if hecho:
-        informe('Tu disco ya es de la Rev 2.15.62 o posterior: todos sus datos se quedan como estan (tus coches, sonidos y')
-        informe('musica) y solo se cambia el programa de la Dreamcast. No hacen falta la ISO de PS2 ni el disco de Racer.')
+        informe('Tu disco ya es de la Rev 2.15.62 o posterior: tus coches, sonidos y musica se quedan como estan. Se cambian')
+        informe('el programa de la Dreamcast y los nombres de las fichas de OUTRUN2SP. No hacen falta la ISO de PS2 ni el disco de Racer.')
         sobra = [x for x in ('iso', 'extras', 'racer', 'vaina-audio', 'vaina-silbidos', 'spfe-original', 'logo', 'musica-rc', 'voltea-taxi-sp') if op.pop(x, None)]
         if sobra: informe('AVISO: con este disco no se usan: %s' % ', '.join('--' + x for x in sobra))
         op['sin_iso'] = True
@@ -507,7 +522,8 @@ def main():
     if falta:                                                       # (winfix: antes salia un disco que no arrancaba bien)
         raise SystemExit('tu GD-ROM no es de Outrun RetroCars de la Rev 2.15.31 o posterior (le falta %s: el DeLorean, el '
                          'Ecto-1 y el Pontiac Firebird no salen de la ISO). Parte de un GD-ROM de RetroCars' % ', '.join(falta))
-    if hecho: informe('== datos: los %d ficheros de tu disco, sin cambios' % len(os.listdir(D)))
+    if hecho:
+        informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe)
     else: convierte(D, W, car, iso, racer, logo, op, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
