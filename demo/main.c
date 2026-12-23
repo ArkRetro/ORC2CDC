@@ -3932,6 +3932,9 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
 #ifndef BLOSTE_FISICA
 #define BLOSTE_FISICA 1                                         /* (Rev 2.15.62) BLOSTE-A (ficha BLOSTE_FICHA, modelo 4 en la tabla) con la fisica del DeLorean */
 #endif
+#ifndef BLOSTE_V8
+#define BLOSTE_V8 1                                             /* (Rev 2.15.62) BLOSTE-A con su motor V8 sintetico por capas (BSFX.DAT, tools/v8_sintetico.py; la mezcla de la vaina) */
+#endif
 #ifndef BLOSTE_FICHA
 #define BLOSTE_FICHA 13
 #endif
@@ -6843,16 +6846,16 @@ FRIO static void vsf_empieza(int vaina)
         vsf.ok = 0; vsl.ok = 0; vdp.ok = 0; return;
     }
     if (!vsf.ok) {
-        k = dls1_carga("VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);
+        k = dls1_carga(vaina == 2 ? "BSFX.DAT" : "VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);   /* (2.15.62: 2, BLOSTE-A: su V8 sintetico) */
         vsf.ok = k >= 4 ? 1 : -1; vsf.capas = VSF_CAPAS && k == 6;   /* (Rev 2.15.51) 6 muestras: las capas del motor */
         if (vsf.ok > 0 && (vsf.c[0] = sfx_canal_nuevo()) >= 0) vsf.c[1] = sfx_canal_nuevo();
         if (vsf.c[1] < 0) vsf.ok = -1;
         if (vsf.capas && ((vsf.c[2] = sfx_canal_nuevo()) < 0 || (vsf.c[3] = sfx_canal_nuevo()) < 0)) vsf.capas = 0;
     }
-    if (VAINA_TURBO_VUELO && !vsl.ok) {                         /* (Rev 2.15.58) los silbidos del claxon (sin ellos, X no suena) */
+    if (VAINA_TURBO_VUELO && vaina == 1 && !vsl.ok) {           /* (Rev 2.15.58) los silbidos del claxon (sin ellos, X no suena) */
         vsl.ok = (k = dls1_carga("VSILB.DAT", vsl.a, vsl.n, vsl.hz, 6)) > 0 && (vsl.c = sfx_canal_nuevo()) >= 0 ? k : -1;
     }
-    if (VAINA_DESPEGUE_SFX == 2 && !vdp.ok) vdp.ok = (k = dls1_carga("VDESP.DAT", vdp.a, vdp.n, vdp.hz, 3)) > VAINA_DESPEGUE_VAR ? k : -1;   /* (Rev 2.15.60) */
+    if (VAINA_DESPEGUE_SFX == 2 && vaina == 1 && !vdp.ok) vdp.ok = (k = dls1_carga("VDESP.DAT", vdp.a, vdp.n, vdp.hz, 3)) > VAINA_DESPEGUE_VAR ? k : -1;   /* (Rev 2.15.60) */
     vsf.t = -1; vsf.tono = 0.72f; vsf.x = 0.0f; vsf.vol_act = 0x1400; vsf.fr = vsf.ga = 99;   /* el arranque, al primer cuadro con sonido */
 }
 static float __attribute__((noinline)) vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; return kmh / (hud * 3.6f); }
@@ -20634,7 +20637,7 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f; vna.cam = -1.0f; vna.flap[0] = vna.flap[1] = vna.gas = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
-                if (sfx_ok && !auto_) vsf_empieza(es_vaina());           /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT) */
+                if (sfx_ok && !auto_) vsf_empieza(es_vaina() ? 1 : BLOSTE_V8 && coche_ficha == BLOSTE_FICHA ? 2 : 0);   /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT; 2.15.62: el V8 de BLOSTE-A, BSFX.DAT) */
                 if (sfx_ok && !auto_ && es_vaina()) sfx_voces_coche_carga("VAINA.DAT");   /* (Rev 2.15.45) las voces de la vaina, si estan */
                 if (sfx_ok && !auto_ && es_kitt()) sfx_kitt_carga();   /* (Rev 2.15.38) las voces de KITT, solo con el Firebird;
                                                                    (2.15.40) no en la atraccion, que ahora es con el Firebird */
@@ -21473,7 +21476,7 @@ int main(int argc, char **argv)
             if (estado == TITULO || pausa || !fis_ok || estado == FIN || estado == META || estado == AGOTADO) { sfx_para(); vsf_calla(); }
             else {
                 sfx_vuela = bst.hover && bst.v.fase;            /* (Rev 2.15.42) el DeLorean volando: solo los efectos del vuelo */
-                if (vsf.ok > 0 && es_vaina()) { sfx_vuela = 2; vsf_paso(estado == CARRERA && t_estado > 30); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun (2.15.48: a 0 desde el primer cuadro) */
+                if (vsf.ok > 0 && (es_vaina() || (BLOSTE_V8 && coche_ficha == BLOSTE_FICHA))) { sfx_vuela = 2; vsf_paso(estado == CARRERA && t_estado > 30); }   /* (Rev 2.15.46) la vaina: su motor, no el de OutRun (2.15.48: a 0 desde el primer cuadro) */
                 sfx_motor((float)fis.rpm_i, fis.ac_motor / 256.0f, fis.marcha);
                 sfx_derrape(yo.t_derrape ? fminf(fabsf(fis.desliz_grados) / 30.0f, 1.0f) : 0.0f);
             }

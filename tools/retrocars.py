@@ -31,7 +31,7 @@ from collections import namedtuple
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-BLOSTE_A = False                    # (Rev 2.15.62, WIP) BLOSTE-A en la tabla (ficha 13); False = la 2.15.61 (por defecto: pendiente de una librea propia)
+BLOSTE_A = False                    # (Rev 2.15.62) BLOSTE-A en la tabla (ficha 13); False = la 2.15.61 (por defecto: pendiente de una librea propia)
 Coche = namedtuple('Coche', 'ficha modelo nombre lista banderas fijo desbloqueo origen logo sp tarjeta barras', defaults=(True, None))
 # ficha: COCHEnn.DAT; modelo: car+0x11 (fisica, HUD); nombre: el de la ficha (logotipo, salon); lista: el de la lista
 # de abajo; banderas: las del kit del coche (KIT1 de su COCHEnn.DAT, tools/conv_*.py; aqui solo informativas);
@@ -90,7 +90,24 @@ SPR_BARRA, SPR_PUNTO_BARRA, PUNTO_DX = 164, 168, 10   # (Rev 2.15.48) la barra g
 N_SITIOS = 15                       # sitios por variante en MNU2 (comun/menu.c c_indice: cursor + 15 variante)
 N_FICHAS = 15                       # fichas de COCHES.DAT
 ATLAS_DOBLE = True                  # (Rev 2.15.62) si el atlas de ELEGIR COCHE no cabe, al doble de alto
-LOGO_BLOSTE = (150, 20)             # (Rev 2.15.62) el de BLOSTE-A, mas pequeno: con seis coches el atlas de 512x256 va casi lleno
+LOGO_BLOSTE = (150, 28)             # (alto: el nombre y la linea de debajo)
+BLOSTE_LINEA = 'Dise\u00f1o: ArkRetro'   # (Rev 2.15.62) bajo el nombre de BLOSTE-A en ELEGIR COCHE; '' = sin ella
+
+
+def logo_dos_lineas(mc, nombre, linea, w, h):
+    """(Rev 2.15.62) el logotipo de ELEGIR COCHE (menu_coche._logo) en los 2/3 de arriba y debajo una linea pequena, blanca con
+    borde oscuro (DejaVu Sans Bold)"""
+    from PIL import Image, ImageDraw
+    import fuentes
+    h1 = int(h * 0.66); arriba = mc._logo(nombre, w, h1)
+    out = Image.new('RGBA', (w, h), (0, 0, 0, 0)); out.alpha_composite(Image.fromarray(arriba), (0, 0))
+    SS = 4; hl = (h - h1) * SS; f = fuentes.cargar('DejaVuSans-Bold.ttf', hl); bb = f.getbbox(linea)
+    t = Image.new('RGBA', (bb[2] - bb[0] + 4 * SS, hl + 2 * SS), (0, 0, 0, 0)); d = ImageDraw.Draw(t)
+    d.text((2 * SS - bb[0], SS - bb[1]), linea, font=f, fill=(255, 255, 255, 255), stroke_width=SS, stroke_fill=(20, 16, 16, 255))
+    k = min(w / (t.width / SS), (h - h1) / (t.height / SS), 1.0)
+    t = t.resize((max(1, int(t.width / SS * k)), max(1, int(t.height / SS * k))), Image.LANCZOS)
+    out.alpha_composite(t, (2, h1 + (h - h1 - t.height) // 2))
+    return np.asarray(out, np.uint8)             # (Rev 2.15.62) el de BLOSTE-A, mas pequeno: con seis coches el atlas de 512x256 va casi lleno
 LOGO_NUEVO = (192, 25)               # (Rev 2.15.45) el logotipo de un coche nuevo en un MENU.DAT compactado (cabe en el atlas)
 PLANTILLA = 13                      # (Rev 2.15.45) modelo cuya ficha de prestaciones lleva un coche nuevo en un MENU.DAT compactado
 FICHA_PRESENTACION = 12             # demo/main.c FICHA_INI: el coche del arranque y de la atraccion
@@ -240,6 +257,8 @@ def menu(D, coches=COCHES, mm=None, mc=None):
             nuevos[('logo', i)] = logo_usuario(EMBLEMA_PNG, *((254, 48) if not compacto else LOGO_EMBLEMA), nombre=c.logo.upper(), mc=mc)
         elif c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas:   # (Rev 2.15.51, --emblema) el emblema propio (tools/vaina_emblema.py)
             import vaina_emblema; nuevos[('logo', i)] = vaina_emblema.logo_tarjeta(*((254, 33) if not compacto else LOGO_NUEVO), nombre=c.logo.upper())
+        elif c.logo and c.ficha == 13 and BLOSTE_LINEA:           # (Rev 2.15.62) BLOSTE-A y debajo "Diseno: ArkRetro"
+            nuevos[('logo', i)] = logo_dos_lineas(mc, c.logo.upper(), BLOSTE_LINEA, *((254, 33) if not compacto else LOGO_BLOSTE))
         elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo.upper(), *((254, 33) if not compacto else LOGO_BLOSTE if c.ficha == 13 else LOGO_NUEVO))
     piezas = []; usados = set()
     for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):

@@ -28,7 +28,7 @@ ATLAS_LOGO = (0, 296, 252, 386)          # x0, y0, x1, y1 en Van.png (512): el r
 ATLAS_PLACA_LINEA = (262, 303, 506, 327) # la linea pequena de arriba de la matricula (amarilla sobre azul)
 TEXTO_PLACA = 'RETROCARS'
 ATLAS_LADO = 256
-MALLAS_MAX = 900                         # (las del ligero del DeLorean: docs/DELOREAN.md)
+MALLAS_MAX = 1000                        # (Rev 2.15.62: las del menu del DeLorean, docs/DELOREAN.md; con 900 eran 9051 vertices, con 1000 menos)
 MENU_DE_RACE = True                      # Menu.glb da 11675 vertices en tiras, mas que el tope de 11000 por coche (tools/conv_coche.py
                                          # TOPE): el del menu sale tambien de Race.glb (--menu-glb: el de Menu.glb, pasandose)
 PINTURA_GRAFITO = 0xFF1C1E22             # el color de la pintura (Gloss_Black_Graphite: negro con barniz)
@@ -130,7 +130,9 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
             N /= np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]; uv = p['uv']; F = p['F']
             P, N, uv, F = suelda(P, N, uv, F)
             stats['tri'] += len(F)
-            for s in sm.tiras([tuple(int(i) for i in t) for t in F]):
+            T = [tuple(int(i) for i in t) for t in F]
+            ts = min((sm.tiras(T, giro=g) for g in (True, False)), key=lambda x: sum(len(q) for q in x) + 2 * len(x))   # (la que menos manda tras unirlas)
+            for s in ts:
                 stats['tiras'] += 1; s = list(s); Pl = P[s] - (pz[pieza][:3] if pieza else 0)
                 if p['mat'] == 'Glass_Smoke':
                     c = (csc.ESP_CRISTAL & 0xFFFFFF) | int(round(ALFA_CRISTAL * 255)) << 24
