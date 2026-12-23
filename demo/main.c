@@ -4295,6 +4295,18 @@ static int cables_vaina_ok;                                     /* (Rev 2.15.53)
 #define SP_TAXI_GIRO 1                                          /* (Rev 2.15.59) 1: en ELEGIR COCHE de OUTRUN2SP el taxi (ficha 7) con el capo a la izquierda, como
                                                                    los demas (la camara del menu media vuelta: el modelo no cambia) */
 #endif
+#ifndef VAINA_DESPEGUE_SFX
+#define VAINA_DESPEGUE_SFX 2                                    /* (Rev 2.15.60) el despegue de la vaina: 2 VDESP.DAT (tools/vaina_despegue.py, con los audios del usuario) y el
+                                                                   motor pasa al tono de vuelo en 0,3 s; 1 el de la 2.15.59 (1,5 s de capa alta subiendo y el aviso
+                                                                   del menu); 0 sin efecto (el motor en 0,3 s y el silbido del claxon) */
+#endif
+#ifndef VAINA_DESPEGUE_VAR
+#define VAINA_DESPEGUE_VAR 0                                    /* (Rev 2.15.60) la variante de VDESP.DAT: 0 A (potente), 1 B (limpia), 2 C (mas silbido) */
+#endif
+#ifndef VAINA_SILBIDO_SIEMPRE
+#define VAINA_SILBIDO_SIEMPRE 1                                 /* (Rev 2.15.60) 1: el silbido del claxon de la vaina con CADA X (en el suelo, al despegar y en vuelo);
+                                                                   0 = la 2.15.58-59 (solo cuando X no era el boton del salto: barra sin llenar) */
+#endif
 #ifndef VAINA_VUELO_T
 #define VAINA_VUELO_T 10.0f                                     /* s de vuelo de la vaina (el DeLorean: BOOST_HOVER_T, 20) */
 #endif
@@ -4572,7 +4584,7 @@ FRIO static void traf_tablas_aparicion(const uint8_t *d, uint32_t sz)
 /* TAPD.DAT (tools/conv_trafico.py): el registro de etapa de TAP1 por segmento de STAGE.PS2; al leer un arbol se copian
    a tap[] los de sus etapas (curso[k].seg), sin memoria del monton (sectores sueltos en un bufer de la pila). Sin
    TAPD.DAT se quedan los de TAP1 (los del arbol del modo OutRun). */
-static void traf_tap_arbol(const uint8_t *seg, int n)
+FRIO static void __attribute__((noinline)) traf_tap_arbol(const uint8_t *seg, int n)   /* (Rev 2.15.60: FRIO, al cargar) */
 {
     uint32_t lba, tam, nseg; int k; uint8_t sec[2 * 2048] __attribute__((aligned(32)));
     if (gd_busca("TAPD.DAT", &lba, &tam) || tam < 8 || gd_lee(lba, 1, sec) || memcmp(sec, "TAPD", 4)) return;
@@ -6801,6 +6813,8 @@ static struct { uint32_t a[6], n[6], hz[6]; int ok, c[4], on, t, fr, ga, libre, 
 #define VSF_CAPAS 1                                             /* (Rev 2.15.51) 1: las capas del motor si VSFX.DAT trae 6 muestras (tools/vaina_sonido.py --capas) */
 #endif
 static struct { uint32_t a[6], n[6], hz[6]; int ok, c, k; } vsl;   /* (Rev 2.15.58) VSILB.DAT: los silbidos del claxon de la vaina (tools/vaina_silbidos.py) */
+static struct { uint32_t a[3], n[3], hz[3]; int ok; } vdp;    /* (Rev 2.15.60) VDESP.DAT: el despegue de la vaina */
+static int vaina_x;                                             /* (Rev 2.15.60) X pulsado (sin la reserva del turbo boost: bst.x_retiene) */
 static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); if (vsf.capas) { sfx_canal_calla(vsf.c[2]); sfx_canal_calla(vsf.c[3]); } vsf.on = 0; } }
 static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); 
 #if defined(PRUEBA_VAINA)
@@ -6814,7 +6828,8 @@ FRIO static void vsf_empieza(int vaina)
     if (!vaina) {                                               /* otro coche: el AICA, libre para los suyos */
         if (vsf.ok > 0) for (k = 0; k < 6; k++) if (vsf.a[k]) { sfx_muestra_baja(vsf.a[k]); vsf.a[k] = 0; }
         if (vsl.ok > 0) for (k = 0; k < 6; k++) if (vsl.a[k]) { sfx_muestra_baja(vsl.a[k]); vsl.a[k] = 0; }
-        vsf.ok = 0; vsl.ok = 0; return;
+        if (vdp.ok > 0) for (k = 0; k < 3; k++) if (vdp.a[k]) { sfx_muestra_baja(vdp.a[k]); vdp.a[k] = 0; }
+        vsf.ok = 0; vsl.ok = 0; vdp.ok = 0; return;
     }
     if (!vsf.ok) {
         k = dls1_carga("VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);
@@ -6826,13 +6841,14 @@ FRIO static void vsf_empieza(int vaina)
     if (VAINA_TURBO_VUELO && !vsl.ok) {                         /* (Rev 2.15.58) los silbidos del claxon (sin ellos, X no suena) */
         vsl.ok = (k = dls1_carga("VSILB.DAT", vsl.a, vsl.n, vsl.hz, 6)) > 0 && (vsl.c = sfx_canal_nuevo()) >= 0 ? k : -1;
     }
+    if (VAINA_DESPEGUE_SFX == 2 && !vdp.ok) vdp.ok = (k = dls1_carga("VDESP.DAT", vdp.a, vdp.n, vdp.hz, 3)) > VAINA_DESPEGUE_VAR ? k : -1;   /* (Rev 2.15.60) */
     vsf.t = -1; vsf.tono = 0.72f; vsf.x = 0.0f; vsf.vol_act = 0x1400; vsf.fr = vsf.ga = 99;   /* el arranque, al primer cuadro con sonido */
 }
 static float __attribute__((noinline)) vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; return kmh / (hud * 3.6f); }
 /* un cuadro de sonido con la vaina: el arranque y, al acabar, el motor en bucle, que sube de tono y volumen con la
    velocidad, el gas y el turbo; la aceleracion (gas a fondo por debajo de 150 km/h) y la frenada (freno por encima de
    100 km/h) por el segundo canal */
-static void vsf_paso(int listo)
+FRIO static void vsf_paso(int listo)   /* (Rev 2.15.60: -Os; la mezcla de sonido de la vaina, una vez por cuadro y sin bucles pesados: no es dibujo ni fisica) */
 {
     /* (Rev 2.15.48) sin pitidos: el tono del bucle, como mucho x VSF_TONO_MAX (el bucle de 16 kHz no pasa de ~23 kHz) y
        siguiendo al objetivo con un filtro de ~0,1 s (sin escalones); la frenada baja el bucle (-0,10) y las sueltas
@@ -6855,8 +6871,9 @@ static void vsf_paso(int listo)
             {   /* (Rev 2.15.59, VAINA_VUELO_SONIDO) el vuelo con las capas: el despegue (1,5 s) empuja la capa alta y sube el tono,
                    en vuelo el motor alto con algo mas de tono y un vibrato de 5 Hz; al tocar, el de siempre */
                 const int vf_ = VAINA_VUELO_SONIDO && bst.v.fase == 4 ? (bst.v.t < 1.5f ? 1 : 2) : 0;
-                if (vf_ == 1) { const float k_ = bst.v.t * (1.0f / 1.5f); xo = 0.9f + 0.3f * k_; P += 0.30f * k_; va_ = 0x0800; }
-                else if (vf_ == 2) { xo = 1.05f; P += 0.18f + 0.03f * sinf(bst.v.t * 31.4159f); va_ = 0x0400; }
+                if (VAINA_DESPEGUE_SFX == 1 && vf_ == 1) { const float k_ = bst.v.t * (1.0f / 1.5f); xo = 0.9f + 0.3f * k_; P += 0.30f * k_; va_ = 0x0800; }
+                else if (vf_) { const float k_ = fminf(bst.v.t * (1.0f / 0.3f), 1.0f);   /* (Rev 2.15.60) al tono de vuelo en 0,3 s, suave */
+                    xo = 1.05f; P += k_ * (0.18f + 0.03f * sinf(bst.v.t * 31.4159f)); va_ = (int)(k_ * 0x0400); }
 #if defined(PRUEBA_VAINA)
                 {   static int vf_ant;
                     if (vf_ != vf_ant) { dbglog(DBG_INFO, "VSF: vuelo fase %d (%s), capas de VSFX, tono x %.2f\n", vf_, vf_ == 1 ? "despegue" : vf_ == 2 ? "vuelo" : "suelo", (double)P); vf_ant = vf_; }
@@ -8868,7 +8885,7 @@ static void col_nombre_union(char *n, int k)
     else sprintf(n, "COLBK%02d.DAT", curso[k].f_col);
 }
 /* colision de la etapa recien leida en el hueco (detras de su SEGnn.DAT), en el marco M; sin el fichero, ninguna */
-static void col_en_hueco(int k, const float *M)
+FRIO static void __attribute__((noinline)) col_en_hueco(int k, const float *M)   /* (Rev 2.15.60: FRIO, al cargar la etapa) */
 {
     char n[16]; uint32_t t, lba, o = TAM_SECT(etapa.tam); uint8_t *b = NULL; uint32_t cap = 0;
     memset(&col_et, 0, sizeof col_et);
@@ -14472,7 +14489,7 @@ static void pt_inicia(void)
     pt_pos_ant = pt_odo_pos = pt_pos(); pt_odo = 0; pt_cifra = 0; pt_estilo = 0;
 }
 /* 4F2B20(segundos de la etapa): bonus de fin de etapa (tiempo por debajo de 60 s, conduccion limpia, rebufo) */
-static void pt_bonus_etapa(void)
+FRIO static void __attribute__((noinline)) pt_bonus_etapa(void)   /* (Rev 2.15.60: FRIO, una vez por etapa) */
 {
     if (variante == 6) return;                                  /* 4F2B20: nada con una mision elegida (4957F0) */
     int t = (int)((float)(crono - pt_crono0) / 60.2f), b = t < 60 ? (60 - t) * 1000 : 0;
@@ -15325,6 +15342,12 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
         boost_hover_alto(&yo, 0.0f);                            /* (el pasillo de aqui) y el coche dentro de el */
         if (yo.x < bst.x_lo) yo.x = bst.x_lo; else if (yo.x > bst.x_hi) yo.x = bst.x_hi;
         dls.zumba = dls.aterriza = 0; dls_toca(3); dls_toca(0);  /* el estallido y las ruedas plegandose */
+        if (VAINA_DESPEGUE_SFX == 2 && es_vaina() && vdp.ok > 0 && sfx_ok) {   /* (Rev 2.15.60) el despegue de la vaina (VDESP.DAT) */
+            sfx_muestra_toca_en(vsf.c[1], vdp.a[VAINA_DESPEGUE_VAR], vdp.n[VAINA_DESPEGUE_VAR], vdp.hz[VAINA_DESPEGUE_VAR], 0x3800);
+#ifdef PRUEBA_VAINA
+            dbglog(DBG_INFO, "VDESP: despegue %d en el canal %d\n", VAINA_DESPEGUE_VAR, vsf.c[1]);
+#endif
+        }
         DIAGLOG(DBG_INFO, "BOOST: Hover Conversion s %.1f (etapa %.1f) a %.1f km/h, altura %.2f\n", (double)yo.s, (double)(yo.s - s_etapa + bst.ofs), (double)fis.velocidad_hud, (double)boost_hover_techo(yo.s, yo.v * BOOST_HOVER_ANTE));
     } else boost_despega(&bst.v, bst.cima, yo.v);
     if (!bst.hover) bst.v.T = bst.t_vuelo;
@@ -15335,7 +15358,7 @@ FRIO static void __attribute__((noinline)) boost_dispara(void)
         turbo_taxi_suelta(&turbo_taxi);
     }
     if (voz_ok && es_kitt() && voces_kitt_hay()) voces_kitt_turbo();   /* (Rev 2.15.38) el Firebird: KITT en lugar del aviso */
-    else if (sfx_ok && dls.ok < 1) sfx_menu(SFX_ACEPTA);
+    else if (sfx_ok && dls.ok < 1 && !(VAINA_DESPEGUE_SFX != 1 && es_vaina())) sfx_menu(SFX_ACEPTA);   /* (2.15.60: la vaina, sin el aviso del menu) */
 #ifdef PRUEBA_BOOST
     if (bst.crucero_max > 0.0f) DIAGLOG(DBG_INFO, "BOOST: crucero %s\n", bst.crucero > 0.0f ? "si" : "no");
 #endif
@@ -19912,7 +19935,7 @@ FRIO static void salida_entra(void)                              /* (Rev 2.15.49
     dbglog(DBG_INFO, "SALIDA: escena %d (modelo %d)\n", e, modelo_jug);
 }
 /* un paso de logica de la escena de la salida (suceso 7, 4874A0, antes del coche y de la camara); su cuadro */
-static int salida_juego_paso(void)
+FRIO static int __attribute__((noinline)) salida_juego_paso(void)   /* (Rev 2.15.60: FRIO, la escena de la salida: aun sin carrera) */
 {
     int f;
     meta_paso(&meta);
@@ -20347,6 +20370,7 @@ int main(int argc, char **argv)
                 /* Rev 2.9.3 (pedido: "claxon en X quitando el freno de ese boton"): X es la bocina (DESVIACION: el PS2
                    no tiene; en el PC es el boton 2). Con una disposicion que usa X, sin bocina */
                 bocina_x = !((dp->gas | dp->freno | dp->sube | dp->baja) & CONT_X) && (b & CONT_X) != 0;
+                vaina_x = bocina_x;                             /* (Rev 2.15.60) X antes de reservarlo para el salto: el silbido de la vaina */
                 /* (turbo boost) su boton: el frontal libre de la disposicion, X si no es de ella y si no B (en las 11
                    alguno queda libre). Con la barra llena X es el salto y no la bocina, hasta soltarlo */
                 {   uint32_t u_ = dp->gas | dp->freno | dp->sube | dp->baja;
@@ -20937,14 +20961,20 @@ int main(int argc, char **argv)
                     x_ant_ = bocina_x; ecto_carrera(b_);
                 }
                 {   /* (Rev 2.15.45) la vaina: X (el claxon) recien pulsado dispara el turbo con la barra llena */
-                    static int vx_ant_; const int b_ = !auto_ && bocina_x && !vx_ant_;
-                    vx_ant_ = bocina_x;
-                    if (VAINA_TURBO_VUELO && b_ && es_vaina() && vsl.ok > 0 && sfx_ok) {   /* (Rev 2.15.58) el claxon: un silbido, uno tras otro */
+                    static int vx_ant_, vs_ant_; const int b_ = !auto_ && bocina_x && !vx_ant_,
+                        s_ = !auto_ && (VAINA_SILBIDO_SIEMPRE ? vaina_x && !vs_ant_ : b_);   /* (Rev 2.15.60) el silbido: CADA pulsacion, tambien
+                                                                   con la barra llena (despega) y en vuelo (antes bocina_x, que el salto deja a 0) */
+                    vx_ant_ = bocina_x; vs_ant_ = vaina_x;
+                    if (VAINA_TURBO_VUELO && s_ && es_vaina() && vsl.ok > 0 && sfx_ok) {   /* (Rev 2.15.58) el claxon: un silbido, uno tras otro */
                         const int k_ = vsl.k++ % vsl.ok; sfx_muestra_toca_en(vsl.c, vsl.a[k_], vsl.n[k_], vsl.hz[k_], 0x3400);
 #ifdef PRUEBA_VAINA
-                        dbglog(DBG_INFO, "VSILB: silbido %d\n", k_);
+                        dbglog(DBG_INFO, "VSILB: silbido %d canal %d (%s, %s)\n", k_, vsl.c, bst.v.fase == 4 ? "vuelo" : bst.carga >= 1.0f && bst.on ? "despegue" : "suelo",
+                               variante == 1 ? "OUTRUN" : variante == 5 ? "C2C campeonato" : "C2C u otro modo");
 #endif
                     }
+#ifdef PRUEBA_VAINA
+                    else if (s_ && es_vaina()) dbglog(DBG_INFO, "VSILB: X sin silbido (ok %d, sfx %d)\n", vsl.ok, sfx_ok);   /* (traza: que no vuelva a romperse) */
+#endif
 #ifdef PRUEBA_VAINA_TURBO
                     {   static int c_; if (es_vaina() && vna.carga >= 1.0f && ++c_ > 60) { c_ = 0; vna.boton_prueba = 1; } }
 #endif

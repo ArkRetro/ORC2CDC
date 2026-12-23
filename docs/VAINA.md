@@ -718,6 +718,30 @@ Todo detras de interruptores (demo/main.c y comun/vaina.h), sin borrar lo anteri
 Pruebas: `tools/prueba/sp_coche.sh` (nuevo), `vaina_vuelo.sh`, `vaina_hueco.sh`, `vaina.sh`, `coche_revision.sh`. .text 1052
 bytes libres (FRIO en `meta_juego_paso`, `traf_abre`, `ruta_recentra` y `coche_suelta`); sello bien; pytest 157 / 15.
 
+## Rev 2.15.60: el claxon silba siempre, la tarjeta del taxi en OUTRUN2SP y el despegue de la vaina
+
+- **Claxon** (`VAINA_SILBIDO_SIEMPRE 1`): el silbido no sonaba con la barra llena ni en vuelo. Con la barra llena (o en el aire)
+  X pasa a ser el boton del salto y `bst.x_retiene` deja `bocina_x` a 0; el silbido iba con `bocina_x` (asi desde la 2.15.58).
+  Ahora sale de X antes de esa reserva (`vaina_x`). `tools/prueba/vaina_claxon.sh` (X cada 2 s, error si una X no silba):
+  OUTRUN 20 X / 20 silbidos (5 en el suelo, 3 al despegar, 12 en vuelo); COAST 2 COAST 20 / 20 (en C2C no hay vuelo). Traza
+  de prueba permanente: `VSILB: silbido k canal c (fase, modo)` y `VSILB: X sin silbido`.
+- **Taxi en OUTRUN2SP**: la miniatura del carrusel (la tarjeta CRAZY TAXI) tenia el coche mirando a la derecha.
+  `tools/sp_tarjetas.py --voltea-taxi` (sobre el SPFE.DAT ya hecho; dato del usuario, fuera del repositorio) voltea solo el
+  dibujo del coche: el fondo de cada fila sale de la mediana de los lados y el coche se vuelve a poner volteado en su recuadro.
+  El coche grande de esa pantalla gira (como todos): `SP_TAXI_GIRO` lo deja en la misma fase que los demas.
+- **Despegue** (`VAINA_DESPEGUE_SFX 2`, variante `VAINA_DESPEGUE_VAR 0`): VDESP.DAT de `tools/vaina_despegue.py` con la grabacion
+  del motor y los silbidos del usuario (A potente, B limpia, C con mas silbido; 1,6 s; motor subiendo de tono con filtro que se
+  abre, golpe de empuje saturado, un silbido encima y la cola fundida con el motor de vuelo). Suena en el canal de las sueltas
+  de VSFX; el silbido del claxon va en el suyo. El motor pasa al tono de vuelo en 0,3 s. Sin el aviso del menu al despegar.
+  1 = el de la 2.15.59; 0 = nada.
+- **La vaina en OUTRUN2SP: no hecha.** El SPFE.DAT del disco ya esta compactado (tools/retrocars.py, desde la 2.15.41) a las 4
+  tarjetas de los coches con hueco: las de los huecos 4..9 no se dibujan y sus sprites apuntan a un texel vacio, y el fondo de
+  tarjeta que usa retrocars_graf sale de las de los Ferrari, que ya no estan. Hace falta el SPFE.DAT original del disco del
+  usuario (el camino del programa de Windows) o rehacer el atlas a mano.
+
+.text 1052 bytes libres (FRIO en `salida_juego_paso`, `pt_bonus_etapa`, `col_en_hueco`, `traf_tap_arbol` y, por excepcion,
+`vsf_paso`: la mezcla de sonido de la vaina, una vez por cuadro, sin dibujo ni fisica). Sello bien; pytest 157 / 15.
+
 ## Medidas en Flycast
 
 `tools/prueba/vaina.sh` (binario `-DPRUEBA_VAINA`: lineas `VNA` cada 0,1 s) y `tools/prueba/vaina_mide.py`. Modo
