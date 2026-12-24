@@ -31,7 +31,7 @@ CX1, CY0 = CX0 + 400 / ESC, CY1 - 180 / ESC
 Z_AB, Z_AR = -.400, -.462               # el plano: z abajo y arriba
 VELO, VUEL, DIAL_R = (-.386, .692), (-.224, .692), 33.0
 ARCO = ((-.600, .690), (-.540, .722), (-.470, .752), (-.390, .776), (-.300, .790), (-.200, .799), (-.100, .803), (-.010, .802), (.060, .800), (.120, .795), (.175, .784), (.215, .762), (.2425, .715))
-MARCO = ((.87, -.57, .70), (.885, -.15, .57), (.885, .08, .49), (.865, .225, .44), (.805, .325, .41), (.68, .405, .40), (.49, .470, .395), (.25, .507, .39), (0.0, .519, .39))   # (techo; a peticion del usuario, un 30 % mas de techo que en la primera prueba: 64 pixeles en el centro)
+MARCO = ((1.30, .290, .43), (1.10, .345, .42), (.92, .388, .41), (.70, .427, .40), (.47, .457, .395), (.24, .474, .39), (0.0, .479, .39))   # (techo, a peticion del usuario: 77 pixeles en el centro y sin montantes a los lados: el arco sale por los bordes de la pantalla)
 AMBAR, ROJO, VERDE, METAL, NEGRO, BLANCO = (255, 178, 60), (232, 34, 26), (120, 250, 60), (150, 154, 160), (9, 9, 11), (236, 236, 228)
 
 
@@ -283,9 +283,9 @@ class Cabina(bc.Cabina):
         s.cinta(C, [(x * 1.02, y * 1.02, -.03) for x, y, _ in C], g(56), P_VOLANTE)
 
     def techo(s):
-        """(Rev 2.15.71) la cabina cerrada, vista desde dentro: el marco del parabrisas del piloto, de una pieza (montante, arco del techo y
-        montante), con el canto claro y el forro de cuero cosido que viene hacia la camara. MARCO: por donde pasa el borde, en pendientes
-        desde OJO (x / fondo, y / fondo) y su fondo; asi se decide cuanta carretera tapa"""
+        """(Rev 2.15.71; 2.15.72: mas bajo y sin montantes) el techo visto desde dentro: el arco de encima del parabrisas, de borde a
+        borde de la pantalla, con el canto claro y el forro de cuero cosido que viene hacia la camara. MARCO: por donde pasa el borde,
+        en pendientes desde OJO (x / fondo, y / fondo) y su fondo; asi se decide cuanto tapa"""
         for sg in (-1, 1): s.cinta([(sg * X, .705, -.56), (sg * X, .705, .70)], [(sg * (X + .03), .727, -.56), (sg * (X + .03), .727, .70)], g(46), P_INTERIOR)
         izq = MARCO[:-1]; m = np.array([(-a, b, d) for a, b, d in izq] + [MARCO[-1]] + [(a, b, d) for a, b, d in izq[::-1]])
         def anillo(ancho, cerca): q = m * (1, 1, cerca); f = np.hypot(m[:, 0], m[:, 1] + .3); q[:, :2] += ancho * np.column_stack([m[:, 0], np.maximum(0, m[:, 1] + .1)]) / f[:, None]; return np.array(OJO) + np.column_stack([q[:, 0], q[:, 1], -np.ones(len(q))]) * q[:, 2:]

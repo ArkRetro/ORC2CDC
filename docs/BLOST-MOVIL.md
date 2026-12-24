@@ -1,4 +1,4 @@
-# Blost-movil (RetroCars, Rev 2.15.69 a 2.15.71)
+# Blost-movil (RetroCars, Rev 2.15.69 a 2.15.72)
 
 El septimo coche de RetroCars, pedido por el usuario con su paquete `Blost-movil_r1` (Race.glb). Uso personal, experimental y no
 comercial. Los modelos y los datos no van en el repositorio, solo las herramientas.
@@ -8,7 +8,7 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
 
 ## Datos
 - `tools/conv_movil.py <dir con Race.glb> <salida> --donante COCHE10.DAT --param PARAM.DAT`: COCHE14.DAT = COCHE14L.DAT (el disco los
-  guarda una vez) y el ojo de la vista interior en PARAM.DAT. 6069 triangulos, 10814 vertices, 210 KB de texturas.
+  guarda una vez) y el ojo de la vista interior en PARAM.DAT. 6069 triangulos, 10782 vertices, 210 KB de texturas.
 - `tools/movil_cabina.py`: el habitaculo (Rev 2.15.70, abajo).
 - `tools/movil_sonido.py <salida>`: MSFX.DAT (arranque, tres capas del motor, el rugido y la retencion) y MTURB.DAT (el encendido de la
   tobera). Todo sintetizado, sin grabaciones.
@@ -39,6 +39,10 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
   y los largueros de los lados. Por donde pasa el borde lo dice `MARCO`, en pendientes desde el ojo: tapa una franja de cielo arriba y los
   bordes de los lados. Los marcadores se dibujan encima.
 
+## Rev 2.15.72: el techo mas bajo y sin marco a los lados
+- A peticion del usuario, `MARCO` pasa de 64 a 77 pixeles de techo en el centro (un 20 % mas) y ya no baja por los lados: el arco cruza la
+  pantalla de borde a borde. El resto de la cabina, igual.
+
 ## Juego (demo/main.c, `es_movil()`)
 - Fisica, barra (derrape y rebufo), boton del claxon y 20 s de turbo a 400 km/h: los de BlosTeam-A, sin tocar su codigo ni sus tiempos.
 - Distinto: sin ariete ni halo. La guia aparta el coche del trafico y, si no hay hueco, lo atraviesa, como el aceleron del taxi.
@@ -48,4 +52,4 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
 
 ## Comprobado (Flycast; no en una consola)
 OUTRUN, COAST 2 COAST y OUTRUN2SP, vista interior, menu, barra cargando con derrapes, turbo a 400 km/h, y BlosTeam-A y el DeLorean como antes.
-Quedan 0,5 MB libres en el GD-ROM (2.15.71).
+Quedan 0,5 MB libres en el GD-ROM (2.15.72).
