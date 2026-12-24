@@ -14660,8 +14660,17 @@ FRIO static void coche_cab_cex(void)
         }
     }
 }
+#ifndef SIN_ENTORNO_RAPIDO
+#ifndef ENT_EPS
+#define ENT_EPS 0.002f
+#endif
+static int ent_listo; static uint8_t ent_igual[NPZ];            /* (coche_entorno) UV del reflejo puestos en este coche; piezas que no los rehacen */
+#endif
 FRIO static void coche_cex(int c)
 {
+#ifndef SIN_ENTORNO_RAPIDO
+    ent_listo = 0;
+#endif
     const uint32_t *w = (const uint32_t *)coche.ruta; uint32_t k;
     cex_n = 0; cex_ngrp = 0; cex_color = 0; cex_luces = -1; free(cex_n0); cex_n0 = NULL; nsvol = 0;
     if (!w || coche.paso_ruta != 1 || coche.nruta < 6 || memcmp(w, "CEX2", 4) || w[1] != 8) return;
@@ -14700,6 +14709,11 @@ FRIO static void coche_cex(int c)
 }
 /* UV del mapa de entorno: la normal del modelo girada por el coche (mc, filas = ejes del modelo) y vista desde la
    camara (der, arr): u = 0,5 + 0,5 nx, v = 0,5 - 0,5 ny (mapa esferico) */
+#ifndef SIN_ENTORNO_RAPIDO
+#define ENT_OTRO() (ent_listo = 0)                              /* (otros UV en las mallas: coche_reflejo) */
+#else
+#define ENT_OTRO() ((void)0)
+#endif
 static void coche_entorno(matrix_t mc)
 {
     float ac[3], bc[3], A[NPZ][3], B[NPZ][3], *a, *b; uint32_t k, i; int j, p;
@@ -14712,17 +14726,32 @@ static void coche_entorno(matrix_t mc)
             const float *r = ani.ok ? ani_m[p][j] : (const float[3]){ j == 0, j == 1, j == 2 };
             A[p][j] = r[0] * ac[0] + r[1] * ac[1] + r[2] * ac[2]; B[p][j] = r[0] * bc[0] + r[1] * bc[1] + r[2] * bc[2];
         }
+#ifndef SIN_ENTORNO_RAPIDO
+    {   /* la pieza cuyo reflejo se ha movido menos de ENT_EPS (un cuarto de texel del mapa) se queda con los UV que tiene */
+        static float A_[NPZ][3], B_[NPZ][3];
+        for (p = 0; p < NPZ; p++) {
+            float da = 0, db = 0;
+            for (j = 0; j < 3; j++) { da += fabsf(A[p][j] - A_[p][j]); db += fabsf(B[p][j] - B_[p][j]); }
+            ent_igual[p] = ent_listo && (da > db ? da : db) * 127.0f < ENT_EPS;
+            if (!ent_igual[p]) { memcpy(A_[p], A[p], sizeof A_[p]); memcpy(B_[p], B[p], sizeof B_[p]); }
+        }
+        ent_listo = 1;
+    }
+#endif
     for (k = 0; k < cex_n; k++) {
         const cex_t *e = cex_m + k; const malla_t *m = coche.mallas + e->malla; vert_t *v = coche.verts + m->v0;
         const uint32_t *q = cex_vd + e->v0;
         if (e->tipo < 2) continue;
         p = m->nodo < 0 ? 0 : (m->nodo >> 8) & 0xFF; if (p >= NPZ) p = 0;
+#ifndef SIN_ENTORNO_RAPIDO
+        if (ent_igual[p]) continue;
+#endif
         a = A[p]; b = B[p];
 #if defined(CON_LBLOSTE) && !defined(SIN_LB_ENTORNO)
         {   /* FTRV (Little Bloste): filas (0,5, a) y (0,5, b) por (1, x, y, z), en el mismo orden que la suma en C
                (Flycast la hace en doble y redondea al final); la XMTRX se carga una vez por malla (nadie la espera
                despues: robot_matrices y el dibujo la cargan con mat_load) */
-            const uint32_t nv = m->n;
+            const uint32_t nv = cex_n0[e->malla];   /* (tambien las apagadas: al encenderse ya tienen sus UV) */
             const float r0[4] = { 0.5f, a[0], a[1], a[2] }, r1[4] = { 0.5f, b[0], b[1], b[2] }, r2[4] = { 0, 0, 0, 0 };
             lb_xmtrx_filas(r0, r1, r2, r2);
             for (i = 0; i < nv; i++) {
@@ -14733,7 +14762,7 @@ static void coche_entorno(matrix_t mc)
         }
 #else
         {   /* (en variables locales: escribir v[i] obligaba a releer a y b en cada vertice; mismas cuentas) */
-            const float a0 = a[0], a1 = a[1], a2 = a[2], b0 = b[0], b1 = b[1], b2 = b[2]; const uint32_t nv = m->n;
+            const float a0 = a[0], a1 = a[1], a2 = a[2], b0 = b[0], b1 = b[1], b2 = b[2]; const uint32_t nv = cex_n0[e->malla];   /* (tambien las apagadas: al encenderse ya tienen sus UV) */
             for (i = 0; i < nv; i++) {
                 uint32_t w = q[i]; float x = (int8_t)w, y = (int8_t)(w >> 8), z = (int8_t)(w >> 16);
                 v[i].u = 0.5f + x * a0 + y * a1 + z * a2;
@@ -16049,6 +16078,19 @@ static modelo_t band;                                           /* BAND.DAT en e
 static matrix_t band_S[BAND_MT] __attribute__((aligned(32)));
 static int32_t band_L[BAND_MT][3]; static uint16_t band_m0[BAND_PZ]; static uint32_t band_mlut[CHR_MAT][33];
 static robot_ctx_t rc_chr = { &chr, chr_S, chr_L, chr_m0, chr_lut, 0 }, rc_band = { &band, band_S, band_L, band_m0, band_mlut, 1 };
+/* Ocupantes rapidos (docs/PARIDAD.md "Ocupantes y reflejos mas rapidos"; -DSIN_ROBOT_RAPIDO: lo de antes). Lo que se ve es lo mismo:
+   - la luz de cada vertice se guarda en su color y solo se rehace si la del marco de su pieza ha cambiado (CHR_LUZ_EPS / 256 por eje, menos
+     que un escalon de la tabla de 33 colores) o ha cambiado la tabla: chr_gen por pieza y chr_mgen por malla;
+   - con el ocupante entero delante del plano cercano (chr_del), las piezas rigidas van del modelo a la PowerVR con el bucle de la etapa
+     (malla_sq) y las de pesos sin pasar por pw. Las mallas con color propio (el ramo), la pareja del final y el banderero, como antes */
+#ifndef SIN_ROBOT_RAPIDO
+#define CHR_ML 512
+#define CHR_LUZ_EPS 3
+#define CHR_DEL_R 2.0f                                          /* m del asiento a lo mas lejano del ocupante, con holgura */
+static uint16_t chr_gen[CHR_PZ], chr_mgen[CHR_ML]; static uint32_t chr_blanca[CHR_ML / 32]; static int32_t chr_Lg[CHR_MT][3];
+static int chr_del[2], chr_rap;                                 /* chr_rap: preparado para este modelo */
+static float chr_lutv[16];
+#endif
 static float band_pos[35][3], band_nor[35][3]; static uint32_t band_lut[33], band_col[35]; static int band_tela;   /* la bandera */
 static uint32_t chr_vtx, chr_us, chr_vtx_ult, chr_us_ult;      /* vertices del cuadro y tiempo de CPU (us; y del anterior) */
 static void m_por(matrix_t o, const float (*a)[4], const float (*b)[4])   /* o = a b (filas) */
@@ -16114,6 +16156,9 @@ static void robot_suelta(void)                                  /* la pareja fue
     uint32_t i;
     for (i = 0; i <= CHR_TEX; i++) if (chr_tv[i]) { pvr_mem_free(chr_tv[i]); chr_tv[i] = NULL; }
     memset(&chr, 0, sizeof chr); rc_chr.ok = 0; chr_par = -1;
+#ifndef SIN_ROBOT_RAPIDO
+    chr_rap = 0;
+#endif
     if (chr_ok) chr_ok = -1;
 }
 FRIO static int robot_carga(int pil, int aco)
@@ -16151,6 +16196,16 @@ FRIO static int robot_carga(int pil, int aco)
     if (n > CHR_MT) { dbglog(DBG_ERROR, "CHR: %d matrices: no caben\n", n); robot_suelta(); return -8; }
     for (k = 0; k < 256; k++) chr_w8[k] = k * (1.0f / 255.0f);
     chr_ok = 1; rc_chr.ok = 1; rc_chr.npz = chr_npz; rc_chr.nm = chr_nm; chr_par = pil * 100 + aco;
+#ifndef SIN_ROBOT_RAPIDO
+    memset(chr_blanca, 0, sizeof chr_blanca); memset(chr_mgen, 0, sizeof chr_mgen); chr_lutv[0] = -1e9f;
+    for (k = 0; k < CHR_PZ; k++) chr_gen[k] = 1;
+    for (k = 0; k < (int)chr.nmallas && k < CHR_ML; k++) {
+        const malla_t *m = chr.mallas + k; uint32_t q = 0;
+        while (q < m->n && chr.verts[m->v0 + q].c == 0xFFFFFFFFu) q++;
+        if (q == m->n && m->n <= 256) chr_blanca[k >> 5] |= 1u << (k & 31);
+    }
+    chr_rap = 1;
+#endif
     dbglog(DBG_INFO, "CHR: %s (%uK en RAM), %u mallas, %u vertices, %u texturas, %d piezas, %d matrices, %d materiales, VRAM libre %uK\n",
            nom, (unsigned)(t >> 10), (unsigned)chr.nmallas, (unsigned)chr.nvert, (unsigned)chr.ntex, chr_npz, n, chr_nm,
            (unsigned)(pvr_mem_available() >> 10));
@@ -16194,7 +16249,7 @@ static const vert_t *fin_morfo(const robot_ctx_t *rx, const malla_t *m, uint32_t
 }
 static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
 {
-    static matrix_t base[3] __attribute__((aligned(32))), P __attribute__((aligned(32)));
+    static matrix_t base[3] __attribute__((aligned(32))), P __attribute__((aligned(32))), VB[3] __attribute__((aligned(32))); float Rd[3][3];
     float d[3], R[3][3][3], v[16]; int p, k, j, a, b, q;
     memset(rx->per, 0, sizeof rx->per); rx->listo = 0;
     if (rx->fuente) {                                           /* el banderero: work+10 (en el mundo) */
@@ -16242,6 +16297,17 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
             band_col[k] = band_lut[qq < 0 ? 0 : qq > 32 ? 32 : qq];
         }
     }
+    for (p = 0; p < 3; p++) if (rx->per[p]) {                   /* (una vez por ocupante: vista x base, y la luz en su marco) */
+        mat_load(&vista); mat_apply(&base[p]); mat_store(&VB[p]);
+        for (a = 0; a < 3; a++) Rd[p][a] = R[p][a][0] * d[0] + R[p][a][1] * d[1] + R[p][a][2] * d[2];
+#ifndef SIN_ROBOT_RAPIDO
+        if (p < 2) chr_del[p] = VB[p][3][3] > CHR_DEL_R + cerca;
+#endif
+    }
+#ifndef SIN_ROBOT_RAPIDO
+    if (rx->fuente || fin24 || !chr_rap || memcmp(chr_lutv, v, sizeof chr_lutv)) {   /* (la tabla, solo si cambia la luz de la etapa) */
+    if (!rx->fuente) { memcpy(chr_lutv, v, sizeof chr_lutv); for (k = 0; k < rx->npz; k++) chr_gen[k]++; }
+#endif
     for (k = 0; k < rx->nm; k++) {
         const float *mt = MAT(k);
         for (q = 0; q <= 32; q++) {
@@ -16253,12 +16319,15 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
             rx->lut[k][q] = 0xFF000000u | (uint32_t)(c[0] * 255) << 16 | (uint32_t)(c[1] * 255) << 8 | (uint32_t)(c[2] * 255);
         }
     }
+#ifndef SIN_ROBOT_RAPIDO
+    }
+#endif
     for (k = 0; k < rx->npz; k++) {
         const rpieza_t *pz = PZA(k); const float (*M)[4][4] = (rx->fuente ? robot_b_huesos() : robot_huesos(pz->per));
         if (!rx->per[PER(pz)]) continue;
         if (pz->tipo >= RP_CARA && !fin_pieza_activa(rx, pz)) continue;
         for (j = 0; j < pz->n; j++) {
-            int s = rx->m0[k] + j; float t[3][3];
+            int s = rx->m0[k] + j;
             if (pz->tipo == RP_PESOS && pz->inv[j] != 0xffff) m_por(P, (rx->fuente ? robot_b_inversa(pz->inv[j]) : robot_inversa(pz->per, pz->inv[j])), M[pz->hueso[j]]);
             else memcpy(P, M[pz->hueso[j]], sizeof P);
             if (pz->tipo == RP_OJO0 || pz->tipo == RP_OJO1) {    /* rob_disp 513D10: T(+20 / +2C) Rz(+40 / +4C) Rx(+38 / +44) */
@@ -16271,20 +16340,78 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
                 m_por(E2, (const float (*)[4])Rx, (const float (*)[4])Rz); m_por(Q, (const float (*)[4])E2, (const float (*)[4])P);
                 memcpy(P, Q, sizeof P);
             }
-            for (a = 0; a < 3; a++) for (b = 0; b < 3; b++) t[a][b] = P[a][0] * R[PER(pz)][0][b] + P[a][1] * R[PER(pz)][1][b] + P[a][2] * R[PER(pz)][2][b];
-            for (a = 0; a < 3; a++) rx->L[s][a] = (int32_t)((t[a][0] * d[0] + t[a][1] * d[1] + t[a][2] * d[2]) * 256.0f);   /* n.l en su marco */
-            mat_load(&vista); mat_apply(&base[PER(pz)]); mat_apply(&P); mat_store(&rx->S[s]);
+            {   const float *h = Rd[PER(pz)];                   /* n.l en su marco: P (R d) */
+                for (a = 0; a < 3; a++) rx->L[s][a] = (int32_t)((P[a][0] * h[0] + P[a][1] * h[1] + P[a][2] * h[2]) * 256.0f);
+            }
+            mat_load(&VB[PER(pz)]); mat_apply(&P); mat_store(&rx->S[s]);
         }
+#ifndef SIN_ROBOT_RAPIDO
+        if (!rx->fuente) {                                      /* (la luz de la pieza ha cambiado: sus mallas se rehacen al dibujarlas) */
+            const int s0 = rx->m0[k], n3 = 3 * pz->n; const int32_t *x = rx->L[s0]; int32_t *y = chr_Lg[s0]; int cam_ = 0;
+            for (j = 0; j < n3; j++) cam_ |= (uint32_t)(x[j] - y[j] + CHR_LUZ_EPS) > 2 * CHR_LUZ_EPS;
+            if (cam_) { memcpy(y, x, n3 * sizeof *y); chr_gen[k]++; }
+        }
+#endif
     }
     rx->listo = 1;
 }
+#ifndef SIN_ROBOT_RAPIDO
+/* la luz de los n vertices de una malla en su color: la misma cuenta que robot_dibuja, en enteros */
+static __attribute__((noinline)) void robot_luz(vert_t *v, const rvert_t *rv, uint32_t n, const int32_t (*L)[3], int nm, const uint32_t *lut)
+{
+    uint32_t i; int j;
+    if (nm == 1) {
+        const int32_t L0 = L[0][0], L1 = L[0][1], L2 = L[0][2];
+        for (i = 0; i < n; i++, v++, rv++) {                    /* 16 / (127 x 256) = 129 / 2^18 */
+            int q = ((rv->nx * L0 + rv->ny * L1 + rv->nz * L2) * 129 + (33 << 17)) >> 18;
+            v->c = lut[q < 0 ? 0 : q > 32 ? 32 : q];
+        }
+        return;
+    }
+    for (i = 0; i < n; i++, v++, rv++) {
+        int32_t a = 0; int q;
+        for (j = 0; j < nm; j++) if (rv->w[j]) a += ((rv->nx * L[j][0] + rv->ny * L[j][1] + rv->nz * L[j][2]) >> 4) * rv->w[j];
+        q = (int)((float)a * (16.0f * 16.0f / (127.0f * 256.0f * 255.0f)) + 16.5f);
+        v->c = lut[q < 0 ? 0 : q > 32 ? 32 : q];
+    }
+}
+/* una malla con pesos entera delante del plano cercano, de sus matrices S a la PowerVR */
+static __attribute__((noinline)) void robot_pesos(const vert_t *vv, const rvert_t *rv, uint32_t n, matrix_t *S, int nm)
+{
+    static float acc[256][3]; uint32_t i; int j;
+    for (j = 0; j < nm; j++) {
+        const vert_t *v = vv; const uint8_t *pw_ = &rv->w[j]; float *o = acc[0];
+        mat_load(&S[j]);
+        for (i = 0; i < n; i++, v++, pw_ += sizeof *rv, o += 3) {
+            const uint32_t q = *pw_; float x, y, z, w, p;
+            if (!q) { if (!j) o[0] = o[1] = o[2] = 0; continue; }
+            x = v->x; y = v->y; z = v->z;
+            mat_trans_single3_nodivw(x, y, z, w);
+            if (q == 255) { o[0] = x; o[1] = y; o[2] = w; continue; }   /* (un solo hueso: los demas pesos son 0) */
+            p = chr_w8[q];
+            if (!j) { o[0] = p * x; o[1] = p * y; o[2] = p * w; } else { o[0] += p * x; o[1] += p * y; o[2] += p * w; }
+        }
+    }
+    {   const float *o = acc[0]; const vert_t *v = vv;
+        for (i = 0; i < n; i++, o += 3, v++) {
+            const float iw = inv_w(o[2]); pvr_vertex_t *d_ = pvr_dr_target();
+            d_->flags = i == n - 1 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            d_->x = o[0] * iw; d_->y = o[1] * iw; d_->z = iw; d_->u = v->u; d_->v = v->v; d_->argb = v->c; d_->oargb = 0;
+            pvr_dr_commit(d_);
+        }
+    }
+}
+#endif
 static void robot_dibuja(robot_ctx_t *rx, int l)
 {
     static float acc[256][4]; int ult = -2; uint32_t k, i;
     if (!rx->ok || !rx->listo) return;
+#ifndef SIN_ROBOT_RAPIDO
+    int sm = -1;                                                /* matriz de la ultima malla rigida */
+#endif
     for (k = rx->m->inicio[l]; k < rx->m->inicio[l + 1]; k++) {
         const malla_t *m = rx->m->mallas + k; const rmalla_t *rm; const rpieza_t *pz; const rvert_t *rv; const vert_t *vv;
-        const uint32_t *lut; uint32_t n = m->n; int j, detras = 0, s;
+        const uint32_t *lut; uint32_t n = m->n; int j, detras = 0, s, blanca = 0;   /* blanca: el color de los vertices es la luz guardada */
         if (n < 3 || m->nodo < 0) continue;
         rm = MLA(m->nodo); pz = PZA(rm->pieza); rv = VRT(m->v0); vv = rx->m->verts + m->v0;
         if (!rx->per[PER(pz)]) continue;
@@ -16292,6 +16419,26 @@ static void robot_dibuja(robot_ctx_t *rx, int l)
         if ((pz->tipo == RP_MANO_GU && !robot_mano_gu(pz->per)) || (pz->tipo == RP_MANO_PA && robot_mano_gu(pz->per))) continue;
         lut = rx->lut[rm->mat < rx->nm ? rm->mat : 0]; s = rx->m0[rm->pieza];
         if (n > 256) n = 256;
+#ifndef SIN_ROBOT_RAPIDO
+        if (!rx->fuente && !fin24 && chr_rap && k < CHR_ML && (chr_blanca[k >> 5] >> (k & 31) & 1)) {
+            vert_t *vc = rx->m->verts + m->v0; const uint16_t ge = chr_gen[rm->pieza];
+            if (chr_mgen[k] != ge) { robot_luz(vc, rv, n, (const int32_t (*)[3])&rx->L[s], pz->n, lut); chr_mgen[k] = ge; }
+            if (chr_del[pz->per]) {
+                if (m->tex != ult) {
+                    ult = m->tex;
+                    if (m->tex >= 0) pvr_prim(&rx->m->cabs[0][m->tex], sizeof(pvr_poly_hdr_t)); else pvr_prim(&cab_col[0][l], sizeof(pvr_poly_hdr_t));
+                }
+                chr_vtx += n;
+                if (!ta_cabe(n)) continue;
+                if (pz->n == 1) { if (sm != s) { mat_load(&rx->S[s]); sm = s; } malla_sq(vv, NULL, n, 0, 0); }   /* (la misma pieza: su matriz sigue puesta) */
+                else { robot_pesos(vv, rv, n, &rx->S[s], pz->n); sm = -1; }
+                vtx_env += n; tri_enviados += n - 2;
+                continue;
+            }
+            blanca = 1;
+        }
+        sm = -1;
+#endif
         if (pz->n == 1) {                                       /* pieza rigida (peso 1): sin acumular, igual resultado */
             const int32_t L0 = rx->L[s][0], L1 = rx->L[s][1], L2 = rx->L[s][2];   /* (locales: pw las obligaba a releer) */
             const float cer = cerca; pt_t *o = pw; const vert_t *vb = NULL; float fw = 1.0f;
@@ -16305,7 +16452,7 @@ static void robot_dibuja(robot_ctx_t *rx, int l)
                 q = (int)((nl + 1.0f) * 16.0f + 0.5f);
                 o->x = x; o->y = y; o->w = w; o->u = u; o->v = vt; o->o = 0;
                 o->c = lut[q < 0 ? 0 : q > 32 ? 32 : q];
-                if (vv[i].c != 0xFFFFFFFFu) o->c = mul_argb(o->c, vv[i].c);   /* color por vertice (0x208: el ramo) */
+                if (!blanca && vv[i].c != 0xFFFFFFFFu) o->c = mul_argb(o->c, vv[i].c);   /* color por vertice (0x208: el ramo) */
                 detras |= w < cer;
             }
         } else {
@@ -19245,9 +19392,9 @@ int main(int argc, char **argv)
         if (cex_n) coche_luces(ani.ban, estado != TITULO && (meta_pas ? meta.freno != 0 : fis_ok ? fis.freno_op != 0 : yo.freno_ant > 0.0f), estado != TITULO && ani.caliente);   /* car+38 != 0 (con la fisica del original coche_paso no toca freno_ant: los pilotos del freno no se encendian nunca) */
 #endif
 #ifdef LUCES_COCHE
-        if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) coche_reflejo(mod_coche, r_); else { coche_entorno(mod_coche); luz_aplica(mod_coche); } }
+        if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) { coche_reflejo(mod_coche, r_); ENT_OTRO(); } else { coche_entorno(mod_coche); luz_aplica(mod_coche); } }
 #else
-        if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) coche_reflejo(mod_coche, r_); else coche_entorno(mod_coche); }
+        if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) { coche_reflejo(mod_coche, r_); ENT_OTRO(); } else coche_entorno(mod_coche); }
 #endif
         if (cex_n) coche_luz(mod_coche, estado != TITULO);     /* la luz del entorno 2 en la pintura */
         rc_chr.listo = rc_band.listo = 0; chr_vtx_ult = chr_vtx; chr_us_ult = chr_us; chr_vtx = chr_us = 0;

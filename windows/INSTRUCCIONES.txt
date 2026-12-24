@@ -1,4 +1,4 @@
-OUTRUN 2006 COAST 2 COAST PARA DREAMCAST - PROGRAMA PARA WINDOWS (clasica, Rev 3.9.24)
+OUTRUN 2006 COAST 2 COAST PARA DREAMCAST - PROGRAMA PARA WINDOWS (clasica, Rev 3.9.25)
 ====================================================================================
 
 Crea el disco de Dreamcast a partir de TU copia del juego de PS2.
