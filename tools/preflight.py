@@ -45,6 +45,8 @@ SCRIPTS = ['regenera.py', 'gdi.py', 'nativo.py', 'fuentes.py', 'marcas.py', 'con
            # (Rev 2.15.75) RetroCars desde la ISO de PS2: el paquete cifrado y el montaje
            'paquete_rc.py', 'retrocars_iso.py', 'conv_crazytaxi.py', 'crazytaxi_lee.py', 'conv_axel.py', 'delorean_camara.py', 'ecto1_camara.py', 'ecto1_caja.py',
            'conv_bloste.py', 'movil_cabina.py',
+           'bloste_cabina.py', 'conv_delorean.py', 'delorean_atlas.py', 'delorean_cabina.py', 'delorean_carroceria.py', 'delorean_exterior.py',
+           'delorean_lofting.py', 'delorean_luces.py', 'delorean_luz.py', 'delorean_mapas.py', 'ecto1_cabina.py', 'ecto1_capo.py',
            'ps2/gs.py', 'ps2/mips.py', 'ps2/stage.py', 'ps2/tex.py', 'ps2/vif.py']
 RECURSOS = ['decor_tabla.h']
 NOMBRE_PRUEBA = 'prueba ñandú €  日本 (preflight).tmp'

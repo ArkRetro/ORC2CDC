@@ -63,6 +63,11 @@ class Paquete(unittest.TestCase):
                 ms = [a.name for a in n.names] if isinstance(n, ast.Import) else \
                      [n.module] if isinstance(n, ast.ImportFrom) and n.module and n.level == 0 else []
                 mal += ['%s: %s' % (f.name, x) for x in ms if x.split('.')[0] not in ok]
+        # (Rev 2.15.77) solo al fabricar el modelo del DeLorean (ya hecho, en el paquete cifrado): lo importan sus funciones al
+        # llamarlas, nunca el modulo, y el programa de Windows no las llama
+        dl = ast.parse((comun.TOOLS / 'conv_delorean.py').read_text(encoding='utf-8'))
+        self.assertNotIn('fast_simplification', [a.name for n in dl.body if isinstance(n, ast.Import) for a in n.names])
+        mal = [x for x in mal if x != 'conv_delorean.py: fast_simplification']
         self.assertEqual(mal, [])
 
     def test_llamadas_externas(self):

@@ -474,11 +474,11 @@ if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
 
 def elige_canciones(falta):
     """(Rev 2.15.77) avisa de las canciones que faltan y deja elegir su carpeta; None: seguir sin ellas"""
-    r = o2.powershell(o2.DIALOGO + """$m = "Faltan canciones:`n`n%s`n`nElegir ahora la carpeta donde las tienes?`n(No = seguir sin ellas: no saldran en el selector de musica)"
-if ([System.Windows.Forms.MessageBox]::Show($f, $m, 'Outrun RetroCars', 'YesNo', 'Warning') -eq 'Yes') {
+    lin = ['Faltan canciones:', ''] + falta + ['', 'Elegir ahora la carpeta donde las tienes?', '(No = seguir sin ellas: no saldran en el selector de musica)']
+    r = o2.powershell(o2.DIALOGO + '$m = @(%s) -join [Environment]::NewLine\n' % ', '.join("'%s'" % x for x in lin) + """if ([System.Windows.Forms.MessageBox]::Show($f, $m, 'Outrun RetroCars', 'YesNo', 'Warning') -eq 'Yes') {
 $d = New-Object System.Windows.Forms.FolderBrowserDialog
 $d.Description = 'Carpeta con tus canciones'
-if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.SelectedPath } }""" % '`n'.join(falta))
+if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.SelectedPath } }""")
     if r or o2.WIN: return r
     try: r = input('Faltan canciones (%s). Su carpeta (Intro: seguir sin ellas): ' % ', '.join(falta)).strip().strip('"')
     except EOFError: r = ''
