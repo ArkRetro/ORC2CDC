@@ -11505,3 +11505,38 @@ Detalle, auditoria de los turbos y pruebas: docs/START_BURNOUT.md. Es el cambio 
 or2_entrada_t.espera / or2_coche_t.retenido, desde el cuadro 120 de la escena y desde que se toca un pedal. DESVIACION propia de
 RetroCars: hasta el GO el aceleron (comun/turbo_taxi.c) no ve los pedales, la vaina no hace humo, marcas ni chirrido, y los
 motores de la vaina y de BLOSTE-A siguen las rpm mientras el coche esta retenido.
+
+## La cabecera del SALON con un SALON.DAT de antes (clasica 3.9.23 y RetroCars 2.15.68, 2026-12-24)
+
+El SALON.DAT anterior a la Rev 2.9.3 (el de los discos hechos sobre datos de la 3.9.18) no lleva la cabecera "showroom"
+(0x440077): tools/conv_sprani.py apunta las escenas que no van a una vacia (sin capas), asi que spr_crea daba un hueco
+valido y no se usaba la de ELEGIR MODO, prevista para ese caso. El salon salia sin cabecera y sin franja de abajo: ELEGIR,
+LICENCIA y ATRAS, blanco sobre blanco. Ahora spr_hay (comun/sprani.c) mira que la escena tenga capas. Con un SALON.DAT nuevo
+(el que hace el programa de Windows desde la ISO) sigue la "showroom": sin probar aqui (no hay ISO). Ademas las millas y el
+precio, 6 px mas arriba (SA_SUBE, DESVIACION medida en Flycast: la fuente del MENU.DAT cae mas abajo y el precio pisaba la linea).
+Prueba: tools/prueba/salon.sh con -DPRUEBA_SALON_MILLAS=20000 (comprar, guardar, releer).
+
+En RetroCars habia ademas otro fallo: la barra de ayuda (ELEGIR, LICENCIA, ATRAS) no cabia en la VRAM al abrir el salon ("SALON:
+sin VRAM para la barra", 53 KB libres; tambien en la 2.15.67), porque el menu tenia aun la pantalla de COCHE precargada, y no se
+reintentaba. sa_repone (comun/menu.c) echa las pantallas que el salon no usa y vuelve a subir lo que falte. El aviso del registro
+sigue saliendo al abrir; la barra aparece al terminar la entrada. Visto en Flycast: portada, COCHES (dos), ETAPAS y la vuelta.
+
+## Olas en el agua lisa (clasica 3.9.24 y RetroCars 2.15.68, 2026-12-24)
+
+Pedido: que el agua de las demas zonas, lisa, se parezca al mar de PALM sin que cueste. DESVIACION a peticion (sustituye al
+"color solido, sin textura" de la revision 4 para el plano de agua; los tonos por zona de agua_color_de no cambian).
+
+- El mar de PALM son mallas de la escena: una textura opaca clara de 64 x 64 tenida por el color del vertice y, en otra pasada
+  aditiva, destellos de 64 x 64 (1,28 m por texel, unos 82 m por repeticion). No se ha tocado.
+- El plano de las otras zonas (LAKE, CLOU, DESE, TULI, METR, IMPE, BEAC, NIAG, ALAS, GRAN, SANF, AMAZ, YOSE, MAYA, NEWY, PRIN,
+  FLOR, EAST y CAPE en SEG48) lleva ahora una textura propia generada al arrancar (agua_textura: cinco ondas de frecuencia
+  entera, manchas de viento y grano): 128 x 128, VQ con mipmaps, libro fijo. No hay datos nuevos en el disco.
+- Una sola pasada opaca, los mismos triangulos: desplazamiento + textura x color, repartidos (agua_reparte) para que la media
+  sea el tono de la zona. NIAG conserva su Fresnel. Deriva de 1,2 m/s. Sin VRAM o RAM para la textura, el color liso de antes.
+- UV: el origen es un vertice del plano (va con la etapa) y cada malla quita las repeticiones enteras de su vertice mas cercano.
+- Coste medido en Flycast (LAKE y BEAC, con y sin olas): 8 KB de VRAM fuera de la zona del curso (126 -> 118 KB libres); la zona
+  del curso y las texturas de la etapa, iguales (0 rebajadas). El tiempo de la PowerVR no se ha medido en consola real.
+- RetroCars 2.15.68, en Flycast: LAKE, BEAC, NIAG y PRIN, y el DeLorean volando en LAKE, BEAC y PRIN; 125 KB libres fuera de la zona.
+- Clasica: recorridas las 19 zonas en Flycast (etapas normales, un tramo de cada una; CAPE en SEG48). Olas vistas en LAKE, BEAC, NIAG,
+  PRIN, DESE, CLOU, ALAS, GRAN, YOSE, AMAZ, MAYA, FLOR y METR; en TULI, IMPE, EAST, SANF, NEWY y CAPE el agua casi no asomaba en
+  el tramo mirado: sin comprobar de cerca.

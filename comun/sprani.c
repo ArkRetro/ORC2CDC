@@ -158,6 +158,7 @@ void spr_por_tramos(spr_banco_t *b, int si)
         for (q = 0; q < b->tex_esc[2 * k + 1]; q++) if (l[q] < 64) b->esc_m |= 1ull << l[q];
     }
 }
+int spr_hay(uint32_t token) { int k; spr_banco_t *b = banco_de(token, &k); return b && rd32(raiz(b, k) + 0x1c) > 0; }
 int spr_sube_escena(uint32_t token) { int k; spr_banco_t *b = banco_de(token, &k); return b ? sube(b, k) : -1; }
 void spr_baja_texturas(spr_banco_t *b) { if (b) hudd_baja(b->h, 0, -1); }
 
