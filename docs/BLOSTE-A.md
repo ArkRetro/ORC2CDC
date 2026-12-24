@@ -116,7 +116,9 @@ enlazaban un segundo formateador entero de 12,8 KB. Una linea de mas de 767 byte
 
 - OUTRUN, COAST 2 COAST, OUTRUN2SP (hasta la meta, los creditos y la vuelta al frontal) y el MODO ARIETE desde la vista interior (12
   coches retirados). RAM libre al arrancar 551K, como en la 2.15.66.
-- La aguja frente al HUD: 36 capturas de 0 a 394 km/h, siempre a la vista y en su sitio de la escala.
+- La aguja frente al HUD: 35 capturas de 0 a 394 km/h, a la vista y en su sitio de la escala (en el medio segundo del cambio de vista la
+  camara cruza la furgoneta y tapan los respaldos).
+- Taxi y Ecto-1 (`salida_gas.sh`, casos T0 a T9): mismas cifras que en la 2.15.66 (360/240/61 y 400,49; 359/240/61 y 354,77).
 - El golpe nuevo esta medido, no escuchado. No probado en la consola.
 
 ## Limites
