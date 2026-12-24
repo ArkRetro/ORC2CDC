@@ -79,7 +79,7 @@ def con_ferrari(D):
     try:
         with open(os.path.join(D, 'COCHES.DAT'), 'rb') as f: b = f.read()
     except OSError: return True
-    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15] if k not in (9, 13))   # (la 9, la vaina, Rev 2.15.45; la 13, BLOSTE-A, 2.15.62)
+    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15] if k not in (9, 13, 14))   # (la 9, la vaina, Rev 2.15.45; la 13, BLOSTE-A, 2.15.62; la 14, Blost-movil, 2.15.69)
 
 def ficha_rc(D, k):
     """la ficha k (9 la vaina, 13 BLOSTE-A: las dos eran de un Ferrari) es del disco de RetroCars que hay en D: su
@@ -271,7 +271,7 @@ def fichas_sp(D, W, informe):
     if not os.path.isfile(sp) or not os.path.isfile(mn): return False
     informe('== nombres de las fichas de OUTRUN2SP (tools/sp_tarjetas.py --fichas)')
     with open(os.path.join(W, 'registro', 'sp_fichas.txt'), 'w', encoding='utf-8', errors='replace') as log:
-        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'sp_tarjetas.py'), sp, n, '--fichas', '--bloste-a', '--menu', mn], stdout=log, stderr=subprocess.STDOUT)
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'sp_tarjetas.py'), sp, n, '--fichas', '--blost-movil' if ficha_rc(D, 14) else '--bloste-a', '--menu', mn], stdout=log, stderr=subprocess.STDOUT)
     if r.returncode or not os.path.isfile(n):
         if os.path.isfile(n): os.remove(n)
         informe('  AVISO: no se pudieron cambiar (ver registro/sp_fichas.txt): se queda el SPFE.DAT de tu disco'); return False

@@ -101,6 +101,36 @@ def test_nombre_bloste():
     assert rc.BLOSTE.nombre == rc.BLOSTE.lista == rc.BLOSTE.logo == rc.NOMBRE_BLOSTE
 
 
+def test_blost_movil():
+    """(Rev 2.15.69) --blost-movil: detras de BlosTeam-A, una vez, ficha 14, modelo y hueco de OUTRUN2SP libres; en la lista del menu, en mayusculas (su fuente no tiene la v)"""
+    antes = list(rc.COCHES)
+    try:
+        rc.activa_movil(); rc.activa_movil(); assert rc.COCHES == antes + [rc.BLOSTE, rc.MOVIL]
+        m, o = rc.MOVIL, antes + [rc.BLOSTE]
+        assert m.ficha == 14 and m.ficha not in [c.ficha for c in o] and m.modelo not in [c.modelo for c in o] and m.sp not in [c.sp for c in o]
+        assert m.lista == 'BLOST-MOVIL' and m.nombre == 'Blost-movil' and 'CC BY 4.0' in rc.LINEA[14]
+    finally: rc.COCHES[:] = antes
+
+
+def test_movil_sonido():
+    """(Rev 2.15.69) los sonidos de Blost-movil: repetibles, sin continua, los bucles sin salto y el rugido mas fuerte que el motor"""
+    import numpy as np, movil_sonido as ms
+    a, b = ms.muestras(), ms.muestras(); assert len(a) == 6 and all((x == y).all() for x, y in zip(a, b))
+    for k in (1, 4, 5):
+        x = a[k]; d = np.abs(np.diff(x)); assert abs(x[0] - x[-1]) <= d.max() and abs(x.mean()) < 0.01
+    r = a[2]; assert 2.0 < len(r) / ms.HZ < 3.2 and abs(r.mean()) < 0.01 and abs(r[-1]) < 0.01
+    f = np.fft.rfftfreq(len(r), 1 / ms.HZ); e = np.abs(np.fft.rfft(r)) ** 2; assert e[f < 300].sum() > 0.4 * e.sum()       # (grave)
+
+
+def test_movil_piezas():
+    """(Rev 2.15.69) la limpieza de la chapa: el reves no cuenta como visto y los montantes tras el cristal quedan con la normal hacia arriba"""
+    import numpy as np, conv_movil as cm, conv_bloste as cb
+    q = np.array([[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1.0]]); F = np.array([[0, 2, 1], [0, 3, 2]])           # (de cara hacia arriba)
+    T = np.concatenate([q[F], (q + (0, -.5, 0))[F][:, ::-1]]); v = cm.visibles(T); assert v[:2].all()
+    y0 = q @ cb.EJES_GLB; pr = dict(mat='Gloss_Black_Graphite', P=y0, N=np.tile([0, 1.0, 0], (4, 1)) @ cb.EJES_GLB, uv=np.zeros((4, 2)), F=F)
+    assert np.allclose(cm.alto_en([pr], [0.2, -0.3], 0.1), 0)
+
+
 def test_freno_bloste():
     """(Rev 2.15.64) las luces de freno: solo sobre las lentes rojas que miran hacia atras, en su plano, por fuera y con su tamano"""
     import conv_bloste as cb, conv_stl_coche as csc

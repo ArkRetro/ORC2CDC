@@ -3957,6 +3957,13 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
 #ifndef BLOSTE_FICHA
 #define BLOSTE_FICHA 13
 #endif
+#ifndef MOVIL_FICHA
+#define MOVIL_FICHA 14                                          /* (Rev 2.15.69) Blost-movil (modelo 8 en la tabla, tools/conv_movil.py): lo de BlosTeam-A (fisica, barra, turbo de 20 s con X, velocimetro) sin
+                                                                   el ariete (el trafico se esquiva y se atraviesa, la guia del aceleron), con su sonido y el fuego de la tobera (docs/BLOST-MOVIL.md) */
+#endif
+#define MOVIL_CAM 0.80f                                         /* m, como BLOSTE_CAM: la persecucion mas alta y atras (5,91 m de largo: la de siempre cortaba la tobera y su fuego) */
+#define MOVIL_MENU_D 9.0f                                       /* m de la camara de ELEGIR COCHE (5,91 m de largo) */
+#define MOVIL_SP_D 9.6f                                         /* y de Elige coche de OUTRUN2SP */
 #ifndef BLOSTE_ARIETE
 #define BLOSTE_ARIETE 1                                         /* (Rev 2.15.62) BLOSTE-A: la barra de derrape en el borde del velocimetro (rojo sobre negro); llena, el boton
                                                                    del claxon (2.15.66; antes entraba sola) enciende el
@@ -3977,7 +3984,7 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
 #define HALO_ALTO 2.2f
 #define ARIETE_NDES 4                                           /* destellos a la vez */
 static struct { float carga, t; int on, n, id, cd, re; struct { float p[3], v[3], t; } d[ARIETE_NDES]; } ari;
-static int es_bloste(void);
+static int es_bloste(void), es_movil(void);
 static void ariete_toca(int i); static void ariete_halo(void);
 #ifndef VAINA_FICHA_FISICA
 #define VAINA_FICHA_FISICA 10                                   /* la ficha del DeLorean (COCHES.DAT: modelo 11) */
@@ -4260,7 +4267,7 @@ FRIO static int fisica_modelo(int m)
 #else
     {   /* (Rev 2.15.57, VAINA_FISICA_DELOREAN) la vaina con la columna del modelo del DeLorean (fpar.modelo sigue siendo el
            suyo: su forma contra el trafico) */
-        const int mf = ((VAINA_FISICA_DELOREAN && es_vaina()) || (BLOSTE_FISICA && coche_ficha == BLOSTE_FICHA)) && ficha_modelo[VAINA_FICHA_FISICA] < 30
+        const int mf = ((VAINA_FISICA_DELOREAN && es_vaina()) || (BLOSTE_FISICA && es_bloste())) && ficha_modelo[VAINA_FICHA_FISICA] < 30
                        ? ficha_modelo[VAINA_FICHA_FISICA] : m;   /* (Rev 2.15.62: BLOSTE-A tambien) */
         columna = or2_columna_modelo(&choq, mf);                /* la tabla de columnas del juego (5051D0) */
     }
@@ -5402,7 +5409,7 @@ static void traf_choques(void)
             }
             if (!contacto_cajas(&fa, &fa, &fb[0], &fb[kb], &k)) continue;
             /* (Rev 2.15.42) con la guia del aceleron, el trafico no choca: se atraviesa, y sigue asi mientras se tocan */
-            if (BLOSTE_ARIETE && ari.t > 0.0f && !t->ha && !t->rc) { ariete_toca(i); break; }   /* (Rev 2.15.62) MODO ARIETE: fuera, sin reaccion (los de una mision y los rivales, el choque de siempre) */
+            if (BLOSTE_ARIETE && ari.t > 0.0f && !es_movil() && !t->ha && !t->rc) { ariete_toca(i); break; }   /* (Rev 2.15.62) MODO ARIETE: fuera, sin reaccion (los de una mision y los rivales, el choque de siempre) */
 #ifndef GUIA_ANTES
             if (eg.peso > 0.0f || (eg_fant >> i & 1u)) {
 #if defined(REG_DIAG) || defined(PRUEBA_AUTO)
@@ -6821,8 +6828,8 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
         lo = xa; hi = xb;
     }
     eg.x_lo = lo; eg.x_hi = hi;
-    if (turbo_taxi_es() == 4) { eg.aparta = 0.0f; eg.lateral = ARIETE_LATERAL; return 1; }   /* (Rev 2.15.66) el MODO ARIETE: a por el trafico, sin apartarse */
-    eg.lateral = ECTO_GUIA_LATERAL;
+    if (turbo_taxi_es() == 4 && !es_movil()) { eg.aparta = 0.0f; eg.lateral = ARIETE_LATERAL; return 1; }   /* (Rev 2.15.66) el MODO ARIETE: a por el trafico, sin apartarse */
+    eg.lateral = es_movil() ? ARIETE_LATERAL : ECTO_GUIA_LATERAL;   /* (2.15.69: Blost-movil, el volante de BlosTeam-A, pero apartandose del trafico) */
     /* (Rev 2.15.42) el trafico: el mas cercano por delante en el camino del coche (a menos de ECTO_GUIA_HUECO de lado,
        hasta donde lo alcanza en ECTO_GUIA_ANTE s) aparta la guia hacia el lado con hueco dentro del pasillo (el sitio a
        ECTO_GUIA_HUECO de el que no tapa otro); sin hueco, nada (lo atraviesa: traf_choques) */
@@ -6880,7 +6887,7 @@ static struct { uint32_t a[6], n[6], hz[6]; int ok, c, k; } vsl;   /* (Rev 2.15.
 static struct { uint32_t a[3], n[3], hz[3]; int ok, c; } vdp;    /* (Rev 2.15.60) VDESP.DAT: el despegue de la vaina */
 static int vaina_x;                                             /* (Rev 2.15.60) X pulsado (sin la reserva del turbo boost: bst.x_retiene) */
 static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); if (vsf.capas) { sfx_canal_calla(vsf.c[2]); sfx_canal_calla(vsf.c[3]); } vsf.on = 0; } }
-static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); 
+static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], vsf.tipo == 3 && k == 2 ? 0x3fff : 0x3000);   /* (2.15.69: el rugido de Blost-movil, a tope) */
 #if defined(PRUEBA_VAINA)
     dbglog(DBG_INFO, "VSFX: toca %d a %d km/h\n", k, (int)fis.velocidad_hud);
 #endif
@@ -6897,7 +6904,7 @@ FRIO static void vsf_empieza(int vaina)
         if (!vaina) return;
     }
     if (!vsf.ok) {
-        k = dls1_carga(vaina == 2 ? "BSFX.DAT" : "VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);   /* (2.15.62: 2, BLOSTE-A: su V8 sintetico) */
+        k = dls1_carga(vaina == 3 ? "MSFX.DAT" : vaina == 2 ? "BSFX.DAT" : "VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);   /* (2.15.62: 2, BLOSTE-A: su V8 sintetico) */
         vsf.ok = k >= 4 ? 1 : -1; vsf.capas = VSF_CAPAS && k == 6;   /* (Rev 2.15.51) 6 muestras: las capas del motor */
         if (vsf.ok > 0 && !vsf.c[1] && (vsf.c[0] = sfx_canal_nuevo()) >= 0) vsf.c[1] = sfx_canal_nuevo();   /* (2.15.62: los canales, una sola vez) */
         if (vsf.c[1] < 0) vsf.ok = -1;
@@ -6908,6 +6915,7 @@ FRIO static void vsf_empieza(int vaina)
     }
     if (VAINA_DESPEGUE_SFX == 2 && vaina == 1 && !vdp.ok) vdp.ok = (k = dls1_carga("VDESP.DAT", vdp.a, vdp.n, vdp.hz, 3)) > VAINA_DESPEGUE_VAR ? k : -1;   /* (Rev 2.15.60) */
     if (BLOSTE_ARIETE && vaina == 2 && !vdp.ok) vdp.ok = dls1_carga("BARIE.DAT", vdp.a, vdp.n, vdp.hz, 3) == 2 ? 2 : -1;   /* (Rev 2.15.62) MODO ARIETE: 0 entra, 1 el golpe */
+    if (BLOSTE_ARIETE && vaina == 3 && !vdp.ok) vdp.ok = dls1_carga("MTURB.DAT", vdp.a, vdp.n, vdp.hz, 3) >= 1 ? 2 : -1;   /* (Rev 2.15.69) Blost-movil: el encendido de la tobera */
     if (vdp.ok == 2 && vaina == 2 && vdp.c <= 0) vdp.c = sfx_canal_nuevo();   /* (Rev 2.15.67) el golpe, en su canal: ni corta el turbo ni lo cortan las sueltas del motor */
     vsf.t = -1; vsf.tono = 0.72f; vsf.x = 0.0f; vsf.vol_act = 0x1400; vsf.fr = vsf.ga = 99;   /* el arranque, al primer cuadro con sonido */
 }
@@ -6982,11 +6990,12 @@ FRIO static void vsf_paso(int listo)   /* (Rev 2.15.60: -Os; la mezcla de sonido
         /* (Rev 2.15.49) las sueltas, solo en carrera desde 0,5 s despues del GO (listo) y por encima de 30 km/h: nada que
            suene a frenazo o derrape al empezar aunque el freno o el gas se pisen en la cuenta atras */
         if (vsf.libre > 0) vsf.libre--;
+        else if (vsf.tipo == 3 && listo && ga && !fr && vsf.ga > 30 && v < 260.0f) { vsf_toca(2); vsf.libre = (int)(vsf.n[2] / (vsf.hz[2] / 60u)); }   /* (Rev 2.15.69) el rugido: al salir y cada vez que se pisa */
         else if (!listo || v < 30.0f) ;
         else if (fr && vsf.fr > 30 && v > 100.0f) { vsf_toca(3); vsf.libre = (int)(vsf.n[3] / (vsf.hz[3] / 60u)); }
         else if (ga && vsf.ga > 30 && v < 150.0f) { vsf_toca(2); vsf.libre = (int)(vsf.n[2] / (vsf.hz[2] / 60u)); }
     }
-    vsf.fr = fr ? 0 : vsf.fr + 1; vsf.ga = ga ? 0 : vsf.ga + 1;   /* (cuadros con el pedal suelto) */
+    vsf.fr = fr ? 0 : vsf.fr + 1; vsf.ga = ga && (listo || vsf.tipo != 3) ? 0 : vsf.ga + 1;   /* (2.15.69: con el gas pisado desde la cuenta atras, Blost-movil ruge en el GO) (cuadros con el pedal suelto) */
 }
 /* (Rev 2.15.50) vaina_entrada (agarre, punta, derrape propio, enderezado) y vaina_pared_paso (la pared blanda y el freno fuera
    del asfalto) fuera: la vaina se conduce como el Ferrari de su modelo */
@@ -7458,13 +7467,13 @@ static void camara_paso(int boton, int salida, int agotado)
     }
     cam_paso(&cam, &cam_tab, &e);
     if (BLOSTE_CAM > 0.0f && es_bloste()) {                     /* (Rev 2.15.62) la persecucion, mas alta; con un filtro de ~0,25 s al entrar y salir de los guiones */
-        static float k_, g_; int i_;                            /* y el guion de la salida, a 7 m como poco (x 2,4 como mucho: pasa pegado a un coche bajo y con este iria por dentro; de lejos, igual) */
+        static float k_, g_; int i_; const float bl_ = es_movil() ? MOVIL_CAM : BLOSTE_CAM;                            /* y el guion de la salida, a 7 m como poco (x 2,4 como mucho: pasa pegado a un coche bajo y con este iria por dentro; de lejos, igual) */
         k_ += ((cam.vista >= 2 && cam.vista <= 21 && !e.guion ? 1.0f : 0.0f) - k_) * 0.065f; g_ += ((e.guion ? 1.0f : 0.0f) - g_) * 0.065f;
         const float dx_ = cam.ojo[0] - yo.pos[0], dy_ = cam.ojo[1] - yo.pos[1], dz_ = cam.ojo[2] - yo.pos[2];
         const float f_ = fmaxf(fminf(7.0f / fmaxf(sqrtf(dx_ * dx_ + dy_ * dy_ + dz_ * dz_), 0.1f), 2.4f) - 1.0f, 0.0f) * g_;
         if (cam.vista >= 2) for (i_ = 0; i_ < 3; i_++) {
-            cam.ojo[i_] += yo.up[i_] * k_ * BLOSTE_CAM - yo.fw[i_] * k_ * BLOSTE_CAM * 2.0f + (cam.ojo[i_] - yo.pos[i_]) * f_;
-            cam.mira[i_] += yo.up[i_] * (k_ * BLOSTE_CAM * 0.4f + f_ * 0.36f);
+            cam.ojo[i_] += yo.up[i_] * k_ * bl_ - yo.fw[i_] * k_ * bl_ * 2.0f + (cam.ojo[i_] - yo.pos[i_]) * f_;
+            cam.mira[i_] += yo.up[i_] * (k_ * bl_ * 0.4f + f_ * 0.36f);
         }
     }
     if (es_vaina()) {
@@ -15141,7 +15150,8 @@ static int es_vaina(void) { return 0; }                         /* (prueba, Rev 
 #else
 static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
 #endif
-static int es_bloste(void) { return coche_ficha == BLOSTE_FICHA; }
+static int es_bloste(void) { return coche_ficha == BLOSTE_FICHA || coche_ficha == MOVIL_FICHA; }
+static int es_movil(void) { return coche_ficha == MOVIL_FICHA; }   /* (Rev 2.15.69) */
 /* (Rev 2.15.62, BLOSTE_ARIETE) MODO ARIETE de BlosTeam-A (docs/BLOSTE-A.md). (Rev 2.15.66, pedido del usuario) la barra carga con el
    derrape y con el rebufo (las leyes del turbo boost, x ARIETE_RITMO) y no baja; llena, el boton del claxon lo enciende: ARIETE_T s
    con el turbo semiguiado (el del taxi con la guia del aceleron: la furgoneta sigue la carretera y el volante la lleva de lado),
@@ -15851,7 +15861,8 @@ static void __attribute__((noinline, optimize("Os"))) vvel_vuelo(uint32_t cuadro
 static void __attribute__((noinline, optimize("Os"))) ariete_hud(uint32_t cuadro_)
 {
     const int act = ari.t > 0.0f, luz = act ? (cuadro_ % 16u) < 9u : ari.carga >= 1.0f && (cuadro_ % 24u) < 14u;   /* (2.15.66: llena, parpadea hasta pulsar el claxon) */
-    vvel_borde(30.0f * ari.carga, luz ? 0xffffd0c0u : 0xb0b01810u, 0xd0100404u, luz ? 0xffff7050u : 0xffa00c08u, luz ? 0xffffe0d0u : 0xffff3018u);
+    if (es_movil()) vvel_borde(30.0f * ari.carga, luz ? 0xfffff0c0u : 0xb0b87810u, 0xd0100a04u, luz ? 0xffffd060u : 0xffa86808u, luz ? 0xfffff4d8u : 0xffffb020u);   /* (2.15.69: ambar) */
+    else vvel_borde(30.0f * ari.carga, luz ? 0xffffd0c0u : 0xb0b01810u, 0xd0100404u, luz ? 0xffff7050u : 0xffa00c08u, luz ? 0xffffe0d0u : 0xffff3018u);
     if (act && kit.rot && kit.rot < coche.ntex && coche.tv && coche.tv[kit.rot]) {
         const tex_t *t = coche.texs + kit.rot; pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; pvr_vertex_t v;
         const int gr = ari.t > ARIETE_T - 2.0f; const float s = gr ? 1.35f : 0.65f, w = (float)t->w * s, h = (float)t->h * s;
@@ -15884,7 +15895,7 @@ static void __attribute__((noinline, optimize("Os"))) vaina_velo_dibuja(uint32_t
     f = (float)kmh * (40.0f / 400.0f);
     for (i = 0; i < 40; i++) {                                  /* el anillo: 40 segmentos de 10 km/h */
         const float a0 = A0 + (A1 - A0) * ((float)i + 0.12f) / 40.0f, a1 = A0 + (A1 - A0) * ((float)i + 0.88f) / 40.0f;
-        uint32_t c = es_bloste() ? ((float)i < f ? boost_mezcla(0xffd81c14u, 0xffff9080u, (float)i / 33.0f) : 0x60401010u) :
+        uint32_t c = es_movil() ? ((float)i < f ? boost_mezcla(0xffe08a10u, 0xffffe890u, (float)i / 33.0f) : 0x60402808u) : es_bloste() ? ((float)i < f ? boost_mezcla(0xffd81c14u, 0xffff9080u, (float)i / 33.0f) : 0x60401010u) :
                      (float)i < f ? (turbo_taxi.activo ? 0xffff4030u : i >= 33 ? 0xffff40e0u : boost_mezcla(0xff30e0ffu, 0xff80ffffu, (float)i / 33.0f)) : 0x60204050u;
         vvel_seg(a0, a1, VVEL_R * 0.70f, VVEL_R * 0.84f, c, 20.1f);
     }
@@ -15902,7 +15913,7 @@ static void __attribute__((noinline, optimize("Os"))) vaina_velo_dibuja(uint32_t
     if (ari.on) ariete_hud(cuadro_);                            /* (Rev 2.15.62) BLOSTE-A */
     else if (VAINA_VELO_VUELO && bst.on) vvel_vuelo(cuadro_);       /* (Rev 2.15.59) la barra del vuelo en el borde */
     sprintf(b, "%03d", kmh < 0 ? 0 : kmh > 999 ? 999 : kmh);
-    hud_cifras("VELOCIDAD", b, VVEL_X - 30.0f, VVEL_Y + 18.0f, es_bloste() ? 0xffffffu : turbo_taxi.activo ? 0xff6040u : 0xc0f4ffu);
+    hud_cifras("VELOCIDAD", b, VVEL_X - 30.0f, VVEL_Y + 18.0f, es_movil() ? 0xffd070u : es_bloste() ? 0xffffffu : turbo_taxi.activo ? 0xff6040u : 0xc0f4ffu);
 }
 
 #ifdef PRUEBA_BOOST
@@ -18136,14 +18147,20 @@ static void vaina_fuego_dibuja(void)
         if (++nq >= 6) { nq = 0; po = 0.88f + (float)(rand() & 63) * (0.24f / 64.0f); }
         pf += (po - pf) * 0.25f;
         Lh = (0.30f + 1.30f * gg + 0.4f * vv + 1.1f * tb) * pf; Lm = Lh * 0.62f; Lc = (0.15f + 0.55f * gg + 0.2f * vv) * pf;
-        for (k = 0; k < 2; k++) {
-            const float sx = k ? 1.0f : -1.0f, b0[3] = { vg.tob[0], vg.tob[1], vg.tob[2] + 0.02f };
-            float a[3], q[3], b3[3] = { vg.tob[0], vg.tob[1], 0.0f };
-            vaina_pto(PZ_PINZA + k, b0, sx, a);
-            resplandor_dibuja(a, vg.tob_r * (1.05f + 0.25f * gg), col_esc(0xffa8c8ffu, fminf(0.35f + 0.5f * gg, 1.0f) * pf));   /* el tinte de la boca */
-            b3[2] = b0[2] + Lh; vaina_pto(PZ_PINZA + k, b3, sx, q); llama_dibuja(a, q, vg.tob_r * (1.05f + 0.2f * tb), col_esc(tb > 0 ? 0xff4a7cffu : 0xffff7a18u, ip * 0.8f));
-            b3[2] = b0[2] + Lm; vaina_pto(PZ_PINZA + k, b3, sx, q); llama_dibuja(a, q, vg.tob_r * 0.70f, col_esc(tb > 0 ? 0xff9ab8ffu : 0xffffc040u, ip));
-            b3[2] = b0[2] + Lc; vaina_pto(PZ_PINZA + k, b3, sx, q); llama_dibuja(a, q, vg.tob_r * 0.38f, col_esc(0xffe8f4ffu, fminf(ip + 0.2f, 1.0f)));   /* nucleo blanco azulado */
+        /* (Rev 2.15.69) Blost-movil: una, la de la cola (pieza 0; TOBERA de tools/conv_movil.py) */
+        static const float mtob[3] = { 0.0f, 0.38f, 2.60f };
+        const int mv = es_movil(); const float *tob = mv ? mtob : vg.tob, tr = mv ? 0.165f : vg.tob_r;
+        const float sb = mv ? 0.16f : 0.0f, an = mv ? 1.45f + 0.35f * tb : 1.0f;   /* (la llama, mas ancha y subiendo un poco: desde detras se ve casi de punta) */
+        if (mv) { Lh *= 1.45f; Lm *= 1.45f; Lc *= 1.45f; }
+        for (k = mv; k < 2; k++) {
+            const int pz = mv ? 0 : PZ_PINZA + k;
+            const float sx = k ? 1.0f : -1.0f, b0[3] = { tob[0], tob[1], tob[2] + 0.02f };
+            float a[3], q[3], b3[3] = { tob[0], tob[1], 0.0f };
+            vaina_pto(pz, b0, sx, a);
+            resplandor_dibuja(a, tr * an * (1.05f + 0.25f * gg), col_esc(0xffa8c8ffu, fminf(0.35f + 0.5f * gg, 1.0f) * pf));   /* el tinte de la boca */
+            b3[1] = b0[1] + Lh * sb; b3[2] = b0[2] + Lh; vaina_pto(pz, b3, sx, q); llama_dibuja(a, q, tr * an * (1.05f + 0.2f * tb), col_esc(tb > 0 ? 0xff4a7cffu : 0xffff7a18u, ip * 0.8f));
+            b3[1] = b0[1] + Lm * sb; b3[2] = b0[2] + Lm; vaina_pto(pz, b3, sx, q); llama_dibuja(a, q, tr * an * 0.70f, col_esc(tb > 0 ? 0xff9ab8ffu : 0xffffc040u, ip));
+            b3[1] = b0[1] + Lc * sb; b3[2] = b0[2] + Lc; vaina_pto(pz, b3, sx, q); llama_dibuja(a, q, tr * an * 0.38f, col_esc(0xffe8f4ffu, fminf(ip + 0.2f, 1.0f)));   /* nucleo blanco azulado */
         }
         vtx_env += 154;
         return;
@@ -21135,7 +21152,7 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f; vna.cam = -1.0f; vna.flap[0] = vna.flap[1] = vna.gas = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
-                if (sfx_ok && !auto_) vsf_empieza(es_vaina() ? 1 : BLOSTE_V8 && es_bloste() ? 2 : 0);   /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT; 2.15.62: el V8 de BLOSTE-A, BSFX.DAT) */
+                if (sfx_ok && !auto_) vsf_empieza(es_vaina() ? 1 : BLOSTE_V8 && es_bloste() ? (es_movil() ? 3 : 2) : 0);   /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT; 2.15.62: el V8 de BLOSTE-A, BSFX.DAT) */
                 if (sfx_ok && !auto_ && es_vaina()) sfx_voces_coche_carga("VAINA.DAT");   /* (Rev 2.15.45) las voces de la vaina, si estan */
                 if (sfx_ok && !auto_ && es_kitt()) sfx_kitt_carga();   /* (Rev 2.15.38) las voces de KITT, solo con el Firebird;
                                                                    (2.15.40) no en la atraccion, que ahora es con el Firebird */
@@ -21289,7 +21306,7 @@ int main(int argc, char **argv)
                 sal_patina = lee && !sal_espera && fis_ok && fis.retenido && gas > 0 ? SALIDA_PATINA : 0;
                 coche_paso(&yo, 0, lee ? gas : 0, lee ? freno : 0, 1.0f / 60);
                 sal_espera = 0;
-                if (es_vaina() && fis.retenido) vna.gas += (gas - vna.gas) * (1.0f / 60 / VAINA_T_FLAP);   /* el fuego sigue al gas (vaina_carrera) */
+                if ((es_vaina() || es_movil()) && fis.retenido) vna.gas += (gas - vna.gas) * (1.0f / 60 / VAINA_T_FLAP);   /* el fuego sigue al gas (vaina_carrera) */
             }
 #else
             coche_paso(&yo, 0, 0, 0, 1.0f / 60);
@@ -21577,6 +21594,7 @@ int main(int argc, char **argv)
                 }
 #endif
                 if (es_vaina()) { vaina_carrera(vna.boton || vna.boton_prueba, giro, gas, freno, 1.0f / 60); vna.boton_prueba = 0; }
+                if (es_movil()) vna.gas += (gas - vna.gas) * (1.0f / 60 / VAINA_T_FLAP);   /* (Rev 2.15.69) el fuego de la tobera, con el gas */
 #if defined(PRUEBA_VAINA)
                 {   /* (Rev 2.15.50) cada 0,1 s, con cualquier coche (la vaina y la referencia, -DPRUEBA_VAINA_FERRARI): s, x (cm), km/h,
                        volante, deriva (grados x 10), derrape de OutRun, choque, fuera del asfalto y el estado de choque */
@@ -22005,7 +22023,8 @@ int main(int argc, char **argv)
                borde derecho. Solo para la ficha 7 se aleja la camara; el resto de coches sigue igual. */
             float d = coche_ficha == 7 ? 8.6f : MENU_CAM_D;
             if (SP_TAXI_GIRO && coche_ficha == 7 && menu_sp()) a += 3.14159265f;   /* (Rev 2.15.59) OUTRUN2SP: el capo a la izquierda */
-            if (es_bloste()) d *= menu_sp() ? SP_BLOSTE_CAM : BLOSTE_MENU_CAM;   /* (Rev 2.15.62) */
+            if (es_movil()) d = menu_sp() ? MOVIL_SP_D : MOVIL_MENU_D;   /* (Rev 2.15.69) */
+            else if (es_bloste()) d *= menu_sp() ? SP_BLOSTE_CAM : BLOSTE_MENU_CAM;   /* (Rev 2.15.62) */
             if (SP_VAINA_CAM != 1.0f && coche_ficha == 9 && menu_sp()) d *= SP_VAINA_CAM;   /* (Rev 2.15.61) OUTRUN2SP: la vaina mas cerca */
             yo.s = SALIDA; yo.x = SALIDA_X; yo.v = 0; yo.y_ok = 0; coche_paso(&yo, 0, 0, 0, 0); cam_y = yo.pos[1];
             ojo_[0] = yo.pos[0] + d * sinf(a); ojo_[1] = yo.pos[1] + MENU_CAM_Y; ojo_[2] = yo.pos[2] + d * cosf(a);
@@ -22289,6 +22308,7 @@ int main(int argc, char **argv)
             if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }
             if (l == 2 && (kit.ban & KIT_VAINA) && (estado == CUENTA || estado == CARRERA || estado == META || (VAINA_CABLES_MENU && estado == TITULO && menu_coche3d())
                 || (VAINA_CABLES_ESCAPARATE && cables_vaina_ok))) vaina_cables_dibuja();   /* (Rev 2.15.45) los cables de la vaina (2.15.51: y en el menu; 2.15.53: donde se dibuje) */
+            if (l == 2 && cables_vaina_ok && es_movil() && ani.ok) vaina_fuego_dibuja();   /* (Rev 2.15.69) el fuego de la tobera */
             if (l == 2 && estado == CARRERA && (kit.ban & KIT_ECTO)) ecto_rayo_dibuja();   /* el rayo de la caza */   /* (C2C) la zona del 5, las lineas del 20 */
             POP_CAT(2);
             PRF(5);
@@ -22333,7 +22353,7 @@ int main(int argc, char **argv)
 #ifdef DIAG_CICLO
             if (dg_fase != 2)
 #endif
-            if (l == 2 && estado != TITULO && !mundo_fuera) { mat_load(&vista); efectos_dibuja(); if (BLOSTE_ARIETE && ari.t > 0.0f && estado == CARRERA) ariete_halo(); }
+            if (l == 2 && estado != TITULO && !mundo_fuera) { mat_load(&vista); efectos_dibuja(); if (BLOSTE_ARIETE && ari.t > 0.0f && !es_movil() && estado == CARRERA) ariete_halo(); }
 #ifdef DIAG_CICLO
             if (dg_fase != 1)
 #endif

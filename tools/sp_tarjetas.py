@@ -51,14 +51,16 @@ def main():
     ap.add_argument('--mapa-y-records', action='store_true', help='con --desde-original: RUTASP.DAT y RANKSP.DAT de --datos con los coches de ahora')
     ap.add_argument('--bloste-a', action='store_true', help='(Rev 2.15.62) con BLOSTE-A (retrocars.SP_BLOSTE: el hueco 5); con --conserva-de, '
                     'TODAS las tarjetas, nombres y rotulos de ese fichero se quedan pixel a pixel y solo se hace la nueva')
+    ap.add_argument('--blost-movil', action='store_true', help='(Rev 2.15.69) con Blost-movil (el hueco 6), ademas de BlosTeam-A; con --conserva-de, como --bloste-a')
     ap.add_argument('--fichas', action='store_true', help='(Rev 2.15.63) solo las fichas pequenas del coche elegido (escena 2E0011) de un '
                     'SPFE.DAT de RetroCars ya hecho: el nombre de cada coche en vez del Ferrari de su hueco; necesita --menu')
-    a = ap.parse_args()
+    a = ap.parse_args(); a.bloste_a = a.bloste_a or a.blost_movil
     import retrocars_graf as rg
     B = rg.Banco(a.entrada)
     if a.fichas:
         import retrocars as rc, menu_musica as mm
         if a.bloste_a: rc.activa_bloste()
+        if a.blost_movil: rc.activa_movil()
         if not a.menu: ap.error('--fichas necesita --menu')
         Dm = mm.Dat(a.menu); F = Dm.fuente(); rg.fichas_resumen(B, rc.COCHES, mm.glifos(Dm, F), F)
         if os.path.islink(a.salida): os.unlink(a.salida)
@@ -66,6 +68,7 @@ def main():
     if a.desde_original:
         import retrocars as rc, menu_musica as mm
         if a.bloste_a: rc.activa_bloste()
+        if a.blost_movil: rc.activa_movil()
         if not a.datos or not a.menu: ap.error('--desde-original necesita --datos y --menu')
         Dm = mm.Dat(a.menu); F = Dm.fuente(); gl = mm.glifos(Dm, F)
         rg.spfe(B, rc.COCHES, a.datos, gl, F, nombre_vaina=rc.VAINA_DISCO if a.vaina_disco else None)

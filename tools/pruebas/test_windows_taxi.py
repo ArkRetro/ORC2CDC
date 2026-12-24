@@ -80,6 +80,9 @@ class TablaCoches(unittest.TestCase):
         with tempfile.TemporaryDirectory() as D:
             self._disco(D, (7, 9, 10, 11, 12, 13), ('COCHE09.DAT', 'COCHE13.DAT'))
             self.assertFalse(outrun_taxi.con_ferrari(D)); self.assertTrue(outrun_taxi.al_dia(D))
+            self.assertFalse(outrun_taxi.ficha_rc(D, 14))
+            self._disco(D, (7, 9, 10, 11, 12, 13, 14), ('COCHE09.DAT', 'COCHE13.DAT', 'COCHE14.DAT'))   # (Rev 2.15.69) con Blost-movil
+            self.assertFalse(outrun_taxi.con_ferrari(D)); self.assertTrue(outrun_taxi.al_dia(D)); self.assertTrue(outrun_taxi.ficha_rc(D, 14))
             self._disco(D, (7, 9, 10, 11, 12), ())                          # la 2.15.61
             self.assertFalse(outrun_taxi.al_dia(D)); self.assertTrue(outrun_taxi.ficha_rc(D, 9))
             self._disco(D, range(15), ())                                   # antes de la 2.15.40

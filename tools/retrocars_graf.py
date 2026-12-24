@@ -117,6 +117,7 @@ def foto(ruta, w, h, yaw=-140.0, elev=15.0, ss=4, margen=1, sin_piezas=()):
     from conv_stl_coche import lee_ord7
     from PIL import Image
     m = lee_ord7(ruta); im = v.textures(m); W, H = 96 * ss, 64 * ss
+    if os.path.basename(ruta).startswith('COCHE14'): sin_piezas = tuple(sin_piezas) + (13,)   # (Rev 2.15.69) sin los montantes de la vista interior
     if sin_piezas: m['mall'] = [r if (r[7] >> 8) & 255 not in sin_piezas else tuple(r[:5]) + (0,) + tuple(r[6:]) for r in m['mall']]
     fondo = np.array([52, 59, 65], np.uint8)
     a = np.asarray(v.view(m, im, yaw, elev, W, H, 22 * ss)); al = np.any(a != fondo, -1)
@@ -202,7 +203,17 @@ def foto_vaina(ruta, w, h, yaw=-155.0, elev=18.0, ss=6, margen=1):
     return np.asarray(img, np.uint8)
 
 
-TAL_CUAL = ('BlosTeam-A',)                # (Rev 2.15.64) nombres con minusculas (retrocars.NOMBRE_BLOSTE)
+TAL_CUAL = ('BlosTeam-A', 'Blost-movil')                # (Rev 2.15.64) nombres con minusculas (retrocars.NOMBRE_BLOSTE)
+
+
+def pon_v(gl, F):
+    """(Rev 2.15.69) la fuente 14 no trae la 'v' minuscula (el nombre Blost-movil): la V a la altura de la 'o', sobre la misma linea"""
+    from PIL import Image
+    if ord('v') in gl or ord('V') not in gl or ord('o') not in gl: return
+    V, o = gl[ord('V')], gl[ord('o')]; bv, bo = V.getchannel('A').getbbox(), o.getchannel('A').getbbox(); bm = gl[ord('m')].getchannel('A').getbbox()
+    g = V.crop(bv).resize((bo[2] - bo[0] - 1, bm[3] - bm[1]), Image.LANCZOS); im = Image.new('RGBA', V.size, (0, 0, 0, 0))
+    im.paste(g, (max(0, bo[0] - 1), bm[1])); gl[ord('v')] = im; i, j = ord('v') - F.pri, ord('o') - F.pri; F.met[i] = F.met[j]   # (y sus medidas, las de la 'o')
+    if F.ker is not None: F.ker[i * F.n:(i + 1) * F.n] = F.ker[j * F.n:(j + 1) * F.n]; F.ker[i::F.n] = F.ker[j::F.n]
 
 
 def rotulo(texto, w, h, gl, F, relleno=(255, 255, 255, 255), relleno2=None, borde=None, grosor=1, cursiva=0.0,
@@ -213,10 +224,11 @@ def rotulo(texto, w, h, gl, F, relleno=(255, 255, 255, 255), relleno2=None, bord
     import menu_musica as mm
     from PIL import Image, ImageFilter
     s = (texto if texto in TAL_CUAL else texto.upper()).encode('ascii')
+    pon_v(gl, F)
     pad = (grosor if borde else 0) + (max(abs(sombra[0]), abs(sombra[1])) if sombra else 0) + grueso
     hh = h if alto_max is None else min(h, alto_max)
     def dib(esc, ex):                                           # la mascara de las letras a SS veces (sin margen)
-        m = mm.texto_rgba(s, esc * SS, (255, 255, 255, 255), gl, F, contorno=0, escala_x=ex, SS=2).getchannel('A')
+        m = mm.texto_rgba(s, esc * SS, (255, 255, 255, 255), gl, F, contorno=0, escala_x=ex, SS=2, track=1.5 if b'il' in s else 0.0).getchannel('A')
         bb = m.point(lambda v: 255 if v > 96 else 0).getbbox(); m = m.crop(bb) if bb else m   # (el trazo, sin el halo)
         if cursiva:
             sh = int(m.height * cursiva) + 1; m2 = Image.new('L', (m.width + sh, m.height), 0); m2.paste(m, (sh, 0))
@@ -386,7 +398,7 @@ def spfe(B, coches, datos, gl, F, log=print, nombre_vaina=None):
         ruta = os.path.join(datos, 'COCHE%02d.DAT' % c.ficha)
         fot = foto_vaina if 'KIT_VAINA' in c.banderas else None   # (Rev 2.15.61) la vaina: cables, arco y su hueco
         if c.ficha == 7: fot = lambda r, w_, h_: foto(r, w_, h_, sin_piezas=(1, 2, 3))   # (Rev 2.15.61) el taxi, sin el taxista ni su volante (sueltos en la foto)
-        nombre = c.nombre if c.ficha == 7 else c.lista             # (Rev 2.15.61) "CRAZY TAXI"
+        nombre = c.nombre if c.ficha in (7, 14) else c.lista             # (Rev 2.15.61) "CRAZY TAXI"
         for clase, an, vis in (('peq', 15, 0.68), ('gra', 20, 1.0)):
             B.pon(S[k][clase], _tarjeta(fondos[clase], nombre, ruta, gl, F, an, vis, fot))
         nom_ = nombre_vaina if nombre_vaina and 'KIT_VAINA' in c.banderas else c.nombre   # (Rev 2.15.61) la del disco: VAINA
@@ -436,7 +448,7 @@ def ficha_resumen(B, k, nombre, gl, F, base=None):
 def fichas_resumen(B, coches, gl, F, log=print):
     """(Rev 2.15.63) la ficha pequena de todos los coches con hueco, con el nombre de su tarjeta (retrocars_graf.spfe). El fondo sale de
     la del F40 original: si el hueco 3 ya esta hecho, no toca nada"""
-    huecos = {c.sp: c.nombre if c.ficha == 7 else c.lista for c in coches if c.sp is not None}
+    huecos = {c.sp: c.nombre if c.ficha in (7, 14) else c.lista for c in coches if c.sp is not None}
     base = fondo_resumen(B); S = base[0]; antes = B.imagen(S[3]); ficha_resumen(B, 3, huecos[3], gl, F, base)
     if np.abs(B.imagen(S[3]).astype(int) - antes).mean() < 3.0:
         B.pon(S[3], antes); log('SPFE.DAT: las fichas pequenas ya llevan los nombres de RetroCars'); return 0

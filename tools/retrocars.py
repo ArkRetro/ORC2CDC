@@ -69,6 +69,20 @@ def activa_bloste():
     if BLOSTE not in COCHES: COCHES.append(BLOSTE)
 
 
+# (Rev 2.15.69) Blost-movil: el coche del usuario (tools/conv_movil.py), ficha 14, modelo 8 en la tabla (unico) con la fisica del DeLorean
+# y la ficha de prestaciones de los anadidos (PLANTILLA); hueco 6 de OUTRUN2SP
+SP_MOVIL = True
+NOMBRE_MOVIL = 'Blost-movil'
+MOVIL = Coche(14, 8, NOMBRE_MOVIL, NOMBRE_MOVIL.upper(),   # (el de la lista lo escribe el juego con la fuente del menu, que no tiene la 'v' minuscula)
+              '', True, -1, 8, NOMBRE_MOVIL, 6 if SP_MOVIL else None, True, None)
+
+
+def activa_movil():
+    """anade Blost-movil al final de COCHES (la tarjeta 7), detras de BlosTeam-A y una sola vez"""
+    activa_bloste()
+    if MOVIL not in COCHES: COCHES.append(MOVIL)
+
+
 SP_VAINA = True                     # (Rev 2.15.61) la vaina en el frontal de OUTRUN2SP (hueco 4); False = la 2.15.41-60 (sin hueco)
 if SP_VAINA: COCHES = [c._replace(sp=4) if c.ficha == 9 else c for c in COCHES]
 SP_TAXI_PLANTILLA = True            # (Rev 2.15.61) la tarjeta del taxi en OUTRUN2SP hecha como las demas (retrocars_graf.spfe), no la suya
@@ -104,6 +118,8 @@ N_FICHAS = 15                       # fichas de COCHES.DAT
 ATLAS_DOBLE = True                  # (Rev 2.15.62) si el atlas de ELEGIR COCHE no cabe, al doble de alto
 LOGO_BLOSTE = (150, 28)             # (alto: el nombre y la linea de debajo)
 BLOSTE_LINEA = 'Dise\u00f1o: ArkRetro'   # (Rev 2.15.62) bajo el nombre de BLOSTE-A en ELEGIR COCHE; '' = sin ella
+
+LINEA = {13: BLOSTE_LINEA, 14: 'Base 3D: Dsk001 (CC BY 4.0)'}   # (Rev 2.15.69) ficha -> la linea de debajo del nombre (Blost-movil: el credito que pide la licencia de su geometria)
 
 
 def logo_dos_lineas(mc, nombre, linea, w, h):
@@ -269,9 +285,9 @@ def menu(D, coches=COCHES, mm=None, mc=None):
             nuevos[('logo', i)] = logo_usuario(EMBLEMA_PNG, *((254, 48) if not compacto else LOGO_EMBLEMA), nombre=c.logo.upper(), mc=mc)
         elif c.logo and EMBLEMA and 'KIT_VAINA' in c.banderas:   # (Rev 2.15.51, --emblema) el emblema propio (tools/vaina_emblema.py)
             import vaina_emblema; nuevos[('logo', i)] = vaina_emblema.logo_tarjeta(*((254, 33) if not compacto else LOGO_NUEVO), nombre=c.logo.upper())
-        elif c.logo and c.ficha == 13 and BLOSTE_LINEA:           # (Rev 2.15.62) BLOSTE-A y debajo "Diseno: ArkRetro"
-            nuevos[('logo', i)] = logo_dos_lineas(mc, c.logo, BLOSTE_LINEA, *((254, 33) if not compacto else LOGO_BLOSTE))
-        elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo if c.ficha == 13 else c.logo.upper(), *((254, 33) if not compacto else LOGO_BLOSTE if c.ficha == 13 else LOGO_NUEVO))
+        elif c.logo and c.ficha in LINEA and LINEA[c.ficha]:           # (Rev 2.15.62) BLOSTE-A y debajo "Diseno: ArkRetro"
+            nuevos[('logo', i)] = logo_dos_lineas(mc, c.logo, LINEA[c.ficha], *((254, 33) if not compacto else LOGO_BLOSTE))
+        elif c.logo: nuevos[('logo', i)] = mc._logo(c.logo if c.ficha in LINEA else c.logo.upper(), *((254, 33) if not compacto else LOGO_BLOSTE if c.ficha in LINEA else LOGO_NUEVO))
     piezas = []; usados = set()
     for nomg in ('COCHE_INFO', 'COCHE_INFO_T'):
         g = D.lay[D.u(nomg)][1]
@@ -496,6 +512,7 @@ def main(a):
         i = a.index('--emblema'); EMBLEMA = True; del a[i]
         if i < len(a) and a[i].lower().endswith('.png'): EMBLEMA_PNG = a[i]; del a[i]   # (Rev 2.15.52) --emblema <png>: el logo del usuario
     if '--bloste-a' in a: a.remove('--bloste-a'); activa_bloste()   # (Rev 2.15.62; antes de cambiar COCHES: los valores por defecto son esta lista)
+    if '--blost-movil' in a: a.remove('--blost-movil'); activa_movil()   # (Rev 2.15.69)
     if '--vaina-disco' in a:                                # (Rev 2.15.48) la vaina del disco del usuario: su rotulo, VAINA_DISCO
         a.remove('--vaina-disco')
         COCHES = [c._replace(nombre=VAINA_DISCO, logo=VAINA_DISCO) if 'KIT_VAINA' in c.banderas else c for c in COCHES]
