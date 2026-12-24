@@ -1,4 +1,4 @@
-OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.75)
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.76)
 ====================================================================
 
 Hace el disco de RetroCars desde tu ISO de PS2 de OutRun 2006.
@@ -8,20 +8,21 @@ QUE NECESITAS
 - Windows 10 u 11 de 64 bits. No hay que instalar nada mas.
 - Unos 4 GB libres.
 - OBLIGATORIO: tu ISO de OutRun 2006 Coast 2 Coast de PS2, europea (SLES-53998, version 1.02), sin modificar.
-- OBLIGATORIO: un disco de RetroCars que ya tengas (disc.gdi y sus tres pistas), de cualquier revision con el taxi.
-  De el solo salen el taxi y la cancion ALL I WANT, que son de Crazy Taxi, y si las lleva la vaina y las canciones
-  KNIGHT RIDER, POWER OF LOVE y GHOSTBUSTERS.
-- OPCIONAL: tu disco de Star Wars Episode I Racer de Dreamcast (.cdi), para la vaina. Sin el, la de tu disco de
-  RetroCars; si no la lleva, una propia.
+- OBLIGATORIO: tu disco de Crazy Taxi de Dreamcast, version americana (10S 51035), en formato .gdi con sus pistas.
+  De el salen el taxi, Axel y la cancion ALL I WANT.
+  Si no lo tienes, vale el disc.gdi de un RetroCars tuyo: de el salen esas tres cosas y, si las lleva, la vaina y las
+  canciones KNIGHT RIDER, POWER OF LOVE y GHOSTBUSTERS.
+- OPCIONAL: tu disco de Star Wars Episode I Racer de Dreamcast (.cdi), para la vaina con su piloto.
+  Sin el, la de tu disco de RetroCars si lo usas y la lleva; si no, una propia mas sencilla.
 
 PASOS
 1. Descomprime este zip entero en una ruta corta, por ejemplo C:\OR_RetroCars
 2. Doble clic en OR_RetroCars.bat
    Si Windows avisa, "Mas informacion" y "Ejecutar de todas formas" (el programa no esta firmado).
 3. Elige tu ISO de PS2.
-4. Elige el disc.gdi de tu disco de RetroCars.
+4. Elige el .gdi de tu Crazy Taxi (o el disc.gdi de tu RetroCars).
 5. Elige tu disco de Racer, o Cancelar.
-6. Elige una carpeta de salida distinta de la del disco.
+6. Elige una carpeta de salida distinta de la de tus discos.
 7. Espera a que ponga LISTO: tarda horas. Se puede cerrar y volver a lanzar con lo mismo: sigue donde iba.
 
 El disco nuevo queda en <tu carpeta>\OR_RetroCars : disc.gdi y sus tres pistas.

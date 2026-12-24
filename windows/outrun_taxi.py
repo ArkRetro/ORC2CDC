@@ -1,7 +1,7 @@
 """outrun_taxi.py: el programa de Windows de OutRun Mod (la version con el taxi de Crazy Taxi; OR_RetroCars.bat lo lanza
 con el Python del paquete; tambien funciona en Linux con python3).
 
-(Rev 2.15.75) Con --iso <tu.iso> --taxi <disc.gdi de RetroCars> <carpeta>, o eligiendo la ISO en la primera ventana, hace el disco
+(Rev 2.15.75) Con --iso <tu.iso> --taxi <.gdi de Crazy Taxi o de RetroCars> <carpeta>, o eligiendo la ISO en la primera ventana, hace el disco
 desde la ISO de PS2: main_iso / desde_iso, docs/RETROCARS.md "RetroCars desde la ISO de PS2". Lo que sigue es el modo de siempre.
 
 El taxi, Axel y sus canciones no estan en la ISO de PS2 (salen de Crazy Taxi de Dreamcast): este programa no los hace,
@@ -474,10 +474,26 @@ if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
 
 def elige_gdi_taxi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
-$d.Title = 'El disc.gdi de un GD-ROM tuyo de RetroCars (cualquier revision): de el salen el taxi y ALL I WANT, que son de Crazy Taxi'
+$d.Title = 'Tu disco de Crazy Taxi de Dreamcast (.gdi, version americana). Tambien vale el disc.gdi de un RetroCars tuyo'
 $d.Filter = 'GD-ROM (*.gdi)|*.gdi|Todos los ficheros (*.*)|*.*'
 if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
-    return r or o2.pregunta('Ruta del disc.gdi de un GD-ROM tuyo de RetroCars (para el taxi y ALL I WANT): ')
+    return r or o2.pregunta('Ruta del .gdi de tu Crazy Taxi de Dreamcast (o del disc.gdi de un RetroCars tuyo): ')
+
+
+def crazy_taxi(g, S, informe):
+    """el taxi y ALL I WANT en S desde tu disco de Crazy Taxi; False si g no es ese juego (sera un GD-ROM de RetroCars)"""
+    import crazytaxi_lee as ct
+    if os.path.isdir(g): return False
+    try: ct.Disco(g).cierra()
+    except (ct.Fallo, struct.error, OSError): return False
+    informe('== de tu disco de Crazy Taxi (tools/crazytaxi_lee.py): el taxi con Axel y ALL I WANT')
+    t = S + '_ct'
+    for x in (S, t):
+        if os.path.isdir(x): shutil.rmtree(x)
+    try: ct.taxi(g, S, t)
+    except ct.Fallo as e: raise SystemExit(str(e))
+    finally: shutil.rmtree(t, ignore_errors=True)
+    return True
 
 
 def del_disco(g, S, informe):
@@ -494,7 +510,7 @@ def del_disco(g, S, informe):
     else:
         pista, base, tam = pista_datos(g); extrae(pista, base, tam, S, informe, solo=q + ['COCHES.DAT'])
     if not os.path.isfile(os.path.join(S, 'MUS67.ADP')) or not os.path.isfile(os.path.join(S, 'COCHE07.DAT')):
-        raise SystemExit('ese GD-ROM no lleva el taxi (COCHE07.DAT y MUS67.ADP, ALL I WANT): hace falta uno de RetroCars, no de la version clasica')
+        raise SystemExit('ese GD-ROM no lleva el taxi (COCHE07.DAT y MUS67.ADP, ALL I WANT): hace falta Crazy Taxi de Dreamcast (version americana) o un disco de RetroCars, no uno de la version clasica')
     import regenera
     c15 = os.path.join(S, 'COCHE15.DAT')
     if os.path.isfile(c15):                                         # (Mod 2.5.1..2.5.9: el taxi en COCHE15 y el F50 en la 7)
@@ -546,8 +562,11 @@ def desde_iso(D, W, car, iso, taxi, racer, op, informe):
     informe('== lo propio de RetroCars: el paquete cifrado se abre con tu ISO (tools/paquete_rc.py)')
     try: propios = paquete_rc.abre(op.get('paquete') or PAQUETE, iso, D, R, W, informe, jobs)
     except paquete_rc.Fallo as e: raise SystemExit(str(e))
-    informe('== de tu GD-ROM de RetroCars: el taxi y ALL I WANT (Crazy Taxi): %s' % taxi)
-    S = os.path.join(W, 'disco'); suyos = del_disco(taxi, S, informe)
+    S = os.path.join(W, 'disco')
+    if crazy_taxi(taxi, S, informe): suyos = sorted(os.listdir(S))
+    else:
+        informe('== de tu GD-ROM de RetroCars: el taxi y ALL I WANT (Crazy Taxi): %s' % taxi)
+        suyos = del_disco(taxi, S, informe)
     for f in suyos:
         if f not in VAINA: shutil.copyfile(os.path.join(S, f), os.path.join(D, f))
     vd = vaina_iso(D, W, S, racer, informe)
@@ -582,9 +601,9 @@ def main_iso(op, pos, informe):
     if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
     informe('RetroCars desde tu ISO de PS2: %s' % iso); o2.comprueba_iso(iso)
     if not os.path.isfile(op.get('paquete') or PAQUETE): raise SystemExit('falta programa/paquete/retrocars.orc: descomprime otra vez el programa entero')
-    taxi = op.get('taxi') or (o2.pregunta('Ruta del disc.gdi de un GD-ROM tuyo de RetroCars (para el taxi): ') if op.get('sin') else elige_gdi_taxi())
+    taxi = op.get('taxi') or (o2.pregunta('Ruta del .gdi de tu Crazy Taxi (o del disc.gdi de un RetroCars tuyo): ') if op.get('sin') else elige_gdi_taxi())
     taxi = os.path.abspath(taxi)
-    if not os.path.exists(taxi): raise SystemExit('no esta el GD-ROM del taxi: %s' % taxi)
+    if not os.path.exists(taxi): raise SystemExit('no esta el disco del taxi: %s' % taxi)
     racer = op.get('racer') or (None if op.get('sin') else elige_racer_opcional())
     if racer:
         racer = os.path.abspath(racer)

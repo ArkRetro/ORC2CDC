@@ -43,7 +43,7 @@ SCRIPTS = ['regenera.py', 'gdi.py', 'nativo.py', 'fuentes.py', 'marcas.py', 'con
            'conv_stl_coche.py', 'visor_coche_ord7.py', 'stl_malla.py', 'stl_interior.py', 'cielo_tramado.py', 'conv_coli.py',
            'conv_sprani.py', 'conv_tramo.py', 'grupos_nodos.py', 'lod_veg.py', 'rehace_pvs.py', 'preflight.py',
            # (Rev 2.15.75) RetroCars desde la ISO de PS2: el paquete cifrado y el montaje
-           'paquete_rc.py', 'retrocars_iso.py', 'conv_crazytaxi.py', 'delorean_camara.py', 'ecto1_camara.py', 'ecto1_caja.py',
+           'paquete_rc.py', 'retrocars_iso.py', 'conv_crazytaxi.py', 'crazytaxi_lee.py', 'conv_axel.py', 'delorean_camara.py', 'ecto1_camara.py', 'ecto1_caja.py',
            'conv_bloste.py', 'movil_cabina.py',
            'ps2/gs.py', 'ps2/mips.py', 'ps2/stage.py', 'ps2/tex.py', 'ps2/vif.py']
 RECURSOS = ['decor_tabla.h']

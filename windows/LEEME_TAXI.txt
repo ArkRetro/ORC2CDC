@@ -1,12 +1,13 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.75, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.76, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Desde tu ISO de PS2 (Rev 2.15.75)
 ---------------------------------
 Es lo que hace el programa si eliges tu ISO en la primera ventana (INSTRUCCIONES.txt). Lo propio de RetroCars va en
 programa\paquete\retrocars.orc, cifrado: se abre con datos que se leen de tu ISO. Desde una consola:
-   OR_RetroCars.bat --iso "D:\isos\or2.iso" --taxi "D:\dc\retrocars\disc.gdi" "D:\salida"
+   OR_RetroCars.bat --iso "D:\isos\or2.iso" --taxi "D:\dc\crazytaxi\disc.gdi" "D:\salida"
    [--racer "D:\dc\racer.cdi"] [--canciones "D:\canciones"] [--jobs 4] [--solo-preflight]
+--taxi: el .gdi de Crazy Taxi de Dreamcast (version americana) o el disc.gdi de un RetroCars tuyo.
 Los intermedios van en OR_RetroCars\trabajo_iso; al acabar no queda en ella nada de lo propio suelto.
 Si se cancela la ventana de la ISO, el programa hace lo de siempre, que es lo que cuenta el resto de este fichero: poner al
 dia un GD-ROM de RetroCars. Con uno anterior a la 2.15.62, dale tambien la ISO desde una consola:

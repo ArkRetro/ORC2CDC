@@ -340,6 +340,7 @@ registro de arranque.
 | 2.15.73 | Blost-movil, vista interior rehecha sobre otra foto del usuario: techo mucho mas bajo y parabrisas en visera curva (146 pixeles en el centro), panel de llaves y pilotos detras del volante y bloque de relojes girado hacia el piloto (`movil_cabina`: `MARCO`, `ARCO`, `GIRO_BL`). El velocimetro con aguja pasa a ese bloque. Solo cambian COCHE14 / COCHE14L |
 | 2.15.74 | Mas fluido: el dibujo del piloto y la copiloto y los reflejos del coche cuestan menos (docs/PARIDAD.md, "Ocupantes y reflejos mas rapidos"). Solo cambia el programa de la Dreamcast; los datos son los de la 2.15.73 |
 | 2.15.75 | El programa de Windows hace RetroCars desde la ISO de PS2; lo propio va cifrado en el programa ("RetroCars desde la ISO de PS2", abajo). El selector de musica quita las canciones que no estan en el disco |
+| 2.15.76 | El programa de Windows saca el taxi, Axel y ALL I WANT directamente del disco de Crazy Taxi del usuario (`tools/crazytaxi_lee.py`): ya no hace falta un RetroCars anterior, que sigue valiendo en su lugar. El ejecutable del juego no cambia. |
 
 ## RetroCars desde la ISO de PS2 (Rev 2.15.75)
 
@@ -349,13 +350,16 @@ cifrado, y solo se abre con su ISO.
 | De donde sale | Que |
 |---|---|
 | ISO de PS2 (SLES-53998 v1.02), obligatoria | etapas, uniones, trafico, menus, sonidos, musica: `tools/regenera.py`, como en la clasica |
-| Un GD-ROM de RetroCars del usuario, obligatorio | lo que es de Crazy Taxi: COCHE07.DAT (taxi y Axel) y MUS67.ADP (ALL I WANT); si las lleva, tambien la vaina y MUS72 a MUS77 |
+| Crazy Taxi de Dreamcast (.gdi, version americana 10S 51035), obligatorio | COCHE07.DAT (taxi y Axel) y MUS67.ADP (ALL I WANT y las demas pistas): `tools/crazytaxi_lee.py` |
+| En su lugar, un GD-ROM de RetroCars del usuario | esos dos ficheros y, si las lleva, la vaina y MUS72 a MUS77 |
 | Star Wars Episode I Racer de Dreamcast, opcional | la vaina con su piloto (`tools/conv_vaina.py`); sin el, la del GD-ROM o la de serie |
 | Carpeta `extras`, opcional | `knight_rider`, `power_of_love`, `ghostbusters` (mp3 / wav...) y `splash_wave_remaster.mp3` con `supneo.jpg` |
 | `programa/paquete/retrocars.orc`, cifrado | lo propio: COCHE10 a 14, sonidos, KITT.DAT, MUS78 a 83, el logo, la fila del titulo (y donde va en cada cuadro de la pelicula: buscarlo son ~50 minutos de procesador) y dos caratulas |
 
-El taxi no sale todavia del disco de Crazy Taxi: el lector de aquel disco se perdio y `tools/conv_crazytaxi.py` parte de sus
-piezas ya extraidas.
+**El taxi** (`tools/crazytaxi_lee.py`, rehecho: el de antes se perdio). Contra el COCHE07.DAT de la 2.15.74: mallas, vertices, colores,
+pivotes y texturas identicos byte a byte, menos la matricula de atras (la de antes tenia encima restos de otro rotulo; ahora se lee
+limpia). MUS67.ADP son las nueve pistas de SONG01.AFS seguidas (7, 0, 1, 2, 3, 4, 5, 6, 8), 621,8 s; no es identico al de antes
+(correlacion entre 0,98 y 0,9995 en los cinco tramos medidos). Otras versiones del juego: se para y lo dice.
 
 **El paquete** (`tools/paquete_rc.py`). `crea` se niega a meter nada de los juegos. Los coches propios usaban unas texturas de los
 de OutRun (reflejo, neumaticos), y el Firebird tambien sus ruedas, pinzas y sombra: van a cero y se rellenan con los COCHEnn.DAT
@@ -372,7 +376,7 @@ puede abrirlo, y el disco que sale no va cifrado.
 los de la ISO (`trabajo_iso/base`), asi se puede cortar y volver a lanzar. Las canciones que faltan no salen: `carrusel` y
 `comun/menu.c` (`rc_filtra`) hacen la misma cuenta, por el fichero MUSnn.ADP.
 
-**Comprobado** sobre los datos de un disco clasico ya convertido (hacen de salida de la ISO): TABLERO, RANKSP, RUTASP, COCHES, PARAM
+**Comprobado** (tambien sin ningun disco de RetroCars, solo con Crazy Taxi) sobre los datos de un disco clasico ya convertido (hacen de salida de la ISO): TABLERO, RANKSP, RUTASP, COCHES, PARAM
 y TRAFC identicos a los de la 2.15.74, los coches propios tambien (el Firebird, a menos de 0,0001 m) y MVTS con 418 de sus
 442 cuadros iguales y los otros 24 con una diferencia media pequena. La vaina del disco de Racer, identica byte a byte. Con todas las canciones quedan 0,7 MB libres. El rotulo del taxi en ELEGIR COCHE se dibuja de nuevo y no
 es identico. **Sin comprobar**: la conversion entera desde la ISO de verdad (no estaba en el entorno), y por tanto que las tres

@@ -115,4 +115,34 @@ class DelDisco(unittest.TestCase):
             self.assertEqual(ot.del_disco(t + '/g', t + '/s', lambda s: None), ['COCHE07.DAT', 'MUS67.ADP', 'MUS72.ADP'])
 
 
+class CrazyTaxi(unittest.TestCase):
+    """tools/crazytaxi_lee.py; con OR2_CRAZYTAXI=<disc.gdi> y OR2_TAXI=<COCHE07.DAT de un RetroCars>, tambien el de verdad"""
+    def test_otro_disco(self):
+        import crazytaxi_lee as ct
+        with tempfile.TemporaryDirectory() as t:
+            v = bytearray(2048 * 20); v[16 * 2048 + 1:16 * 2048 + 6] = b'CD001'; v[16 * 2048 + 40:16 * 2048 + 47] = b'OUTRUN '
+            open(t + '/track03.iso', 'wb').write(v); open(t + '/disc.gdi', 'w').write('1\n3 45000 4 2048 track03.iso 0\n')
+            for f in ('/track03.iso', '/disc.gdi'):
+                with self.assertRaises(ct.Fallo) as e: ct.Disco(t + f)
+                self.assertIn('Crazy Taxi', str(e.exception))
+            self.assertFalse(ot.crazy_taxi(t + '/disc.gdi', t + '/s', lambda s: None))
+
+    def test_otra_version(self):
+        import crazytaxi_lee as ct
+        with self.assertRaises(ct.Fallo) as e: ct.pieza(bytes(0x20000), ct.CUERPO, ct.TRIS_CUERPO)
+        self.assertIn('americana', str(e.exception))
+
+    @unittest.skipUnless(os.environ.get('OR2_CRAZYTAXI') and os.environ.get('OR2_TAXI'), 'sin el disco de Crazy Taxi')
+    def test_de_verdad(self):
+        """la geometria, igual que la del taxi de siempre; de las texturas solo cambia la matricula de atras"""
+        import crazytaxi_lee as ct
+        with tempfile.TemporaryDirectory() as t:
+            ct.taxi(os.environ['OR2_CRAZYTAXI'], t + '/d', t + '/w')
+            a, b = (pq._ord7(open(p, 'rb').read()) for p in (t + '/d/COCHE07.DAT', os.environ['OR2_TAXI']))
+            self.assertEqual(a['v'].tobytes(), b['v'].tobytes()); self.assertEqual(a['mall'], b['mall']); self.assertEqual(a['tex'], b['tex'])
+            x = [i for i, q in enumerate(a['tex']) if bytes(a['blob'][q[4]:q[4] + q[5]]) != bytes(b['blob'][q[4]:q[4] + q[5]])]
+            self.assertEqual(x, [22])
+            self.assertEqual(os.path.getsize(t + '/d/MUS67.ADP'), 13712644)
+
+
 if __name__ == '__main__': unittest.main()
