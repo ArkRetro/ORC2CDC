@@ -31,6 +31,13 @@ def textures(model):
     return result
 
 
+def como_el_juego(model, images):
+    """(Rev 2.15.70) las texturas con los mapas de entorno girados 180 grados: asi los lee la demo (coche_entorno, con la normal hacia
+    dentro de CEX2) y este visor no. Los demas coches siguen con el visor de siempre, para que sus fotos no cambien"""
+    env = {model['mall'][k][6] for k, e in model['esp'].items() if e[0] == 2}
+    return [i[::-1, ::-1] if k in env else i for k, i in enumerate(images)]
+
+
 def view(model, images, yaw, elevation, width=480, height=260, scale=94, center=(0, .64, 0)):
     color = np.full((height, width, 3), [52, 59, 65], dtype=np.uint8)
     depth = np.full((height, width), -np.inf)

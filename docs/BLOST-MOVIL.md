@@ -1,4 +1,4 @@
-# Blost-movil (RetroCars, Rev 2.15.69)
+# Blost-movil (RetroCars, Rev 2.15.69 y 2.15.70)
 
 El septimo coche de RetroCars, pedido por el usuario con su paquete `Blost-movil_r1` (Race.glb). Uso personal, experimental y no
 comercial. Los modelos y los datos no van en el repositorio, solo las herramientas.
@@ -8,8 +8,8 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
 
 ## Datos
 - `tools/conv_movil.py <dir con Race.glb> <salida> --donante COCHE10.DAT --param PARAM.DAT`: COCHE14.DAT = COCHE14L.DAT (el disco los
-  guarda una vez) y el ojo de la vista interior en PARAM.DAT. 6124 triangulos, 9204 vertices, 272 KB de texturas.
-- `tools/movil_cabina.py`: salpicadero con velocimetro ambar (0-400, con aguja que marca), barras, radar, volante, dos asientos y tunel.
+  guarda una vez) y el ojo de la vista interior en PARAM.DAT. 6069 triangulos, 10694 vertices, 210 KB de texturas.
+- `tools/movil_cabina.py`: el habitaculo (Rev 2.15.70, abajo).
 - `tools/movil_sonido.py <salida>`: MSFX.DAT (arranque, tres capas del motor, el rugido y la retencion) y MTURB.DAT (el encendido de la
   tobera). Todo sintetizado, sin grabaciones.
 - `retrocars.py`, `sp_tarjetas.py` con `--blost-movil`: MENU, COCHES, TABLERO y SPFE (hueco 6). RUTASP y RANKSP como con BlosTeam-A.
@@ -21,6 +21,19 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
 - Un escalon de 1 cm entre las dos mitades del capo (una raya larga) y la rendija entre el capo y el parabrisas (una tapa negra).
 - Los montantes detras del cristal, sin reflejo, y las ventanillas de atras tintadas: se veia la calle a traves de las dos.
 
+## Rev 2.15.70: la cabina y la pintura, sobre las fotos del usuario
+- Salpicadero en arco con dos relojes grandes (el velocimetro, con la aguja que marca; los demas son dibujo fijo), seis pequenos, una
+  tableta con la ruta, visores verdes y botones; volante redondo de tres radios; consola con palanca, freno de mano y cables; asientos
+  acolchados con arnes. No lleva los emblemas ni los rotulos de las fotos.
+- El atlas es de 512 x 512 en VQ (67 KB; antes, 256 x 256 sin comprimir, 128 KB).
+- La vista interior (`OJO`), 26 cm mas cerca del volante que la de la 2.15.69: mas carretera, aunque corte parte del volante. El montante
+  izquierdo ya no cruza la pantalla.
+- Pintura casi negra. `alisa` promedia las normales de la chapa (la forma no cambia): el reflejo salia arrugado.
+- `reflejos`: el juego lee el mapa de entorno girado 180 grados respecto al visor de las fotos, asi que los brillos caian en los bajos y el
+  techo quedaba mate. Ahora esta dibujado para el juego, y `visor_coche_ord7.como_el_juego` lo gira en las fotos de este coche. Los demas
+  coches y sus fotos no cambian.
+- La tobera apagada es negra con la brasa en el centro.
+
 ## Juego (demo/main.c, `es_movil()`)
 - Fisica, barra (derrape y rebufo), boton del claxon y 20 s de turbo a 400 km/h: los de BlosTeam-A, sin tocar su codigo ni sus tiempos.
 - Distinto: sin ariete ni halo. La guia aparta el coche del trafico y, si no hay hueco, lo atraviesa, como el aceleron del taxi.
@@ -30,4 +43,4 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
 
 ## Comprobado (Flycast; no en una consola)
 OUTRUN, COAST 2 COAST y OUTRUN2SP, vista interior, menu, barra cargando con derrapes, turbo a 400 km/h, y BlosTeam-A y el DeLorean como antes.
-Quedan 110 KB libres en el GD-ROM.
+Quedan 124 KB libres en el GD-ROM.

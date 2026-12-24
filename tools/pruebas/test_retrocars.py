@@ -131,6 +131,21 @@ def test_movil_piezas():
     assert np.allclose(cm.alto_en([pr], [0.2, -0.3], 0.1), 0)
 
 
+def test_movil_chapa_y_cabina():
+    """(Rev 2.15.70) alisar no mueve la chapa y deja normales unitarias; el mapa de reflejos, claro donde el juego lee lo que mira arriba; el
+    velocimetro dentro del frente y bajo el arco, y las regiones del atlas sin pisarse"""
+    import numpy as np, conv_movil as cm, movil_cabina as mc
+    x, z = np.meshgrid(np.arange(5.), np.arange(5.)); P = np.column_stack([x.ravel(), .05 * np.sin(7 * x.ravel()), z.ravel()]); F = np.array([t for i in range(4) for j in range(4) for t in ((5 * i + j, 5 * i + j + 5, 5 * i + j + 1), (5 * i + j + 1, 5 * i + j + 5, 5 * i + j + 6))])
+    q, = cm.alisa([dict(mat='Gloss_Black_Graphite', P=P, N=P * 0, uv=P[:, :2], F=F)])
+    assert np.allclose(q['P'][q['F']], P[F]) and np.allclose(np.linalg.norm(q['N'], axis=1), 1) and (q['N'][:, 1] > .98).all()
+    e = cm.reflejos()[..., :3].astype(int).sum(2); assert e[96:].mean() > 2 * e[:32].mean()
+    (x, y), r = mc.VELO, mc.DIAL_R / mc.ESC; ax, ay = np.array(mc.ARCO).T
+    assert all(mc.CY0 < y + r * np.sin(t) < np.interp(x + r * np.cos(t), ax, ay) for t in np.linspace(0, 6.3, 40))
+    m = np.zeros((mc.N, mc.N), int)
+    for a, b, c, d in mc.R.values(): m[b:d, a:c] += 1
+    assert m.max() == 1
+
+
 def test_freno_bloste():
     """(Rev 2.15.64) las luces de freno: solo sobre las lentes rojas que miran hacia atras, en su plano, por fuera y con su tamano"""
     import conv_bloste as cb, conv_stl_coche as csc

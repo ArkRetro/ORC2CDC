@@ -117,6 +117,7 @@ def foto(ruta, w, h, yaw=-140.0, elev=15.0, ss=4, margen=1, sin_piezas=()):
     from conv_stl_coche import lee_ord7
     from PIL import Image
     m = lee_ord7(ruta); im = v.textures(m); W, H = 96 * ss, 64 * ss
+    if 'COCHE14' in os.path.basename(ruta): im = v.como_el_juego(m, im)   # (Rev 2.15.70)
     if os.path.basename(ruta).startswith('COCHE14'): sin_piezas = tuple(sin_piezas) + (13,)   # (Rev 2.15.69) sin los montantes de la vista interior
     if sin_piezas: m['mall'] = [r if (r[7] >> 8) & 255 not in sin_piezas else tuple(r[:5]) + (0,) + tuple(r[6:]) for r in m['mall']]
     fondo = np.array([52, 59, 65], np.uint8)

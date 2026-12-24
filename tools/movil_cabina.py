@@ -1,10 +1,13 @@
-"""movil_cabina.py: (Rev 2.15.69) el habitaculo de Blost-movil (tools/conv_movil.py), en los ejes del juego (x a los lados, y arriba, el
-morro en -z). Como tools/bloste_cabina.py (de donde salen los ayudantes de dibujo), alrededor de los ocupantes del juego: los de la
-furgoneta, con la misma postura, 0,70 m mas abajo, 0,94 m mas atras y mas juntos (el coche mide 1,37 m de alto).
-Dibujo propio, de cabina de avion: negro y metal oscuro, el cuadro con el velocimetro en ambar entre la turbina y el empuje, una pantalla
-de radar verde con la carretera, un panel de interruptores delante de la copiloto, el tunel con la palanca de empuje, volante
-abierto por arriba y dos baquets. Sin emblemas ni fotos de nadie.
- - asientos, tunel, costados, mamparo y salpicadero en la pieza 0 (se ven desde fuera por los cristales);
+"""movil_cabina.py: el habitaculo de Blost-movil (tools/conv_movil.py), en los ejes del juego (x a los lados, y arriba, el morro en
+-z). Alrededor de los ocupantes del juego: los de la furgoneta, con la misma postura, 0,70 m mas abajo, 0,94 m mas atras y mas juntos
+(el coche mide 1,37 m de alto).
+(Rev 2.15.70) Rehecho sobre las fotos de referencia del usuario (el de la 2.15.69 era de cabina de avion, con visera cuadrada y volante
+abierto): salpicadero negro en arco, dos relojes grandes de aro blanco (el velocimetro, con la aguja que marca, y el cuentavueltas), seis
+pequenos, una tableta con la ruta entre visores verdes, botones rojos y verdes, volante redondo de tres radios de acero con agujeros,
+consola con la palanca, el freno de mano rojo y un mazo de cables rojos y amarillos, suelo de goma con tacos y dos baquets de cuero negro
+acolchado con arnes. Dibujo propio: sin los emblemas ni los rotulos de las fotos (en la tableta y el cubo, los del coche del usuario).
+El atlas es de 512 x 512 en VQ: el doble de detalle que el de antes en la mitad de sitio.
+ - asientos, consola, costados, mamparo y salpicadero en la pieza 0 (se ven desde fuera por los cristales);
  - salpicadero, costados y montantes en la 13 (la vista interior); volante en la 1 y aguja en la 3, en las dos vistas."""
 import numpy as np
 import conv_stl_coche as csc
@@ -13,204 +16,277 @@ from bloste_cabina import g, P_VOLANTE, P_AGUJA, P_INTERIOR, VEL_MAX, VEL_A0, VE
 
 MODELO = 8                              # el de la tabla (tools/retrocars.py MOVIL): su asiento (tabla ASNT)
 ASIENTO = (0.0, 0.049, 0.098)           # KT2: del asiento de ese modelo al de este coche (x, en espejo para la copiloto)
-OJO = (-0.300, 1.090, 0.480)            # m: la vista interior (la de la furgoneta respecto a su cuadro)
+OJO = (-0.300, 1.065, 0.220)            # m: la vista interior, adelantada hacia el volante: mas carretera, aunque corte algo del volante y del salpicadero (pedido del usuario)
 X0, X = 0.315, 0.600                    # el centro de cada asiento y el costado
 VOLANTE = (-0.305, 0.657, -0.225)       # entre las manos del piloto
 INCLINA, RADIO = np.radians(30.0), 0.205
 SUELO = 0.165
-N = 256
-R = dict(cuadro=(0, 0, 160, 64), radar=(160, 0, 256, 80), panel=(0, 64, 160, 120), respaldo=(0, 120, 64, 216), cojin=(64, 120, 128, 184),
-         costado=(128, 120, 256, 184), tunel=(64, 184, 112, 256), tablero=(112, 184, 224, 216), cubo=(224, 184, 256, 216), mamparo=(112, 216, 256, 256),
-         cabeza=(0, 216, 64, 256))
-DIAL, DIAL_R = (0.5, 0.52), 29.0
-CUADRO_X, CUADRO_AB, CUADRO_AR = (-0.500, -0.110), (0.588, -0.408), (0.758, -0.440)
-AMBAR, ROJO, VERDE, METAL, NEGRO = (255, 178, 60), (226, 40, 28), (70, 240, 130), (112, 116, 124), (9, 9, 11)
+N = 512
+R = dict(cuadro=(0, 0, 400, 180), panel=(400, 0, 512, 90), goma=(400, 90, 512, 180), respaldo=(0, 180, 112, 340), cojin=(0, 340, 112, 440),
+         costado=(112, 180, 336, 300), grano=(336, 180, 512, 244), consola=(112, 300, 192, 512), cables=(192, 300, 232, 512), radio=(336, 244, 464, 284),
+         cubo=(232, 300, 312, 380), cabeza=(0, 440, 112, 512), mamparo=(312, 300, 512, 400), acero=(464, 244, 512, 284))
+# el frente del salpicadero: un plano, de (CX0, CY1) a (CX1, CY0), con las fotos delante a ESC pixeles por metro; el arco lo recorta por arriba
+CX0, ESC, CY1 = -0.590, 480.0, 0.815
+CX1, CY0 = CX0 + 400 / ESC, CY1 - 180 / ESC
+Z_AB, Z_AR = -.400, -.462               # el plano: z abajo y arriba
+VELO, VUEL, DIAL_R = (-.386, .692), (-.224, .692), 33.0
+ARCO = ((-.600, .690), (-.540, .722), (-.470, .752), (-.390, .776), (-.300, .790), (-.200, .799), (-.100, .803), (-.010, .802), (.060, .800), (.120, .795), (.175, .784), (.215, .762), (.2425, .715))
+AMBAR, ROJO, VERDE, METAL, NEGRO, BLANCO = (255, 178, 60), (232, 34, 26), (120, 250, 60), (150, 154, 160), (9, 9, 11), (236, 236, 228)
+
+
+def _z(y): return Z_AB + (Z_AR - Z_AB) * (y - CY0) / (CY1 - CY0)
 
 
 def textura():
-    """el atlas de la cabina, 256 x 256, dibujado a 4x"""
+    """el atlas de la cabina, 512 x 512, dibujado a 3x"""
     from PIL import Image, ImageDraw
     import fuentes
-    E = 4; im = Image.new('RGB', (N * E, N * E), (22, 23, 26)); d = ImageDraw.Draw(im)
+    E = 3; im = Image.new('RGB', (N * E, N * E), (22, 22, 24)); d = ImageDraw.Draw(im); az = np.random.default_rng(1989)
     def F(t): return fuentes.cargar('DejaVuSans-Bold.ttf', int(t * E))
     def rect(x0, y0, x1, y1, r=0, **k):
         b = [x0 * E, y0 * E, x1 * E - 1, y1 * E - 1]
         d.rounded_rectangle(b, radius=r * E, **k) if r else d.rectangle(b, **k)
-    def texto(x, y, s, t, c=AMBAR): d.text((x * E, y * E), s, font=F(t), fill=c, anchor='mm')
-    def linea(p, c, w=1.0): d.line([(a * E, b * E) for a, b in p], fill=c, width=max(1, int(w * E)))
+    def texto(x, y, s, t, c=BLANCO): d.text((x * E, y * E), s, font=F(t), fill=c, anchor='mm')
+    def linea(p, c, w=1.0): d.line([(a * E, b * E) for a, b in p], fill=c, width=max(1, int(w * E)), joint='curve')
     def disco(x, y, r, **k): d.ellipse([(x - r) * E, (y - r) * E, (x + r) * E, (y + r) * E], **k)
-    # ---- el cuadro: velocimetro en el centro, la turbina y el empuje a los lados
-    x0, y0, x1, y1 = R['cuadro']; rect(x0, y0, x1, y1, fill=(24, 25, 28)); rect(x0 + 2, y0 + 2, x1 - 2, y1 - 2, 6, fill=NEGRO, outline=METAL, width=E)
-    cx, cy, r = x0 + (x1 - x0) * DIAL[0], y0 + (y1 - y0) * DIAL[1], DIAL_R
-    disco(cx, cy, r, fill=(16, 13, 10), outline=METAL, width=E)
-    for v in range(0, VEL_MAX + 1, 20):
-        t = np.radians(VEL_A0 + (VEL_A1 - VEL_A0) * v / VEL_MAX); c, s = np.cos(t), np.sin(t); q = v % 100 == 0
-        linea([(cx + (r - (7 if q else 4.5)) * c, cy - (r - (7 if q else 4.5)) * s), (cx + (r - 2) * c, cy - (r - 2) * s)], AMBAR if v < 300 else ROJO, 1.6 if q else 0.8)
-        if q: texto(cx + (r - 13) * c, cy - (r - 12) * s, str(v), 6.0)
-    texto(cx, cy + 14, 'km/h', 5.0, (200, 140, 60))
-    for s_, nom, k in ((-1, 'TURBINA', 7), (1, 'EMPUJE', 6)):       # dos escalas de barras
-        u = cx + s_ * 53; rect(u - 20, y0 + 7, u + 20, y1 - 7, 3, fill=(14, 15, 17), outline=(74, 77, 84), width=E // 2)
-        for j in range(10):
-            h = 3 + 1.9 * j; a = u - 17 + 3.5 * j; rect(a, y1 - 21 - h, a + 2.4, y1 - 21, fill=(ROJO if j > 7 else AMBAR) if j < k else (60, 44, 24))
-        texto(u, y1 - 14, nom, 5.4)
-    for s_ in (-1, 1): d.polygon([((cx + s_ * 32.5) * E, (y0 + 7) * E), ((cx + s_ * 28) * E, (y0 + 4) * E), ((cx + s_ * 28) * E, (y0 + 10) * E)], fill=(50, 190, 80))
-    # ---- la pantalla del radar (la carretera y dos ecos) y su fila de botones
-    x0, y0, x1, y1 = R['radar']; rect(x0, y0, x1, y1, fill=(28, 29, 33)); rect(x0 + 3, y0 + 3, x1 - 3, y0 + 61, 5, fill=(6, 22, 13), outline=METAL, width=E)
-    u, v = (x0 + x1) / 2, y0 + 56
-    for q in (16, 30, 44): d.arc([(u - q) * E, (v - q) * E, (u + q) * E, (v + q) * E], 200, 340, fill=(28, 110, 62), width=E // 2)
-    for q in (-28, 0, 28): linea([(u, v), (u + 46 * np.sin(np.radians(q)), v - 46 * np.cos(np.radians(q)))], (22, 84, 48), .6)
-    for q in (-5, 5): linea([(u + q, v), (u + q * .8 + 1, v - 16), (u + q * .6 + 8, v - 32), (u + q * .4 + 10, v - 46)], VERDE, 1.2)
-    for a, b in ((-14, 27), (21, 38)): disco(u + a, v - b, 2.2, fill=VERDE)
-    texto(x0 + 17, y0 + 11, 'RUTA', 5.4, VERDE)
-    for k in range(7): rect(x0 + 6 + 12.2 * k, y0 + 65, x0 + 16 + 12.2 * k, y0 + 74, 1.5, fill=(ROJO, AMBAR, (70, 74, 82), (70, 74, 82), AMBAR, (70, 74, 82), VERDE)[k], outline=(10, 10, 12), width=E // 2)
-    # ---- el panel de la copiloto: interruptores con su piloto y dos relojes
-    x0, y0, x1, y1 = R['panel']; rect(x0, y0, x1, y1, fill=(30, 31, 35)); rect(x0 + 3, y0 + 4, x1 - 3, y1 - 4, 4, fill=(20, 21, 24), outline=(84, 88, 96), width=E // 2)
-    for a, t in ((x0 + 24, 118), (x0 + 60, 60)):
-        disco(a, y0 + 28, 15, fill=(14, 12, 10), outline=METAL, width=E)
-        for q in range(-40, 221, 26): c, s = np.cos(np.radians(q)), np.sin(np.radians(q)); linea([(a + 10.5 * c, y0 + 28 - 10.5 * s), (a + 13 * c, y0 + 28 - 13 * s)], AMBAR, .9)
-        linea([(a, y0 + 28), (a + 10 * np.cos(np.radians(t)), y0 + 28 - 10 * np.sin(np.radians(t)))], ROJO, 1.4)
-    for k in range(10):
-        a, b = x0 + 87 + 14 * (k % 5), y0 + 13 + 21 * (k // 5); disco(a, b, 2.0, fill=(VERDE, AMBAR, ROJO, AMBAR, VERDE)[(k * 3) % 5])
-        rect(a - 3.5, b + 4, a + 3.5, b + 13, 1, fill=(52, 55, 61)); rect(a - 1.4, b + (4.5 if k % 3 else 8), a + 1.4, b + (9 if k % 3 else 12.5), 1, fill=(190, 194, 200))
-    # ---- cuero negro acolchado con pespunte
-    def cuero(reg, n):
-        x0, y0, x1, y1 = R[reg]; rect(x0, y0, x1, y1, fill=(44, 45, 50)); m = 11
-        rect(x0 + m, y0 + 3, x1 - m, y1 - 3, 4, fill=(62, 63, 70), outline=(24, 24, 27), width=E)
-        for k in range(1, n):
-            v = y0 + (y1 - y0) * k / n; linea([(x0 + m + 1, v), (x1 - m - 1, v)], (26, 26, 29), 1.2); linea([(x0 + m + 1, v + 1.4), (x1 - m - 1, v + 1.4)], (92, 94, 102), .7)
-        for a in (x0 + m - 4, x1 - m + 2.6): linea([(a, y0), (a, y1)], (150, 104, 40), 1.0)
-    cuero('respaldo', 8); cuero('cojin', 5); cuero('cabeza', 3)
-    # ---- el costado: chapa con remaches, asidero y una linea ambar de luz
-    x0, y0, x1, y1 = R['costado']; rect(x0, y0, x1, y1, fill=(34, 35, 39)); rect(x0 + 4, y0 + 12, x1 - 4, y1 - 5, 3, fill=(42, 43, 48), outline=(16, 16, 18), width=E)
-    linea([(x0 + 4, y0 + 7), (x1 - 4, y0 + 7)], AMBAR, 1.5); rect(x0 + 34, y0 + 22, x0 + 92, y0 + 29, 3, fill=(94, 97, 105), outline=(20, 20, 22), width=E // 2)
-    for a in np.arange(x0 + 9, x1 - 6, 15.6):
-        for b in (y0 + 16.5, y1 - 10): disco(a, b, 1.1, fill=(104, 107, 115))
-    for k in range(5): linea([(x0 + 20, y0 + 38 + 3.4 * k), (x1 - 20, y0 + 38 + 3.4 * k)], (18, 18, 20), 1.4)
-    # ---- el tunel: la ranura de la palanca y sus botones
-    x0, y0, x1, y1 = R['tunel']; rect(x0, y0, x1, y1, fill=(30, 31, 35)); rect(x0 + 4, y0 + 4, x1 - 4, y1 - 4, 3, fill=(38, 39, 44), outline=(84, 88, 96), width=E // 2)
-    rect(x0 + 20, y0 + 10, x0 + 28, y0 + 42, 3, fill=(6, 6, 7))
-    for k in range(5): linea([(x0 + 11, y0 + 12 + 7 * k), (x0 + 17, y0 + 12 + 7 * k)], AMBAR if k else ROJO, 1.0)
-    for k in range(6): rect(x0 + 10 + 10 * (k % 3), y0 + 48 + 9 * (k // 3), x0 + 17 + 10 * (k % 3), y0 + 54 + 9 * (k // 3), 1, fill=(AMBAR, (76, 80, 88), ROJO, (76, 80, 88), VERDE, (76, 80, 88))[k])
-    x0, y0, x1, y1 = R['tablero']
-    for j in range((y1 - y0) * E): k = 48 - 22 * j / ((y1 - y0) * E); d.line([(x0 * E, y0 * E + j), (x1 * E, y0 * E + j)], fill=(int(k), int(k + 1), int(k + 4)))
-    x0, y0, x1, y1 = R['cubo']; rect(x0, y0, x1, y1, fill=(26, 27, 30)); rect(x0 + 3, y0 + 3, x1 - 3, y1 - 3, 4, fill=(16, 17, 19), outline=METAL, width=E)
-    disco((x0 + x1) / 2, (y0 + y1) / 2, 6.5, fill=(120, 24, 16), outline=AMBAR, width=E)
-    x0, y0, x1, y1 = R['mamparo']; rect(x0, y0, x1, y1, fill=(24, 25, 28))
-    for a in range(5): rect(x0 + 5 + 27.6 * a, y0 + 5, x0 + 28 + 27.6 * a, y1 - 5, 3, fill=(34, 35, 40), outline=(12, 12, 14), width=E)
+    def grano(reg, tono, fuerza=5, paso=2):
+        """plastico o cuero de grano fino"""
+        x0, y0, x1, y1 = [q * E for q in R[reg]]; h, w = (y1 - y0) // (paso * E), (x1 - x0) // (paso * E)
+        a = az.normal(0, fuerza, (h, w)); a = Image.fromarray(np.uint8(np.clip(a + tono, 0, 255))).resize((x1 - x0, y1 - y0), Image.BICUBIC); im.paste(Image.merge('RGB', (a, a, a.point(lambda v: v + 2))), (x0, y0))
+    def tornillo(x, y): disco(x, y, 1.9, fill=(104, 107, 112)); linea([(x - 1, y - 1), (x + 1, y + 1)], (30, 30, 32), .5)
+    def boton(x, y, r, c):
+        disco(x, y, r + 1.7, fill=(86, 88, 94)); disco(x, y, r + .7, fill=(14, 14, 15)); disco(x, y, r, fill=tuple(int(q * .72) for q in c)); disco(x - r * .2, y - r * .25, r * .55, fill=c)
+    def palanquita(x, y, arriba=True): disco(x, y, 3.0, fill=(120, 123, 128)); disco(x, y, 1.8, fill=(20, 20, 22)); linea([(x, y), (x, y + (-6 if arriba else 6))], (214, 216, 220), 1.9)
+    def reloj(x, y, r, fondo=(12, 12, 14), marca=BLANCO, aguja=None, n=8, aro=BLANCO, rojo=0):
+        """aro cromado, aro blanco, marcas de 225 a -45 grados"""
+        disco(x, y, r + 2.4, fill=(20, 20, 22)); disco(x, y, r + 1.6, fill=METAL); disco(x, y, r + .4, fill=(40, 41, 45)); disco(x, y, r - .4, fill=aro); disco(x, y, r - max(1.3, r * .08), fill=fondo)
+        for k in range(n + 1 if n else 0):
+            t = np.radians(225 - 270 * k / n); c, s = np.cos(t), np.sin(t); a, b = r * .88, r * .68
+            linea([(x + a * c, y - a * s), (x + b * c, y - b * s)], ROJO if k > n - rojo else marca, max(.9, r * .06))
+        if aguja is not None:
+            t = np.radians(225 - 270 * aguja); c, s = np.cos(t), np.sin(t); linea([(x - r * .18 * c, y + r * .18 * s), (x + r * .74 * c, y - r * .74 * s)], (255, 96, 28), max(1.0, r * .075)); disco(x, y, r * .14, fill=(70, 72, 78))
+    def px(x, y): return (x - CX0) * ESC, (CY1 - y) * ESC
+    # ---- el frente del salpicadero
+    grano('cuadro', 25, 5)
+    # los dos relojes grandes, sobre su placa
+    (vx, vy), (tx, ty) = px(*VELO), px(*VUEL); r = DIAL_R
+    d.rounded_rectangle([(vx - r - 7) * E, (vy - r - 6) * E, (tx + r + 7) * E, (vy + r + 6) * E], radius=(r + 5) * E, fill=(15, 15, 17), outline=(58, 60, 65), width=E)
+    reloj(vx, vy, r, n=0); reloj(tx, ty, r, n=0)
+    for k in range(0, VEL_MAX + 1, 20):
+        t = np.radians(VEL_A0 + (VEL_A1 - VEL_A0) * k / VEL_MAX); c, s = np.cos(t), np.sin(t); q = k % 100 == 0; a, b = r * .88, r * (.70 if q else .79)
+        linea([(vx + a * c, vy - a * s), (vx + b * c, vy - b * s)], BLANCO if k < 320 else ROJO, 1.7 if q else 1.0)
+        if q: texto(vx + r * .50 * c, vy - r * .50 * s + .5, str(k), 7.0)
+    texto(vx, vy + r * .72, 'km/h', 5.6, (255, 150, 60))
+    for k in range(0, 21):
+        t = np.radians(225 - 270 * k / 20); c, s = np.cos(t), np.sin(t); q = k % 2 == 0; a, b = r * .88, r * (.70 if q else .79)
+        linea([(tx + a * c, ty - a * s), (tx + b * c, ty - b * s)], BLANCO if k < 16 else ROJO, 1.7 if q else 1.0)
+        if q: texto(tx + r * .54 * c, ty - r * .54 * s + .5, str(k // 2), 7.0)
+    texto(tx, ty + r * .72, 'x1000', 5.4, (255, 150, 60)); t = np.radians(225 - 270 * .42); linea([(tx, ty), (tx + r * .74 * np.cos(t), ty - r * .74 * np.sin(t))], (255, 96, 28), 2.2); disco(tx, ty, 4.2, fill=(70, 72, 78))
+    # a la izquierda: dos relojes de esfera blanca y los interruptores
+    for y, a in ((.672, .35), (.614, .6)): x_, y_ = px(-.512, y); reloj(x_, y_, 12, fondo=(228, 228, 220), marca=(30, 30, 32), aguja=a, aro=(228, 228, 220))
+    for k in range(3): x_, y_ = px(-.563, .672 - .042 * k); palanquita(x_, y_, k != 1); boton(x_ , y_ + 9.5, 1.7, (VERDE, ROJO, AMBAR)[k])
+    # bajo los relojes grandes: una fila de llaves y pilotos (se ve a traves del volante)
+    for k in range(9): x_, y_ = px(-.452 + .036 * k, .574); palanquita(x_, y_, k % 3 != 1); boton(x_, y_ + 11, 2.0, (ROJO, VERDE, ROJO, AMBAR, VERDE, ROJO, VERDE, AMBAR, ROJO)[k])
+    # seis relojes pequenos en dos columnas
+    for k in range(6): x_, y_ = px(-.098 + .053 * (k % 2), .762 - .055 * (k // 2)); reloj(x_, y_, 10.2, aguja=(.4, .62, .3, .75, .5, .55)[k], n=6, rojo=1)
+    for k in range(4): x_, y_ = px(-.105 + .024 * k, .596); boton(x_, y_, 2.9, (ROJO, VERDE, ROJO, VERDE)[k])
+    # la tableta, con la ruta y el nombre del coche
+    (ax, ay), (bx, by) = px(.005, .782), px(.140, .598); rect(ax, ay, bx, by, 5, fill=(150, 153, 158)); rect(ax + 1.3, ay + 1.3, bx - 1.3, by - 1.3, 4.4, fill=(6, 6, 8)); rect(ax + 5, ay + 7, bx - 5, by - 9, 1, fill=(10, 13, 17))
+    m = (ax + bx) / 2
+    for k in range(4): rect(m - 22.5 + 12 * k, ay + 11, m - 14.5 + 12 * k, ay + 19, 1.6, fill=((220, 224, 230), (70, 160, 235), (250, 200, 60), (220, 224, 230))[k])
+    for q in (-1, 1): linea([(m + q * 11 + 2, ay + 58), (m + q * 7 + 5, ay + 47), (m + q * 4 - 2, ay + 37), (m + q * 2 + 1, ay + 27)], (90, 200, 255), 1.4)
+    for k in range(4): linea([(m + 2 + (0, 2.6, 1, -1)[k], ay + 57 - 8.3 * k), (m + 2.4 + (0, 2, -.6, -1)[k], ay + 53 - 8.3 * k)], (225, 230, 236), .9)
+    disco(m + 1.6, ay + 60, 2.4, fill=(255, 120, 40)); texto(m, ay + 69, 'BLOST', 10.5); texto(m, ay + 76.2, 'M O V I L', 4.4, (170, 174, 180)); disco(m, by - 4.6, 2.2, outline=(90, 92, 98), width=E // 2)
+    # los visores verdes, a su derecha
+    for k in range(3):
+        x_, y_ = px(.188, .745 - .058 * k); rect(x_ - 16, y_ - 11.5, x_ + 16, y_ + 11.5, 3, fill=(34, 35, 38), outline=(92, 95, 101), width=E // 2)
+        rect(x_ - 12.5, y_ - 8.5, x_ + 12.5, y_ + 4, 1, fill=(104, 226, 30)); texto(x_, y_ - 2, ('88.4', '137', '400')[k], 8.2, (18, 50, 8))
+        for q in (-9, 0, 9): rect(x_ + q - 2.6, y_ + 6, x_ + q + 2.6, y_ + 9, .8, fill=(110, 113, 118))
+    # la fila de botones de abajo del centro
+    for k in range(7): x_, y_ = px(.004 + .0365 * k, .560); boton(x_, y_, 3.1, (ROJO, VERDE, (60, 120, 240), ROJO, VERDE, AMBAR, ROJO)[k])
+    for k in range(7): x_, y_ = px(.004 + .0365 * k, .515); palanquita(x_, y_, k % 2 == 0)
+    for x_, y_ in ((-.575, .56), (-.575, .47), (-.14, .56), (-.02, .56), (-.02, .47), (.228, .47), (.228, .60), (-.145, .775), (-.3, .775)): tornillo(*px(x_, y_))
+    for k in range(5): linea([px(-.50, .53 - .011 * k), px(-.16, .53 - .011 * k)], (9, 9, 10), 2.4)      # (una rejilla)
+    # ---- el panel de la copiloto: una pantalla apagada, pilotos rojos y verdes y llaves
+    x0, y0, x1, y1 = R['panel']; grano('panel', 26, 5); rect(x0 + 4, y0 + 8, x0 + 52, y1 - 26, 3, fill=(52, 54, 59)); rect(x0 + 7, y0 + 11, x0 + 49, y1 - 29, 2, fill=(8, 10, 13)); linea([(x0 + 13, y1 - 33), (x0 + 32, y0 + 14)], (26, 31, 38), 3)
+    for k in range(6): boton(x0 + 64 + 16 * (k % 3), y0 + 18 + 18 * (k // 3), 4.4, (ROJO, ROJO, AMBAR, VERDE, VERDE, ROJO)[k])
+    for k in range(6): palanquita(x0 + 12 + 17.5 * k, y1 - 12, k % 2 == 0)
+    for a in (x0 + 4, x1 - 4): tornillo(a, y0 + 5); tornillo(a, y1 - 4)
+    # ---- el suelo de goma con tacos
+    x0, y0, x1, y1 = R['goma']; rect(x0, y0, x1, y1, fill=(16, 16, 18))
+    for j in range(8):
+        for i in range(10): a, b = x0 + 5.6 + 11.2 * i, y0 + 5.6 + 11.2 * j; disco(a, b, 3.6, fill=(44, 45, 49)); disco(a - .7, b - .8, 2.2, fill=(74, 76, 82))
+    # ---- cuero negro acolchado en cuadros, con pespunte y brillo en cada almohadilla
+    def cuero(reg, ax, ay, orla):
+        x0, y0, x1, y1 = R[reg]; grano(reg, 30, 3); w, h = (x1 - x0 - 2 * orla) / ax, (y1 - y0 - 8) / ay
+        for j in range(ay):
+            for i in range(ax):
+                a, b = x0 + orla + w * i, y0 + 4 + h * j; rect(a, b, a + w, b + h, 4, fill=(13, 13, 14)); rect(a + 1.2, b + 1.2, a + w - 1.2, b + h - 1.2, 4, fill=(46, 47, 51)); rect(a + 3, b + 2.6, a + w - 3, b + h * .55, 4, fill=(60, 61, 66)); rect(a + 5, b + 4, a + w - 6, b + h * .30, 3, fill=(80, 82, 88))
+        for a in (x0 + orla - 3, x1 - orla + 2.4): linea([(a, y0), (a, y1)], (92, 94, 100), .8)
+    cuero('respaldo', 3, 5, 14); cuero('cojin', 3, 3, 14); cuero('cabeza', 1, 1, 10)
+    # el arnes: dos tirantes grises con su costura en el respaldo, y las cintas y el cierre rojo en el cojin
+    x0, y0, x1, y1 = R['respaldo']
+    for q in (-1, 1): m = (x0 + x1) / 2; linea([(m + q * 19, y0), (m + q * 16, y1)], (18, 18, 20), 13); linea([(m + q * 19, y0), (m + q * 16, y1)], (74, 77, 84), 11); linea([(m + q * 19, y0), (m + q * 16, y1)], (92, 95, 102), 1); rect(m + q * 17 - 7, y1 - 46, m + q * 17 + 7, y1 - 34, 1.5, fill=(178, 182, 188)); rect(m + q * 17 - 4.5, y1 - 42.5, m + q * 17 + 4.5, y1 - 37.5, 1, fill=(24, 24, 26))
+    x0, y0, x1, y1 = R['cojin']; m = (x0 + x1) / 2
+    linea([(x0 + 2, y0 + 16), (m, y0 + 26), (x1 - 2, y0 + 16)], (18, 18, 20), 13); linea([(x0 + 2, y0 + 16), (m, y0 + 26), (x1 - 2, y0 + 16)], (74, 77, 84), 11)
+    for q in (-1, 1): rect(m + q * 29 - 5, y0 + 13, m + q * 29 + 5, y0 + 27, 1, fill=(226, 228, 230))
+    disco(m, y0 + 25, 9, fill=(24, 24, 26)); disco(m, y0 + 25, 7.4, fill=(140, 144, 150)); disco(m, y0 + 25, 5, fill=ROJO); linea([(m - 8, y0 + 32), (m + 8, y0 + 18)], ROJO, 3.4)
+    # ---- el costado: cuero liso con pespunte, tirador y una rejilla de altavoz
+    x0, y0, x1, y1 = R['costado']; grano('costado', 30, 4); rect(x0, y0, x1, y0 + 9, fill=(52, 53, 58)); linea([(x0, y0 + 9.5), (x1, y0 + 9.5)], (10, 10, 11), 1.6); linea([(x0, y0 + 13), (x1, y0 + 13)], (96, 98, 104), .8)
+    rect(x0 + 92, y0 + 26, x0 + 158, y0 + 37, 5, fill=(12, 12, 13)); rect(x0 + 94, y0 + 26, x0 + 156, y0 + 34, 4, fill=(62, 64, 69)); rect(x0 + 97, y0 + 27.5, x0 + 153, y0 + 29.5, 1, fill=(104, 107, 113))
+    disco(x0 + 40, y0 + 62, 25, fill=(14, 14, 15), outline=(76, 78, 84), width=E)
+    for j in range(-6, 7):
+        for i in range(-6, 7):
+            if i * i + j * j < 40: disco(x0 + 40 + 3.5 * i, y0 + 62 + 3.5 * j, 1.0, fill=(58, 60, 65))
+    rect(x0 + 84, y0 + 52, x1 - 12, y1 - 12, 6, fill=(24, 24, 26), outline=(12, 12, 13), width=E); rect(x0 + 88, y0 + 56, x1 - 16, y0 + 74, 5, fill=(40, 41, 45))
+    # ---- el vinilo de la tapa del salpicadero, con un pespunte
+    grano('grano', 33, 6); x0, y0, x1, y1 = R['grano']; linea([(x0, y1 - 7), (x1, y1 - 7)], (12, 12, 13), 1.4)
+    for a in range(x0 + 1, x1, 6): linea([(a, y1 - 9.5), (a + 3.4, y1 - 9.5)], (98, 100, 106), .9)
+    # ---- la consola: la rejilla de la palanca, sus botones y un cofre de cuero
+    x0, y0, x1, y1 = R['consola']; grano('consola', 28, 4); rect(x0 + 5, y0 + 6, x1 - 5, y0 + 92, 3, fill=(36, 37, 40), outline=(88, 91, 97), width=E); rect(x0 + 30, y0 + 16, x0 + 40, y0 + 78, 4, fill=(5, 5, 6))
+    for k, s in enumerate('PRND2'): texto(x0 + 52, y0 + 22 + 13 * k, s, 8, ROJO if s == 'D' else BLANCO)
+    for k in range(4): boton(x0 + 17, y0 + 22 + 15 * k, 3.6, (ROJO, VERDE, ROJO, AMBAR)[k])
+    for q in ((9, 10), (x1 - x0 - 9, 10), (9, 88), (x1 - x0 - 9, 88)): tornillo(x0 + q[0], y0 + q[1])
+    rect(x0 + 5, y0 + 104, x1 - 5, y1 - 6, 5, fill=(44, 45, 49), outline=(11, 11, 12), width=E); rect(x0 + 10, y0 + 109, x1 - 10, y0 + 150, 5, fill=(56, 57, 62))
+    # ---- el mazo de cables
+    x0, y0, x1, y1 = R['cables']; rect(x0, y0, x1, y1, fill=(12, 12, 13))
+    for k, (c, w) in enumerate((((206, 28, 24), 6), ((160, 18, 18), 5), ((236, 196, 60), 3), ((216, 34, 28), 6), ((226, 226, 220), 2.6), ((232, 150, 40), 3), ((40, 42, 46), 5))):
+        a = x0 + 5 + 5.1 * k; p = [(a + 1.6 * np.sin(b * .055 + k * 1.7), b) for b in range(y0, y1 + 4, 6)]; linea(p, tuple(int(q * .55) for q in c), w); linea([(u - .5, v) for u, v in p], c, w * .55)
+    for b in range(y0 + 20, y1, 48): rect(x0 + 1, b, x1 - 1, b + 5, 1, fill=(24, 24, 26))
+    # ---- un radio del volante: acero cepillado con tres agujeros (del cubo, a la izquierda, al aro)
+    x0, y0, x1, y1 = R['radio']
+    for j in range((y1 - y0) * E): k = 196 - 70 * abs(j / ((y1 - y0) * E) - .38) + 9 * np.sin(j * 1.9); d.line([(x0 * E, y0 * E + j), (x1 * E, y0 * E + j)], fill=(int(k), int(k + 2), int(k + 6)))
+    for a, r_ in ((x0 + 38, 9.5), (x0 + 67, 8.2), (x0 + 93, 6.8)): disco(a, (y0 + y1) / 2, r_, fill=(110, 113, 118)); disco(a + .8, (y0 + y1) / 2 + .8, r_ - 1.4, fill=(12, 12, 14))
+    x0, y0, x1, y1 = R['acero']
+    for j in range((y1 - y0) * E): k = 205 - 110 * j / ((y1 - y0) * E); d.line([(x0 * E, y0 * E + j), (x1 * E, y0 * E + j)], fill=(int(k), int(k + 2), int(k + 6)))
+    # ---- el cubo: aro de acero con seis tornillos y una B
+    x0, y0, x1, y1 = R['cubo']; rect(x0, y0, x1, y1, fill=(150, 153, 158)); x_, y_ = (x0 + x1) / 2, (y0 + y1) / 2; disco(x_, y_, 39, fill=(186, 189, 194)); disco(x_, y_, 28, fill=(60, 62, 67)); disco(x_, y_, 26, fill=(14, 14, 16))
+    for k in range(6): c, s = np.cos(k * np.pi / 3 + .52), np.sin(k * np.pi / 3 + .52); disco(x_ + 33.4 * c, y_ + 33.4 * s, 2.7, fill=(48, 50, 54))
+    disco(x_, y_, 21.5, outline=(170, 173, 178), width=E); texto(x_, y_ + .5, 'B', 27)
+    # ---- el mamparo de detras, acolchado
+    x0, y0, x1, y1 = R['mamparo']; grano('mamparo', 26, 4)
+    for a in range(5): rect(x0 + 5 + 38.5 * a, y0 + 5, x0 + 41 + 38.5 * a, y1 - 5, 5, fill=(36, 37, 40), outline=(11, 11, 12), width=E); rect(x0 + 10 + 38.5 * a, y0 + 10, x0 + 36 + 38.5 * a, y0 + 38, 5, fill=(46, 47, 51))
     return np.dstack([np.asarray(im.resize((N, N), Image.LANCZOS)), np.full((N, N), 255, np.uint8)])
 
 
 class Cabina(bc.Cabina):
-    def __init__(s, Sa): s.Sa = Sa; s.t = Sa.textura_rgba('cabina', textura(), 0, 1)
+    def __init__(s, Sa):
+        import vq
+        s.Sa = Sa; b, _ = vq.codifica(textura(), 1, tiempo=1e9); s.t = Sa.textura('cabina', N, N, 1 | 0x100 | 255 << 16, 0, b)
+
+    def _uv(s, reg, u, v):
+        a = R[reg]; m = .6; w, h = a[2] - a[0] - 2 * m, a[3] - a[1] - 2 * m; return (a[0] + m + w * u) / N, (a[1] + m + h * v) / N
 
     def tex(s, P, reg, pieza, tono=1.0, sub=(0, 0, 1, 1)):
         """P: arriba izq., arriba der., abajo der., abajo izq. (como la region del atlas)"""
-        a = R[reg]; w, h = a[2] - a[0], a[3] - a[1]; m = 0.4
-        u0, u1 = (a[0] + w * sub[0] + m) / N, (a[0] + w * sub[2] - m) / N; v0, v1 = (a[1] + h * sub[1] + m) / N, (a[1] + h * sub[3] - m) / N
         k = tono if isinstance(tono, (tuple, list)) else (tono,) * 4
         c = np.array([csc._rgb((255, 255, 255), k[i]) for i in (0, 1, 3, 2)], np.uint32)
-        csc._cuad(s.Sa, 0, s.t, P, c, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], pieza=pieza)
+        csc._cuad(s.Sa, 0, s.t, P, c, [s._uv(reg, sub[i], sub[j]) for i, j in ((0, 1), (2, 1), (2, 3), (0, 3))], pieza=pieza)
+
+    def banda(s, A, Bp, reg, ua, ub, pieza, tono=(1.0, 1.0)):
+        """una tira con textura entre dos polilineas; ua, ub: las (u, v) de cada punto en la region"""
+        n = len(A); P = np.empty((2 * n, 3)); P[0::2] = A; P[1::2] = Bp; uv = np.empty((2 * n, 2)); uv[0::2] = [s._uv(reg, *q) for q in ua]; uv[1::2] = [s._uv(reg, *q) for q in ub]
+        c = np.empty(2 * n, np.uint32); c[0::2] = csc._rgb((255, 255, 255), tono[0]); c[1::2] = csc._rgb((255, 255, 255), tono[1]); s.Sa.malla(0, s.t, P, c, uv, pieza=pieza)
 
     def salpicadero(s, pieza):
-        t = s.tex; zf, yt, yb = -.425, .640, .430; (x0, x1), (ya, za), (yr, zr) = CUADRO_X, CUADRO_AB, CUADRO_AR
-        zd, yd = (-.640, .705) if pieza == 0 else (-.560, .675)     # (por dentro, corta: detras asoma la calzada)
-        for a, b, z in ((-X, x0 - .02, zf), (x0 - .02, x1 + .02, -.47), (x1 + .02, X, zf)):
-            y = yt + (yd - yt) * (z - zf) / (zd - zf)
-            t([(a, yd, zd), (b, yd, zd), (b, y, z), (a, y, z)], 'tablero', pieza, (1.3, 1.3, 1.0, 1.0), sub=((a + X) / (2 * X), 0, (b + X) / (2 * X), 1))
-        def frente(a, b, y1=yt, y0=yb): return [(a, y1, zf), (b, y1, zf), (b, y0, zf - .02), (a, y0, zf - .02)]
-        s.cinta([(-X, yt, zf), (-X, yb, zf - .02)], [(x0 - .02, yt, zf), (x0 - .02, yb, zf - .02)], [g(52), g(28)], pieza)
-        s.cinta([(x0 - .02, ya - .02, zf + .02), (x0 - .02, yb, zf - .02)], [(x1 + .02, ya - .02, zf + .02), (x1 + .02, yb, zf - .02)], [g(44), g(24)], pieza)
-        # la pantalla del centro, algo mas alta que el tablero y vuelta hacia el piloto
-        p = [(-.085, .735, -.445), (.170, .735, -.470), (.170, .500, -.425), (-.085, .500, -.400)]
-        t(p, 'radar', pieza, 1.15)
-        at = [(q[0], q[1], -.52) for q in p]
-        s.cinta([p[3], p[0], p[1], p[2]], [at[3], at[0], at[1], at[2]], [g(34), g(66), g(52), g(26)], pieza)
-        s.cinta([(-.085, .5, -.40), (-.085, yb, zf - .02)], [(.170, .5, -.425), (.170, yb, zf - .02)], [g(48), g(26)], pieza)
-        t(frente(.185, X, yt, .455), 'panel', pieza, 1.05); s.cinta([(.185, .455, zf - .018), (.185, yb, zf - .02)], [(X, .455, zf - .018), (X, yb, zf - .02)], g(40), pieza)
-        s.cinta([(-X, yb, zf - .02), (-X, .40, zf - .08), (-X, .28, -.80), (-X, SUELO, -.84)], [(X, yb, zf - .02), (X, .40, zf - .08), (X, .28, -.80), (X, SUELO, -.84)], [g(38), g(14), g(10), g(16)], pieza)
-        # el cuadro bajo su visera
-        t([(x0, yr, zr), (x1, yr, zr), (x1, ya, za), (x0, ya, za)], 'cuadro', pieza, (1.1, 1.1, 1.2, 1.2))
-        e, zv = .022, -.365
-        arr = [(x0 - e, .655, -.55), (x0 - e, .740, -.485), (x0 - e, .782, zv - .02), (x0 - e, .772, zv), (x0 - .004, yr, zv + .002), (x0, yr, zr)]
-        s.cinta(arr, [(-q[0] + x0 + x1, q[1], q[2]) for q in arr], [g(46), g(54), g(66), g(34), g(16), g(8)], pieza)
-        for sg, xx in ((-1, x0), (1, x1)):
-            o = xx + sg * e
-            s.cinta([(o, .655, -.55), (o, .740, -.485), (o, .782, zv - .02), (o, .772, zv)], [(o, .56, -.50), (o, .56, -.48), (o, .56, za + .015), (o, .56, za + .03)], [g(26), g(30), g(38), g(32)], pieza)
-            s.cinta([(o, .772, zv), (o, .56, za + .03)], [(xx, yr, zv + .002), (xx, ya, za + .025)], g(46), pieza)
-            s.cinta([(xx, yr, zv + .002), (xx, ya, za + .025)], [(xx, yr, zr), (xx, ya, za)], [g(18), g(24)], pieza)
-        s.cinta([(x0 - e, .56, za + .03), (x0, ya, za + .025), (x0, ya, za)], [(x1 + e, .56, za + .03), (x1, ya, za + .025), (x1, ya, za)], [g(40), g(58), g(26)], pieza)
+        dentro = pieza == P_INTERIOR; t = s.tex; arco = np.array(ARCO if dentro else ARCO[::2]); xs, ys = arco.T; n = len(xs); u = (xs - xs[0]) / (xs[-1] - xs[0])
+        def cu(x, y): return min(1.0, max(0.0, (x - CX0) / (CX1 - CX0))), (CY1 - y) / (CY1 - CY0)
+        # el frente, recortado por el arco
+        s.banda([(x, y, _z(y)) for x, y in arco], [(x, CY0, Z_AB) for x in xs], 'cuadro', [cu(x, y) for x, y in arco], [cu(x, CY0) for x in xs], pieza, (1.0, 1.0))
+        # la visera: un canto redondeado que sale hacia el piloto, y la tapa hasta el cristal
+        lab = [(0, .004, .0, 40), (.010, -.002, .040, 26), (.018, .006, .048, 84), (.026, .014, .036, 96), (.029, .017, .010, 70)]   # (cuanto se ensancha, dy, dz, tono)
+        L = [[(x + (x > .1) * a, y + b, _z(y) + c) for x, y in arco] for a, b, c, _ in lab]
+        for k in range(len(lab) - 1): A, Bp = L[k], L[k + 1]; P = np.empty((2 * n, 3)); P[0::2] = A; P[1::2] = Bp; c = np.empty(2 * n, np.uint32); c[0::2] = g(lab[k][3]); c[1::2] = g(lab[k + 1][3]); s.Sa.malla(0, -1, P, c, pieza=pieza)
+        fin = [(x + (x > .1) * .029, .700 + .35 * (y - .700), -.640) if not dentro else (x + (x > .1) * .029, y - .015, _z(y) - .075) for x, y in arco]
+        s.banda(fin, L[-1], 'grano', [(q, 0) for q in u], [(q, 1) for q in u], pieza, (.7, 1.0))
+        # el costado derecho del arco, hacia los pies de la copiloto
+        xd = xs[-1]; yd = ys[-1]; s.cinta([(xd, yd + .017, _z(yd) + .01), (xd, .56, _z(.56)), (xd, CY0, Z_AB)], [(xd + .029, yd + .017, _z(yd) - .07), (xd + .029, .56, -.50), (xd + .029, CY0, -.50)], [g(66), g(40), g(20)], pieza)
+        # el lado de la copiloto: una repisa mas baja y retrasada con su panel
+        a, zf, ya, yb = xd + .02, -.485, .668, .490
+        t([(a, ya + .012, -.640 if not dentro else -.56), (X, ya + .012, -.640 if not dentro else -.56), (X, ya, zf + .012), (a, ya, zf + .012)], 'grano', pieza, (.7, .7, 1.0, 1.0), sub=(0, 0, .6, 1))
+        s.cinta([(a, ya, zf + .012), (a, ya - .014, zf + .016), (a, ya - .022, zf)], [(X, ya, zf + .012), (X, ya - .014, zf + .016), (X, ya - .022, zf)], [g(88), g(62), g(20)], pieza)
+        t([(a, ya - .022, zf), (X, ya - .022, zf), (X, yb, zf + .02), (a, yb, zf + .02)], 'panel', pieza, 1.0)
+        s.cinta([(a, yb, zf + .02), (a, yb - .012, zf - .01), (a, .30, -.80), (a, SUELO, -.84)], [(X, yb, zf + .02), (X, yb - .012, zf - .01), (X, .30, -.80), (X, SUELO, -.84)], [g(58), g(16), g(10), g(14)], pieza)
+        # debajo del cuadro, los pies del piloto
+        s.cinta([(-X, CY0, Z_AB), (-X, CY0 - .015, Z_AB - .02), (-X, .28, -.80), (-X, SUELO, -.84)], [(xd, CY0, Z_AB), (xd, CY0 - .015, Z_AB - .02), (xd, .28, -.80), (xd, SUELO, -.84)], [g(54), g(16), g(9), g(14)], pieza)
         # la columna de la direccion
         c, sn = np.cos(INCLINA), np.sin(INCLINA); V = np.array(VOLANTE); ej = np.array([0, -sn, -c]); lad = np.array([1., 0, 0]); arrb = np.array([0, c, -sn])
-        a, b = V + ej * .035, V + ej * .24; an = [np.radians(45 + 90 * k) for k in range(5)]
-        s.cinta([a + (lad * np.cos(q) + arrb * np.sin(q)) * .042 for q in an], [b + (lad * np.cos(q) + arrb * np.sin(q)) * .055 for q in an], [g(48), g(48), g(24), g(24), g(48)], pieza)
-        # el tunel entre los asientos y la palanca de empuje
-        w, y0, y1, z0, z1 = .080, .455, .420, zf, .300
-        t([(-w, y0, z0), (w, y0, z0), (w, y1, z1), (-w, y1, z1)], 'tunel', pieza, 1.1)
-        for sg in (-1, 1): s.cinta([(sg * w, y0, z0), (sg * w, y1, z1)], [(sg * (w + .01), SUELO, z0), (sg * (w + .01), SUELO, z1)], [g(38), g(26)], pieza)
-        m = np.array([0, .45, -.20]); q = np.array([0, .575, -.155])
-        s.cinta([m - (.009, 0, 0), q - (.009, 0, 0)], [m + (.009, 0, 0), q + (.009, 0, 0)], [g(120), g(190)], pieza)
-        s.caja(-.034, .034, .565, .600, -.175, -.135, 150, pieza, 'xXYZz')
+        p, q = V + ej * .030, V + ej * .22; an = np.radians(np.linspace(0, 360, 7)); s.cinta([p + (lad * np.cos(k) + arrb * np.sin(k)) * .036 for k in an], [q + (lad * np.cos(k) + arrb * np.sin(k)) * .042 for k in an], [g(70), g(96), g(96), g(70), g(30), g(30), g(70)], pieza)
+        # la consola entre los asientos, inclinada desde el salpicadero, con el mazo de cables a su derecha
+        w, z0, z1, y0, y1 = .078, Z_AB + .01, .300, .480, .420
+        t([(-w, y0, z0), (w * .7, y0, z0), (w * .7, y1, z1), (-w, y1, z1)], 'consola', pieza, 1.0)
+        t([(w * .7, y0 - .004, z0), (w * 1.25, y0 - .030, z0), (w * 1.25, y1 - .03, z1), (w * .7, y1 - .004, z1)], 'cables', pieza, 1.0)
+        for x, h in ((-w, 0), (w * 1.25, .03)): s.cinta([(x, y0 - h, z0), (x, y1 - h, z1)], [(x + np.sign(x) * .01, SUELO, z0), (x + np.sign(x) * .01, SUELO, z1)], [g(38), g(28)], pieza)
+        # la palanca, de acero con el puno negro, y el freno de mano rojo
+        def z_(z): return y0 + (y1 - y0) * (z - z0) / (z1 - z0)
+        zp = -.285; m = np.array([-.013, z_(zp), zp]); q = m + (0, .105, .035)
+        for e in ((.007, 0, 0), (0, 0, .007)): s.cinta([m - e, q - e], [m + e, q + e], [g(120), g(206)], pieza)
+        s.caja(-.040, .014, q[1] - .006, q[1] + .022, q[2] - .014, q[2] + .014, 74, pieza, 'xXYZz')
+        m = np.array([.030, z_(-.16), -.16]); q = m + (0, .060, -.105); e = np.array([.009, 0, 0]); f = np.array([0, .009, .005])
+        s.cinta([m - e, q - e], [m + e, q + e], [0xFF7A1210, 0xFFE02420], pieza); s.cinta([m - e, q - e], [m - e - f, q - e - f], [0xFF50100E, 0xFF901814], pieza)
 
     def tina(s, pieza):
         """los costados y el suelo (0 y 13) y, en la 0, el mamparo de detras de los asientos y la bandeja bajo la luneta"""
-        zp, zq = (-.54, .62) if pieza == 0 else (-.56, .70)
-        ya = .745 if pieza == 0 else .735
-        for sg in (-1, 1): s.tex([(sg * X, ya, zp), (sg * X, ya, zq), (sg * X, SUELO, zq), (sg * X, SUELO, zp)], 'costado', pieza, 1.0 if pieza == 0 else .95)
-        s.cinta([(-X, SUELO, -.84), (-X, SUELO, zq)], [(X, SUELO, -.84), (X, SUELO, zq)], [g(14), g(30)], pieza)
-        if pieza == 0:
-            s.tex([(-.55, .80, .66), (.55, .80, .66), (X, SUELO, .60), (-X, SUELO, .60)], 'mamparo', 0, (1.1, 1.1, .6, .6))
-            s.cinta([(-.55, .80, .66), (-.50, .82, 1.0)], [(.55, .80, .66), (.50, .82, 1.0)], [g(34), g(18)], 0)
+        dentro = pieza == P_INTERIOR; zp, zq = (-.54, .62) if not dentro else (-.56, .70); ya = .745 if not dentro else .705
+        for sg in (-1, 1): s.tex([(sg * X, ya, zp), (sg * X, ya, zq), (sg * X, SUELO, zq), (sg * X, SUELO, zp)], 'costado', pieza, 1.0)
+        for sg in (-1, 1): s.cinta([(sg * X, .47, -.84), (sg * X, .47, zp)], [(sg * X, SUELO, -.84), (sg * X, SUELO, zp)], [g(10), g(20)], pieza)   # (junto a los pies: ahi se veia la calle)
+        for x0, x1 in ((-X, -.08), (.09, X)): s.tex([(x0, SUELO, -.84), (x1, SUELO, -.84), (x1, SUELO, -.10), (x0, SUELO, -.10)], 'goma', pieza, (.7, .7, 1.0, 1.0))
+        s.cinta([(-X, SUELO, -.10), (-X, SUELO, zq)], [(X, SUELO, -.10), (X, SUELO, zq)], [g(18), g(30)], pieza)
+        if not dentro:
+            s.tex([(-.55, .80, .66), (.55, .80, .66), (X, SUELO, .60), (-X, SUELO, .60)], 'mamparo', 0, (1.0, 1.0, .5, .5))
+            s.cinta([(-.55, .80, .66), (-.50, .82, 1.0)], [(.55, .80, .66), (.50, .82, 1.0)], [g(30), g(16)], 0)
 
     def asientos(s):
-        """dos baquets de cuero negro con los costados altos (el piloto a la izquierda; la copiloto, 3 cm mas atras)"""
+        """dos baquets de cuero negro acolchado, con arnes y los costados altos (el piloto a la izquierda; la copiloto, 3 cm mas atras)"""
         t = s.tex; w = .200
         for sg, dz in ((-1, 0.0), (1, .030)):
             c = sg * X0; a, b = c - w, c + w; z0, z1, y0, y1 = -.200 + dz, .285 + dz, .310, .258
-            t([(a, y1, z1), (b, y1, z1), (b, y0, z0), (a, y0, z0)], 'cojin', 0, (.8, .8, 1.35, 1.35))
-            s.cinta([(a, y0, z0), (a, y0 - .09, z0 + .02), (a + .03, SUELO, z0 + .06)], [(b, y0, z0), (b, y0 - .09, z0 + .02), (b - .03, SUELO, z0 + .06)], [g(84), g(52), g(16)], 0)
+            t([(a, y1, z1), (b, y1, z1), (b, y0, z0), (a, y0, z0)], 'cojin', 0, (.8, .8, 1.0, 1.0))
+            s.cinta([(a, y0, z0), (a, y0 - .09, z0 + .02), (a + .03, SUELO, z0 + .06)], [(b, y0, z0), (b, y0 - .09, z0 + .02), (b - .03, SUELO, z0 + .06)], [g(70), g(42), g(14)], 0)
             y2, z2, e = .905, z1 + .125, .085; h = w - .025           # el respaldo, tumbado
-            t([(c - h, y2, z2), (c + h, y2, z2), (b, y1, z1), (a, y1, z1)], 'respaldo', 0, (1.5, 1.5, .9, .9))
-            s.cinta([(c - h, y2, z2), (c - h, y2, z2 + e), (a, y1, z1 + e)], [(c + h, y2, z2), (c + h, y2, z2 + e), (b, y1, z1 + e)], [g(92), g(66), g(24)], 0)
+            t([(c - h, y2, z2), (c + h, y2, z2), (b, y1, z1), (a, y1, z1)], 'respaldo', 0, (1.0, 1.0, .8, .8))
+            s.cinta([(c - h, y2, z2), (c - h, y2, z2 + e), (a, y1, z1 + e)], [(c + h, y2, z2), (c + h, y2, z2 + e), (b, y1, z1 + e)], [g(74), g(50), g(18)], 0)
             for q in (-1, 1):                                       # los costados: una moldura recta en el cojin y otra en el respaldo
                 def moldura(p0, p1, n, an, al):
                     """de p0 a p1, con la cara de dentro, el canto y la de fuera; n: hacia el ocupante; an, al: grueso y alto"""
                     p0, p1, n = (np.array(k, float) for k in (p0, p1, n)); o = np.array([q * an, 0, 0])
                     v = [(0 * o, 0), (o * .35, al), (o, al), (o, -.05)]
-                    for (u0, h0), (u1, h1), k in zip(v[:-1], v[1:], (60, 70, 44)): s.cinta([p0 + u0 + n * h0, p1 + u0 + n * h0], [p0 + u1 + n * h1, p1 + u1 + n * h1], g(k), 0)
-                    s.cinta([p0 + v[0][0], p0 + v[3][0]], [p0 + v[1][0] + n * al, p0 + v[2][0] + n * al], g(54), 0)
-                    s.cinta([p1 + v[0][0], p1 + v[3][0]], [p1 + v[1][0] + n * al, p1 + v[2][0] + n * al], g(62), 0)
+                    for (u0, h0), (u1, h1), k in zip(v[:-1], v[1:], (44, 62, 32)): s.cinta([p0 + u0 + n * h0, p1 + u0 + n * h0], [p0 + u1 + n * h1, p1 + u1 + n * h1], g(k), 0)
+                    s.cinta([p0 + v[0][0], p0 + v[3][0]], [p0 + v[1][0] + n * al, p0 + v[2][0] + n * al], g(44), 0)
+                    s.cinta([p1 + v[0][0], p1 + v[3][0]], [p1 + v[1][0] + n * al, p1 + v[2][0] + n * al], g(50), 0)
                 x, x2 = c + q * w, c + q * h
                 moldura((x, y0, z0), (x, y1, z1 - .02), (0, 1, 0), .030, .045)
                 nr = np.array([0, z2 - z1, -(y2 - y1)]); nr /= np.linalg.norm(nr); nr = nr if nr[2] < 0 else -nr
                 moldura((x, y1 + .05, z1 + .01), (x2, y2 - .05, z2 - .01), nr, .030, .050)
-                s.cinta([(x2, y2, z2), (x, y1, z1)], [(x2, y2, z2 + e), (x, y1, z1 + e)], [g(80), g(44)], 0)
+                s.cinta([(x2, y2, z2), (x, y1, z1)], [(x2, y2, z2 + e), (x, y1, z1 + e)], [g(62), g(34)], 0)
             hw, hz, ha, hb = .105, z2 + .015, 1.075, .925             # el reposacabezas
-            t([(c - hw, ha, hz + .02), (c + hw, ha, hz + .02), (c + hw + .012, hb, hz), (c - hw - .012, hb, hz)], 'cabeza', 0, 1.6)
-            s.cinta([(c - hw, ha, hz + .02), (c - hw, ha, hz + .075), (c - hw - .012, hb, hz + .07)], [(c + hw, ha, hz + .02), (c + hw, ha, hz + .075), (c + hw + .012, hb, hz + .07)], [g(110), g(90), g(48)], 0)
-            for q in (-1, 1): s.cinta([(c + q * hw, ha, hz + .02), (c + q * (hw + .012), hb, hz)], [(c + q * hw, ha, hz + .075), (c + q * (hw + .012), hb, hz + .07)], g(72), 0)
+            t([(c - hw, ha, hz + .02), (c + hw, ha, hz + .02), (c + hw + .012, hb, hz), (c - hw - .012, hb, hz)], 'cabeza', 0, 1.0)
+            s.cinta([(c - hw, ha, hz + .02), (c - hw, ha, hz + .075), (c - hw - .012, hb, hz + .07)], [(c + hw, ha, hz + .02), (c + hw, ha, hz + .075), (c + hw + .012, hb, hz + .07)], [g(84), g(66), g(34)], 0)
+            for q in (-1, 1): s.cinta([(c + q * hw, ha, hz + .02), (c + q * (hw + .012), hb, hz)], [(c + q * hw, ha, hz + .075), (c + q * (hw + .012), hb, hz + .07)], g(52), 0)
 
     def volante(s):
-        """en el marco de su pivote: el aro abierto por arriba en el plano xy, mirando a +z (al conductor); la demo lo inclina y lo gira"""
-        an = np.radians(np.linspace(140, 400, 14)); r, a = RADIO, .016
+        """en el marco de su pivote: redondo, en el plano xy, mirando a +z (al conductor); la demo lo inclina y lo gira"""
+        an = np.radians(np.linspace(0, 360, 25)); r, a = RADIO, .0155
         def aro(rr, z): return [(rr * np.cos(q), rr * np.sin(q), z) for q in an]
-        for (r0, z0), (r1, z1), k in (((r - a, -.004), (r, .014), 92), ((r, .014), (r + a, -.004), 70), ((r + a, -.004), (r - a, -.004), 26)):
-            s.cinta(aro(r0, z0), aro(r1, z1), g(k), P_VOLANTE)
-        for sg in (-1, 1):
-            for q, k in ((140, 120), (400, 120)):                     # los extremos, de metal
-                c, sn = np.cos(np.radians(q)), np.sin(np.radians(q))
-                if (c < 0) == (sg < 0): s.cinta([((r - .024) * c, (r - .024) * sn, .016), ((r + .024) * c, (r + .024) * sn, .016)], [((r - .024) * c, (r - .024) * sn - .03, .016), ((r + .024) * c, (r + .024) * sn - .03, .016)], g(k), P_VOLANTE)
-            s.cinta([(sg * .04, .012, .002), (sg * (r - .008), .020, .002)], [(sg * .04, -.045, .002), (sg * (r - .010), -.022, .002)], [g(90), g(140)], P_VOLANTE)
-        s.cinta([(-.018, -.045, .002), (-.014, -r + .008, .002)], [(.018, -.045, .002), (.014, -r + .008, .002)], [g(90), g(140)], P_VOLANTE)
-        q = .050; s.tex([(-q, .032, .016), (q, .032, .016), (q, -.062, .016), (-q, -.062, .016)], 'cubo', P_VOLANTE, 1.3)
-        k = [(-q, .032), (q, .032), (q, -.062), (-q, -.062), (-q, .032)]
-        s.cinta([(*p, .016) for p in k], [(*p, -.03) for p in k], g(34), P_VOLANTE)
+        for (r0, z0, k0), (r1, z1, k1) in (((r - a, -.002, 20), (r - a * .4, .013, 62)), ((r - a * .4, .013, 62), (r + a * .5, .013, 78)), ((r + a * .5, .013, 78), (r + a, -.002, 26)), ((r + a, -.002, 26), (r - a, -.002, 20))):
+            P = np.empty((50, 3)); P[0::2] = aro(r0, z0); P[1::2] = aro(r1, z1); luz = .72 + .55 * np.maximum(0, np.sin(np.repeat(an, 2)))
+            k = np.tile([k0, k1], 25) * luz; s.Sa.malla(0, -1, P, np.array([g(q) for q in k], np.uint32), pieza=P_VOLANTE)
+        for q in np.radians((10, 170, 270)):                        # tres radios de acero, mas anchos en el cubo
+            e, n = np.array([np.cos(q), np.sin(q), 0]), np.array([-np.sin(q), np.cos(q), 0]); z = np.array([0, 0, 1.0]); p0, p1 = e * .040, e * (r - .006)
+            s.tex([p0 + n * .031 + z * .012, p1 + n * .021 + z * .004, p1 - n * .021 + z * .004, p0 - n * .031 + z * .012], 'radio', P_VOLANTE, 1.0)
+        k = np.radians(np.linspace(0, 360, 13)); q = .052; C = [(q * np.cos(u), q * np.sin(u), .018) for u in k]
+        for a_, b_ in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5)):         # el cubo: un disco de doce lados, en franjas
+            i = [a_, 12 - a_, b_, 12 - b_] if a_ else [0, b_, 12 - b_]
+            s.Sa.malla(0, s.t, [C[u] for u in i], 0xFFFFFFFF, [s._uv('cubo', .5 + .49 * np.cos(k[u]), .5 - .49 * np.sin(k[u])) for u in i], pieza=P_VOLANTE)
+        i = [5, 7, 6]; s.Sa.malla(0, s.t, [C[u] for u in i], 0xFFFFFFFF, [s._uv('cubo', .5 + .49 * np.cos(k[u]), .5 - .49 * np.sin(k[u])) for u in i], pieza=P_VOLANTE)
+        s.cinta(C, [(x * 1.02, y * 1.02, -.03) for x, y, _ in C], g(56), P_VOLANTE)
 
     def montantes(s):
+        """(2.15.70) los del parabrisas, a los lados de la pantalla: antes el de la izquierda cruzaba la carretera"""
         for sg in (-1, 1):
-            s.cinta([(sg * X, .735, -.56), (sg * X, .735, .70)], [(sg * (X + .03), .757, -.56), (sg * (X + .03), .757, .70)], g(40), P_INTERIOR)
-            b0 = np.array([sg * .615, .750, -.60]); b1 = b0 + (np.array([sg * .470, 1.190, -.14]) - b0) * 2.0   # (sigue hasta salir de la pantalla)
-            d = np.array([-sg * .026, 0, .006]); f = np.array([sg * .010, 0, .03])
-            s.cinta([b0, b1], [b0 + d, b1 + d], [g(36), g(48)], P_INTERIOR); s.cinta([b0 + d, b1 + d], [b0 + d + f, b1 + d + f], [g(22), g(30)], P_INTERIOR)
+            s.cinta([(sg * X, .705, -.56), (sg * X, .705, .70)], [(sg * (X + .03), .727, -.56), (sg * (X + .03), .727, .70)], g(46), P_INTERIOR)
+            b0 = np.array([sg * .640, .700, -.215]); b1 = b0 + np.array([-sg * .06, .90, .235]); d = np.array([-sg * .030, 0, -.012]); f = np.array([sg * .006, 0, .026])
+            s.cinta([b0, b1], [b0 + d, b1 + d], [g(30), g(40)], P_INTERIOR); s.cinta([b0 + d, b1 + d], [b0 + d + f, b1 + d + f], [g(70), g(84)], P_INTERIOR)
 
 
 def monta(Sa, pz):
@@ -218,9 +294,7 @@ def monta(Sa, pz):
     c = Cabina(Sa); c.asientos()
     for p in (0, P_INTERIOR): c.salpicadero(p); c.tina(p)
     c.volante(); c.montantes()
-    (x0, x1), (ya, za), (yr, zr) = CUADRO_X, CUADRO_AB, CUADRO_AR; r = R['cuadro']
-    n = np.array([0, zr - za, -(yr - ya)]); n = -n / np.linalg.norm(n); n = n if n[2] > 0 else -n
-    p = np.array([x0 + (x1 - x0) * DIAL[0], yr + (ya - yr) * DIAL[1], zr + (za - zr) * DIAL[1]]) + n * .004
-    c.aguja((DIAL_R - 4) * (x1 - x0) / (r[2] - r[0]))
-    pz[P_VOLANTE] = (*VOLANTE, -INCLINA, 0); pz[P_AGUJA] = (*p, -np.arctan2(za - zr, yr - ya), 0)
+    x, y = VELO; dy, dz = CY1 - CY0, Z_AR - Z_AB; n = np.array([0, -dz, dy]) / np.hypot(dy, dz)
+    c.aguja(DIAL_R * .80 / ESC); p = np.array([x, y, _z(y)]) + n * .004
+    pz[P_VOLANTE] = (*VOLANTE, -INCLINA, 0); pz[P_AGUJA] = (*p, -np.arctan2(-dz, dy), 0)
     return dict(asiento=(*ASIENTO, 1))

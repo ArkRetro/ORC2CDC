@@ -21,8 +21,12 @@ import conv_bloste as cb
 import movil_cabina as mc
 import stl_malla as sm
 
-COLORES = dict(Trim=0x323640, Gunmetal=0x676E79, Steel=0xADB6C0, Void=0x090A11, Rubber=0x24252A, Ruby=0xB00811, Amber=0xFFE048, Core=0xFFCE66, Heat=0xFF5416)
-PINTURA, CRISTAL, BRILLO, F0 = 0xFF202530, 0xFF183043, 0.76, 0.39   # (los del conversor del usuario)
+# (Rev 2.15.70) negro brillante, como en las fotos del usuario: la pintura casi negra y el reflejo mas fuerte de canto que de frente; llantas y
+# rejillas oscuras, los pilotos de un rojo mas vivo
+COLORES = dict(Trim=0x17181C, Gunmetal=0x383B42, Steel=0x8A9098, Void=0x050507, Rubber=0x17171A, Ruby=0xD01018, Amber=0xFFC828)
+PINTURA, CRISTAL, BRILLO, F0 = 0xFF08090C, 0xFF183043, 0.92, 0.35
+PLIEGUE, PASADAS = np.cos(np.radians(38.0)), 6   # las normales de la chapa: se promedian con las vecinas si no hay un canto
+BRASA = ((0.0, 0xFFB050), (0.32, 0xE05810), (0.62, 0x6A1C08), (1.0, 0x0C0808))   # el fondo de la tobera: (radio relativo, color)
 ALFA_CRISTAL = 0.24
 FRENO = 0xFFFF3725
 RADIO_RUEDA = 0.378
@@ -99,6 +103,34 @@ def limpia(prims, dice=print):
     return [p for p in out if len(p['F'])]
 
 
+def alisa(prims):
+    """(Rev 2.15.70) las normales de la chapa pintada, alisadas: las del GLB siguen cada bulto de la malla y el reflejo salia arrugado como
+    papel de aluminio. Un vertice por posicion y lado de cada canto (PLIEGUE); la media de sus caras y PASADAS medias con los vecinos. La
+    forma no cambia"""
+    out = []
+    for p in prims:
+        if p['mat'] != 'Gloss_Black_Graphite': out.append(p); continue
+        T = p['P'][p['F']]; nf = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); ar = np.linalg.norm(nf, axis=1); u = nf / np.maximum(ar, 1e-12)[:, None]
+        _, q = np.unique(np.round(T.reshape(-1, 3) * 2e3).astype(int), axis=0, return_inverse=True); q = q.ravel(); g = np.full(len(q), -1); ng = 0
+        orden = np.argsort(q, kind='stable'); cortes = np.r_[0, np.where(np.diff(q[orden]))[0] + 1, len(q)]
+        for a, b in zip(cortes[:-1], cortes[1:]):                    # las esquinas de una posicion, en grupos de caras sin canto entre ellas
+            e = orden[a:b]; libre = list(e)
+            while libre:
+                cola = [libre.pop(0)]
+                while cola:
+                    x = cola.pop(); g[x] = ng; cerca = [y for y in libre if u[x // 3] @ u[y // 3] > PLIEGUE]
+                    for y in cerca: libre.remove(y)
+                    cola += cerca
+                ng += 1
+        F = g.reshape(-1, 3); P = np.zeros((ng, 3)); P[g] = T.reshape(-1, 3); N = np.zeros((ng, 3)); np.add.at(N, g, np.repeat(nf, 3, 0))
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]; ar_ = np.unique(np.sort(np.concatenate([F[:, :2], F[:, 1:], F[:, ::2]]), 1), axis=0)
+        for _ in range(PASADAS):
+            i, j = ar_.T; w = np.clip(((N[i] * N[j]).sum(1) - .5) * 2, 0, 1); M = N.copy()
+            np.add.at(M, i, N[j] * w[:, None]); np.add.at(M, j, N[i] * w[:, None]); N = M / np.maximum(np.linalg.norm(M, axis=1), 1e-12)[:, None]
+        out.append(dict(p, P=P, N=N, uv=np.zeros((ng, 2)), F=F))
+    return out
+
+
 def tras_cristal(prims):
     """la chapa de los montantes que se ve a traves del cristal, sin su brillo: el reflejo la encendia entera y parecia un retazo gris claro
     junto a los asientos. La misma pintura, con la normal hacia arriba (el tono oscuro del techo)"""
@@ -132,10 +164,13 @@ def alto_en(prims, xs, z):
 
 
 def reflejos():
-    """el mapa de entorno del conversor del usuario (128 x 128)"""
-    y, x = np.mgrid[-1:1:128j, -1:1:128j]
-    e = np.clip(.09 + .2 * (y < 0) + .57 * np.exp(-((y + .34 + .15 * x ** 2) / .15) ** 2) + .32 * np.exp(-((y - .28) / .065) ** 2) + .12 * x, 0, 1)
-    return np.uint8(np.dstack((e * .86, e * .92, e, 0 * x + 1)) * 255)
+    """(Rev 2.15.70) el mapa de entorno fijo (128 x 128), el del menu y tambien el de la carrera: cielo tenue en lo que mira arriba, un tubo
+    de luz en los hombros de la chapa, otro mas flojo en los costados y negro abajo. En el juego la fila de abajo es la normal hacia
+    arriba (coche_entorno: v = 0,5 + 0,5 N.arriba) y la columna 0 la que mira a la derecha: al reves que en el visor de las fotos"""
+    y, x = np.mgrid[-1:1:128j, -1:1:128j]; x = -x                    # y: cuanto mira arriba; x: cuanto a la derecha
+    cielo = .15 * np.clip((y - .30) / .5, 0, 1) * (1.15 - .45 * np.clip((y - .8) / .2, 0, 1)); tubo = .97 * np.exp(-((y - .60 + .10 * x ** 2) / .085) ** 2) * (.80 + .20 * x) + .22 * np.exp(-((y - .87) / .035) ** 2)
+    lado = .42 * np.exp(-((y - .20 + .08 * x ** 2) / .06) ** 2) + .07 * np.exp(-((y + .45) / .16) ** 2); e = .03 + cielo + tubo + lado
+    return np.uint8(np.clip(np.dstack((e * .90, e * .955, e * 1.03, 0 * x + 1)), 0, 1) * 255)
 
 
 def velocimetro(n=128):
@@ -170,7 +205,9 @@ def construye(nodos, D):
     stats = dict(tri=0)
     def mete(prims, pieza):
         for p in prims:
-            mat = p['mat']; P, N, uv, F = cb.suelda(p['P'] @ cb.EJES_GLB.T, p['N'] @ cb.EJES_GLB.T, p['uv'] * 0, p['F']); stats['tri'] += len(F)
+            mat = p['mat']
+            if mat in ('Core', 'Heat'): continue                    # (el fondo de la tobera, abajo: BRASA)
+            P, N, uv, F = cb.suelda(p['P'] @ cb.EJES_GLB.T, p['N'] @ cb.EJES_GLB.T, p['uv'] * 0, p['F']); stats['tri'] += len(F)
             T = [tuple(int(i) for i in t) for t in F]
             for q in min((sm.tiras(T, giro=g) for g in (True, False)), key=lambda x: sum(len(s) for s in x) + 2 * len(x)):
                 q = list(q); Pl, Nl = P[q], N[q]
@@ -178,11 +215,16 @@ def construye(nodos, D):
                     Sa.malla(2, t_env2, Pl, (csc.ESP_CRISTAL & 0xFFFFFF) | int(round(ALFA_CRISTAL * 255)) << 24, np.zeros((len(q), 2)), pieza=pieza, esp=(2, -1, csc.FIJO_CRISTAL), N=Nl)
                 elif mat == 'Gloss_Black_Graphite': Sa.malla(0, t_env, Pl, csc.ESP_PINTURA, np.zeros((len(q), 2)), pieza=pieza, esp=(2, 0, 0), N=Nl)
                 else:
-                    c = COLORES[mat]; luz = 1.0 if mat in ('Core', 'Heat') else .64 + .36 * np.maximum(0, Nl @ csc.LUZ); rgb = np.full(len(q), 0xFF000000, np.uint32)
+                    c = COLORES[mat]; luz = .64 + .36 * np.maximum(0, Nl @ csc.LUZ); rgb = np.full(len(q), 0xFF000000, np.uint32)
                     for b in (0, 8, 16): rgb |= np.uint32(luz * ((c >> b) & 255)) << b
                     Sa.malla(0, -1, Pl, rgb, pieza=pieza)
                     if mat == 'Ruby': Sa.malla(0, -1, Pl + (0, 0, .005), FRENO, pieza=pieza, grupo=csc.G_FRENO)
-    cu = limpia(cuerpo['prims']); mete(tras_cristal(cu), 0)
+    cu = alisa(limpia(cuerpo['prims'])); mete(tras_cristal(cu), 0)
+    an = np.linspace(0, 2 * np.pi, 19); co = np.array([(np.cos(q), np.sin(q)) for q in an]); (cx, cy, _, _), zt = TOBERA, 2.533
+    def anillo(f): return np.column_stack([cx + .178 * f * co[:, 0], cy + .005 + .175 * f * co[:, 1], np.full(len(an), zt)])
+    for (f0, c0), (f1, c1) in zip(BRASA[:-1], BRASA[1:]):            # apagada: negra con la brasa en el centro; el fuego lo pone la demo
+        A = np.empty((2 * len(an), 3)); A[0::2] = anillo(f1); A[1::2] = anillo(f0); c = np.tile(np.array([c1, c0], np.uint32) | 0xFF000000, len(an))
+        Sa.malla(0, -1, A, c, pieza=0)
     t = np.array([[(x, y - .003, -.500), (x, y - .004, -.450), (x, y - .055, -.395)] for x, y in zip(TAPA, alto_en(cu, TAPA, -.485))])
     for a, n in ((0, (0, 1, .05)), (1, (0, .76, .65))):
         Sa.malla(0, t_env, t[:, a:a + 2].reshape(-1, 3), csc.ESP_PINTURA, np.zeros((2 * len(t), 2)), pieza=0, esp=(2, 0, 0), N=np.tile(n, (2 * len(t), 1)))
