@@ -115,6 +115,27 @@ class DelDisco(unittest.TestCase):
             self.assertEqual(ot.del_disco(t + '/g', t + '/s', lambda s: None), ['COCHE07.DAT', 'MUS67.ADP', 'MUS72.ADP'])
 
 
+class Canciones(unittest.TestCase):
+    def test_carpeta(self):
+        """la mas completa; si falta alguna se pide hasta tenerlas o seguir sin ellas; sin dialogos, solo se avisa"""
+        import retrocars_iso as ri
+        T = ['knight_rider.mp3', 'power_of_love.mp3', 'ghostbusters.mp3', 'splash_wave_remaster.mp3', 'supneo.jpg']
+        with tempfile.TemporaryDirectory() as t:
+            car = os.path.join(t, 'OR_RetroCars'); al = os.path.join(t, 'canciones'); otra = os.path.join(t, 'otra')
+            for d in (os.path.join(car, 'extras'), al, otra): os.makedirs(d)
+            self.assertEqual(sorted(ri.faltan(al)), sorted(T)); self.assertEqual(sorted(ri.faltan(None)), sorted(T))
+            pide, aqui, elige = [], ot.AQUI, ot.elige_canciones
+            try:
+                ot.AQUI = os.path.join(t, 'programa'); ot.elige_canciones = lambda f: (pide.append(f), otra if len(pide) == 1 else None)[1]
+                l = []; ot.carpeta_canciones(car, {'sin': True}, l.append); self.assertEqual(pide, []); self.assertIn('faltan', l[0])
+                for f in T[:3]: open(os.path.join(al, f), 'wb').close()
+                self.assertEqual(ot.carpeta_canciones(car, {'sin': True}, l.append), al)
+                l = []; self.assertEqual(ot.carpeta_canciones(car, {}, l.append), otra); self.assertEqual(len(pide), 2); self.assertEqual(sorted(pide[0]), T[3:])
+                for f in T[3:]: open(os.path.join(al, f), 'wb').close()
+                l = []; self.assertEqual(ot.carpeta_canciones(car, {}, l.append), al); self.assertEqual(len(pide), 2); self.assertIn('todas', l[0])
+            finally: ot.AQUI, ot.elige_canciones = aqui, elige
+
+
 class CrazyTaxi(unittest.TestCase):
     """tools/crazytaxi_lee.py; con OR2_CRAZYTAXI=<disc.gdi> y OR2_TAXI=<COCHE07.DAT de un RetroCars>, tambien el de verdad"""
     def test_otro_disco(self):

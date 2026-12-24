@@ -472,6 +472,35 @@ if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
     return r or None
 
 
+def elige_canciones(falta):
+    """(Rev 2.15.77) avisa de las canciones que faltan y deja elegir su carpeta; None: seguir sin ellas"""
+    r = o2.powershell(o2.DIALOGO + """$m = "Faltan canciones:`n`n%s`n`nElegir ahora la carpeta donde las tienes?`n(No = seguir sin ellas: no saldran en el selector de musica)"
+if ([System.Windows.Forms.MessageBox]::Show($f, $m, 'Outrun RetroCars', 'YesNo', 'Warning') -eq 'Yes') {
+$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = 'Carpeta con tus canciones'
+if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.SelectedPath } }""" % '`n'.join(falta))
+    if r or o2.WIN: return r
+    try: r = input('Faltan canciones (%s). Su carpeta (Intro: seguir sin ellas): ' % ', '.join(falta)).strip().strip('"')
+    except EOFError: r = ''
+    return r or None
+
+
+def carpeta_canciones(car, op, informe):
+    """(Rev 2.15.77) la carpeta de las canciones del usuario, antes de empezar: --canciones, o la mas completa entre OR_RetroCars/extras y
+    canciones/ (al lado de OR_RetroCars.bat); si falta alguna se avisa y se pide"""
+    import retrocars_iso as ri
+    cs = [op['canciones']] if op.get('canciones') else [os.path.join(car, 'extras'), os.path.join(os.path.dirname(AQUI), 'canciones')]
+    can = min(cs, key=lambda c: len(ri.faltan(c)))                  # (a igualdad, la primera)
+    while ri.faltan(can) and not op.get('sin') and not op.get('canciones'):
+        r = elige_canciones(ri.faltan(can))
+        if not r: break
+        can = os.path.abspath(r)
+    f = ri.faltan(can)
+    if f: informe('AVISO: faltan canciones y no saldran en el selector de musica: %s' % ', '.join(f))
+    else: informe('Canciones: estan todas (%s)' % can)
+    return can
+
+
 def elige_gdi_taxi():
     r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
 $d.Title = 'Tu disco de Crazy Taxi de Dreamcast (.gdi, version americana). Tambien vale el disc.gdi de un RetroCars tuyo'
@@ -570,7 +599,7 @@ def desde_iso(D, W, car, iso, taxi, racer, op, informe):
     for f in suyos:
         if f not in VAINA: shutil.copyfile(os.path.join(S, f), os.path.join(D, f))
     vd = vaina_iso(D, W, S, racer, informe)
-    can = op.get('canciones') or os.path.join(car, 'extras')
+    can = op['canciones']
     hechas = ri.canciones(D, W, can, informe)
     if hechas: informe('  canciones tuyas: %s' % ', '.join('MUS%d' % k for k in hechas))
     logo = os.path.join(R, 'logo.png')
@@ -621,6 +650,7 @@ def main_iso(op, pos, informe):
     import preflight
     preflight.comprueba(iso, car, None, mod=True, necesita_gb=4, informe=informe, ficheros=(primero, ip, op.get('paquete') or PAQUETE))
     if op.get('solo_preflight'): informe('preflight correcto (--solo-preflight: no se convierte nada)'); return
+    op['canciones'] = carpeta_canciones(car, op, informe)
     t0 = time.time()
     desde_iso(D, W, car, iso, taxi, racer, op, informe)
     if op.get('solo_datos'): informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return

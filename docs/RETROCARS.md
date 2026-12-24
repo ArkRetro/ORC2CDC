@@ -341,6 +341,7 @@ registro de arranque.
 | 2.15.74 | Mas fluido: el dibujo del piloto y la copiloto y los reflejos del coche cuestan menos (docs/PARIDAD.md, "Ocupantes y reflejos mas rapidos"). Solo cambia el programa de la Dreamcast; los datos son los de la 2.15.73 |
 | 2.15.75 | El programa de Windows hace RetroCars desde la ISO de PS2; lo propio va cifrado en el programa ("RetroCars desde la ISO de PS2", abajo). El selector de musica quita las canciones que no estan en el disco |
 | 2.15.76 | El programa de Windows saca el taxi, Axel y ALL I WANT directamente del disco de Crazy Taxi del usuario (`tools/crazytaxi_lee.py`): ya no hace falta un RetroCars anterior, que sigue valiendo en su lugar. El ejecutable del juego no cambia. |
+| 2.15.77 | El programa de Windows busca las canciones del usuario tambien en `canciones/` (al lado del .bat) y, si falta alguna, avisa antes de empezar y pide su carpeta (`carpeta_canciones`). El ejecutable del juego no cambia |
 
 ## RetroCars desde la ISO de PS2 (Rev 2.15.75)
 
@@ -353,7 +354,7 @@ cifrado, y solo se abre con su ISO.
 | Crazy Taxi de Dreamcast (.gdi, version americana 10S 51035), obligatorio | COCHE07.DAT (taxi y Axel) y MUS67.ADP (ALL I WANT y las demas pistas): `tools/crazytaxi_lee.py` |
 | En su lugar, un GD-ROM de RetroCars del usuario | esos dos ficheros y, si las lleva, la vaina y MUS72 a MUS77 |
 | Star Wars Episode I Racer de Dreamcast, opcional | la vaina con su piloto (`tools/conv_vaina.py`); sin el, la del GD-ROM o la de serie |
-| Carpeta `extras`, opcional | `knight_rider`, `power_of_love`, `ghostbusters` (mp3 / wav...) y `splash_wave_remaster.mp3` con `supneo.jpg` |
+| Carpeta `canciones` (o `extras`), opcional | `knight_rider`, `power_of_love`, `ghostbusters` (mp3 / wav...) y `splash_wave_remaster.mp3` con `supneo.jpg` |
 | `programa/paquete/retrocars.orc`, cifrado | lo propio: COCHE10 a 14, sonidos, KITT.DAT, MUS78 a 83, el logo, la fila del titulo (y donde va en cada cuadro de la pelicula: buscarlo son ~50 minutos de procesador) y dos caratulas |
 
 **El taxi** (`tools/crazytaxi_lee.py`, rehecho: el de antes se perdio). Contra el COCHE07.DAT de la 2.15.74: mallas, vertices, colores,

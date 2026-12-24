@@ -1,0 +1,9 @@
+PON AQUI TUS CANCIONES, con estos nombres exactos:
+
+  knight_rider.mp3
+  power_of_love.mp3
+  ghostbusters.mp3
+  splash_wave_remaster.mp3
+  supneo.jpg                  (la imagen de la tarjeta de SPLASH WAVE REMASTER)
+
+Si falta alguna, el programa avisa antes de empezar y te deja elegir otra carpeta.

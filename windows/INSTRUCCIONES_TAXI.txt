@@ -1,4 +1,4 @@
-OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.76)
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.77)
 ====================================================================
 
 Hace el disco de RetroCars desde tu ISO de PS2 de OutRun 2006.
@@ -17,23 +17,27 @@ QUE NECESITAS
 
 PASOS
 1. Descomprime este zip entero en una ruta corta, por ejemplo C:\OR_RetroCars
-2. Doble clic en OR_RetroCars.bat
+2. Copia tus canciones en la carpeta "canciones" (ver abajo).
+3. Doble clic en OR_RetroCars.bat
    Si Windows avisa, "Mas informacion" y "Ejecutar de todas formas" (el programa no esta firmado).
-3. Elige tu ISO de PS2.
-4. Elige el .gdi de tu Crazy Taxi (o el disc.gdi de tu RetroCars).
-5. Elige tu disco de Racer, o Cancelar.
-6. Elige una carpeta de salida distinta de la de tus discos.
-7. Espera a que ponga LISTO: tarda horas. Se puede cerrar y volver a lanzar con lo mismo: sigue donde iba.
+4. Elige tu ISO de PS2.
+5. Elige el .gdi de tu Crazy Taxi (o el disc.gdi de tu RetroCars).
+6. Elige tu disco de Racer, o Cancelar.
+7. Elige una carpeta de salida distinta de la de tus discos.
+8. Si avisa de que faltan canciones, elige su carpeta o sigue sin ellas.
+9. Espera a que ponga LISTO: tarda horas. Se puede cerrar y volver a lanzar con lo mismo: sigue donde iba.
 
 El disco nuevo queda en <tu carpeta>\OR_RetroCars : disc.gdi y sus tres pistas.
 - Flycast: abre disc.gdi.
 - GDEMU: copia los cuatro ficheros a una carpeta numerada de la tarjeta SD.
 
-CANCIONES QUE PONES TU (opcional)
-No van en el programa porque son de otros autores. Antes de empezar, crea <tu carpeta>\OR_RetroCars\extras y pon en ella las que quieras:
+PARA QUE SALGA TODO, SIN QUE FALTE NADA
+Los tres juegos (ISO de OutRun 2006, Crazy Taxi y Racer) y estos cinco ficheros tuyos en la carpeta "canciones", al lado de
+OR_RetroCars.bat, con estos nombres:
 - knight_rider.mp3, power_of_love.mp3, ghostbusters.mp3
 - splash_wave_remaster.mp3 y su imagen supneo.jpg
-Las que falten no salen en el selector de musica.
+No van en el programa porque son de otros autores. Si falta alguno, el programa avisa antes de empezar; puedes elegir otra
+carpeta o seguir sin ellos (esas canciones no salen en el selector de musica).
 
 SOLO PONER AL DIA UN DISCO DE RETROCARS (minutos)
 Si ya tienes un disco 2.15.62 o posterior: doble clic, pulsa Cancelar cuando pida la ISO y elige su disc.gdi.

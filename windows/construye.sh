@@ -83,6 +83,8 @@ if [ "$PROGRAMA" = taxi ]; then
     python3 -I "$REPO/tools/paquete_rc.py" mira "$PAQUETE_RC"; mkdir -p "$G/paquete"; cp "$PAQUETE_RC" "$G/paquete/retrocars.orc"
 elif [ -n "${LOGO:-}" ]; then mkdir -p "$G/logo"; cp "$LOGO" "$G/logo/$(basename "$LOGO")"; echo "   logo: $(basename "$LOGO")"; fi
 sed 's/\r*$/\r/' "$REPO/windows/INSTRUCCIONES$([ "$PROGRAMA" = taxi ] && echo _TAXI).txt" > "$P/INSTRUCCIONES.txt"
+# (Rev 2.15.77) canciones/: vacia; el usuario pone ahi las suyas (nunca van en el paquete: la comprobacion de abajo)
+[ "$PROGRAMA" = taxi ] && { mkdir -p "$P/canciones"; sed 's/\r*$/\r/' "$REPO/windows/CANCIONES_LEEME.txt" > "$P/canciones/LEEME.txt"; }
 for f in $BAT $LEEME; do sed 's/\r*$/\r/' "$REPO/windows/$f" > "$P/$f"; done
 {
     printf 'Componentes de este paquete y sus licencias\r\n\r\n'

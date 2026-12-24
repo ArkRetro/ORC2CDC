@@ -51,6 +51,13 @@ def busca_cancion(E, nombre):
     return None
 
 
+def faltan(E):
+    """los nombres de las canciones del usuario que no estan en la carpeta E (SPLASH WAVE REMASTER pide tambien su imagen)"""
+    import menu_musica
+    f = [nombre + '.mp3' for pista, sitio, nombre, frec in CANCIONES if sitio != 13 and not busca_cancion(E, nombre)]
+    return f + [x for x in menu_musica.EXTRAS if not (E and os.path.isfile(os.path.join(E, x)))]
+
+
 def _caratula_neutra():
     """la tarjeta del sitio 13 sin su cancion (no se ve: comun/menu.c la salta; las de detras la necesitan en su sitio)"""
     from PIL import Image
