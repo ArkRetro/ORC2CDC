@@ -10644,3 +10644,13 @@ OperationInput 49FAD0 pone los pedales a cero en START (0xF) y los lee en GAME; 
 CopyCarWork 4A1140 deja la velocidad a cero. En la demo: or2_entrada_t.espera / or2_coche_t.retenido, desde el cuadro 120
 de la escena y desde que se toca un pedal (sin tocarlo, la salida es identica a la 3.9.21). Humo, marcas y chirrido del
 patinaje en la salida anticipada con el deslizamiento y el agarre de la rueda; el umbral del humo es PROVISIONAL.
+
+## La cabecera del SALON con un SALON.DAT de antes (Rev 3.9.23, 2026-12-24)
+
+El SALON.DAT anterior a la Rev 2.9.3 (el de los discos hechos sobre datos de la 3.9.18) no lleva la cabecera "showroom"
+(0x440077): tools/conv_sprani.py apunta las escenas que no van a una vacia (sin capas), asi que spr_crea daba un hueco
+valido y no se usaba la de ELEGIR MODO, prevista para ese caso. El salon salia sin cabecera y sin franja de abajo: ELEGIR,
+LICENCIA y ATRAS, blanco sobre blanco. Ahora spr_hay (comun/sprani.c) mira que la escena tenga capas. Con un SALON.DAT nuevo
+(el que hace el programa de Windows desde la ISO) sigue la "showroom": sin probar aqui (no hay ISO). Ademas las millas y el
+precio, 6 px mas arriba (SA_SUBE, DESVIACION medida en Flycast: la fuente del MENU.DAT cae mas abajo y el precio pisaba la linea).
+Prueba: tools/prueba/salon.sh con -DPRUEBA_SALON_MILLAS=20000 (comprar, guardar, releer).

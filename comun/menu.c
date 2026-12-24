@@ -2607,8 +2607,10 @@ static void sa_entra(void)
     sa_base = 0xcf; sa_est = 0;
     sr_fila(&sa_tit, 16, 0, 1, 1);                          /* 0x25b418: +0x938 la fila 16 (+0x2084 sin aplicar) */
     /* Rev 2.9.3 (el usuario: nombres que no corresponden en el salon): la cabecera del salon es "showroom" (0x23D4A8 con
-       la clave 0x2B: 0x440077; 0..40 entra, como las de MENU.DAT), no la de ELEGIR MODO; -1 sin ella en SALON.DAT */
-    if (sa_cab < 0) { sa_cab = spr_crea(0x00440077u, 4, 1, 0, 40); }
+       la clave 0x2B: 0x440077; 0..40 entra, como las de MENU.DAT), no la de ELEGIR MODO; -1 sin ella en SALON.DAT.
+       (Rev 3.9.23) con un SALON.DAT de antes de la 2.9.3 la escena existe pero vacia: spr_crea daba un hueco valido y el
+       salon salia sin cabecera ni franja de abajo (los textos de los botones, blanco sobre blanco) */
+    if (sa_cab < 0 && spr_hay(0x00440077u)) { sa_cab = spr_crea(0x00440077u, 4, 1, 0, 40); }
 #if defined(PRUEBA_SALON_MILLAS)
     {   /* prueba (-DPRUEBA_SALON_MILLAS=n): la licencia activa, si no tiene millas, con n al entrar en el salon por
            primera vez (con la VMU de un arranque anterior, las que le quedaron) */
@@ -2624,6 +2626,7 @@ static void sa_entra(void)
 }
 /* el texto de las cifras y de la ventana: la fuente del MENU.DAT (la F14 del SALON.DAT no lleva las mismas
    metricas y las cifras salian corridas). Se dibuja con el mismo texto() de las demas pantallas. */
+#define SA_SUBE 6                                           /* (Rev 3.9.23) px: la fuente del MENU.DAT cae mas abajo que la F14; el precio pisaba la linea */
 static void sa_texto(const char *s, float x, float y, float z, uint32_t col)
 {
     texto_c(s, x + 1, y + 1, 1, 1, z, 0x101010);            /* sombra: el fondo del salon es claro */
@@ -2663,12 +2666,12 @@ static void sa_dibuja(void)
     if (sa_ln > 0) sa_lista_dibuja();
     spr_dibuja(0, 0xc, 3, 0); z = hudd_z();
     snprintf(b, sizeof b, (const char *)SA + SA->t_formato, sa_ftoi(sa_millas()));   /* 0x25b8c0: millas */
-    sa_texto(b, 480, 87, z, 0xFFFFFF); z = hudd_z();
+    sa_texto(b, 480, 87 - SA_SUBE, z, 0xFFFFFF); z = hudd_z();
     /* el precio: en EXTRAS los dos articulos lo siguen mostrando aunque ya esten comprados (la ficha lleva a la vez
        el precio y el icono de comprado; antes, al comprarlos, la fila se quedaba sin precio y parecia que faltaba) */
     if (sa_base != 0xcf && (sa_comprado != 1 || sa_item_nuevo())) {
         snprintf(b, sizeof b, (const char *)SA + SA->t_formato, (int)sa_precio(sa_objeto()));
-        sa_texto(b, 480, 368, z, 0xFFFFFF);
+        sa_texto(b, 480, 368 - SA_SUBE, z, 0xFFFFFF);
     }
     if (sa_ub >= 0) hudd_dibuja(sa_h, sa_ub, 0, 0, 0, 1, 7.5f, 0);   /* barra de ayuda */
     if (sa_est == 0x16 || sa_est == 0x15) {                 /* ventana (48C5F0, capa 0xc) y su icono (0xd) */
