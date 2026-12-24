@@ -10670,4 +10670,6 @@ Pedido: que el agua de las demas zonas, lisa, se parezca al mar de PALM sin que 
 - UV: el origen es un vertice del plano (va con la etapa) y cada malla quita las repeticiones enteras de su vertice mas cercano.
 - Coste medido en Flycast (LAKE y BEAC, con y sin olas): 8 KB de VRAM fuera de la zona del curso (126 -> 118 KB libres); la zona
   del curso y las texturas de la etapa, iguales (0 rebajadas). El tiempo de la PowerVR no se ha medido en consola real.
-- Visto en Flycast en las 19 zonas (en EAST y SANF el agua casi no se ve en los tramos mirados).
+- Recorridas las 19 zonas en Flycast (etapas normales, un tramo de cada una; CAPE en SEG48). Olas vistas en LAKE, BEAC, NIAG,
+  PRIN, DESE, CLOU, ALAS, GRAN, YOSE, AMAZ, MAYA, FLOR y METR; en TULI, IMPE, EAST, SANF, NEWY y CAPE el agua casi no asomaba en
+  el tramo mirado: sin comprobar de cerca.
