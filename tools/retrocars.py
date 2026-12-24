@@ -513,6 +513,9 @@ def main(a):
         if i < len(a) and a[i].lower().endswith('.png'): EMBLEMA_PNG = a[i]; del a[i]   # (Rev 2.15.52) --emblema <png>: el logo del usuario
     if '--bloste-a' in a: a.remove('--bloste-a'); activa_bloste()   # (Rev 2.15.62; antes de cambiar COCHES: los valores por defecto son esta lista)
     if '--blost-movil' in a: a.remove('--blost-movil'); activa_movil()   # (Rev 2.15.69)
+    if '--sin-vaina' in a:                                  # (Rev 2.15.75) solo los cuatro de la 2.15.44; la vaina, en la segunda pasada, con los
+        a.remove('--sin-vaina')                             # coches nuevos (tools/retrocars_iso.py): asi el atlas de ELEGIR COCHE cabe en 512x256
+        COCHES[:] = [c for c in COCHES if 'KIT_VAINA' not in c.banderas]
     if '--vaina-disco' in a:                                # (Rev 2.15.48) la vaina del disco del usuario: su rotulo, VAINA_DISCO
         a.remove('--vaina-disco')
         COCHES = [c._replace(nombre=VAINA_DISCO, logo=VAINA_DISCO) if 'KIT_VAINA' in c.banderas else c for c in COCHES]

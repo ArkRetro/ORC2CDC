@@ -1,60 +1,46 @@
-OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.74)
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.75)
 ====================================================================
 
-Pone la version 2.15.74 del juego en un disco de RetroCars que ya tengas.
+Hace el disco de RetroCars desde tu ISO de PS2 de OutRun 2006.
+Los coches, sonidos, canciones e imagenes propios de RetroCars van cifrados en este programa y solo se abren con tu ISO.
 
 QUE NECESITAS
 - Windows 10 u 11 de 64 bits. No hay que instalar nada mas.
-- Tu disco de RetroCars: disc.gdi, track01.iso, track02.raw y track03.iso, juntos en una carpeta.
-  Lo recomendado es partir del disco 2.15.73 o del 2.15.74: trae Blost-movil con su cabina al dia y la cancion PULSE BLOSTE KNIGHT. Con el 2.15.69 sale el Blost-movil de antes. Con el 2.15.67 o el 2.15.68 funciona, sin el. Con el 2.15.65 o el 2.15.66 funciona, pero sin el interior nuevo de la furgoneta. Con el 2.15.62 o el 2.15.63 tambien funciona y conserva sus seis coches,
-  sus sonidos y su musica, pero no trae lo nuevo de los datos (mira mas abajo).
-- Unos 3 GB libres.
+- Unos 4 GB libres.
+- OBLIGATORIO: tu ISO de OutRun 2006 Coast 2 Coast de PS2, europea (SLES-53998, version 1.02), sin modificar.
+- OBLIGATORIO: un disco de RetroCars que ya tengas (disc.gdi y sus tres pistas), de cualquier revision con el taxi.
+  De el solo salen el taxi y la cancion ALL I WANT, que son de Crazy Taxi, y si las lleva la vaina y las canciones
+  KNIGHT RIDER, POWER OF LOVE y GHOSTBUSTERS.
+- OPCIONAL: tu disco de Star Wars Episode I Racer de Dreamcast (.cdi), para la vaina. Sin el, la de tu disco de
+  RetroCars; si no la lleva, una propia.
 
 PASOS
 1. Descomprime este zip entero en una ruta corta, por ejemplo C:\OR_RetroCars
 2. Doble clic en OR_RetroCars.bat
    Si Windows avisa, "Mas informacion" y "Ejecutar de todas formas" (el programa no esta firmado).
-3. Elige el disc.gdi de tu disco de RetroCars.
-4. Elige una carpeta de salida distinta de la del disco.
-5. Espera a que ponga LISTO: unos minutos.
+3. Elige tu ISO de PS2.
+4. Elige el disc.gdi de tu disco de RetroCars.
+5. Elige tu disco de Racer, o Cancelar.
+6. Elige una carpeta de salida distinta de la del disco.
+7. Espera a que ponga LISTO: tarda horas. Se puede cerrar y volver a lanzar con lo mismo: sigue donde iba.
 
 El disco nuevo queda en <tu carpeta>\OR_RetroCars : disc.gdi y sus tres pistas.
 - Flycast: abre disc.gdi.
 - GDEMU: copia los cuatro ficheros a una carpeta numerada de la tarjeta SD.
 
-SI PARTES DEL DISCO 2.15.73 O 2.15.74
-- Sale el mismo juego, con los siete coches y las siete canciones. La mejora de fluidez de la 2.15.74 es del programa: sale con cualquier disco.
+CANCIONES QUE PONES TU (opcional)
+No van en el programa porque son de otros autores. Antes de empezar, crea <tu carpeta>\OR_RetroCars\extras y pon en ella las que quieras:
+- knight_rider.mp3, power_of_love.mp3, ghostbusters.mp3
+- splash_wave_remaster.mp3 y su imagen supneo.jpg
+Las que falten no salen en el selector de musica.
 
-SI PARTES DEL DISCO 2.15.71 O 2.15.72
-- Igual, pero con la cabina de Blost-movil de esos discos: la nueva va en los datos del disco 2.15.73.
-
-SI PARTES DEL DISCO 2.15.70
-- Los siete coches, sin el techo de la cabina de Blost-movil y sin PULSE BLOSTE KNIGHT: van en los datos de los discos 2.15.71 a 2.15.73.
-
-SI PARTES DEL DISCO 2.15.69
-- Tambien los siete, pero Blost-movil con la cabina y la pintura de antes: las nuevas estan en los datos del disco 2.15.70.
-
-SI PARTES DEL DISCO 2.15.67 O 2.15.68
-- Blost-movil no aparece: su modelo, su tarjeta y sus sonidos estan en los datos de los discos 2.15.69 a 2.15.73.
-- Los otros seis coches, el Salon con sus letras y las olas en el agua funcionan igual.
-
-SI PARTES DEL DISCO 2.15.65 O 2.15.66
-- El programa pone el MODO ARIETE y sus sonidos, con la explosion corta al llevarse un coche.
-- NO pone el interior nuevo de la furgoneta (salpicadero, asientos, piloto y copiloto): esta en los datos del disco 2.15.67.
-  Para tenerlo, usa el disco 2.15.67.
-
-SI PARTES DEL DISCO 2.15.62 O 2.15.63
-- La cancion COASTAL DRIVE-A, el nombre BlosTeam-A y las luces de freno de la furgoneta estan en los datos del disco
-  2.15.65. Este programa no los lleva: para tenerlos, usa el disco 2.15.65.
-- El disco 2.15.64 ya trae las tres cosas, pero con la primera version de COASTAL DRIVE-A.
-
-SI PARTES DE UN DISCO ANTERIOR AL 2.15.62
-- El programa te pide ademas tu ISO de PS2 (y el disco de Racer si lo tienes) y tarda mas.
-- La furgoneta BlosTeam-A no aparece: sus datos solo estan en los discos 2.15.62 y posteriores.
+SOLO PONER AL DIA UN DISCO DE RETROCARS (minutos)
+Si ya tienes un disco 2.15.62 o posterior: doble clic, pulsa Cancelar cuando pida la ISO y elige su disc.gdi.
+Se cambia el programa del juego y sus coches, sonidos y musica se quedan como estan.
 
 SI ALGO FALLA
 - Lee el mensaje de la ventana y vuelve a lanzarlo con la misma carpeta.
-- Los registros estan en <tu carpeta>\OR_RetroCars\trabajo\registro
+- Los registros estan en <tu carpeta>\OR_RetroCars\trabajo_iso\registro (o trabajo\registro si solo lo pones al dia)
 - LEEME_TAXI.txt explica todo con mas detalle.
 
 Uso personal. El disco lleva datos de tus juegos: no lo compartas.

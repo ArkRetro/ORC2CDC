@@ -1,0 +1,118 @@
+"""(Rev 2.15.75) el paquete cifrado de RetroCars (tools/paquete_rc.py) y el modo desde la ISO de windows/outrun_taxi.py, sin datos de
+ningun juego: coches ORD7 minimos hechos aqui. Con OR2_PAQUETE=<retrocars.orc> y OR2_ISO_DATOS=<datos de la ISO>, tambien el de verdad"""
+import os, struct, sys, tempfile, unittest
+from unittest import mock
+import comun
+import numpy as np
+import paquete_rc as pq
+sys.path.insert(0, str(comun.TOOLS.parent / 'windows'))
+import outrun_taxi as ot
+
+
+def ord7(tex, mallas):
+    """un ORD7 con CEX2 / ANI1: tex [bytes]; mallas [(pieza, textura, x, y, z, u, v, color)]"""
+    blob = b''.join(tex); T = b''; o = 0
+    for t in tex: T += struct.pack('<6I', 8, 8, 1, 0, o, len(t)); o += len(t)
+    M = b''; V = b''; n = 0
+    from conv_stl_coche import VT
+    for p, t, *c in mallas:
+        k = len(c[0]); M += struct.pack('<4f2Iii', 0, 0, 0, 0, n, k, t, p << 8); n += k
+        v = np.zeros(k, VT)
+        for a, w in zip(('x', 'y', 'z', 'u', 'v', 'c'), c): v[a] = w
+        V += v.tobytes()
+    e = b'CEX2' + struct.pack('<5I', 0, 0, 0, 0, 0) + b'ANI1' + bytes(4) + bytes(28) + bytes(240)
+    h = struct.pack('<13I', len(mallas), n, len(e) // 4, 1, len(tex), 0, 0, 0, 0, 0, 0, 0, 0)
+    b = b'ORD7' + h + T + M + V + e
+    return b + bytes(-len(b) % 32) + blob
+
+
+R = np.random.default_rng(7)
+JUEGO = R.integers(0, 256, 128, np.uint8).tobytes(); PROPIA = R.integers(0, 256, 128, np.uint8).tobytes()
+X, U = R.random((3, 6)).astype(np.float32), R.random((2, 6)).astype(np.float32); C = np.full(6, 0xFFC08040, np.uint32)
+DON = ord7([PROPIA[::-1], JUEGO], [(0, 0, *X, *U[::-1], C), (4, 1, *X, *U, C)])
+
+
+class Paquete(unittest.TestCase):
+    def banco(self, t):
+        D, R_, I = (os.path.join(t, x) for x in ('D', 'R', 'I'))
+        for d in (D, R_, I): os.makedirs(d)
+        rueda = (4, 0, X[0] * 0.5 + 1, X[1] * 0.5, X[2] * 0.5 - 1, *U, pq._oscuro(C, .225))
+        for n in pq.COCHES: open(os.path.join(D, n), 'wb').write(ord7([JUEGO, PROPIA], [rueda] if '12' in n else [(0, 1, *X, *U, C)]))
+        for n in pq.SONIDOS + pq.CANCIONES: open(os.path.join(D, n), 'wb').write(n.encode() * 9)
+        for n in pq.RECURSOS: open(os.path.join(R_, n), 'wb').write(b'PNG ' + n.encode())
+        for k in range(15):
+            for l in ('', 'L'): open(os.path.join(I, 'COCHE%02d%s.DAT' % (k, l)), 'wb').write(DON)
+        for n, _, _ in pq.CERRADURAS: open(os.path.join(I, n), 'wb').write(b'de la iso ' + n.encode())
+        p = os.path.join(t, 'rc.orc'); pq.crea(p, D, R_, I, informe=lambda s: None); return D, R_, I, p
+
+    def llaves(self, I, *solo): return [(n, open(os.path.join(I, n), 'rb').read()) for n in solo or [c[0] for c in pq.CERRADURAS]]
+
+    def test_ida_y_vuelta(self):
+        with mock.patch.object(pq, 'VUELTAS', 10), tempfile.TemporaryDirectory() as t:
+            D, R_, I, p = self.banco(t); cab, fs = pq.contenido(p, self.llaves(I))
+            for n in pq.COCHES: self.assertNotIn(JUEGO, fs[n][1]); self.assertIn(PROPIA, fs[n][1])          # nada del juego dentro
+            self.assertEqual([h[0] for h in cab['huecos']['COCHE12.DAT']], ['T', 'M'])
+            s = os.path.join(t, 's'); r = os.path.join(t, 'r')
+            pq.abre(p, None, s, r, t, informe=lambda x: None, donantes=I, it=self.llaves(I))
+            for n in pq.COCHES + pq.SONIDOS + pq.CANCIONES:
+                a, b = open(os.path.join(D, n), 'rb').read(), open(os.path.join(s, n), 'rb').read()
+                if '12' in n:                                          # (mallas ajustadas: el redondeo del ultimo bit)
+                    va, vb = pq._ord7(a)['v'], pq._ord7(b)['v']
+                    for k in 'xyz': self.assertLess(np.abs(va[k] - vb[k]).max(), 1e-5)
+                    self.assertTrue((va['c'] == vb['c']).all())
+                else: self.assertEqual(a, b)
+            self.assertEqual(sorted(os.listdir(r)), sorted(pq.RECURSOS))
+
+    def test_cerraduras(self):
+        """cualquiera de las tres abre; otra ISO, no; y nada legible sin abrirlo"""
+        with mock.patch.object(pq, 'VUELTAS', 10), tempfile.TemporaryDirectory() as t:
+            D, R_, I, p = self.banco(t)
+            for n, _, _ in pq.CERRADURAS: self.assertEqual(len(pq.contenido(p, self.llaves(I, n))[1]), 32)
+            with self.assertRaises(pq.Fallo) as e: pq.contenido(p, [(n, b'otra') for n, _, _ in pq.CERRADURAS])
+            self.assertIn('SLES-53998', str(e.exception))
+            b = open(p, 'rb').read()
+            for x in (b'COCHE', b'PNG ', b'KITT', PROPIA): self.assertNotIn(x, b)
+
+    def test_danado(self):
+        with mock.patch.object(pq, 'VUELTAS', 10), tempfile.TemporaryDirectory() as t:
+            D, R_, I, p = self.banco(t); b = bytearray(open(p, 'rb').read()); b[-100] ^= 1; open(p, 'wb').write(b)
+            with self.assertRaises(pq.Fallo) as e: pq.contenido(p, self.llaves(I))
+            self.assertIn('danado', str(e.exception))
+
+    def test_indices_cambiados(self):
+        """la textura y la malla se buscan por su huella aunque en otro orden"""
+        with mock.patch.object(pq, 'VUELTAS', 10), tempfile.TemporaryDirectory() as t:
+            D, R_, I, p = self.banco(t)
+            otro = ord7([JUEGO, PROPIA[::-1]], [(4, 0, *X, *U, C), (0, 1, *X, *U[::-1], C)])
+            for k in range(15):
+                for l in ('', 'L'): open(os.path.join(I, 'COCHE%02d%s.DAT' % (k, l)), 'wb').write(otro)
+            pq.abre(p, None, t + '/s', t + '/r', t, informe=lambda x: None, donantes=I, it=self.llaves(I))
+            self.assertEqual(open(t + '/s/COCHE10.DAT', 'rb').read(), open(D + '/COCHE10.DAT', 'rb').read())
+
+    @unittest.skipUnless(os.environ.get('OR2_PAQUETE') and os.environ.get('OR2_ISO_DATOS'), 'sin el paquete de verdad')
+    def test_de_verdad(self):
+        I = os.environ['OR2_ISO_DATOS']; don = pq.Donantes(I)
+        cab, fs = pq.contenido(os.environ['OR2_PAQUETE'], self.llaves(I))
+        self.assertEqual(sorted(fs), sorted(pq.COCHES + pq.SONIDOS + pq.CANCIONES + pq.RECURSOS))
+        for n in pq.NUNCA: self.assertNotIn(n, fs)
+        for n in pq.COCHES: self.assertEqual(pq._quedan(fs[n][1], don), 0, n)
+
+
+class DelDisco(unittest.TestCase):
+    def test_sin_taxi(self):
+        """un disco de la clasica (sin MUS67.ADP) no vale para el taxi"""
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(t + '/g'); open(t + '/g/COCHE07.DAT', 'wb').write(b'F50')
+            with self.assertRaises(SystemExit) as e: ot.del_disco(t + '/g', t + '/s', lambda s: None)
+            self.assertIn('RetroCars', str(e.exception))
+
+    def test_solo_lo_ajeno(self):
+        """del disco solo salen el taxi, ALL I WANT, la vaina y las canciones de terceros"""
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(t + '/g')
+            for f in ('COCHE07.DAT', 'MUS67.ADP', 'MUS72.ADP', 'COCHE09.DAT', 'COCHE12.DAT', 'MENU.DAT', 'KITT.DAT'): open(t + '/g/' + f, 'wb').write(f.encode())
+            open(t + '/g/COCHES.DAT', 'wb').write(b'CCH1' + bytes(range(15)))      # (con los Ferrari: la 9 no es la vaina)
+            self.assertEqual(ot.del_disco(t + '/g', t + '/s', lambda s: None), ['COCHE07.DAT', 'MUS67.ADP', 'MUS72.ADP'])
+
+
+if __name__ == '__main__': unittest.main()

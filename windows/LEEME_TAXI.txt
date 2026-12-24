@@ -1,5 +1,16 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.74, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.75, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
+
+Desde tu ISO de PS2 (Rev 2.15.75)
+---------------------------------
+Es lo que hace el programa si eliges tu ISO en la primera ventana (INSTRUCCIONES.txt). Lo propio de RetroCars va en
+programa\paquete\retrocars.orc, cifrado: se abre con datos que se leen de tu ISO. Desde una consola:
+   OR_RetroCars.bat --iso "D:\isos\or2.iso" --taxi "D:\dc\retrocars\disc.gdi" "D:\salida"
+   [--racer "D:\dc\racer.cdi"] [--canciones "D:\canciones"] [--jobs 4] [--solo-preflight]
+Los intermedios van en OR_RetroCars\trabajo_iso; al acabar no queda en ella nada de lo propio suelto.
+Si se cancela la ventana de la ISO, el programa hace lo de siempre, que es lo que cuenta el resto de este fichero: poner al
+dia un GD-ROM de RetroCars. Con uno anterior a la 2.15.62, dale tambien la ISO desde una consola:
+   OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso"
 
 Con un disco de la Rev 2.15.62 o posterior
 ------------------------------------------
@@ -24,7 +35,7 @@ asfalto mojado de Las Vegas).
 El taxi, Axel y sus canciones NO estan en la ISO de PS2 (son de Crazy Taxi de Dreamcast), asi
 que este programa no los fabrica: los toma de TU GD-ROM de OutRun para Dreamcast que ya los
 lleva (su disc.gdi con las pistas) y le pone el programa nuevo de la Dreamcast (la rama mod-integra
-de orc2cdc). Este paquete no lleva nada de ningun juego.
+de orc2cdc). Este paquete no lleva nada de ningun juego: lo propio de RetroCars, cifrado.
 
 Requisitos
 ----------
@@ -39,8 +50,8 @@ Requisitos
   los mismos pasos que el programa de la version clasica, y los de la entrega de la Rev 2.15.7:
   decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros de las
   bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA entera, fuera
-  las vallas de Vodafone, Shell, Bridgestone y Olympus (en las de AMD, el logo de
-  programa\logo\ si el paquete lo lleva), la matricula BL-05-TE en los coches del jugador y en
+  las vallas de Vodafone, Shell, Bridgestone y Olympus (en las de AMD, el logo del
+  paquete cifrado), la matricula BL-05-TE en los coches del jugador y en
   el taxi, y la PAUSA con CONFIGURACION y CONTROLES en MENU.DAT (esta, solo con la ISO). Del
   taxi (ficha 7) solo cambia la matricula. Sin la ISO se quedan los ficheros de tu disco con solo esos
   ultimos pasos (no necesitan la ISO). (El LEEME.txt del programa clasico, "Que hace cada
@@ -53,8 +64,8 @@ Uso
 1. Descomprime el zip entero en una carpeta (por ejemplo C:\OR_RetroCars).
 2. Doble clic en OR_RetroCars.bat. (Si Windows avisa, "Mas informacion" y "Ejecutar de todas
    formas": el programa no esta firmado.)
-3. Elige el disc.gdi de tu GD-ROM con el taxi, despues tu ISO de PS2 (Cancelar = sin los datos
-   nuevos) y la carpeta de salida. Dentro se crea OR_RetroCars.
+3. Cancela la ventana de la ISO, elige el disc.gdi de tu GD-ROM con el taxi y la carpeta de
+   salida. Dentro se crea OR_RetroCars.
    Desde una consola: OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" [--jobs 4]
    [--racer "D:\dc\racer.cdi"]
 4. Con la ISO y un disco de RetroCars reciente tarda alrededor de una hora (los pasos de la

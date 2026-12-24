@@ -76,7 +76,12 @@ cp "$REPO/windows/outrun2dc.py" "$G/"
 [ "$PROGRAMA" = taxi ] && cp "$REPO/windows/outrun_taxi.py" "$G/"
 # LOGO=logo.png (Rev 3.9.7): el logo del usuario para las vallas de AMD (tools/vallas.py) en programa/logo/; es del
 # usuario: va en el paquete, nunca en el repositorio. Sin LOGO, el paso de las vallas solo las quita.
-if [ -n "${LOGO:-}" ]; then mkdir -p "$G/logo"; cp "$LOGO" "$G/logo/$(basename "$LOGO")"; echo "   logo: $(basename "$LOGO")"; fi
+# (Rev 2.15.75) RetroCars: lo propio (coches, sonidos, canciones, imagenes y el logo) va en PAQUETE_RC=retrocars.orc, cifrado: solo se
+# abre con la ISO del usuario (tools/paquete_rc.py crea; docs/RETROCARS.md). El logo no va suelto.
+if [ "$PROGRAMA" = taxi ]; then
+    [ -n "${PAQUETE_RC:-}" ] || { echo "falta PAQUETE_RC=<retrocars.orc> (tools/paquete_rc.py crea)" >&2; exit 1; }
+    python3 -I "$REPO/tools/paquete_rc.py" mira "$PAQUETE_RC"; mkdir -p "$G/paquete"; cp "$PAQUETE_RC" "$G/paquete/retrocars.orc"
+elif [ -n "${LOGO:-}" ]; then mkdir -p "$G/logo"; cp "$LOGO" "$G/logo/$(basename "$LOGO")"; echo "   logo: $(basename "$LOGO")"; fi
 sed 's/\r*$/\r/' "$REPO/windows/INSTRUCCIONES$([ "$PROGRAMA" = taxi ] && echo _TAXI).txt" > "$P/INSTRUCCIONES.txt"
 for f in $BAT $LEEME; do sed 's/\r*$/\r/' "$REPO/windows/$f" > "$P/$f"; done
 {
@@ -84,6 +89,7 @@ for f in $BAT $LEEME; do sed 's/\r*$/\r/' "$REPO/windows/$f" > "$P/$f"; done
     printf ' - programa/tools, programa/*.py, %s: orc2cdc (codigo propio).\r\n' "$BAT"
     printf ' - programa/dc/1ST_READ.BIN: la demo de orc2cdc compilada con KallistiOS (su licencia abajo); las matematicas\r\n'
     printf '   del SH-4 son Little Bloste (codigo propio de orc2cdc, comun/lbloste.h).\r\n'
+    [ "$PROGRAMA" = taxi ] && printf ' - programa/paquete/retrocars.orc: los coches, sonidos, canciones e imagenes propios de RetroCars, cifrados (se abren con\r\n   tu ISO de PS2). Sin datos de ningun juego. Uso personal. La base del modelo de Blost-movil es de Dsk001 (CC BY 4.0).\r\n'
     printf ' - programa/dc/IP.BIN: makeip de KallistiOS.\r\n'
     printf ' - programa/python: Python %s embebido de python.org (licencia en programa/python/LICENSE.txt).\r\n' $PYVER
     printf ' - programa/python/Lib/site-packages: %s, de PyPI; cada uno con su licencia en\r\n' "$RUEDAS"
@@ -100,6 +106,11 @@ python3 -I "$G/tools/fuentes.py" > /dev/null || { echo "las fuentes de $G/tools/
 # comprobacion: en el paquete no hay nada del disco (ni datos convertidos ni la ISO)
 if find "$P" \( -iname '*.iso' -o -iname '*.DAT' -o -iname '*.ADP' -o -iname '*.VQV' -o -iname '*.PAK' -o -iname '*.gdi' \) | grep -q .; then
     echo "el paquete lleva ficheros de datos" >&2; exit 1
+fi
+# (Rev 2.15.75) RetroCars: ninguna imagen, modelo ni audio suelto (lo propio va cifrado; lo que solo era referencia no va)
+if [ "$PROGRAMA" = taxi ] && find "$P" -path "*/site-packages" -prune -o \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \
+    -o -iname '*.mp3' -o -iname '*.wav' -o -iname '*.m4a' -o -iname '*.mp4' -o -iname '*.stl' -o -iname '*.glb' -o -iname '*.obj' \) -print | grep .; then
+    echo "el paquete lleva imagenes, modelos o audios sin cifrar" >&2; exit 1
 fi
 
 echo "== zip"

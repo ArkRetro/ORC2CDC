@@ -339,3 +339,41 @@ registro de arranque.
 | 2.15.72 | Blost-movil, vista interior: el techo baja un 20 % mas (de 64 a 77 pixeles en el centro) y sin el marco de los lados: el arco sale por los bordes de la pantalla (`movil_cabina.MARCO`). Solo cambian COCHE14 / COCHE14L |
 | 2.15.73 | Blost-movil, vista interior rehecha sobre otra foto del usuario: techo mucho mas bajo y parabrisas en visera curva (146 pixeles en el centro), panel de llaves y pilotos detras del volante y bloque de relojes girado hacia el piloto (`movil_cabina`: `MARCO`, `ARCO`, `GIRO_BL`). El velocimetro con aguja pasa a ese bloque. Solo cambian COCHE14 / COCHE14L |
 | 2.15.74 | Mas fluido: el dibujo del piloto y la copiloto y los reflejos del coche cuestan menos (docs/PARIDAD.md, "Ocupantes y reflejos mas rapidos"). Solo cambia el programa de la Dreamcast; los datos son los de la 2.15.73 |
+| 2.15.75 | El programa de Windows hace RetroCars desde la ISO de PS2; lo propio va cifrado en el programa ("RetroCars desde la ISO de PS2", abajo). El selector de musica quita las canciones que no estan en el disco |
+
+## RetroCars desde la ISO de PS2 (Rev 2.15.75)
+
+`windows/outrun_taxi.py` (OR_RetroCars.bat) hace el GD-ROM desde los juegos del usuario. Lo propio va dentro del programa,
+cifrado, y solo se abre con su ISO.
+
+| De donde sale | Que |
+|---|---|
+| ISO de PS2 (SLES-53998 v1.02), obligatoria | etapas, uniones, trafico, menus, sonidos, musica: `tools/regenera.py`, como en la clasica |
+| Un GD-ROM de RetroCars del usuario, obligatorio | lo que es de Crazy Taxi: COCHE07.DAT (taxi y Axel) y MUS67.ADP (ALL I WANT); si las lleva, tambien la vaina y MUS72 a MUS77 |
+| Star Wars Episode I Racer de Dreamcast, opcional | la vaina con su piloto (`tools/conv_vaina.py`); sin el, la del GD-ROM o la de serie |
+| Carpeta `extras`, opcional | `knight_rider`, `power_of_love`, `ghostbusters` (mp3 / wav...) y `splash_wave_remaster.mp3` con `supneo.jpg` |
+| `programa/paquete/retrocars.orc`, cifrado | lo propio: COCHE10 a 14, sonidos, KITT.DAT, MUS78 a 83, el logo, la fila del titulo y dos caratulas |
+
+El taxi no sale todavia del disco de Crazy Taxi: el lector de aquel disco se perdio y `tools/conv_crazytaxi.py` parte de sus
+piezas ya extraidas.
+
+**El paquete** (`tools/paquete_rc.py`). `crea` se niega a meter nada de los juegos. Los coches propios usaban unas texturas de los
+de OutRun (reflejo, neumaticos), y el Firebird tambien sus ruedas, pinzas y sombra: van a cero y se rellenan con los COCHEnn.DAT
+que `conv_coche.py` saca de la ISO (por huella; si no, por sitio). Ninguna imagen usada solo de referencia va en el.
+
+    python3 -I tools/paquete_rc.py crea retrocars.orc --datos <datos de RetroCars> --recursos <dir> --iso-datos <datos de la ISO>
+    PAQUETE_RC=retrocars.orc PROGRAMA=taxi NOMBRE="OUTRUN RETROCARS" bash windows/construye.sh <salida>
+
+Cifrado: LZMA, flujo SHAKE-256 y HMAC-SHA256; la clave maestra va envuelta con PBKDF2 sobre PARAM.DAT, SALIDA.DAT y FAROS.DAT de la
+ISO (con una basta). Es una puerta, no una proteccion contra copia: quien tenga la ISO, o esos ficheros de un disco ya hecho,
+puede abrirlo, y el disco que sale no va cifrado.
+
+**El montaje** (`tools/retrocars_iso.py`): MENU, SALON, SPFE, TABLERO, RANKSP, RUTASP, COCHES, PARAM, TRAFC y MVTS, siempre desde
+los de la ISO (`trabajo_iso/base`), asi se puede cortar y volver a lanzar. Las canciones que faltan no salen: `carrusel` y
+`comun/menu.c` (`rc_filtra`) hacen la misma cuenta, por el fichero MUSnn.ADP.
+
+**Comprobado** sobre los datos de un disco clasico ya convertido (hacen de salida de la ISO): TABLERO, RANKSP, RUTASP, COCHES, PARAM
+y TRAFC identicos a los de la 2.15.74, los coches propios tambien (el Firebird, a menos de 0,0001 m) y MVTS con los mismos cuadros
+en los seis comparados. Con todas las canciones quedan 0,7 MB libres. El rotulo del taxi en ELEGIR COCHE se dibuja de nuevo y no
+es identico. **Sin comprobar**: la conversion entera desde la ISO de verdad (no estaba en el entorno), y por tanto que las tres
+llaves salgan iguales de ella, y Windows y la consola de verdad.

@@ -101,6 +101,18 @@ def logo_nuevo(orig, usr):
     return n, dict(escala=s, x0=x0, y0=y0, correlacion=c, cifras=''.join('2006'[i] for i in elegidas))
 
 
+def logo_de_fila(orig, fila, cifras=(0, 1, 0, 3)):
+    """(Rev 2.15.75) el logotipo nuevo sin la captura del usuario: orig con las cifras cambiadas por las suyas del original (cifras:
+    que hueco de "2006" va en cada uno; "2026") y la fila de abajo ya hecha (fila: 56 x 397 x 3, la de logo_nuevo)"""
+    n = orig.copy(); f0, f1 = FIL_CIFRAS
+    for j, i in enumerate(cifras):
+        if i != j:
+            a = HUECO0 + PASO * j; n[f0:f1, a - 2:a] = 255
+            n[f0:f1, a:a + PASO + 1] = orig[f0:f1, HUECO0 + PASO * i:HUECO0 + PASO * i + PASO + 1]
+    n[CORTE:] = fila
+    return n
+
+
 def menu_dat(D, nuevo):
     """cambia en el MENU.DAT leido (menu_musica.Dat) la textura de TITULO_LOGO; devuelve (indice, error VQ, bytes)"""
     g = D.g(LOGO); pz = [p for p in D.pie if p[0] == g]
@@ -356,8 +368,10 @@ def aplica(imagen, ent, sal, informe=print, hoja=None):
     usr = Image.open(imagen).convert('RGB')
     Do = mm.Dat(os.path.join(ent, 'MENU.DAT'))
     viejo = logo_original(Do)
-    nuevo, info = logo_nuevo(viejo, usr)
-    informe('  imagen del usuario %dx%d: escala %.4f, correlacion %.3f con el original; cifras %s'
+    if usr.size == (viejo.shape[1], viejo.shape[0] - CORTE):   # (Rev 2.15.75) solo la fila de abajo (tools/retrocars_iso.py)
+        nuevo, info = logo_de_fila(viejo, np.asarray(usr)), None
+    else: nuevo, info = logo_nuevo(viejo, usr)
+    if info: informe('  imagen del usuario %dx%d: escala %.4f, correlacion %.3f con el original; cifras %s'
             % (usr.size[0], usr.size[1], info['escala'], info['correlacion'], info['cifras']))
     os.makedirs(sal, exist_ok=True)
     rm = os.path.join(sal, 'MENU.DAT')

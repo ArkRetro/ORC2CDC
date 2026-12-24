@@ -1,6 +1,9 @@
 """outrun_taxi.py: el programa de Windows de OutRun Mod (la version con el taxi de Crazy Taxi; OR_RetroCars.bat lo lanza
 con el Python del paquete; tambien funciona en Linux con python3).
 
+(Rev 2.15.75) Con --iso <tu.iso> --taxi <disc.gdi de RetroCars> <carpeta>, o eligiendo la ISO en la primera ventana, hace el disco
+desde la ISO de PS2: main_iso / desde_iso, docs/RETROCARS.md "RetroCars desde la ISO de PS2". Lo que sigue es el modo de siempre.
+
 El taxi, Axel y sus canciones no estan en la ISO de PS2 (salen de Crazy Taxi de Dreamcast): este programa no los hace,
 los toma de TU GD-ROM de OutRun para Dreamcast que ya los lleva (el disc.gdi con sus pistas). Hace un GD-ROM nuevo con
 los ficheros de ese disco y el programa de la Dreamcast de este paquete (programa/dc: 1ST_READ.BIN e IP.BIN).
@@ -452,11 +455,179 @@ def convierte(D, W, car, iso, racer, logo, op, informe):
     sp_cinco(D, W, op.get('spfe-original') or os.path.join(W, 'spfe_original', 'SPFE.DAT'), informe)   # (Rev 2.15.61) la vaina en OUTRUN2SP
     espacio_gd(D, informe)
 
+PAQUETE = os.path.join(AQUI, 'paquete', 'retrocars.orc')         # (Rev 2.15.75) lo propio de RetroCars, cifrado: solo lo abre tu ISO
+# en el modo desde la ISO, los Ferrari que no se convierten: todos menos las fichas de los coches de RetroCars
+ISO_SIN = ['COCHE07L.DAT', 'COCHE15.DAT'] + ['COCHE%02d%s.DAT' % (k, l) for k in (0, 1, 2, 3, 4, 5, 6, 8) for l in ('', 'L')]
+TERCEROS = ['MUS%d.ADP' % k for k in range(72, 78)]             # KNIGHT RIDER, POWER OF LOVE y GHOSTBUSTERS: del disco del usuario
+
+
+def elige_iso_retrocars():
+    r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
+$d.Title = 'Tu ISO de PS2 de OutRun 2006 Coast 2 Coast (PAL SLES-53998). Cancelar = solo poner al dia un GD-ROM de RetroCars'
+$d.Filter = 'Imagen ISO (*.iso)|*.iso|Todos los ficheros (*.*)|*.*'
+if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
+    if r or o2.WIN: return r
+    try: r = input('Ruta de tu ISO de PS2 (Intro: solo poner al dia un GD-ROM de RetroCars): ').strip().strip('"')
+    except EOFError: r = ''
+    return r or None
+
+
+def elige_gdi_taxi():
+    r = o2.powershell(o2.DIALOGO + """$d = New-Object System.Windows.Forms.OpenFileDialog
+$d.Title = 'El disc.gdi de un GD-ROM tuyo de RetroCars (cualquier revision): de el salen el taxi y ALL I WANT, que son de Crazy Taxi'
+$d.Filter = 'GD-ROM (*.gdi)|*.gdi|Todos los ficheros (*.*)|*.*'
+if ($d.ShowDialog($f) -eq 'OK') { Write-Output $d.FileName }""")
+    return r or o2.pregunta('Ruta del disc.gdi de un GD-ROM tuyo de RetroCars (para el taxi y ALL I WANT): ')
+
+
+def del_disco(g, S, informe):
+    """(Rev 2.15.75) de tu GD-ROM de RetroCars (disc.gdi o la carpeta con sus ficheros) en S, solo lo que es de otros juegos o de
+    terceros: el taxi, ALL I WANT, la vaina del disco de Racer y las canciones de TERCEROS que lleve"""
+    if os.path.isdir(S): shutil.rmtree(S)
+    os.makedirs(S)
+    q = ['COCHE07.DAT', 'COCHE15.DAT', 'MUS67.ADP'] + VAINA + TERCEROS
+    if os.path.isdir(g):
+        for f in q:
+            if os.path.isfile(os.path.join(g, f)): shutil.copyfile(os.path.join(g, f), os.path.join(S, f))
+        for f in ('COCHES.DAT',):
+            if os.path.isfile(os.path.join(g, f)): shutil.copyfile(os.path.join(g, f), os.path.join(S, f))
+    else:
+        pista, base, tam = pista_datos(g); extrae(pista, base, tam, S, informe, solo=q + ['COCHES.DAT'])
+    if not os.path.isfile(os.path.join(S, 'MUS67.ADP')) or not os.path.isfile(os.path.join(S, 'COCHE07.DAT')):
+        raise SystemExit('ese GD-ROM no lleva el taxi (COCHE07.DAT y MUS67.ADP, ALL I WANT): hace falta uno de RetroCars, no de la version clasica')
+    import regenera
+    c15 = os.path.join(S, 'COCHE15.DAT')
+    if os.path.isfile(c15):                                         # (Mod 2.5.1..2.5.9: el taxi en COCHE15 y el F50 en la 7)
+        if not regenera.iguales(c15, os.path.join(S, 'COCHE07.DAT')): shutil.copyfile(c15, os.path.join(S, 'COCHE07.DAT'))
+        os.remove(c15)
+    if not ficha_rc(S, 9):                                          # (de antes de la Rev 2.15.45: la ficha 9 era un Ferrari)
+        for f in VAINA:
+            if os.path.isfile(os.path.join(S, f)): os.remove(os.path.join(S, f))
+    if os.path.isfile(os.path.join(S, 'COCHES.DAT')): os.remove(os.path.join(S, 'COCHES.DAT'))
+    return sorted(os.listdir(S))
+
+
+def vaina_iso(D, W, S, racer, informe):
+    """COCHE09 en D: la de tu disco de Racer, la de tu GD-ROM de RetroCars o la de serie. True si lleva la del disco (rotulo y emblema)"""
+    don = os.path.join(D, 'COCHE12.DAT')
+    def serie(t):
+        os.makedirs(t, exist_ok=True)
+        with open(os.path.join(W, 'registro', 'vaina.txt'), 'w', encoding='utf-8', errors='replace') as log:
+            r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'vaina_serie.py'), t, '--donante', don], stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode: raise SystemExit('fallo la vaina de serie (ver registro/vaina.txt)')
+    if racer:
+        informe('== vaina de carreras de tu disco de Star Wars Episode I Racer (tools/conv_vaina.py): %s' % racer)
+        with open(os.path.join(W, 'registro', 'vaina.txt'), 'w', encoding='utf-8', errors='replace') as log:
+            r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'conv_vaina.py'), racer, D, '--donante', don], stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode or not all(os.path.isfile(os.path.join(D, f)) for f in VAINA): raise SystemExit('fallo la vaina de tu disco de Racer (ver registro/vaina.txt)')
+        return True
+    t = os.path.join(W, 'vaina_serie'); serie(t)
+    if S and all(os.path.isfile(os.path.join(S, f)) for f in VAINA):
+        import regenera
+        suya = regenera.iguales(os.path.join(S, VAINA[0]), os.path.join(t, VAINA[0]))
+        for f in VAINA: shutil.copyfile(os.path.join(S, f), os.path.join(D, f))
+        informe('== vaina de carreras: la de tu GD-ROM de RetroCars'); shutil.rmtree(t, ignore_errors=True); return not suya
+    informe('== vaina de carreras de serie (sin tu disco de Star Wars Episode I Racer)')
+    for f in VAINA: os.replace(os.path.join(t, f), os.path.join(D, f))
+    shutil.rmtree(t, ignore_errors=True); return False
+
+
+def desde_iso(D, W, car, iso, taxi, racer, op, informe):
+    """(Rev 2.15.75, docs/RETROCARS.md "RetroCars desde la ISO de PS2") los datos de RetroCars en D desde tu ISO de PS2: lo propio, del
+    paquete cifrado (tools/paquete_rc.py, con la clave de tu ISO); lo de los otros juegos, de tus discos; lo demas, tools/regenera.py
+    como en la version clasica y al final tools/retrocars_iso.py. Se puede cortar y volver a lanzar: sigue donde iba"""
+    import paquete_rc, regenera, retrocars_iso as ri
+    B = os.path.join(W, 'base'); R = os.path.join(W, 'recursos')
+    if os.path.isdir(B):                                            # (cortado despues de regenera.py: los de la ISO, a su sitio)
+        for f in ri.BASE:
+            if os.path.isfile(os.path.join(B, f)): os.replace(os.path.join(B, f), os.path.join(D, f))
+        shutil.rmtree(B)
+    cpus = os.cpu_count() or 2; jobs = int(op.get('jobs') or max(1, min(cpus, int(o2.ram_gb() // 1.5), 16)))
+    informe('== lo propio de RetroCars: el paquete cifrado se abre con tu ISO (tools/paquete_rc.py)')
+    try: propios = paquete_rc.abre(op.get('paquete') or PAQUETE, iso, D, R, W, informe, jobs)
+    except paquete_rc.Fallo as e: raise SystemExit(str(e))
+    informe('== de tu GD-ROM de RetroCars: el taxi y ALL I WANT (Crazy Taxi): %s' % taxi)
+    S = os.path.join(W, 'disco'); suyos = del_disco(taxi, S, informe)
+    for f in suyos:
+        if f not in VAINA: shutil.copyfile(os.path.join(S, f), os.path.join(D, f))
+    vd = vaina_iso(D, W, S, racer, informe)
+    can = op.get('canciones') or os.path.join(car, 'extras')
+    hechas = ri.canciones(D, W, can, informe)
+    if hechas: informe('  canciones tuyas: %s' % ', '.join('MUS%d' % k for k in hechas))
+    logo = os.path.join(R, 'logo.png')
+    informe('== datos desde la ISO (tools/regenera.py, %d pasos a la vez): unas horas; se puede cortar y volver a lanzar, sigue donde iba' % jobs)
+    regenera.regenera(iso, D, W, jobs, informe=informe, extras=can, conserva=propios + ['COCHE07.DAT', 'MUS67.ADP'] + VAINA + TERCEROS,
+                      sin=ISO_SIN, mipmaps=False, logo=logo)
+    if os.path.isfile(os.path.join(D, 'REFLEJO.DAT')): os.remove(os.path.join(D, 'REFLEJO.DAT'))
+    try: ri.monta(D, W, R, informe=informe, vaina_disco=vd)
+    except ri.Fallo as e: raise SystemExit(str(e))
+    espacio_gd(D, informe)
+    for x in (R, S, os.path.join(W, 'donantes'), os.path.join(W, 'llaves')): shutil.rmtree(x, ignore_errors=True)   # (lo propio no se queda suelto)
+    regenera.limpia(W)
+
+
+def logo_paquete(iso, W, informe):
+    """el logo de las vallas, del paquete cifrado, en el modo de siempre con la ISO; None (solo se quitan las vallas) si no se abre"""
+    import paquete_rc
+    try: fs = paquete_rc.contenido(PAQUETE, paquete_rc.llaves(iso, os.path.join(W, 'llaves')))[1]
+    except paquete_rc.Fallo as e: informe('AVISO: %s (las vallas, sin tu logo)' % e); return None
+    p = os.path.join(W, 'logo.png')
+    with open(p, 'wb') as f: f.write(fs['logo.png'][1])
+    return p
+
+
+def main_iso(op, pos, informe):
+    """el programa en el modo desde la ISO de PS2 (el de siempre, sobre un GD-ROM de RetroCars, si la primera ventana se cancela)"""
+    iso = os.path.abspath(op['iso'])
+    if not os.path.isfile(iso): raise SystemExit('no esta la ISO: %s' % iso)
+    informe('RetroCars desde tu ISO de PS2: %s' % iso); o2.comprueba_iso(iso)
+    if not os.path.isfile(op.get('paquete') or PAQUETE): raise SystemExit('falta programa/paquete/retrocars.orc: descomprime otra vez el programa entero')
+    taxi = op.get('taxi') or (o2.pregunta('Ruta del disc.gdi de un GD-ROM tuyo de RetroCars (para el taxi): ') if op.get('sin') else elige_gdi_taxi())
+    taxi = os.path.abspath(taxi)
+    if not os.path.exists(taxi): raise SystemExit('no esta el GD-ROM del taxi: %s' % taxi)
+    racer = op.get('racer') or (None if op.get('sin') else elige_racer_opcional())
+    if racer:
+        racer = os.path.abspath(racer)
+        if not os.path.exists(racer): raise SystemExit('no esta el disco de Star Wars Episode I Racer: %s' % racer)
+    car = os.path.abspath(pos[0] if pos else (o2.pregunta('Carpeta de salida: ') if op.get('sin') else elige_carpeta()))
+    if os.path.basename(car) != SUB: car = os.path.join(car, SUB)
+    if os.path.normcase(taxi if os.path.isdir(taxi) else os.path.dirname(taxi)) == os.path.normcase(car): raise SystemExit('la carpeta de salida no puede ser la del GD-ROM del taxi')
+    W = os.path.join(car, 'trabajo_iso'); D = os.path.join(W, 'datos')   # (aparte de trabajo/: los datos del otro modo no valen aqui)
+    os.makedirs(os.path.join(W, 'registro'), exist_ok=True); os.makedirs(D, exist_ok=True)
+    o2._log[0] = os.path.join(W, 'registro', 'programa.txt')
+    informe('Carpeta: %s' % car); o2.comprueba_iso(iso)
+    primero = op.get('bin') or os.path.join(AQUI, 'dc', '1ST_READ.BIN'); ip = op.get('ip') or os.path.join(AQUI, 'dc', 'IP.BIN')
+    if os.path.isdir(os.path.join(AQUI, 'nativo')): os.environ.setdefault('OR2_NATIVO', os.path.join(AQUI, 'nativo'))
+    os.environ.setdefault('OR2_CACHE', os.path.join(W, 'cache'))
+    import preflight
+    preflight.comprueba(iso, car, None, mod=True, necesita_gb=4, informe=informe, ficheros=(primero, ip, op.get('paquete') or PAQUETE))
+    if op.get('solo_preflight'): informe('preflight correcto (--solo-preflight: no se convierte nada)'); return
+    t0 = time.time()
+    desde_iso(D, W, car, iso, taxi, racer, op, informe)
+    if op.get('solo_datos'): informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
+    graba(car, primero, ip, D, t0, informe)
+
+
+def graba(car, primero, ip, D, t0, informe):
+    import gdi
+    informe('== GD-ROM en %s' % car)
+    ultimo = [-1]
+    def progreso(n, total):
+        p = 100 * n // max(total, 1)
+        if p >= ultimo[0] + 10: ultimo[0] = p; informe('  track03: %d %%' % p)
+    gdi.escribe(car, primero, ip, D, progreso=progreso, informe=informe)
+    shutil.rmtree(D, ignore_errors=True)
+    informe('')
+    informe('LISTO en %.0f s: %s' % (time.time() - t0, os.path.join(car, 'disc.gdi')))
+    informe('Abre disc.gdi con Flycast, o copia disc.gdi y las tres pistas (track01.iso, track02.raw, track03.iso)')
+    informe('a una carpeta de la tarjeta SD del GDEMU.')
+
+
 def main():
     consola()
     a = sys.argv[1:]; op = {}; pos = []; k = 0
     while k < len(a):
-        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio', '--vaina-silbidos', '--spfe-original', '--logo', '--musica-rc'): op[a[k][2:]] = a[k + 1]; k += 2
+        if a[k] in ('--iso', '--bin', '--ip', '--jobs', '--extras', '--racer', '--vaina-audio', '--vaina-silbidos', '--spfe-original', '--logo', '--musica-rc', '--taxi', '--canciones', '--paquete'): op[a[k][2:]] = a[k + 1]; k += 2
         elif a[k] == '--sin-iso': op['sin_iso'] = True; k += 1
         elif a[k] == '--solo-datos': op['solo_datos'] = True; k += 1
         elif a[k] == '--sin-dialogos': op['sin'] = True; k += 1
@@ -464,8 +635,14 @@ def main():
         elif a[k] == '--voltea-taxi-sp': op['voltea-taxi-sp'] = True; k += 1   # (Rev 2.15.60)
         else: pos.append(a[k]); k += 1
     informe = o2.informe
-    informe('Outrun RetroCars para Dreamcast: GD-ROM nuevo desde tu GD-ROM con el taxi (orc2cdc)')
+    informe('Outrun RetroCars para Dreamcast (orc2cdc)')
     informe('')
+    if pos and pos[0].lower().endswith('.iso'): op.setdefault('iso', pos.pop(0))   # (la ISO arrastrada encima de OR_RetroCars.bat)
+    if not pos and not op.get('iso') and not op.get('sin') and not op.get('sin_iso'):   # (Rev 2.15.75) doble clic: primero, la ISO de PS2
+        op['iso'] = elige_iso_retrocars()
+    if op.get('taxi') or (op.get('iso') and not (pos and (pos[0].lower().endswith('.gdi') or os.path.isfile(os.path.join(pos[0], 'CURSO.DAT'))))):
+        return main_iso(op, pos, informe)
+    if not pos: op['sin_iso'] = not op.get('iso')
     g = pos[0] if pos else (o2.pregunta('Ruta de tu disc.gdi con el taxi: ') if op.get('sin') else elige_gdi())
     g = os.path.abspath(g)
     carpeta_gd = os.path.isdir(g)                       # (pruebas: una carpeta con los ficheros del GD-ROM en vez del disc.gdi)
@@ -513,6 +690,7 @@ def main():
     primero = op.get('bin') or os.path.join(AQUI, 'dc', '1ST_READ.BIN')
     ip = op.get('ip') or os.path.join(AQUI, 'dc', 'IP.BIN')
     logo = o2.logo_usuario()                                # (Rev 2.15.7: el logo de las vallas de AMD, programa/logo/)
+    if iso and not logo and os.path.isfile(PAQUETE): logo = logo_paquete(iso, W, informe)   # (Rev 2.15.75: va en el paquete cifrado)
     if os.path.isdir(os.path.join(AQUI, 'nativo')): os.environ.setdefault('OR2_NATIVO', os.path.join(AQUI, 'nativo'))
     import preflight                                        # (Mod 2.15.14: segundos, antes de las horas)
     if os.path.isdir(D): shutil.rmtree(D)                   # (los datos se rehacen siempre desde el GD-ROM: no cuentan)
@@ -538,18 +716,7 @@ def main():
     else: convierte(D, W, car, iso, racer, logo, op, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
-    import gdi
-    informe('== GD-ROM en %s' % car)
-    ultimo = [-1]
-    def progreso(n, total):
-        p = 100 * n // max(total, 1)
-        if p >= ultimo[0] + 10: ultimo[0] = p; informe('  track03: %d %%' % p)
-    gdi.escribe(car, primero, ip, D, progreso=progreso, informe=informe)
-    shutil.rmtree(D, ignore_errors=True)
-    informe('')
-    informe('LISTO en %.0f s: %s' % (time.time() - t0, os.path.join(car, 'disc.gdi')))
-    informe('Abre disc.gdi con Flycast, o copia disc.gdi y las tres pistas (track01.iso, track02.raw, track03.iso)')
-    informe('a una carpeta de la tarjeta SD del GDEMU.')
+    graba(car, primero, ip, D, t0, informe)
 
 if __name__ == '__main__':
     try: main()

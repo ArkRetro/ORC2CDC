@@ -49,6 +49,7 @@
 #include "fsp.h"
 #include "sprani.h"
 #include "../demo/nombre.h"
+#include "gd.h"
 
 void (*menu_gancho)(int pantalla, int evento, int valor);
 void (*menu_suelta_coche)(void);
@@ -580,7 +581,20 @@ int menu_taxi_comprado(void)
 static int lista, curs[N_LISTAS], elegido;                  /* 84B0F4, 84B0EC y 830364 del PC */
 static int n_listas = 3;                                    /* (Rev 2.15.52) 4 con la seccion RETROCARS */
 static int n_rc = 5;                                        /* (Rev 2.15.64) temas de esa seccion: 6 con la tarjeta 19 (marca 'RC34'), 7 con la 20 ('RC35') */
+static uint8_t rc_t[7]; static int sin_29;                  /* (Rev 2.15.75) los temas de esa seccion cuyo MUSnn.ADP esta en el disco; sin SPLASH WAVE REMASTER */
 static int l3_ok;                                           /* (Rev 2.15.54) la seccion con su carrusel propio */
+
+static const uint8_t RC_TEMAS[7] = { 28, 30, 31, 32, 33, 34, 35 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
+/* (Rev 2.15.75) RetroCars hecho desde la ISO de PS2: las canciones que no pone el usuario no estan en el disco; aqui se quitan de la
+   lista 3 (su carrusel lo compacta igual tools/retrocars_iso.py carrusel(), en el mismo orden y por el mismo fichero) y de la 2 */
+static int hay_tema(int k) { char f[16]; uint32_t a, b; sprintf(f, "MUS%d.ADP", musica_pista_tema(k)); return !gd_busca(f, &a, &b); }
+static void rc_filtra(void)
+{
+    int i, n = 0;
+    for (i = 0; i < n_rc; i++) if (hay_tema(RC_TEMAS[i])) rc_t[n++] = RC_TEMAS[i];
+    if (!n || !l3_ok) { memcpy(rc_t, RC_TEMAS, sizeof rc_t); return; }   /* (sin el carrusel propio, las tarjetas de la 2: todas) */
+    n_rc = n; sin_29 = !hay_tema(MUSICA_TEMA_EXTRA);
+}
 
 static int tramo(int u, const char *n, int *ini, int *fin, int *modo)
 {
@@ -919,6 +933,7 @@ int menu_inicia(void)
         TEMAS_LISTA[2] = 18; n_listas = 4; l3_ok = us[U_L3] >= 0 && us[U_T3] >= 0;
         if (pan[pidx[V_MUS1]]._r[1] == MUSICA_MARCA_RC2) { TEMAS_LISTA[2] = 19; n_rc = 6; }   /* (Rev 2.15.64) y el 34 (COASTAL DRIVE-A) */
         if (n_rc == 6 && pan[pidx[V_MUS1]]._r[2] == MUSICA_MARCA_RC3) { TEMAS_LISTA[2] = 20; n_rc = 7; }   /* (Rev 2.15.71) y el 35 (PULSE BLOSTE KNIGHT) */
+        rc_filtra();
     }
     dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? n_rc > 6 ? "; seccion RETROCARS (lista 3) con 7" : n_rc > 5 ? "; seccion RETROCARS (lista 3) con 6" : "; seccion RETROCARS (lista 3) con 5" : "");
     {   /* la VRAM del selector de musica (COMUN, MUSICA y la lista mayor) frente a la que deja libre el menu con el
@@ -1046,12 +1061,11 @@ static void musica_menu(void)
     if (pon_pista(PISTA_MENU) && pista_sonando < 0) pon_pista(menu_pista());
 }
 /* 4C9750: tema de la lista y el cursor actuales */
-static const uint8_t RC_TEMAS[7] = { 28, 30, 31, 32, 33, 34, 35 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
-static int lista_n(int l) { return n_listas < 4 ? TEMAS_LISTA[l] : l == 3 ? n_rc : l == 2 ? 13 : TEMAS_LISTA[l]; }   /* temas de la lista l */
+static int lista_n(int l) { return n_listas < 4 ? TEMAS_LISTA[l] : l == 3 ? n_rc : l == 2 ? 13 - sin_29 : TEMAS_LISTA[l]; }   /* temas de la lista l */
 static int lista_tema(int l, int c)                         /* el tema c de la lista l */
 {
     int k = c, i;
-    if (n_listas > 3 && l == 3) return RC_TEMAS[c];
+    if (n_listas > 3 && l == 3) return rc_t[c];
     if (n_listas > 3 && l == 2) return c < 12 ? 16 + c : 29;
     for (i = 0; i < l; i++) k += TEMAS_LISTA[i];
     return k;
@@ -1605,11 +1619,11 @@ static void control(unsigned n)
             int k = 0, i;                                   /* (rand & 0x1F) * 27 >> 5: 0..26, 100 intentos o el 0 */
             for (i = 1; i < 100; i++) { k = ((rand() & 0x1f) * 0x1b) >> 5; if (tema_libre(k)) break; }
             if (i == 100) k = 0;
-            if (vuelta) k = RC_TEMAS[rand() % n_rc];        /* (Rev 2.15.54) en la RETROCARS, uno de los suyos */
+            if (vuelta) k = rc_t[rand() % n_rc];        /* (Rev 2.15.54) en la RETROCARS, uno de los suyos */
 #ifdef PRUEBA_VAINA
             if (vuelta) {                                   /* (prueba) 40 sorteos mas como este, para ver que solo salen los suyos */
                 char b_[160]; int p_ = 0, j_;
-                for (j_ = 0; j_ < 40; j_++) p_ += sprintf(b_ + p_, " %d", RC_TEMAS[rand() % n_rc]);
+                for (j_ = 0; j_ < 40; j_++) p_ += sprintf(b_ + p_, " %d", rc_t[rand() % n_rc]);
                 dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d; sorteos:%s\n", lista, k, b_);
             } else dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d\n", lista, k);
 #endif
