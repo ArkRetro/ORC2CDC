@@ -1,0 +1,34 @@
+OUTRUN 2006 COAST 2 COAST PARA DREAMCAST - PROGRAMA PARA WINDOWS (clasica, Rev 3.9.25)
+====================================================================================
+
+Crea el disco de Dreamcast a partir de TU copia del juego de PS2.
+
+QUE NECESITAS
+- Windows 10 u 11 de 64 bits. No hay que instalar nada mas.
+- Tu ISO de PS2 de OutRun 2006 Coast 2 Coast: PAL, SLES-53998, version 1.02.
+- Unos 5 GB libres y 8 GB de memoria.
+
+PASOS
+1. Descomprime este zip entero en una ruta corta, por ejemplo C:\OutRun2DC
+2. Doble clic en OutRun2DC.bat
+   Si Windows avisa, "Mas informacion" y "Ejecutar de todas formas" (el programa no esta firmado).
+3. Elige tu ISO.
+4. Elige una carpeta de salida.
+5. Espera a que ponga LISTO. Tarda VARIAS HORAS (de 3 a 7, o mas en un PC lento).
+   Evita que el PC se suspenda.
+
+Puedes cerrarlo y seguir otro dia: vuelve a lanzarlo con la misma ISO y la misma carpeta.
+
+El disco queda en <tu carpeta>\OutRun2006_DC : disc.gdi, track01.iso, track02.raw y track03.iso.
+- Flycast: abre disc.gdi.
+- GDEMU: copia los cuatro ficheros a una carpeta numerada de la tarjeta SD.
+
+SI YA TIENES UN DISCO HECHO CON UNA VERSION ANTERIOR DE ESTE PROGRAMA
+- Elige la misma carpeta de salida y no borres la subcarpeta "trabajo": solo rehace lo que falta o ha cambiado.
+
+SI ALGO FALLA
+- Lee el mensaje de la ventana y vuelve a lanzarlo con la misma carpeta.
+- Los registros estan en <tu carpeta>\OutRun2006_DC\trabajo\registro
+- LEEME.txt explica todo con mas detalle.
+
+Uso personal. El disco lleva datos de tu juego: no lo compartas.

@@ -20,6 +20,7 @@ void spr_por_tramos(spr_banco_t *b, int si);
 /* grupo de instancias */
 enum { SPR_CAPAS = 21 };
 int spr_crea(uint32_t token, int capa, int modo, int primero, int ultimo);   /* 428460 (ultimo < 0: hasta el final) */
+int spr_hay(uint32_t token);                            /* (Rev 3.9.23) 1: el banco lleva la escena (tools/conv_sprani.py deja vacias, sin capas, las que no) */
 int spr_crea_entera(uint32_t token, int capa, int modo);                     /* 428320 */
 void spr_suelta(int h);                                 /* 4285A0 (h < 0: nada) */
 void spr_velocidad(int h, float v);                     /* 428800 */

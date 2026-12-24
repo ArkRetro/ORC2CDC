@@ -92,6 +92,39 @@ los datos de antes y los de ahora) cambia en el 31 % de los pixeles (montes y ni
 (suma de R, G y B, 0-765); ampliado al doble no se distingue. La pancarta META y la gente de la meta de IMPE, igual a
 la vista. Las texturas sueltas antes / despues se ven con `VQ_PNG`.
 
+### Edificios de cerca: la caja de lejos y los cristales (2026-12-13)
+
+Video del usuario (PALM, modo OutRun, 0'16-0'21, a 240-340 km/h): los edificios grandes de la derecha, junto a la
+carretera, salian como bloques gris oscuro emborronados, sin ventanas. Reproducido en Flycast con la entrega
+(`-DPRUEBA_AUTO`, cuadro congelado `-DDIAG_CONGELA=1010`). No eran texturas rebajadas (`VRAM: ... 0
+rebajadas`, zona libre 724 KB en PALM) ni la VQ o los mipmaps de las fachadas: lo que se veia era otra malla. Causa:
+
+- **LOD del original por secciones.** Cada torre de cristal de PALM esta dos veces en el bloque: la de cerca (cristal,
+  forjados, ventanas; p. ej. los nodos 513, 514 y 520) y una caja de lejos de 3 caras unos metros por fuera (nodo 145,
+  textura 82: un collage de 128x64 de fachadas, con el color de los vertices oscuro). El original solo dibuja los nodos
+  de la mascara de la seccion del coche (`tools/conv_viso.py`): la caja desde las secciones 311-422 (a 700 m o mas) y
+  la torre desde la 82-187 y la 283-309, nunca las dos. La demo dibuja lo que deja ver su PVS: las dos, y la caja opaca
+  tapaba la torre (lo medido: el nodo de la torre visible y 171 tiras de su cristal enviadas, nada en la imagen).
+- **Cristales sin UV.** El cristal (t95 de PALM, 474 mallas, lista de recorte) es un mapa esferico de la ciudad vista
+  desde abajo (circulo opaco, fuera alfa 0) cuya UV calcula el VU1 en cada cuadro; en el fichero viene a (0, 0), fuera
+  del circulo: sin la caja, el cristal no se veria.
+
+Arreglo, solo datos (sin codigo, sin texturas nuevas: la VRAM no cambia):
+`python3 -I tools/edificios.py --datos tu.iso datos/ datos/ trabajo/` (y `--info` para verlo sin escribir).
+1. Los nodos que el original solo dibuja de lejos (siempre a 150 m o mas en las secciones de su mascara, con la ruta
+   pasando a menos de 150 m y con su version de cerca dentro de su esfera) salen de la PVS fuera de esas secciones (16
+   m de margen, `pvs_original.aplica`). La PVS se hizo con la caja tapando: donde dejaba ver la caja, las mallas de la
+   version de cerca que el original dibuja ahi vuelven a ella.
+2. Los cristales llevan UV fijas con el reflejo visto desde la carretera (normal de la tira, ojo en la ruta a 3 m;
+   centro del mapa = cielo): lo alto refleja el cielo y lo bajo la ciudad. No se mueve con el coche (como los cristales
+   del trafico).
+
+Etapas: el mismo mecanismo en 46 de las 62 (las cajas de lejos: PALM 32 nodos y su copia de mision 33, BEAC 1, METR 6,
+CAPE 7...; los cristales: PALM y BEAC con sus copias de mision, SANF (SEG25), NEWY (SEG30) y las etapas al reves SEG34, SEG50,
+SEG57 y SEG62). Ningun fichero crece
+(la mayor, SEG46: 8140 -> 8135 KB; el hueco de la etapa no cambia). Verificado en Flycast (PALM y BEAC, mismo cuadro
+antes y despues); la consola real no.
+
 ### RAM y cargas durante la carrera
 
 El curso entero (15 etapas, 10 bifurcaciones y 5 metas, `CURSO.DAT`) se lee mientras se conduce (`curso_paso` en
@@ -198,6 +231,9 @@ colgo la consola costaria 56 bytes por vertice, el mismo margen que antes (1,3 x
 mejor (tiras de 8) cuesta menos y lo que guarda peor (triangulos sueltos del recorte cercano, tiras de 9-13) mas. Lo 2D
 cuesta `ta_bpv` = 56 bytes por vertice. En la consola, `ta_f` sube solo si el TA gasta mas (registro
 `TA_ITP_CURRENT` del cuadro anterior / lo teorico x 1,2; `ta_bpv` en proporcion); Flycast no lo actualiza.
+Rev 2.9.9 (PARIDAD.md, Rev 2.9.9: que no falten edificios): `ta_f` = 400 (1,5625) por defecto y solo sigue al
+registro con cuadros que llenan el 25 % del bufer o mas, con un 10 % de margen (`TA_F_SEGURO`); el tope de vertices de
+la etapa es 24000 y, si el reparto no cabe, `corte_nodos` quita nodos enteros (no mallas sueltas).
 Para medirlo en la consola sin cable serie (revision 44): en la pausa, Y (la pantalla de medidas) escribe en la
 primera linea `TA <real>K/<teorico>K x<real / teorico> max<el mayor desde el arranque> f<ta_f>`; en Flycast sale
 "TA sin registro". Medido hasta ahora: solo el 1,34 de abajo (demo 12c). Con `-DTA_F_MIN=n` (n / 256 = el factor) se
@@ -1192,6 +1228,9 @@ vertice).
 
 ### Rendimiento: SH4ZAM (2026-11-13)
 
+**Desde la Rev 2.9.2.c ya no se usa ni se instala: lo sustituye Little Bloste (comun/lbloste.h, codigo propio; docs/LBLOSTE.md),
+con las mismas cuentas en los mismos tres sitios. Lo de abajo queda como historia.**
+
 [SH4ZAM](https://github.com/gyrovorbis/sh4zam) (libreria de matematicas del SH-4 de Falco Girgis, licencia MIT;
 v0.10.0+10, commit 7e57d5c) se instala de kos-ports: `cd /opt/toolchains/dc/kos-ports/sh4zam && make install
 GIT_CHANGESET=7e57d5c` (si no hay kos-ports: `git clone https://github.com/KallistiOS/kos-ports
@@ -1575,6 +1614,78 @@ leer un sector por pregunta. Comprobado con `-DDIAG_PAK` y `pak_union.py --huell
 SEG03 032199a3, SEG08 b1637383 iguales (y el empaquetador recompone y compara las 60). Lectura en Flycast: hasta 14
 saltos de mas de 64 KB por etapa; SEG03 2,68 -> 3,82 s y SEG08 3,80 -> 5,47 s con la ventana de 64 KB (varios Flycast
 a la vez), SEG03 3,52 s con la de 128 KB; en un GD real ~1,4..2,8 s mas por los saltos; la etapa se pide al soltar la anterior, ~1000 m (~12 s a 300 km/h) antes de necesitarla.
+
+### El limite y las cifras de ahora (2026-12-13, GDEMU)
+El track03 tiene que caber hasta FIN_GD = 549150 - 32: del LBA 45000 al 549118 son 504 118 sectores = 1 032 433 664
+bytes = **1 008 236 KB**. tools/gdi.py pone los datos, el relleno de ceros 0.0, las peliculas (.VQV) y el 1ST_READ.BIN
+el ultimo, terminando en el sector 549118 (la BIOS solo lo arranca cerca del final). Antes, si no cabia, `escribe` no
+ponia el relleno y escribia en silencio un track03 mas grande, con el 1ST_READ.BIN pasado el final: Flycast lo
+arrancaba, GDEMU no. Ahora falla (`gdi.NoCabe`, un SystemExit: el programa de Windows lo da como ERROR) diciendo cuantos
+KB sobran, sin escribir nada, y la linea "gdi en ..." dice lo que queda libre (tools/pruebas/test_gdi.py).
+Medido con gdi._mide (datos + 1ST_READ.BIN):
+- Clasica Rev 3.9.19 (datos de la 3.9.19, 980 ficheros, 1ST_READ.BIN de integra 1832a49, 865 360 B): 485 420
+  sectores, **libres 18 698 sectores = 37 396 KB (36,5 MB)**: pasa de los 8 MB de margen pedidos, asi que no se
+  recorta nada (ni uniones ni musica; sus BK498..508 ya son descriptores de UNIONES.PAK). El programa de Windows de
+  la clasica (outrun2dc.py -> regenera.py) monta los mismos ficheros desde la ISO; si alguna vez no cupiera, gdi.py
+  falla con los KB que sobran.
+- RetroCars Rev 2.15.38 (datos_mod25, 992 ficheros, 1ST_READ.BIN 879 316 B): 522 847 sectores = 1 045 694 KB,
+  **37 458 KB de mas**; ese disco (y el del 2026-12-08, 1 043 904 512 B) no arrancaba en GDEMU. Lo que lleva de mas
+  frente a la clasica: las canciones propias (MUS67 26 778 KB, MUS74 17 020, MUS72 11 994, MUS76 7 326, MUS73 / 75 / 77
+  1 119 cada una: 67 474 KB), las 11 uniones del campeonato de Holly BK498..508 sueltas (ORD7 enteras, 15 702 KB; en la
+  clasica son descriptores de UNIONES.PAK) y KITT, el Ecto-1, el DeLorean y el Firebird (~3 MB).
+- RetroCars Rev 2.15.39 (rama mod-integra, no en esta; datos_mod26): **libres 5 274 sectores = 10 548 KB (10,3 MB)**:
+  1. BK498..508 dentro de UNIONES.PAK, como en la clasica y como las saca el programa de Windows desde la ISO
+     (`pak_union.py --anade datos/`, anade_sueltas: rehace el paquete con las 262 de antes, comprueba que sale igual
+     byte a byte con sus descriptores, y pone detras los trozos nuevos; descriptores de 660..1284 B). Estaban sueltas
+     porque sus descriptores apuntaban al UNIONES.PAK de la clasica (docs/PARIDAD.md "Cielos de las uniones"): se
+     cambiaron por los ORD7 enteros. Paquete +900 KB, **-14 780 KB** en el track03.
+  2. Sobrantes: ninguno que quitar. COCHE15.DAT es igual que COCHE07.DAT (ya va una vez: "ficheros repetidos"); los
+     datos de OutRunners (CORE.ASSETS, SPRITES.Z, TILES4.Z, PCM.BIN, AICA_*.BIN, SPLASH.BIN) los lee OUTRUNNERS.BIN
+     (or_programa_lanza); FING* / FINH* / FINALG.DAT (394 KB, tambien en la clasica) no los nombra el codigo, pero no
+     llegan para nada y se dejan.
+  3. Las canciones propias del Mod (y solo esas: MUS67, MUS72..77) a 22 050 Hz con tools/musica_frec.py: el ADPCM
+     decodificado como el AICA (tools/c/musica.c, modo adp), ffmpeg a 22 050 Hz y otra vez a ADPCM, con un sector de
+     cabecera 'MFRQ' + u32 frecuencia delante. comun/musica.c (lector) salta ese sector y la pista suena a su frecuencia
+     (sin cabecera, MUS_FREC como siempre). **-33 225 KB**. 22 050 es la mitad exacta y deja 2,3 MB sobre los 8 MB de
+     margen pedidos; el minimo que los daba era ~23 900 Hz (casi el mismo ancho de banda: 11 frente a 12 kHz).
+  El programa de Windows (outrun_taxi.py, espacio_gd) hace 1 y 3 sobre los ficheros del disco del usuario antes del
+  GD-ROM; el de la clasica (outrun2dc.py) y regenera.py --gdi solo tienen la comprobacion de gdi.py.
+
+## Credito del port: PORT BY ARKRETRO (2026-12-14)
+
+Pedido del usuario: "lo del rotulo de Port by Arkretro es por seguridad, tanto en clasica como en RetroCars, mas que
+nada porque otros usuarios estan usando mi Port y modificandolo". La pantalla de inicio lleva el rotulo PORT BY ARKRETRO
+(abajo y centrado, fuente del menu, azul 0x23457E; en la clasica llega con este cambio, igual que en RetroCars) y el
+programa comprueba que sigue ahi. Si alguien modifica el
+1ST_READ.BIN para quitar o cambiar el credito, el juego no sigue.
+
+Que se comprueba (comun/menu.c, funciones `cred_*` y `credito_comprueba`):
+- **El texto**: no esta en claro en el binario (cada letra guardada con su propia mascara); se descifra al usarlo y su
+  huella FNV-1a de 32 bits tiene que ser la del rotulo. Cambiar una letra cualquiera lo detecta.
+- **El codigo que lo dibuja**: el dibujo (texto, sitio, tamano, color y fuente) y las comprobaciones van en una seccion
+  propia, `.text.credito`. Al enlazar, `tools/sella_credito.py` (lo llama `demo/Makefile` justo despues de `kos-cc`)
+  calcula la huella FNV-1a de ese tramo y escribe direccion, largo y huella en `cred_sello`. El programa repite la cuenta
+  sobre su propio codigo en la RAM. Un binario sin sellar, o con un solo byte cambiado en ese tramo, no pasa.
+- **Que se dibuja de verdad**: el titulo marca que el rotulo se ha pintado; sin esa marca, START no sale del titulo (y
+  pasado un segundo en el titulo, salta el aviso).
+
+Cuando: al arrancar (justo despues de poner el modo de video, antes de leer los datos), en cada cuadro del titulo (el
+texto, al dibujarlo), al pulsar START en el titulo y al empezar cada carrera. Son unos cientos de bytes de cuentas en
+momentos de carga: nada en el bucle de la carrera.
+
+Si falla: linea `CREDITO: copia modificada...` en la consola serie, la PowerVR se para, el sonido se apaga y queda una
+pantalla fija con "Copia modificada: falta el credito PORT BY ARKRETRO / El juego se detiene." (letra de la BIOS ya
+copiada, `vmuesc_aviso`). El juego se queda ahi. No escribe en la VMU ni toca nada fuera del propio programa.
+
+Como se construye: no hace falta ningun paso aparte. `make -C demo` (tambien `windows/construye.sh`, que compila el
+demo con el mismo Makefile) sella el ELF; `python3 -I tools/sella_credito.py --comprueba demo/demo.elf` dice si el
+sello cuadra. Prueba de anfitrion: `tools/pruebas/test_credito.py` (huella del rotulo y herramienta sobre un ELF
+sintetico y sobre `demo/demo.elf` si esta compilado). Prueba en Flycast: un binario con `-DPRUEBA_ARKR_ROTO` (el rotulo
+alterado) tiene que dar la pantalla del aviso al arrancar.
+
+Limites: frena las copias modificadas a mano sobre el binario publicado (cambiar el texto, la llamada que lo dibuja o
+un byte del codigo sellado). Quien tenga el codigo fuente puede quitar la comprobacion y compilar: esto protege el
+binario, no las fuentes.
 
 ## 4. Pruebas
 

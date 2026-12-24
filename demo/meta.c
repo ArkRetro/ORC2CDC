@@ -50,27 +50,36 @@ static float reloj;                        /* 82E7E0 */
 static float t_mov;                        /* 82E7E8 */
 
 static volatile int lista;                 /* META.DAT leido y comprobado (meta_carga puede ir en el hilo de carga) */
-int meta_carga(void)
+static int prestado;                       /* M.D en un hueco ajeno (meta_carga_en): no se libera con free */
+int meta_carga_en(uint8_t *buf, uint32_t cap)
 {
     uint32_t h[4], i;
     if (M.D) return 0;
-    if (!(M.D = gd_carga("META.DAT", &M.Dn))) return -1;
+    if (buf) {                             /* en el hueco que le dan (sin tocar el monton) */
+        if (gd_carga_en("META.DAT", buf, cap, &M.Dn)) return -1;
+        M.D = buf; prestado = 1;
+    } else {
+        if (!(M.D = gd_carga("META.DAT", &M.Dn))) return -1;
+        prestado = 0;
+    }
     memcpy(h, M.D, 16);
-    if (M.Dn < 16 + 32 + 20 || memcmp(M.D, "MET1", 4) || h[2] + 16 * h[1] > M.Dn || h[1] > 64) { free(M.D); M.D = NULL; return -2; }
+    if (M.Dn < 16 + 32 + 20 || memcmp(M.D, "MET1", 4) || h[2] + 16 * h[1] > M.Dn || h[1] > 64) { meta_suelta(); return -2; }
     M.nesc = h[1]; M.esc = (const esc_t *)(M.D + h[2]); tab = M.D + 16;
     { const uint8_t *e = M.D + 16 + 32; uint16_t a, b; memcpy(&a, e, 2); memcpy(&b, e + 2, 2); ef_id = a; ef_vol = b;
       memcpy(&ef_hz, e + 4, 4); memcpy(&ef_n, e + 8, 4); memcpy(&ef_o, e + 12, 4); memcpy(&ef_b, e + 16, 4); }
     for (i = 0; i < M.nesc; i++)
         if ((M.esc[i].n && (M.esc[i].og + 32 * M.esc[i].n > M.Dn || M.esc[i].n > 64)) || (M.esc[i].om && M.esc[i].om + 160 > M.Dn)) {
-            free(M.D); M.D = NULL; return -3;
+            meta_suelta(); return -3;
         }
     if (ef_o + ef_b > M.Dn) ef_b = 0;
-    dbglog(DBG_INFO, "META: META.DAT %u KB, %u escenas, efecto 0x%x\n", (unsigned)(M.Dn >> 10), (unsigned)M.nesc, (unsigned)ef_id);
+    dbglog(DBG_INFO, "META: META.DAT %u KB, %u escenas, efecto 0x%x%s\n", (unsigned)(M.Dn >> 10), (unsigned)M.nesc, (unsigned)ef_id, prestado ? " (en el hueco de la etapa)" : "");
     lista = 1;
     return 0;
 }
+int meta_carga(void) { return meta_carga_en(NULL, 0); }
 int meta_lista(void) { return lista; }
-void meta_suelta(void) { lista = 0; free(M.D); M.D = NULL; M.esc = NULL; tab = NULL; M.nesc = 0; if (A == &M) escena = -1; }
+int meta_prestada(void) { return M.D && prestado; }
+void meta_suelta(void) { lista = 0; if (!prestado) free(M.D); prestado = 0; M.D = NULL; M.esc = NULL; tab = NULL; M.nesc = 0; if (A == &M) escena = -1; }
 
 int meta_escena(int variante, int preset, int meta)
 {
@@ -274,7 +283,9 @@ static void salida_efecto(uint32_t id)    /* 4249F0 (op 5) */
 {
     uint32_t i; int c;
     if (id == 0x16a && !sal_ingles) return;                 /* 4493C0 */
-    if (sal_variante == 6 || sal_variante == 7) return;     /* 450240 */
+    /* Rev 2.9.3 (el usuario: "en contrarreloj no se escucha el derrape inicial"): aqui se callaban los efectos con la
+       variante 6 / 7, pero 450240 no es la variante sino el estado del fin de la carrera ([7D38F0] del PC, 0 durante la
+       salida; 450230 lo pone al acabar): en la salida suenan en todos los modos */
     for (i = 0; i < sef_n && sef[i].id != id; i++) ;
     if (i == sef_n || !sef_a[i]) { dbglog(DBG_INFO, "SALIDA: efecto 0x%x sin muestra\n", (unsigned)id); return; }
     c = sal_sig; sal_sig = (sal_sig + 1) % SAL_CANALES;     /* cada efecto en su canal (los del IRX no se cortan) */

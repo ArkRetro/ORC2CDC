@@ -56,4 +56,5 @@ void vmuesc_codigo(const vmuesc_diag_t *d, char *s, int n);
    respuestas maple de cada trama. Bloquea hasta que se pulsa A, B o START. dev: la VMU que usaria el guardado */
 void vmuesc_pantalla(maple_device_t *dev, const vmuesc_diag_t *ultimo);
 void vmuesc_letra(void);    /* copia la letra de la BIOS (al arrancar, con el GD libre) */
+void vmuesc_aviso(const char *a, const char *b);    /* pantalla fija con dos lineas (sobre la imagen que se ve) */
 #endif

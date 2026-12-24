@@ -275,6 +275,25 @@ def luz_vertices(luz, N, mat):
     lado = luz['sombra'][None, :] + (luz['lado'] - luz['sombra'])[None, :] * (1 + nl[:, None]) / 2
     return md[None, :] * luz['dif'][None, :] * np.clip(nl, 0, None)[:, None] + ma[None, :] * lado + me[None, :]
 
+def normal_nodo(N, W):
+    """normales N (filas, cualquier longitud) de un nodo al marco del bloque con su matriz W (vectores fila). Un giro:
+    N @ R, como siempre. Con escala o sesgo (matas, arboles y rocas repetidos por instancias: NIAG lleva 97 nodos con
+    x 4,51) va la inversa traspuesta y se conserva la longitud: antes la normal salia hasta 4,5 veces mas larga y
+    luz_vertices daba n.l fuera de [-1, 1] (la cara de sombra NEGRA y la de sol saturada; tools/luz_escala.py corrige
+    las carpetas de datos hechas antes)"""
+    R = np.asarray(W[:3, :3], float); N = np.asarray(N, float)
+    if np.abs(R @ R.T - np.eye(3)).max() <= 2e-3: return N @ R
+    Nw = N @ np.linalg.inv(R).T
+    return Nw * (np.linalg.norm(N, axis=1) / np.maximum(np.linalg.norm(Nw, axis=1), 1e-12))[:, None]
+
+def color_emision(col, mat):
+    """color (0-255, 255 = la textura tal cual) de los vertices con color propio mas la EMISION del material (unidades
+    del GS, 128 = 1; None: sin ella): los rotulos luminosos (LASV: neones y marquesinas) llevan los vertices a 0 y la
+    emision a 128; sin sumarla salian en negro (tools/luz_horneada.py corrige las carpetas de datos hechas antes).
+    SUPUESTO: el color del vertice va tal cual, sin el ambiente del material (lo demostrado es que falta la emision)"""
+    if mat is None: return col
+    return col + 255.0 * np.asarray(mat[12:15], float)[None, :] / 128.0
+
 def texturas_de_carteles(blq):
     """texturas de los carteles del bloque: apaisadas (2:1) en mallas de 4 a 6 vertices, de 6 a 16 m de ancho y 3 a 9 de alto"""
     m, A = blq.m, blq.A; res = []
@@ -437,7 +456,7 @@ class Modelo:
         self.tri_total += len(dib); self.tri_adc += int((~dib).sum())
         if M is not None:
             tr = dict(tr); tr[0x68] = P.astype(float) @ M[:3, :3] + M[3, :3]
-            if 0x69 in tr: tr[0x69] = tr[0x69].astype(float) @ M[:3, :3]
+            if 0x69 in tr: tr[0x69] = normal_nodo(tr[0x69], M)
         j = 0; n = len(dib)
         while j < n:
             if not dib[j]: j += 1; continue
@@ -454,7 +473,7 @@ class Modelo:
         N = tr[0x69].astype(float) / 32768 if 0x69 in tr and len(tr[0x69]) == nn else np.zeros_like(P)
         lz = luz_vertices(self.luz, N, getattr(self, '_matc', None)) if self.luz is not None else None
         if 0x6e in tr and len(tr[0x6e]) == nn:
-            col = np.clip(tr[0x6e][:, :3].astype(float) * 2, 0, 255)
+            col = np.clip(color_emision(tr[0x6e][:, :3].astype(float) * 2, getattr(self, '_matc', None) if ti >= 0 else None), 0, 255)
         elif lz is not None:                                    # con textura: 1 = la textura tal cual (GS 128)
             col = np.clip(255 * lz, 0, 255)
         else:

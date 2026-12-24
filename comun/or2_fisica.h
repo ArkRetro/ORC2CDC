@@ -259,10 +259,8 @@ typedef struct {
     float suelo_rueda[4];
     int   suelo_ok;
     int   sin_ayuda_tierra; /* 1 = sin CheckWanderer (la variante de juego 0)                        */
-    /* turbo del taxi (ficha 7 / modelo 0): capa arcade longitudinal, solo el jugador.  acel en m/s2
-       (+ empuja, - frena) y tope en m/s (0 = el tope normal de la fisica). */
-    float turbo_acel;
-    float turbo_tope;
+    int   espera;           /* 1 = cuenta atras de la salida leyendo ya los pedales (modo GAME con 8367BC > 60: */
+                            /* +4 & 8 de CommonPlCar 4A8100): con gas o freno retiene el coche (retenido)       */
 } or2_entrada_t;
 
 /* materiales de tierra/arena/hierba (2, 3, 4 y 15): mu 0,7 y resistencia de rodadura (SetRunningResistance) */
@@ -381,6 +379,7 @@ typedef struct {
     int   nivel_etapa;      /* nivel de la etapa del ultimo paso (crush_threshold de CbwColiWall, PS2 0x1994c4)  */
     uint32_t muro_mascara;  /* work+670 de CbwColiWall (bit 31 - k: el punto k de la forma ha entrado en el muro);    */
                             /* 0 = no se sabe (el lado del choque fuerte sale entonces de la normal)                   */
+    int   retenido;         /* event+4 & 8: retenido en la cuenta atras con el motor vivo (or2_entrada_t.espera)       */
 } or2_coche_t;
 
 /* Copia los campos de una columna. tabla = floats LE tal cual (filas*19).

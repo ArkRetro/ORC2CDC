@@ -15,6 +15,8 @@ typedef struct {
        ([0x5a3ce8], -1 ninguna) y la de cada nivel ([0x5a3ca8 + 4 n], -1 sin llegar; 0x1bd2a8) */
     int ruta, casilla;
     int8_t casillas[15];
+    int mph;                /* velocimetro en millas (licencia +DC = 1; 0x1bd0e4: KMH 0x2C00A9 / MPH 0x2C00AB y la
+                               velocidad x 0,6215) */
 } hud_estado_t;
 int hud_carga(const char *fich, int modelo);            /* 0 bien; modelo = indice de tacometro (6 = Testarossa) */
 void hud_dibuja(const hud_estado_t *e);                  /* dentro de la lista TR */
@@ -85,6 +87,8 @@ void hudd_capa(hud_dat_t *h, float z, int fondo);
 void hudd_sprite(int s, const float *m, const float *q, float alfa, int aditiva);
 int hudd_sprite_tex(const hud_dat_t *h, int s);
 int hudd_n_spr(const hud_dat_t *h);                        /* sprites del fichero (para comprobar un indice nuevo) */
+void hudd_spr_tam(const hud_dat_t *h, int s, float *w, float *hh);   /* ancho y alto (px) del sprite s */
+int hudd_uso_x(const hud_dat_t *h, int u);                 /* la x del uso (GOALT.DAT: NZ_<zona> lleva ahi un cuadro) */
 float hudd_z(void);                                      /* z de la siguiente pieza */
 void hudd_todas_usables(hud_dat_t *h);                   /* todas sus texturas se pueden subir (SPRANI con usos) */
 int hudd_n_tex(const hud_dat_t *h);                       /* texturas del fichero */
