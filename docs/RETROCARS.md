@@ -358,7 +358,7 @@ cifrado, y solo se abre con su ISO.
 
 **El taxi** (`tools/crazytaxi_lee.py`, rehecho: el de antes se perdio). Contra el COCHE07.DAT de la 2.15.74: mallas, vertices, colores,
 pivotes y texturas identicos byte a byte, menos la matricula de atras (la de antes tenia encima restos de otro rotulo; ahora se lee
-limpia). MUS67.ADP son las nueve pistas de SONG01.AFS seguidas (7, 0, 1, 2, 3, 4, 5, 6, 8), 621,8 s; no es identico al de antes
+limpia; en Windows cambia ademas el suavizado de las letras de las dos matriculas, por la version de Pillow). MUS67.ADP son las nueve pistas de SONG01.AFS seguidas (7, 0, 1, 2, 3, 4, 5, 6, 8), 621,8 s; no es identico al de antes
 (correlacion entre 0,98 y 0,9995 en los cinco tramos medidos). Otras versiones del juego: se para y lo dice.
 
 **El paquete** (`tools/paquete_rc.py`). `crea` se niega a meter nada de los juegos. Los coches propios usaban unas texturas de los
