@@ -67,7 +67,7 @@ class Paquete(unittest.TestCase):
         """cualquiera de las tres abre; otra ISO, no; y nada legible sin abrirlo"""
         with mock.patch.object(pq, 'VUELTAS', 10), tempfile.TemporaryDirectory() as t:
             D, R_, I, p = self.banco(t)
-            for n, _, _ in pq.CERRADURAS: self.assertEqual(len(pq.contenido(p, self.llaves(I, n))[1]), 32)
+            for n, _, _ in pq.CERRADURAS: self.assertEqual(len(pq.contenido(p, self.llaves(I, n))[1]), len(pq.COCHES + pq.SONIDOS + pq.CANCIONES + pq.RECURSOS))
             with self.assertRaises(pq.Fallo) as e: pq.contenido(p, [(n, b'otra') for n, _, _ in pq.CERRADURAS])
             self.assertIn('SLES-53998', str(e.exception))
             b = open(p, 'rb').read()

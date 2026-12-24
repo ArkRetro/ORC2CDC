@@ -27,7 +27,7 @@ CERRADURAS = [('PARAM.DAT', 'conv_param.py', 'fichero'), ('SALIDA.DAT', 'conv_sa
 COCHES = ['COCHE%d%s.DAT' % (k, l) for k in (10, 11, 12, 13, 14) for l in ('', 'L')]
 SONIDOS = ['BARIE.DAT', 'BSFX.DAT', 'DLSFX.DAT', 'ECSFX.DAT', 'KITT.DAT', 'MSFX.DAT', 'MTURB.DAT', 'SALTO.DAT', 'VDESP.DAT', 'VSFX.DAT', 'VSILB.DAT', 'VUELO.DAT']
 CANCIONES = ['MUS%d.ADP' % k for k in range(78, 84)]   # las del autor: NEON COAST OVERDRIVE, COASTAL DRIVE-A y PULSE BLOSTE KNIGHT
-RECURSOS = ['logo.png', 'titulo.png', 'caratula18.png', 'caratula19.png']
+RECURSOS = ['logo.png', 'titulo.png', 'titulo.json', 'caratula18.png', 'caratula19.png']
 NUNCA = ['COCHE07.DAT', 'COCHE09.DAT', 'COCHE09L.DAT', 'MUS67.ADP'] + ['MUS%d.ADP' % k for k in range(70, 78)]   # de otros juegos o de terceros
 
 

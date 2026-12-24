@@ -323,6 +323,24 @@ def ajustes(ent, viejo_logo, procesos=4):
                                                             chunksize=4))
 
 
+def escribe_ajustes(ent, aj, ruta):
+    """los ajustes en un JSON (Rev 2.15.75: van en el paquete de RetroCars; buscarlos son ~50 minutos de procesador). Solo numeros: el sitio, el
+    tamano y el peso de cada copia del logotipo en cada cuadro"""
+    import json
+    V = Vqv(ent)
+    with open(ruta, 'w') as f:
+        json.dump(dict(n=V.n, w=V.w, h=V.h, aj=[[[[float(x) for x in p] for p in aj[k][0]], [float(x) for x in aj[k][1]]] for k in range(V.n)]), f, separators=(',', ':'))
+
+
+def lee_ajustes(ent, ruta):
+    """los de escribe_ajustes; None si no son de una pelicula como ent (entonces se buscan)"""
+    import json
+    with open(ruta) as f: d = json.load(f)
+    V = Vqv(ent)
+    if (d['n'], d['w'], d['h']) != (V.n, V.w, V.h): return None
+    return {k: ([(int(p[0]), *p[1:]) for p in s_], w_) for k, (s_, w_) in enumerate(d['aj'])}
+
+
 def pelicula(ent, sal, viejo_logo, nuevo_logo, procesos=4, informe=print, aj=None):
     from multiprocessing import Pool
     import conv_video as cv
@@ -363,7 +381,7 @@ def logo_original(D):
     return D.rgba(sp[0])[:sp[2], :sp[1], :3].copy()
 
 
-def aplica(imagen, ent, sal, informe=print, hoja=None):
+def aplica(imagen, ent, sal, informe=print, hoja=None, ajuste=None):
     import menu_musica as mm
     usr = Image.open(imagen).convert('RGB')
     Do = mm.Dat(os.path.join(ent, 'MENU.DAT'))
@@ -380,7 +398,8 @@ def aplica(imagen, ent, sal, informe=print, hoja=None):
     if os.path.islink(rm): os.unlink(rm)
     tmp = rm + '.tmp'; n = D.escribe(tmp); os.replace(tmp, rm)
     informe('  MENU.DAT: textura %d (TITULO_LOGO) rehecha, VQ %d bytes, error %.1f; %d bytes' % (ti, nb, err, n))
-    aj, nuevos = pelicula(os.path.join(ent, 'MVTS.VQV'), os.path.join(sal, 'MVTS.VQV'), viejo, nuevo, informe=informe)
+    aj = lee_ajustes(os.path.join(ent, 'MVTS.VQV'), ajuste) if ajuste else None
+    aj, nuevos = pelicula(os.path.join(ent, 'MVTS.VQV'), os.path.join(sal, 'MVTS.VQV'), viejo, nuevo, informe=informe, aj=aj)
     if hoja:
         V0 = Vqv(os.path.join(ent, 'MVTS.VQV')); V1 = Vqv(os.path.join(sal, 'MVTS.VQV'))
         ks = [8, 20, 40, 46, 56, 120, 300, 430]

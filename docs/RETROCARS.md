@@ -352,7 +352,7 @@ cifrado, y solo se abre con su ISO.
 | Un GD-ROM de RetroCars del usuario, obligatorio | lo que es de Crazy Taxi: COCHE07.DAT (taxi y Axel) y MUS67.ADP (ALL I WANT); si las lleva, tambien la vaina y MUS72 a MUS77 |
 | Star Wars Episode I Racer de Dreamcast, opcional | la vaina con su piloto (`tools/conv_vaina.py`); sin el, la del GD-ROM o la de serie |
 | Carpeta `extras`, opcional | `knight_rider`, `power_of_love`, `ghostbusters` (mp3 / wav...) y `splash_wave_remaster.mp3` con `supneo.jpg` |
-| `programa/paquete/retrocars.orc`, cifrado | lo propio: COCHE10 a 14, sonidos, KITT.DAT, MUS78 a 83, el logo, la fila del titulo y dos caratulas |
+| `programa/paquete/retrocars.orc`, cifrado | lo propio: COCHE10 a 14, sonidos, KITT.DAT, MUS78 a 83, el logo, la fila del titulo (y donde va en cada cuadro de la pelicula: buscarlo son ~50 minutos de procesador) y dos caratulas |
 
 El taxi no sale todavia del disco de Crazy Taxi: el lector de aquel disco se perdio y `tools/conv_crazytaxi.py` parte de sus
 piezas ya extraidas.
@@ -373,7 +373,7 @@ los de la ISO (`trabajo_iso/base`), asi se puede cortar y volver a lanzar. Las c
 `comun/menu.c` (`rc_filtra`) hacen la misma cuenta, por el fichero MUSnn.ADP.
 
 **Comprobado** sobre los datos de un disco clasico ya convertido (hacen de salida de la ISO): TABLERO, RANKSP, RUTASP, COCHES, PARAM
-y TRAFC identicos a los de la 2.15.74, los coches propios tambien (el Firebird, a menos de 0,0001 m) y MVTS con los mismos cuadros
-en los seis comparados. Con todas las canciones quedan 0,7 MB libres. El rotulo del taxi en ELEGIR COCHE se dibuja de nuevo y no
+y TRAFC identicos a los de la 2.15.74, los coches propios tambien (el Firebird, a menos de 0,0001 m) y MVTS con 418 de sus
+442 cuadros iguales y los otros 24 con una diferencia media pequena. La vaina del disco de Racer, identica byte a byte. Con todas las canciones quedan 0,7 MB libres. El rotulo del taxi en ELEGIR COCHE se dibuja de nuevo y no
 es identico. **Sin comprobar**: la conversion entera desde la ISO de verdad (no estaba en el entorno), y por tanto que las tres
 llaves salgan iguales de ella, y Windows y la consola de verdad.

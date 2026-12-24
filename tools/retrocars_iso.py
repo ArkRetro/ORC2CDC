@@ -12,7 +12,7 @@ la ISO de PS2"). Lo usa windows/outrun_taxi.py; tambien a mano:
    - PARAM.DAT (las camaras de cada coche) y TRAFC.DAT (la caja de choque del Ecto-1);
    - MVTS.VQV: la pelicula del titulo con la fila RetroCars.
   <recursos/>: logo.png, titulo.png (solo la fila "RetroCars": lo demas del logotipo sale de tu ISO), caratula18.png,
-  caratula19.png. Son del autor y van en el paquete cifrado.
+  caratula19.png y titulo.json (el sitio del logotipo en cada cuadro: tools/titulo_retrocars.py). Son del autor y van en el paquete cifrado.
   --canciones: una carpeta con las canciones que NO van en el paquete (CANCIONES, abajo), en mp3 o wav. Las que falten no salen
   en el selector: ni la tarjeta ni la fila."""
 import os, shutil, struct, subprocess, sys
@@ -162,7 +162,7 @@ def monta(D, W, R, informe=print, vaina_disco=False, titulo=True):
     if titulo:
         informe('== RetroCars: pantalla de inicio (tools/titulo_retrocars.py; unos minutos)')
         import titulo_retrocars
-        titulo_retrocars.aplica(os.path.join(R, 'titulo.png'), B, D, informe=informe)
+        titulo_retrocars.aplica(os.path.join(R, 'titulo.png'), B, D, informe=informe, ajuste=os.path.join(R, 'titulo.json') if hay(R, 'titulo.json') else None)
     shutil.rmtree(T, ignore_errors=True)
 
 
