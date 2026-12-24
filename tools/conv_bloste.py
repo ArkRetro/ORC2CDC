@@ -22,6 +22,7 @@ import argparse, json, os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import conv_stl_coche as csc
+import bloste_cabina as bc
 import stl_malla as sm
 
 ATLAS_LOGO = (0, 296, 252, 386)          # x0, y0, x1, y1 en Van.png (512): el rotulo grande (rojo con canto gris) sobre negro
@@ -40,7 +41,8 @@ MALLAS_MAX = 1000                        # (Rev 2.15.62: las del menu del DeLore
 MENU_DE_RACE = True                      # Menu.glb da 11675 vertices en tiras, mas que el tope de 11000 por coche (tools/conv_coche.py
                                          # TOPE): el del menu sale tambien de Race.glb (--menu-glb: el de Menu.glb, pasandose)
 PINTURA_GRAFITO = 0xFF1C1E22             # el color de la pintura (Gloss_Black_Graphite: negro con barniz)
-ALFA_CRISTAL = 0.38
+ALFA_CRISTAL = 0.22                      # (Rev 2.15.67; 0,38 hasta la 2.15.66) para que se vea a los ocupantes desde fuera
+ANIMACION = 12                           # (Rev 2.15.67) el modelo cerrado cuyas animaciones llevan los ocupantes (las del Firebird: sin ponerse de pie)
 ALTO_SOMBRA, FRANJAS_SOMBRA = 2.10, 9    # m: lo que hace sombra (el techo; sin el aleron, los focos ni las antenas) y los trozos
 # (la pintura del GLB saca su color de la paleta del atlas: negro, grafito claro, el rojo de la franja, el aleron y las llantas y el
 # rojo oscuro) color de la paleta (centro de la casilla, en px de Van.png) -> color de su ranura de CEX2. La 1 es la del donante
@@ -189,7 +191,7 @@ def pon_freno(Sa, cuerpo):
 
 
 def construye(nodos, D, tex_atlas, ligero, dice=print):
-    Sa = csc.Sal()
+    Sa = csc.Sal(); quitados = [0]
     t_atlas = Sa.textura_rgba('van', tex_atlas, 0, 1)                # (RGB565, opaco)
     env = None
     for mk in sorted(D['esp']):
@@ -228,6 +230,7 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
         for p, ranura in por_pintura(prims):
             P = (EJES_GLB @ p['P'].T).T + centro; N = (EJES_GLB @ p['N'].T).T
             N /= np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]; uv = p['uv']; F = p['F']
+            if pieza == 0 and p['mat'] == 'Van': F, n_ = bc.quita_interior(P, F); quitados[0] += n_   # (Rev 2.15.67) los asientos y el salpicadero de bloques
             P, N, uv, F = suelda(P, N, uv, F)
             stats['tri'] += len(F)
             T = [tuple(int(i) for i in t) for t in F]
@@ -245,6 +248,8 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
     mete(cuerpo['prims'], 0, np.zeros(3))
     for k, (nom, c) in piv.items(): mete(ruedas[nom]['prims'], csc.P_RUEDA + k, c)
     pon_freno(Sa, cuerpo)                                        # (Rev 2.15.64)
+    cab_ = bc.monta(Sa, pz)      # (Rev 2.15.67)
+    stats['quitados'] = quitados[0]
     # la sombra plana del donante, a la planta del coche
     V = np.vstack([(EJES_GLB @ p['P'].T).T for p in cuerpo['prims']]); lo, hi = V.min(0), V.max(0)
     dv = D['v']; Pd = np.stack([dv['x'], dv['y'], dv['z']], 1).astype(np.float64)
@@ -273,13 +278,13 @@ def construye(nodos, D, tex_atlas, ligero, dice=print):
     for _, c, ran in PINTURAS[1:]: assert ran == len(col); col.append([c] * 8)
     import conv_delorean as cdl                                  # (menos cabeceras: tiras opacas iguales unidas con dos vertices)
     cdl.junta_tiras(Sa, MALLAS_MAX)
-    b, info = Sa.bytes(col, svl, ani, gho, csc.KIT_OCULTA | csc.KIT_COLOR_FIJO, brillo=BRILLO, f0=F0,
-                       cola=dict(asiento=(0, 0, 0, 1), rotulo=t_vel) if ligero else None)
+    b, info = Sa.bytes(col, svl, ani, gho, csc.KIT_COLOR_FIJO | csc.KIT_META_SENTADOS, brillo=BRILLO, f0=F0,   # (Rev 2.15.67: con el piloto y la copiloto, sin KIT_OCULTA)
+                       cola=dict(cab_, animacion=ANIMACION, **(dict(rotulo=t_vel) if ligero else {})))
     info.update(stats); info['largo'] = float(hi[2] - lo[2]); info['ancho'] = float(hi[0] - lo[0]); info['alto'] = float(hi[1] - lo[1])
     return b, info
 
 
-OJO = (-0.46, 1.66, -0.80)               # m: la vista interior, en la cabeza del conductor, delante de su asiento (ejes del juego)
+OJO = bc.OJO                             # m: la vista interior (Rev 2.15.67: con su salpicadero; antes, delante del asiento y sin el)
 
 
 def camara(origen, destino, modelo=4):

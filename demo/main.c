@@ -6877,7 +6877,7 @@ static struct { uint32_t a[6], n[6], hz[6]; int ok, c[4], on, t, fr, ga, libre, 
 #define VSF_CAPAS 1                                             /* (Rev 2.15.51) 1: las capas del motor si VSFX.DAT trae 6 muestras (tools/vaina_sonido.py --capas) */
 #endif
 static struct { uint32_t a[6], n[6], hz[6]; int ok, c, k; } vsl;   /* (Rev 2.15.58) VSILB.DAT: los silbidos del claxon de la vaina (tools/vaina_silbidos.py) */
-static struct { uint32_t a[3], n[3], hz[3]; int ok; } vdp;    /* (Rev 2.15.60) VDESP.DAT: el despegue de la vaina */
+static struct { uint32_t a[3], n[3], hz[3]; int ok, c; } vdp;    /* (Rev 2.15.60) VDESP.DAT: el despegue de la vaina */
 static int vaina_x;                                             /* (Rev 2.15.60) X pulsado (sin la reserva del turbo boost: bst.x_retiene) */
 static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); if (vsf.capas) { sfx_canal_calla(vsf.c[2]); sfx_canal_calla(vsf.c[3]); } vsf.on = 0; } }
 static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], 0x3000); 
@@ -6908,6 +6908,7 @@ FRIO static void vsf_empieza(int vaina)
     }
     if (VAINA_DESPEGUE_SFX == 2 && vaina == 1 && !vdp.ok) vdp.ok = (k = dls1_carga("VDESP.DAT", vdp.a, vdp.n, vdp.hz, 3)) > VAINA_DESPEGUE_VAR ? k : -1;   /* (Rev 2.15.60) */
     if (BLOSTE_ARIETE && vaina == 2 && !vdp.ok) vdp.ok = dls1_carga("BARIE.DAT", vdp.a, vdp.n, vdp.hz, 3) == 2 ? 2 : -1;   /* (Rev 2.15.62) MODO ARIETE: 0 entra, 1 el golpe */
+    if (vdp.ok == 2 && vaina == 2 && vdp.c <= 0) vdp.c = sfx_canal_nuevo();   /* (Rev 2.15.67) el golpe, en su canal: ni corta el turbo ni lo cortan las sueltas del motor */
     vsf.t = -1; vsf.tono = 0.72f; vsf.x = 0.0f; vsf.vol_act = 0x1400; vsf.fr = vsf.ga = 99;   /* el arranque, al primer cuadro con sonido */
 }
 static float __attribute__((noinline)) vaina_v(float kmh) { const float hud = fpar.hud > 0.05f ? fpar.hud : 0.627604187f; return kmh / (hud * 3.6f); }
@@ -7539,6 +7540,17 @@ static void camara_paso(int boton, int salida, int agotado)
         for (k = 0; k < 3; k++) {
             cam.ojo[k] = yo.pos[k] + d[k] * (float)PRUEBA_LADO - yo.fw[k] * (float)PRUEBA_LADO * 0.5f + yo.up[k] * 1.4f;
             cam.mira[k] = yo.pos[k] + yo.up[k] * 0.8f - yo.fw[k] * 0.9f;
+        }
+    }
+#endif
+#ifdef PRUEBA_CABINA
+    {   /* (Rev 2.15.67) prueba: la camara a PRUEBA_CABINA m de la ventanilla del conductor (algo por delante), mirando a los asientos de la furgoneta */
+        int k; float d[3];
+        d[0] = yo.fw[1] * yo.up[2] - yo.fw[2] * yo.up[1]; d[1] = yo.fw[2] * yo.up[0] - yo.fw[0] * yo.up[2];
+        d[2] = yo.fw[0] * yo.up[1] - yo.fw[1] * yo.up[0];
+        for (k = 0; k < 3; k++) {
+            cam.ojo[k] = yo.pos[k] - d[k] * (0.9f + (float)PRUEBA_CABINA * 0.8f) + yo.fw[k] * (1.0f + (float)PRUEBA_CABINA * PRUEBA_CABINA_D) + yo.up[k] * 1.75f;
+            cam.mira[k] = yo.pos[k] + yo.up[k] * 1.42f + yo.fw[k] * 0.95f;
         }
     }
 #endif
@@ -15058,7 +15070,7 @@ static void __attribute__((noinline, optimize("Os"))) ariete_toca(int i)
         h->v[1] += 0.06f; h->vida = 12 + j / 4;
     }
     ari.id = (ari.id + 1) % ARIETE_NDES; ari.n++;
-    if (sfx_ok && !ari.cd) { ari.cd = 6; if (vdp.ok == 2) sfx_muestra_toca_en(vsf.c[1], vdp.a[1], vdp.n[1], vdp.hz[1], 0x3800); else sfx_golpe(1.0f); }
+    if (sfx_ok && !ari.cd) { ari.cd = 6; if (vdp.ok == 2) sfx_muestra_toca_en(vdp.c > 0 ? vdp.c : vsf.c[1], vdp.a[1], vdp.n[1], vdp.hz[1], 0x3800); else sfx_golpe(1.0f); }
     dbglog(DBG_INFO, "ARIETE: fuera el %d a %.1f km/h\n", i, (double)fis.velocidad_hud);
     traf_aparca(traf + i);
 }
@@ -18199,6 +18211,8 @@ static void coche_anima_matrices(int titulo)
 {
     const float U = 9.58738019e-05f;
     float ty = 0, x, t, v, s1cc = 0; int k, kmh; matrix_t cuerpo;
+    /* (Rev 2.15.67) BlosTeam-A en la vista interior: el volante y la aguja, fijos al salpicadero (la pieza 13 va sin la suspension) */
+    const int dentro = es_bloste() && (titulo & 2); titulo &= 1;   /* (titulo: 1 el menu, 2 la vista interior) */
     if (!ani.ok) return;
     kmh = titulo ? 0 : fis_ok ? fis.kmh : (int)(yo.v * 3.6f);
     if (kmh > 100) {                                            /* 4A2910: subida */
@@ -18261,6 +18275,7 @@ static void coche_anima_matrices(int titulo)
         }
     } else {
         memcpy(ani_m[PZ_VOLANTE], ani_m[0], sizeof(matrix_t));
+        if (dentro) m_id(ani_m[PZ_VOLANTE]);
         m_tras(ani_m[PZ_VOLANTE], ani.pz[PZ_VOLANTE][0], ani.pz[PZ_VOLANTE][1], ani.pz[PZ_VOLANTE][2]);
         m_rx(ani_m[PZ_VOLANTE], ani.pz[PZ_VOLANTE][3]); m_rz(ani_m[PZ_VOLANTE], (float)(-ani.s204) * U * 0.416666657f);
         memcpy(ani_m[PZ_ALERON], ani_m[0], sizeof(matrix_t));
@@ -18269,7 +18284,12 @@ static void coche_anima_matrices(int titulo)
     }
     if (coche_ficha != 7) {                                     /* en el taxi la pieza 3 es el volante (arriba) */
         memcpy(ani_m[PZ_FAROS], ani_m[0], sizeof(matrix_t));
+        if (dentro) m_id(ani_m[PZ_FAROS]);
         m_tras(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][0], ani.pz[PZ_FAROS][1], ani.pz[PZ_FAROS][2]);
+        if (es_bloste()) {   /* (Rev 2.15.67) la aguja del velocimetro del salpicadero (tools/bloste_cabina.py): la escala de 0 a 400 km/h, de 225 a -45 grados */
+            const float v_ = titulo ? 0.0f : fminf(fis_ok ? fis.velocidad_hud : yo.v * 3.6f, 400.0f);
+            m_rx(ani_m[PZ_FAROS], ani.pz[PZ_FAROS][3]); m_rz(ani_m[PZ_FAROS], (225.0f - v_ * (270.0f / 400.0f)) * (float)M_PI / 180.0f);
+        } else
         m_rx(ani_m[PZ_FAROS], ani.roof);
     }
     if (kit.ban & KIT_ECTO) {   /* (Rev 2.15.37) la puerta de atras derecha (pieza 2) es corredera: sale ECTO_PUERTA_FUERA m y
@@ -18404,7 +18424,7 @@ static void coche_dibuja(int l, matrix_t *mc, int interior)
     indices_delante = modelo_delante(&coche, (const float (*)[4])*mc);
     for (p = 0; p < NPZ; p++) {
         uint32_t a = ani.ini[l][p], b = ani.ini[l][p + 1];
-        if (b <= a || (interior ? p != PZ_INTERIOR && p != PZ_FAROS && !(p == PZ_VOLANTE && (kit.ban & KIT_VOLANTE)) :
+        if (b <= a || (interior ? p != PZ_INTERIOR && p != PZ_FAROS && !(p == PZ_VOLANTE && ((kit.ban & KIT_VOLANTE) || es_bloste())) :   /* (2.15.67: el de BlosTeam-A, en las dos vistas) */
                        p == PZ_INTERIOR || (p == PZ_VOLANTE && (kit.ban & KIT_VOLANTE)))) continue;
         mat_load(&vista); mat_apply(mc); mat_apply(&ani_m[p]);
         dibuja_indices(&coche, l, ani.idx + a, b - a);
@@ -18666,6 +18686,15 @@ static void robot_matrices(robot_ctx_t *rx, matrix_t *mc, int coche_vis)
                    s[1] + kit.as[1] - (e_ ? ECTO_COPILOTO_AGACHA * 4.0f * ecto_cop * (1.0f - ecto_cop) : 0.0f),
                    s[2] + kit.as[2] + (e_ ? ECTO_COPILOTO_DZ * ecto_cop : 0.0f));
         }
+#ifdef PRUEBA_HUESOS
+        {   /* prueba (Rev 2.15.67): cada 2 s los huesos del ocupante p en el marco del coche (cm): la cadera, la cabeza, las manos y los pies */
+            static unsigned n_[2]; int h_;
+            if (n_[p]++ % 120 == 60) for (h_ = 0; h_ < 48; h_ += 6) {
+                printf("HUESOS %d %d:", p, h_);
+                for (int j_ = h_; j_ < h_ + 6; j_++) { const float *t_ = robot_huesos(p)[j_][3]; printf(" %d,%d,%d", (int)((t_[0] + W[3][0]) * 100), (int)((t_[1] + W[3][1]) * 100), (int)((t_[2] + W[3][2]) * 100)); }
+                printf("\n"); }
+        }
+#endif
         m_por(base[p], (const float (*)[4])W, (const float (*)[4])*mc);
         for (a = 0; a < 3; a++) for (b = 0; b < 3; b++) R[p][a][b] = base[p][a][b];
     }
@@ -22006,7 +22035,7 @@ int main(int argc, char **argv)
 #endif
         if (cex_n && color_jug() != cex_color) coche_color(color_jug());   /* color elegido (boton Y del menu) */
         /* luces: car+4 de 4A25F0 (noche_ban, en ani.ban con 0x800 de los faros abiertos); freno = pedal pisado */
-        coche_anima_matrices(estado == TITULO);                 /* piezas animadas (46AE70) */
+        coche_anima_matrices(estado == TITULO ? 1 : coche_modo(estado == CARRERA) == 1 ? 2 : 0);                 /* piezas animadas (46AE70) */
         if (kit.ok && !pausa) {                                 /* (KIT1) escaner y cuadro de instrumentos; (pausa real, 2026-12-12)
                                                                    en pausa quietos: ni el escaner, ni los parpadeos, ni las turbinas */
             int v_ = estado == TITULO ? 0 : fis_ok ? (int)fis.velocidad_hud : (int)(yo.v * 3.6f);

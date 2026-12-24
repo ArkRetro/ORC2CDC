@@ -279,8 +279,8 @@ def fichas_sp(D, W, informe):
 
 
 def turbo_furgoneta(D, W, informe):
-    """(Rev 2.15.66) con un disco 2.15.62 a 2.15.65: BARIE.DAT, el sonido del MODO ARIETE de la furgoneta, con el turbo en vez de la bocina
-    (sintetizado aqui: tools/v8_sintetico.py --solo-ariete; no sale de ningun juego). Con uno de la 2.15.66 sale el mismo"""
+    """(Rev 2.15.66) con un disco 2.15.62 a 2.15.66: BARIE.DAT, los sonidos del MODO ARIETE de la furgoneta: el turbo en vez de la bocina y (Rev 2.15.67) el golpe
+    (sintetizado aqui: tools/v8_sintetico.py --solo-ariete; no sale de ningun juego). Con uno de la 2.15.67 sale el mismo"""
     if not os.path.isfile(os.path.join(D, 'BARIE.DAT')): return False
     informe('== sonido del turbo de la furgoneta (tools/v8_sintetico.py)')
     with open(os.path.join(W, 'registro', 'barie.txt'), 'w', encoding='utf-8', errors='replace') as log:
