@@ -11540,3 +11540,31 @@ Pedido: que el agua de las demas zonas, lisa, se parezca al mar de PALM sin que 
 - Clasica: recorridas las 19 zonas en Flycast (etapas normales, un tramo de cada una; CAPE en SEG48). Olas vistas en LAKE, BEAC, NIAG,
   PRIN, DESE, CLOU, ALAS, GRAN, YOSE, AMAZ, MAYA, FLOR y METR; en TULI, IMPE, EAST, SANF, NEWY y CAPE el agua casi no asomaba en
   el tramo mirado: sin comprobar de cerca.
+
+## Ocupantes y reflejos mas rapidos (clasica 3.9.25 y RetroCars 2.15.74, 2026-12-24)
+
+Pedido: subir los fps de PALM y las etapas cargadas optimizando el dibujo del piloto y la copiloto y los reflejos, sin quitar nada.
+El tope de la carrera sigue en 40 (`FPS_OBJETIVO`). Solo cambia el programa (demo/main.c); los datos no.
+
+- La luz de cada vertice de la pareja se guarda en su color y solo se rehace si la del marco de su pieza cambia mas de 3/256 por eje
+  (menos que un escalon de la tabla de 33 colores) o si cambia la luz de la etapa (`chr_gen`, `chr_mgen`, `robot_luz`). En carrera se
+  rehace alrededor de un tercio de los vertices por cuadro.
+- Con el ocupante entero delante del plano cercano (`chr_del`), las piezas rigidas van a la PowerVR con el bucle de la etapa
+  (`malla_sq`) y las de pesos sin pasar por el buffer intermedio (`robot_pesos`: sin cuentas para el peso 0 ni el 1).
+- La tabla de colores se hace cuando cambia la luz, no en cada cuadro; vista x base, una vez por ocupante.
+- `coche_entorno`: la pieza cuyo reflejo se mueve menos de 0,002 (un cuarto de texel) desde los ultimos UV se queda con ellos.
+- El banderero, la pareja del final y las mallas con color propio siguen por el camino de antes. `-DSIN_ROBOT_RAPIDO` y
+  `-DSIN_ENTORNO_RAPIDO`: lo de antes entero.
+
+Medido en Flycast (que no cuenta las esperas de la memoria ni de la PowerVR; en consola real, sin medir), el mismo cuadro congelado con
+lo de antes y lo nuevo (clasica, PALM): ocupantes 2,59 -> 1,58 ms; reflejos, luz y matrices 1,96 -> 1,29 ms; de 307200 pixeles, 117
+cambian mas de un 2 % y ninguno mas de un 5,5 %.
+
+Carrera con el tope de 40 (piloto automatico, las mismas etapas), antes -> ahora:
+
+| Version | Etapa, tramo | fps medios | cuadros tarde de cada 100 |
+| --- | --- | --- | --- |
+| Clasica 3.9.24 -> 3.9.25 | PALM, s 17 a 253 | 37,0 -> 39,6 | 5,0 -> 0,6 |
+| Clasica 3.9.24 -> 3.9.25 | GHOS, s 20 a 278 | 37,4 -> 39,6 | 4,4 -> 0,5 |
+| RetroCars -> 2.15.74 | PALM, s 17 a 253 | 37,6 -> 39,9 | 4,3 -> 0,0 |
+| RetroCars -> 2.15.74 | GHOS, s 20 a 188 | 39,3 -> 40,0 | 0,7 -> 0,0 |

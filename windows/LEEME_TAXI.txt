@@ -1,4 +1,4 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.73, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.74, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Con un disco de la Rev 2.15.62 o posterior
