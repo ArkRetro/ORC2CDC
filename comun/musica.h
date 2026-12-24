@@ -54,7 +54,13 @@ void musica_nivel(float n);         /* volumen de la musica 0..1 (opcion de musi
 #define MUSICA_PISTA_EXTRA6 80
 #define MUSICA_AVANCE_EXTRA6 81
 #define MUSICA_MARCA_RC2 0x34334352u       /* 'RC34' */
-#define MUSICA_ES_EXTRA(k) ((unsigned)((k) - MUSICA_TEMA_EXTRA) <= MUSICA_TEMA_EXTRA6 - MUSICA_TEMA_EXTRA)   /* con tarjeta y avance propios (29..34) */
+/* (Rev 2.15.71) la tarjeta 20, detras de la 19: tema 35, MUS82.ADP y avance MUS83.ADP (otra cancion del usuario, PULSE BLOSTE
+   KNIGHT, tools/menu_tema.py --sitio 19), marca 'RC35' en el tercer campo libre de MUSICA1: la septima de la seccion RETROCARS */
+#define MUSICA_TEMA_EXTRA7 35
+#define MUSICA_PISTA_EXTRA7 82
+#define MUSICA_AVANCE_EXTRA7 83
+#define MUSICA_MARCA_RC3 0x35334352u       /* 'RC35' */
+#define MUSICA_ES_EXTRA(k) ((unsigned)((k) - MUSICA_TEMA_EXTRA) <= MUSICA_TEMA_EXTRA7 - MUSICA_TEMA_EXTRA)   /* con tarjeta y avance propios (29..35) */
 int musica_pista_tema(int k);       /* pista de carrera del tema k del selector (k; el 28, la 67; el 29, la 70; el 30, la 72) */
 int musica_avance_tema(int k);      /* pista del avance del tema k (0x21 + k; el 29, la 71; el 30, la 73; el 28 no tiene) */
 int musica_tema_pista(int n);       /* al reves (la 67: el 28; la 70: el 29; la 72: el 30) */

@@ -579,7 +579,7 @@ int menu_taxi_comprado(void)
 }
 static int lista, curs[N_LISTAS], elegido;                  /* 84B0F4, 84B0EC y 830364 del PC */
 static int n_listas = 3;                                    /* (Rev 2.15.52) 4 con la seccion RETROCARS */
-static int n_rc = 5;                                        /* (Rev 2.15.64) temas de esa seccion: 6 con la tarjeta 19 (marca 'RC34') */
+static int n_rc = 5;                                        /* (Rev 2.15.64) temas de esa seccion: 6 con la tarjeta 19 (marca 'RC34'), 7 con la 20 ('RC35') */
 static int l3_ok;                                           /* (Rev 2.15.54) la seccion con su carrusel propio */
 
 static int tramo(int u, const char *n, int *ini, int *fin, int *modo)
@@ -918,8 +918,9 @@ int menu_inicia(void)
     if (MUSICA_RETROCARS && TEMAS_LISTA[2] == 17 && pidx[V_MUS1] >= 0 && pan[pidx[V_MUS1]]._r[0] == MUSICA_MARCA_RC) {
         TEMAS_LISTA[2] = 18; n_listas = 4; l3_ok = us[U_L3] >= 0 && us[U_T3] >= 0;
         if (pan[pidx[V_MUS1]]._r[1] == MUSICA_MARCA_RC2) { TEMAS_LISTA[2] = 19; n_rc = 6; }   /* (Rev 2.15.64) y el 34 (COASTAL DRIVE-A) */
+        if (n_rc == 6 && pan[pidx[V_MUS1]]._r[2] == MUSICA_MARCA_RC3) { TEMAS_LISTA[2] = 20; n_rc = 7; }   /* (Rev 2.15.71) y el 35 (PULSE BLOSTE KNIGHT) */
     }
-    dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? n_rc > 5 ? "; seccion RETROCARS (lista 3) con 6" : "; seccion RETROCARS (lista 3) con 5" : "");
+    dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? n_rc > 6 ? "; seccion RETROCARS (lista 3) con 7" : n_rc > 5 ? "; seccion RETROCARS (lista 3) con 6" : "; seccion RETROCARS (lista 3) con 5" : "");
     {   /* la VRAM del selector de musica (COMUN, MUSICA y la lista mayor) frente a la que deja libre el menu con el
            coche 3D fuera (1824K medidos), con pan[].vram (la de MUSICA2 es la suma real desde tools/menu_tema.py de la
            2.15.33; la del original se quedaba 162K corta): tools/pruebas/test_menu_vram.py lo mide en bloques de
@@ -1045,7 +1046,7 @@ static void musica_menu(void)
     if (pon_pista(PISTA_MENU) && pista_sonando < 0) pon_pista(menu_pista());
 }
 /* 4C9750: tema de la lista y el cursor actuales */
-static const uint8_t RC_TEMAS[6] = { 28, 30, 31, 32, 33, 34 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
+static const uint8_t RC_TEMAS[7] = { 28, 30, 31, 32, 33, 34, 35 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
 static int lista_n(int l) { return n_listas < 4 ? TEMAS_LISTA[l] : l == 3 ? n_rc : l == 2 ? 13 : TEMAS_LISTA[l]; }   /* temas de la lista l */
 static int lista_tema(int l, int c)                         /* el tema c de la lista l */
 {

@@ -32,7 +32,7 @@ sprite del original, tal cual) con un dibujo procedural encima: fondo negro y un
 El icono y el rotulo de la lista son los de la lista 2, y los puntos de la lista los del tema 11 mas tres (15), con el
 encendido en el ultimo.
 
---sitio 15..18: las tarjetas de detras (configura()); la 17 y la 18 (Rev 2.15.52 y 2.15.64) son las canciones del usuario en la
+--sitio 15..19: las tarjetas de detras (configura()); la 17, la 18 y la 19 (Rev 2.15.52, 2.15.64 y 2.15.71) son las canciones del usuario en la
 seccion RETROCARS, con su imagen en --caratula.
 
 La cancion es del usuario: no va al repositorio."""
@@ -66,6 +66,7 @@ ROTULO_ESTILO = 'original'
 COL_RC2 = (0, 120, 56)
 COL_RC2_CLARO, COL_RC2_CONTORNO = (0, 150, 70), (0, 45, 20)
 DIBUJO = 'escaner'
+MARCA_19 = 0x35334352                     # (Rev 2.15.71) 'RC35' (MUSICA_MARCA_RC3), campo 10 de MUSICA1
 MARCA_17, MARCA_18 = 0x33334352, 0x34334352   # 'RC33' y 'RC34' (comun/musica.h MUSICA_MARCA_RC / RC2), campos 8 y 9 de MUSICA1
 # (Rev 2.15.64) las tarjetas 18 y 19 con el visor y el rotulo de la seccion en VQ, cada uno con su libro: con otras dos texturas sin
 # comprimir (28 KB) la lista no cabia en la VRAM del selector (comun/menu.c MUSICA_VRAM_MAX). False: como en la 2.15.52-63
@@ -97,6 +98,14 @@ def configura(sitio):
         NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'COASTAL DRIVE-A', 'INSTRUMENTAL', 'ARKRETRO', 'imagen'
         COL_TAG = (236, 60, 130, 255)
         return
+    if sitio == 19:     # (Rev 2.15.71) la tarjeta 20: tema 35, MUS82 / MUS83, marca 'RC35' en el tercer campo libre de MUSICA1: la septima
+        # de la seccion RETROCARS (PULSE BLOSTE KNIGHT, cancion e imagen del usuario)
+        TEMA = 19; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 15 * T_TEXTO
+        MARCA = MARCA_19; CAMPO = 10; PREVIA = (11, 0x37314D54); PANT_MARCA = 'MUSICA1'
+        PISTA, PISTA_AVANCE = 82, 83
+        NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'PULSE BLOSTE KNIGHT', 'REMIX', 'ARKRETRO', 'imagen'
+        COL_TAG = (226, 40, 160, 255)
+        return
     if sitio == 16:     # (Ecto-1, ronda 2) la tarjeta 17: tema 32, MUS76 / MUS77, marca 'TM17' en el cuarto campo; detras de la 16
         TEMA = 16; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 6 * T_TEXTO
         MARCA = 0x37314D54; CAMPO = 11; PREVIA = (10, 0x36314D54)
@@ -104,7 +113,7 @@ def configura(sitio):
         NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'GHOSTBUSTERS (REMIX)', 'REMIX', 'ECTO', 'png'
         COL_TAG = (206, 20, 26, 255)
         return
-    if sitio != 15: raise SystemExit('--sitio: 14, 15, 16, 17 o 18')
+    if sitio != 15: raise SystemExit('--sitio: 14 a 19')
     TEMA = 15; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 3 * T_TEXTO   # (detras del titulo de la 15: 1705)
     MARCA = 0x36314D54; CAMPO = 10; PREVIA = (9, 0x35314D54)  # 'TM16' (comun/musica.h MUSICA_MARCA_EXTRA3); detras de 'TM15'
     PISTA, PISTA_AVANCE = 74, 75
@@ -205,7 +214,7 @@ def caratula_imagen(ruta, n=128):
 def genera(D, nombre, etiqueta, artista):
     from PIL import Image
     if DIBUJO == 'imagen':
-        if not CARATULA_PNG: raise SystemExit('--sitio 18 pide --caratula <imagen>')
+        if not CARATULA_PNG: raise SystemExit('--sitio %d pide --caratula <imagen>' % TEMA)
         arte = caratula_imagen(CARATULA_PNG)
     elif DIBUJO == 'png':
         if not CARATULA_PNG: raise SystemExit('--sitio 16 pide --caratula <logo.png>')
@@ -228,8 +237,9 @@ def quita(D):
     sprites, que tienen que seguir al final de la tabla. Devuelve las texturas quitadas"""
     pm = D.p('MUSICA2'); pmm = D.p(PANT_MARCA)
     if TEMA == 17 and D.pan[pmm][9] == MARCA_18: raise SystemExit('el MENU.DAT lleva la tarjeta 19 (--sitio 18), que va detras: antes --sitio 18 --quita')
+    if TEMA == 18 and D.pan[pmm][10] == MARCA_19: raise SystemExit('el MENU.DAT lleva la tarjeta 20 (--sitio 19), que va detras: antes --sitio 19 --quita')
     if D.pan[pmm][CAMPO] != MARCA: return []
-    if TEMA == 18: quita_l3(D)                              # (la seccion, otra vez con las cinco de antes: quien llama la rehace)
+    if TEMA >= 18: quita_l3(D)                              # (la seccion, otra vez con las cinco de antes: quien llama la rehace)
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2'); u_l2, u_t2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
     if TEMA == 17:
         quita_l3(D)
@@ -436,6 +446,22 @@ def _pon_tex(D, rgba, fmt=None, comprime=False, limite=ERR_VQ):
     return ti
 
 
+def visores_vq(D, sitios=(15, 16)):
+    """(Rev 2.15.71) los visores de la radio de esas tarjetas (512 x 16 ARGB4444 sin comprimir, 16 KB cada uno), en VQ como los de
+    la 17 a la 19 (4 KB): con la tarjeta 20 el selector pasaba 15 KB del margen de VRAM (MUSICA_VRAM_MAX). El que ya lo esta, igual"""
+    import vq
+    u = D.u('MUSICA_T2'); g = D.lay[u][1]; V = mm.Vista(D); n = 0
+    for k in sitios:
+        t = next(x for x in D.tra if x[1] == u and x[0].rstrip(b'\0') == b'TEMA%d' % k)
+        for ti in {D.spr[p[2]][0] for p in D.pie if p[0] == g and t[2] <= p[1] <= t[3]}:
+            if tuple(D.tex[ti][:3]) != (512, 16, 2): continue
+            datos, err = vq.codifica(np.array(V.tex[ti]), 2, 256); assert err < ERR_VQ, 'VQ con error %.1f' % err
+            D.tex[ti] = (512, 16, 2 | 0x100, 2, bytes(datos)); n += 1
+            print('visor de la tarjeta %d en VQ: error %.2f' % (k + 1, err))
+    if n: vram_real(D)
+    return n
+
+
 def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
     """anade la tarjeta al MENU.DAT leido; devuelve el arte y la VRAM de MUSICA2 (antes, despues)"""
     pm = D.p('MUSICA2')
@@ -444,9 +470,12 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
     if PREVIA and D.pan[pm][PREVIA[0]] != PREVIA[1]:
         raise SystemExit('el MENU.DAT no lleva la tarjeta anterior (tools/menu_tema.py sin --sitio): esta va detras')
     if TEMA == 18 and D.pan[D.p('MUSICA1')][8] != MARCA_17: raise SystemExit('el MENU.DAT no lleva la tarjeta 18 (--sitio 17): esta va detras')
-    if TEMA == 18: quita_l3(D)
+    if TEMA == 19 and D.pan[D.p('MUSICA1')][9] != MARCA_18: raise SystemExit('el MENU.DAT no lleva la tarjeta 19 (--sitio 18): esta va detras')
+    if TEMA == 18 and D.pan[D.p('MUSICA1')][10] == MARCA_19: quita(D)   # (lo dice y no sigue)
+    if TEMA >= 18: quita_l3(D)
     quita(D)
     vram0 = D.pan[pm][7]
+    if TEMA == 19: visores_vq(D)
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2')
     if D.grp[g_l2][1] != CUADRO - 40 + 1 or D.grp[g_t2][1] != TITULO:
         raise SystemExit('lista 2 con %d / %d cuadros: se esperaban %d / %d (%d tarjetas)' % (
@@ -477,7 +506,7 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
     D.pan[D.p(PANT_MARCA)][CAMPO] = MARCA
     si_rc = pon_rotulo(D) if TEMA == 17 else None
     if si_rc is not None and ROTULO_MOVIDAS: rotulo_movidas(D, si_rc)
-    if TEMA == 18:                                           # (el rotulo de la seccion, el que ya puso la 18)
+    if TEMA >= 18:                                           # (el rotulo de la seccion, el que ya puso la 18)
         g = D.lay[D.u('MUSICA_LISTA')][1]; si_rc = next(p[2] for p in D.pie if p[0] == g and p[1] == 3)
     # del cuadro del tema 11: el rotulo de la lista (126x17 en y = 350), el icono de la lista 2 (83, 118), la caja de
     # CD de la caratula (136x126 en 507, 265) y los 12 puntos apagados de la lista (y = 391,5) con el encendido
@@ -519,7 +548,7 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
                              ('TEMA%d' % TEMA, u_t2, TITULO, TITULO + 3 * T_TEXTO - 1, 1)):
         D.tra.append([n.encode(), u, a, b, modo, 0, 0])
     if TEMA == 17 and L3_CARRUSEL: pon_l3(D)
-    if TEMA == 18 and L3_CARRUSEL: pon_l3(D, RC_TARJETAS + (18,))
+    if TEMA >= 18 and L3_CARRUSEL: pon_l3(D, RC_TARJETAS + tuple(range(18, TEMA + 1)))
     vram_real(D)
     return art, (vram0, D.pan[pm][7])
 
@@ -542,14 +571,14 @@ def maqueta(D, ruta, texto=0):
     img.save(ruta)
 
 
-def audio(cancion, sal, ini=AVANCE_INI):
+def audio(cancion, sal, ini=AVANCE_INI, frec=44100, frec_avance=44100):
     g = mm.ganancia(cancion)
     print('cancion: ganancia %.2f (%+.1f dB) hasta %.1f dBFS RMS' % (g, 20 * np.log10(g), mm.NIVEL_DBFS))
-    mm.adp(cancion, os.path.join(sal, 'MUS%d.ADP' % PISTA), gan=g)
-    mm.adp(cancion, os.path.join(sal, 'MUS%d.ADP' % PISTA_AVANCE), ini, AVANCE_S, FUNDIDO_S, gan=g)
-    for k in (PISTA, PISTA_AVANCE):
+    mm.adp(cancion, os.path.join(sal, 'MUS%d.ADP' % PISTA), gan=g, frec=frec)
+    mm.adp(cancion, os.path.join(sal, 'MUS%d.ADP' % PISTA_AVANCE), ini, AVANCE_S, FUNDIDO_S, gan=g, frec=frec_avance)
+    for k, fr in ((PISTA, frec), (PISTA_AVANCE, frec_avance)):
         f = os.path.join(sal, 'MUS%d.ADP' % k)
-        print('MUS%d.ADP: %d bytes (%.1f s a 44,1 kHz)' % (k, os.path.getsize(f), os.path.getsize(f) / 44100))
+        print('MUS%d.ADP: %d bytes (%.1f s a %d Hz)' % (k, os.path.getsize(f), os.path.getsize(f) / fr, fr))
 
 
 def main():
@@ -559,6 +588,8 @@ def main():
     ap.add_argument('--cancion'); ap.add_argument('--nombre', default=NOMBRE); ap.add_argument('--etiqueta', default=ETIQUETA)
     ap.add_argument('--artista', default=ARTISTA); ap.add_argument('--avance-ini', type=float, default=AVANCE_INI)
     ap.add_argument('--maqueta'); ap.add_argument('--quita', action='store_true'); ap.add_argument('--caratula')
+    ap.add_argument('--frec', type=int, default=44100, help='(Rev 2.15.71) la frecuencia de la cancion (tools/musica_frec.py)')
+    ap.add_argument('--frec-avance', type=int, default=44100)
     ap.add_argument('--rotulo-rc', choices=('original', 'contorno', 'verde'), default=ROTULO_ESTILO,
                     help='(Rev 2.15.55) el rotulo de la seccion RETROCARS: original (letras de los rotulos de las listas, verde '
                          'oscuro), contorno (verde con contorno oscuro) o verde (el de la 2.15.52-54)')
@@ -576,7 +607,7 @@ def main():
     D = mm.Dat(a.menu)
     if a.quita:
         ts = quita(D)
-        if ts and TEMA == 18 and L3_CARRUSEL: pon_l3(D)
+        if ts and TEMA >= 18 and L3_CARRUSEL: pon_l3(D, RC_TARJETAS + tuple(range(18, TEMA)))
         n = D.escribe(dest)
         print('MENU.DAT: %d bytes; tarjeta 15 quitada (texturas %s)' % (n, ts)); return
     art, (v0, v1) = anade(D, a.nombre, a.etiqueta, a.artista)
@@ -584,7 +615,7 @@ def main():
     print('MENU.DAT: %d bytes; tarjeta en el sitio %d de la lista 2 (tema %d); MUSICA2 VRAM %d -> %d KB' % (
         n, TEMA, 16 + TEMA, v0 // 1024, v1 // 1024))
     if a.maqueta: maqueta(mm.Dat(dest), a.maqueta)
-    if a.cancion: audio(a.cancion, a.salida, a.avance_ini)
+    if a.cancion: audio(a.cancion, a.salida, a.avance_ini, a.frec, a.frec_avance)
 
 
 if __name__ == '__main__':

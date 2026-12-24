@@ -8,7 +8,7 @@ consola con la palanca, el freno de mano rojo y un mazo de cables rojos y amaril
 acolchado con arnes. Dibujo propio: sin los emblemas ni los rotulos de las fotos (en la tableta y el cubo, los del coche del usuario).
 El atlas es de 512 x 512 en VQ: el doble de detalle que el de antes en la mitad de sitio.
  - asientos, consola, costados, mamparo y salpicadero en la pieza 0 (se ven desde fuera por los cristales);
- - salpicadero, costados y montantes en la 13 (la vista interior); volante en la 1 y aguja en la 3, en las dos vistas."""
+ - salpicadero, costados y techo en la 13 (la vista interior); volante en la 1 y aguja en la 3, en las dos vistas."""
 import numpy as np
 import conv_stl_coche as csc
 import bloste_cabina as bc
@@ -31,6 +31,7 @@ CX1, CY0 = CX0 + 400 / ESC, CY1 - 180 / ESC
 Z_AB, Z_AR = -.400, -.462               # el plano: z abajo y arriba
 VELO, VUEL, DIAL_R = (-.386, .692), (-.224, .692), 33.0
 ARCO = ((-.600, .690), (-.540, .722), (-.470, .752), (-.390, .776), (-.300, .790), (-.200, .799), (-.100, .803), (-.010, .802), (.060, .800), (.120, .795), (.175, .784), (.215, .762), (.2425, .715))
+MARCO = ((.87, -.57, .70), (.885, -.15, .57), (.885, .08, .49), (.865, .225, .44), (.805, .325, .41), (.68, .405, .40), (.49, .470, .395), (.25, .507, .39), (0.0, .519, .39))   # (techo; a peticion del usuario, un 30 % mas de techo que en la primera prueba: 64 pixeles en el centro)
 AMBAR, ROJO, VERDE, METAL, NEGRO, BLANCO = (255, 178, 60), (232, 34, 26), (120, 250, 60), (150, 154, 160), (9, 9, 11), (236, 236, 228)
 
 
@@ -281,19 +282,25 @@ class Cabina(bc.Cabina):
         i = [5, 7, 6]; s.Sa.malla(0, s.t, [C[u] for u in i], 0xFFFFFFFF, [s._uv('cubo', .5 + .49 * np.cos(k[u]), .5 - .49 * np.sin(k[u])) for u in i], pieza=P_VOLANTE)
         s.cinta(C, [(x * 1.02, y * 1.02, -.03) for x, y, _ in C], g(56), P_VOLANTE)
 
-    def montantes(s):
-        """(2.15.70) los del parabrisas, a los lados de la pantalla: antes el de la izquierda cruzaba la carretera"""
-        for sg in (-1, 1):
-            s.cinta([(sg * X, .705, -.56), (sg * X, .705, .70)], [(sg * (X + .03), .727, -.56), (sg * (X + .03), .727, .70)], g(46), P_INTERIOR)
-            b0 = np.array([sg * .640, .700, -.215]); b1 = b0 + np.array([-sg * .06, .90, .235]); d = np.array([-sg * .030, 0, -.012]); f = np.array([sg * .006, 0, .026])
-            s.cinta([b0, b1], [b0 + d, b1 + d], [g(30), g(40)], P_INTERIOR); s.cinta([b0 + d, b1 + d], [b0 + d + f, b1 + d + f], [g(70), g(84)], P_INTERIOR)
+    def techo(s):
+        """(Rev 2.15.71) la cabina cerrada, vista desde dentro: el marco del parabrisas del piloto, de una pieza (montante, arco del techo y
+        montante), con el canto claro y el forro de cuero cosido que viene hacia la camara. MARCO: por donde pasa el borde, en pendientes
+        desde OJO (x / fondo, y / fondo) y su fondo; asi se decide cuanta carretera tapa"""
+        for sg in (-1, 1): s.cinta([(sg * X, .705, -.56), (sg * X, .705, .70)], [(sg * (X + .03), .727, -.56), (sg * (X + .03), .727, .70)], g(46), P_INTERIOR)
+        izq = MARCO[:-1]; m = np.array([(-a, b, d) for a, b, d in izq] + [MARCO[-1]] + [(a, b, d) for a, b, d in izq[::-1]])
+        def anillo(ancho, cerca): q = m * (1, 1, cerca); f = np.hypot(m[:, 0], m[:, 1] + .3); q[:, :2] += ancho * np.column_stack([m[:, 0], np.maximum(0, m[:, 1] + .1)]) / f[:, None]; return np.array(OJO) + np.column_stack([q[:, 0], q[:, 1], -np.ones(len(q))]) * q[:, 2:]
+        L = [anillo(0, 1.03), anillo(.012, 1.0), anillo(.034, .985), anillo(.050, .97)]
+        for k, (c0, c1) in enumerate(((16, 58), (58, 92), (92, 30))):
+            P = np.empty((2 * len(m), 3)); P[0::2] = L[k]; P[1::2] = L[k + 1]; s.Sa.malla(0, -1, P, np.tile(np.array([g(c0), g(c1)], np.uint32), len(m)), pieza=P_INTERIOR)
+        r = np.r_[0, np.cumsum(np.linalg.norm(np.diff(L[3], axis=0), axis=1))] / .22; u = np.abs((r + 1) % 2 - 1); q = len(m)   # (el pespunte, en espejo cada 22 cm)
+        s.banda(anillo(.62, .72), L[3], 'grano', [(k, 0) for k in u], [(k, 1) for k in u], P_INTERIOR, (.55, 1.0))
 
 
 def monta(Sa, pz):
     """todo el habitaculo; pone los pivotes del volante y de la aguja en pz (ANI1)"""
     c = Cabina(Sa); c.asientos()
     for p in (0, P_INTERIOR): c.salpicadero(p); c.tina(p)
-    c.volante(); c.montantes()
+    c.volante(); c.techo()
     x, y = VELO; dy, dz = CY1 - CY0, Z_AR - Z_AB; n = np.array([0, -dz, dy]) / np.hypot(dy, dz)
     c.aguja(DIAL_R * .80 / ESC); p = np.array([x, y, _z(y)]) + n * .004
     pz[P_VOLANTE] = (*VOLANTE, -INCLINA, 0); pz[P_AGUJA] = (*p, -np.arctan2(-dz, dy), 0)

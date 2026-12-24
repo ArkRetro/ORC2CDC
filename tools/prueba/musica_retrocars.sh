@@ -2,10 +2,10 @@
 # musica_retrocars.sh <disc.gdi> [pantalla] [salida/]: (Rev 2.15.52, docs/VAINA.md) la seccion RETROCARS del selector de
 # musica: el menu hasta ELEGIR MUSICA (MODO_JUEGO 1 OUTRUN, la vaina: COCHE_DER 4), R (gatillo derecho, V) cuatro veces
 # con una captura de cada lista (m_l0..m_l4: vuelve a la primera), L (gatillo izquierdo, F) una vez (m_atras), y en la
-# seccion RETROCARS todos sus temas (NTEMAS, 6 desde la 2.15.64; 5 con un disco anterior: m_rc0..m_rc5 y m_rc0b..: dos cuadros
+# seccion RETROCARS todos sus temas (NTEMAS, 7 desde la 2.15.71; 6 desde la 2.15.64; 5 con un disco anterior: m_rc0..m_rc5 y m_rc0b..: dos cuadros
 # seguidos de la radio), A en el ultimo (COASTAL DRIVE-A) y la carrera: la consola serie dice que pista suena (musica: MUSnn).
 D=$(cd "$(dirname "$0")" && pwd); . "$D/comun.sh"; set +e
-GDI=${1:-}; PANTALLA=${2:-97}; SAL=${3:-/dev/shm/prueba_musica_rc}; MODO_JUEGO=${MODO_JUEGO:-1}; COCHE_DER=${COCHE_DER:-4}; U=$((${NTEMAS:-6} - 1))
+GDI=${1:-}; PANTALLA=${2:-97}; SAL=${3:-/dev/shm/prueba_musica_rc}; MODO_JUEGO=${MODO_JUEGO:-1}; COCHE_DER=${COCHE_DER:-4}; U=$((${NTEMAS:-7} - 1))
 arranca; marca
 espera_log 'VIDEO MVTS.VQV: precarga' 900; espera 3
 tecla Return; espera_log 'MVTS.VQV: (saltado|fin)' 60; espera 4

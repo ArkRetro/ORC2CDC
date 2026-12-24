@@ -510,6 +510,8 @@ MUSICA1 (sin ella, la seccion sigue con cinco: `n_rc` en `comun/menu.c`). La car
 otros 34 KB la lista no cabia en la VRAM del selector (`MUSICA_VRAM_MAX`): el visor de la 18 y la 19 y el rotulo de la seccion van en
 VQ, cada uno con su libro (`VISOR_VQ`), y MUSICA2 queda en 1246 KB (antes 1250). La cancion y la imagen son del usuario: no van al
 repositorio.
+**La septima** (Rev 2.15.71): PULSE BLOSTE KNIGHT, `--sitio 19`: tema 35, MUS82 (198,4 s) y avance MUS83 (26 s desde 1:43), marca 'RC35' en
+el tercer campo libre de MUSICA1. Sin ella el selector sigue con seis. MUS78, MUS80 y MUS82 a 29,4 kHz y sus avances a 22,05: 0,5 MB libres.
 
 **Pendiente de la 2.15.51:** el recuento corregido de cuadros sin cables (lo cuenta el dibujo): 0 cuadros sin cables y 0
 mm de error en `vaina.sh` con la vaina.

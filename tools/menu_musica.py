@@ -465,13 +465,13 @@ def anade(D, img):
 
 
 # ---------------------------------------------------------------- audio
-def pcm(cancion, ruta, ini=None, dur=None):
+def pcm(cancion, ruta, ini=None, dur=None, frec=44100):
     """la cancion a PCM s16le estereo a 44,1 kHz con el ffmpeg de imageio-ffmpeg"""
     import nativo
     cmd = [nativo.ffmpeg(), '-hide_banner', '-loglevel', 'error', '-y']
     if ini is not None: cmd += ['-ss', '%.3f' % ini]
     if dur is not None: cmd += ['-t', '%.3f' % dur]
-    cmd += ['-i', cancion, '-vn', '-ac', '2', '-ar', '44100', '-f', 's16le', ruta]
+    cmd += ['-i', cancion, '-vn', '-ac', '2', '-ar', str(frec), '-f', 's16le', ruta]
     subprocess.run(cmd, check=True)
 
 
@@ -495,16 +495,21 @@ def ganancia(cancion):
     return min(10 ** (NIVEL_DBFS / 20) / rms, 10 ** (PICO_DBFS / 20) / pico)
 
 
-def adp(cancion, salida, ini=None, dur=None, fundido=0.0, gan=1.0):
+def adp(cancion, salida, ini=None, dur=None, fundido=0.0, gan=1.0, frec=44100):
+    """(Rev 2.15.71) frec: otra frecuencia que 44 100, con la cabecera de tools/musica_frec.py (comun/musica.c la lee)"""
     import nativo
     with tempfile.TemporaryDirectory() as tmp:
-        r = os.path.join(tmp, 'in.pcm'); pcm(cancion, r, ini, dur)
+        r = os.path.join(tmp, 'in.pcm'); pcm(cancion, r, ini, dur, frec)
         if fundido or gan != 1.0:
-            a = np.fromfile(r, '<i2').reshape(-1, 2).astype(np.float32) * np.float32(gan); n = int(fundido * 44100)
+            a = np.fromfile(r, '<i2').reshape(-1, 2).astype(np.float32) * np.float32(gan); n = int(fundido * frec)
             if fundido and len(a) > 2 * n:
                 e = np.linspace(0, 1, n, dtype=np.float32)[:, None]; a[:n] *= e; a[-n:] *= e[::-1]
             a.round().clip(-32768, 32767).astype('<i2').tofile(r)
         subprocess.run([nativo.programa('musica'), r, salida, '-', 'pcm'], check=True)
+    if frec != 44100:
+        import musica_frec
+        with open(salida, 'rb') as f: d = f.read()
+        with open(salida, 'wb') as f: f.write(musica_frec.cabecera(frec) + d)
 
 
 def tiene(ruta):

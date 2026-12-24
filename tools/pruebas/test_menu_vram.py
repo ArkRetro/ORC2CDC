@@ -29,7 +29,7 @@ def tarjetas(D):
     if r[2] != MARCAS[2]: return 15
     if r[3] != MARCAS[3]: return 16
     q = D.pan[D.p('MUSICA1')][8:10]                       # (Rev 2.15.52 y 2.15.64) la 18 y la 19: 'RC33' y 'RC34' en MUSICA1
-    return 17 if q[0] != 0x33334352 else 19 if q[1] == 0x34334352 else 18
+    return 17 if q[0] != 0x33334352 else 18 if q[1] != 0x34334352 else 20 if D.pan[D.p('MUSICA1')][10] == 0x35334352 else 19   # (2.15.71: 'RC35')
 
 
 @unittest.skipUnless(os.environ.get('OR2_MENU'), 'sin OR2_MENU (un MENU.DAT del Mod)')

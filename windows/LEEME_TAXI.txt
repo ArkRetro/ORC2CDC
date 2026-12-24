@@ -1,4 +1,4 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.70, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.71, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Con un disco de la Rev 2.15.62 o posterior
@@ -9,7 +9,7 @@ fichas pequenas del coche elegido (con un disco 2.15.62 eran de Ferrari), y hace
 sonido del turbo y del golpe de la furgoneta (MODO ARIETE, Rev 2.15.67). El interior nuevo de la furgoneta esta
 en los datos del disco 2.15.67: con uno anterior no aparece. El Salon con su cabecera
 y las olas del agua (Rev 2.15.68) son del programa: salen con cualquiera. Blost-movil (Rev 2.15.69) esta en los datos del
-disco desde el 2.15.69 (con la cabina nueva, desde el 2.15.70): con uno anterior
+disco desde el 2.15.69 (con la cabina nueva, desde el 2.15.70; con techo, desde el 2.15.71): con uno anterior
 no aparece. No pide la ISO ni el disco de
 Racer. La cancion COASTAL DRIVE-A, el nombre BlosTeam-A y las luces de freno de la furgoneta estan en los
 datos de los discos 2.15.64 y posteriores (desde la 2.15.65, la cancion corregida): con uno anterior no aparecen. Todo lo que sigue es para discos anteriores.

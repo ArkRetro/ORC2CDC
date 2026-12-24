@@ -144,6 +144,8 @@ def test_movil_chapa_y_cabina():
     m = np.zeros((mc.N, mc.N), int)
     for a, b, c, d in mc.R.values(): m[b:d, a:c] += 1
     assert m.max() == 1
+    a, b, d = np.array(mc.MARCO).T                           # (Rev 2.15.71) el marco del techo: dentro del cuadro (focal 340) y sin tapar el centro
+    assert (np.diff(b) > 0).all() and .8 < a.max() < 320 / 340 and .5 < b.max() < 240 / 340 and a[-1] == 0 and (d > .3).all()
 
 
 def test_freno_bloste():
@@ -176,7 +178,7 @@ def test_temas_retrocars():
     d = {k: int(v.rstrip('u'), 0) for k, v in re.findall(r'#define (MUSICA_\w+) (0x[0-9A-Fa-f]+u?|\d+)\b', h)}
     antes = dict(vars(mt))
     try:
-        for sitio, t, m in ((17, 'EXTRA5', 'MUSICA_MARCA_RC'), (18, 'EXTRA6', 'MUSICA_MARCA_RC2')):
+        for sitio, t, m in ((17, 'EXTRA5', 'MUSICA_MARCA_RC'), (18, 'EXTRA6', 'MUSICA_MARCA_RC2'), (19, 'EXTRA7', 'MUSICA_MARCA_RC3')):
             mt.configura(sitio)
             assert (16 + mt.TEMA, mt.PISTA, mt.PISTA_AVANCE, mt.MARCA) == (d['MUSICA_TEMA_' + t], d['MUSICA_PISTA_' + t], d['MUSICA_AVANCE_' + t], d[m])
     finally: vars(mt).update(antes)
