@@ -10654,3 +10654,20 @@ LICENCIA y ATRAS, blanco sobre blanco. Ahora spr_hay (comun/sprani.c) mira que l
 (el que hace el programa de Windows desde la ISO) sigue la "showroom": sin probar aqui (no hay ISO). Ademas las millas y el
 precio, 6 px mas arriba (SA_SUBE, DESVIACION medida en Flycast: la fuente del MENU.DAT cae mas abajo y el precio pisaba la linea).
 Prueba: tools/prueba/salon.sh con -DPRUEBA_SALON_MILLAS=20000 (comprar, guardar, releer).
+
+## Olas en el agua lisa (Rev 3.9.24, 2026-12-24)
+
+Pedido: que el agua de las demas zonas, lisa, se parezca al mar de PALM sin que cueste. DESVIACION a peticion (sustituye al
+"color solido, sin textura" de la revision 4 para el plano de agua; los tonos por zona de agua_color_de no cambian).
+
+- El mar de PALM son mallas de la escena: una textura opaca clara de 64 x 64 tenida por el color del vertice y, en otra pasada
+  aditiva, destellos de 64 x 64 (1,28 m por texel, unos 82 m por repeticion). No se ha tocado.
+- El plano de las otras zonas (LAKE, CLOU, DESE, TULI, METR, IMPE, BEAC, NIAG, ALAS, GRAN, SANF, AMAZ, YOSE, MAYA, NEWY, PRIN,
+  FLOR, EAST y CAPE en SEG48) lleva ahora una textura propia generada al arrancar (agua_textura: cinco ondas de frecuencia
+  entera, manchas de viento y grano): 128 x 128, VQ con mipmaps, libro fijo. No hay datos nuevos en el disco.
+- Una sola pasada opaca, los mismos triangulos: desplazamiento + textura x color, repartidos (agua_reparte) para que la media
+  sea el tono de la zona. NIAG conserva su Fresnel. Deriva de 1,2 m/s. Sin VRAM o RAM para la textura, el color liso de antes.
+- UV: el origen es un vertice del plano (va con la etapa) y cada malla quita las repeticiones enteras de su vertice mas cercano.
+- Coste medido en Flycast (LAKE y BEAC, con y sin olas): 8 KB de VRAM fuera de la zona del curso (126 -> 118 KB libres); la zona
+  del curso y las texturas de la etapa, iguales (0 rebajadas). El tiempo de la PowerVR no se ha medido en consola real.
+- Visto en Flycast en las 19 zonas (en EAST y SANF el agua casi no se ve en los tramos mirados).

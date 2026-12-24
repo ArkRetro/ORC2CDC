@@ -12525,11 +12525,73 @@ static void agua_tri(const pt_t *p)
    el corte de dibujado se funde con un poco de niebla del color y densidad de scn_env_fog de la zona (niebla_pon),
    como el mar de BEAC con 0xBDD4E1, en vez de verse un tono solido hasta el borde del plano. La revision de agua 4
    la llevaba con PVR_FOG_DISABLE ("el mismo tono cerca y lejos"); se reactiva solo la tabla, sin UV ni scroll. */
+/* Rev 3.9.24 (pedido: que el agua lisa de las demas zonas parezca un mar, como el de PALM, sin coste): el mar de PALM es su
+   color por vertice y, en otra pasada aditiva, destellos de 64 x 64 cada 82 m. Aqui, en una sola pasada opaca y con los
+   mismos vertices: color = desplazamiento + textura x color del vertice, con el tono medio de la zona sin cambiar
+   (agua_color_de sigue mandando; de lejos los mipmaps dejan ese tono). La textura es propia, se genera al arrancar (0 bytes en
+   el disco): 128 x 128, VQ con mipmaps, 7,5 KB de VRAM. El libro es fijo: 10 medias x 5 pendientes en u x 5 en v. Sin VRAM o
+   sin RAM, el color liso de antes */
+#ifndef AGUA_OLAS
+#define AGUA_OLAS 1
+#endif
+#define AGUA_LADO 82.0f                                         /* m por repeticion (los de la capa de PALM) */
+#define AGUA_DERIVA 1.2f                                        /* m/s */
+#define AGUA_VQ (2048 + 5472)                                   /* libro + 5462 indices (128..1), a 32 bytes */
+#define AGUA_PEND 22                                            /* escalon de las pendientes del libro */
+static int agua_olas; static float agua_media;                  /* con textura; su media (0..1) */
+FRIO static int agua_escalon(int v) { v = (v + (v < 0 ? -AGUA_PEND / 2 : AGUA_PEND / 2)) / AGUA_PEND; return (v < -2 ? -2 : v > 2 ? 2 : v) + 2; }
+FRIO static pvr_ptr_t agua_textura(void)
+{
+    /* crestas (1 - |sen|) de frecuencia entera, asi que repite sin costura: {ku, kv, fase, peso} */
+    static const int16_t ola[5][4] = { { 3, 8, 5, 72 }, { -2, 11, 40, 64 }, { 5, 13, 90, 48 }, { -6, 17, 17, 40 }, { 9, 21, 63, 32 } };
+    uint8_t *g = malloc(128 * 128), *d = memalign(32, AGUA_VQ); pvr_ptr_t tv = NULL; int16_t sn[128];
+    int x, y, k, n, med; uint32_t az = 12345, sum = 0;
+    if (!g || !d || !(tv = pvr_mem_malloc(AGUA_VQ))) { free(g); free(d); return NULL; }
+    memset(d, 0, AGUA_VQ);
+    for (k = 0; k < 128; k++) sn[k] = (int16_t)(256.0f * sinf((float)k * (2.0f * (float)M_PI / 128.0f)));
+    for (y = 0; y < 128; y++) for (x = 0; x < 128; x++) {
+        int do_ = (3 * sn[(x + 2 * y + 10) & 127] + 3 * sn[(2 * x - y + 70) & 127]) / 64, a = 0, m, r, v;
+        for (k = 0; k < 5; k++) a += ola[k][3] * (256 - abs(sn[(ola[k][0] * x + ola[k][1] * y + ola[k][2] + do_) & 127]));
+        m = 128 + (sn[(x + y + 30) & 127] + sn[(y - 2 * x + 100) & 127]) / 4;    /* manchas de viento */
+        az = az * 1103515245u + 12345u; r = (az >> 16) & 255;
+        v = (a >> 8) - 100; v = v < 0 ? 0 : v * 5 / 2; if (v > 255) v = 255;
+        v = v * (56 + m * 200 / 256) / 256 + (r > 228 ? m * 90 / 256 : 0) + r / 12;
+        g[y * 128 + x] = (uint8_t)(v > 255 ? 255 : v); sum += g[y * 128 + x];
+    }
+    agua_media = (float)sum / (128.0f * 128.0f * 255.0f); med = (int)(sum >> 14);
+    for (n = 0; n < 250; n++) for (k = 0; k < 4; k++) {         /* el libro: los 4 texeles en orden twiddled (v, u) */
+        int gu = (n / 5 % 5 - 2) * AGUA_PEND, gv = (n % 5 - 2) * AGUA_PEND;
+        int c = n / 25 * 28 + (k & 2 ? gu : -gu) + (k & 1 ? gv : -gv);
+        c = c < 0 ? 0 : c > 255 ? 255 : c;
+        ((uint16_t *)d)[4 * n + k] = (uint16_t)((c >> 3) << 11 | (c >> 2) << 5 | c >> 3);
+    }
+    for (n = 128; n >= 1; n >>= 1) {                            /* los niveles, del grande al de 1 x 1 (que va el primero) */
+        int h = n > 1 ? n / 2 : 1, base = n > 1 ? 1 + (h * h - 1) / 3 : 0;
+        for (y = 0; y < h; y++) for (x = 0; x < h; x++) {
+            int a = g[2 * y * n + 2 * x], b = a, c = a, e = a, m, t = 0;
+            if (n > 1) { b = g[2 * y * n + 2 * x + 1]; c = g[(2 * y + 1) * n + 2 * x]; e = g[(2 * y + 1) * n + 2 * x + 1]; }
+            for (k = 0; k < 6; k++) t |= ((y >> k) & 1) << (2 * k) | ((x >> k) & 1) << (2 * k + 1);
+            m = ((a + b + c + e) / 4 + 14) / 28; if (m > 9) m = 9;
+            d[2048 + base + t] = (uint8_t)(m * 25 + agua_escalon((b + e - a - c) / 4) * 5 + agua_escalon((c + e - a - b) / 4));
+            a = (a + b + c + e + 2) / 4;                        /* al nivel siguiente: hasta 16 x 16, con el contraste repuesto */
+            if (n > 16) a = med + (a - med) * 3 / 2;
+            g[y * h + x] = (uint8_t)(a < 0 ? 0 : a > 255 ? 255 : a);
+        }
+    }
+    pvr_txr_load(d, tv, AGUA_VQ);
+    free(g); free(d);
+    return tv;
+}
 static pvr_poly_hdr_t agua_cab;
 static void agua_prepara(void)
 {
-    pvr_poly_cxt_t cx;
-    pvr_poly_cxt_col(&cx, PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t cx; pvr_ptr_t tv = AGUA_OLAS ? agua_textura() : NULL;
+    agua_olas = tv != NULL;
+    if (agua_olas) {
+        pvr_poly_cxt_txr(&cx, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_VQ_ENABLE, 128, 128, tv, PVR_FILTER_BILINEAR);
+        cx.txr.env = PVR_TXRENV_MODULATE; cx.gen.specular = PVR_SPECULAR_ENABLE;
+        cx.txr.mipmap = true; cx.txr.mipmap_bias = PVR_MIPBIAS_NORMAL;
+    } else pvr_poly_cxt_col(&cx, PVR_LIST_OP_POLY);
     cx.gen.fog_type = PVR_FOG_TABLE; cx.gen.culling = PVR_CULLING_NONE;
     cx.depth.comparison = PVR_DEPTHCMP_GEQUAL;
     pvr_poly_compile(&agua_cab, &cx);
@@ -12545,9 +12607,22 @@ static uint32_t col_mezcla(uint32_t a, uint32_t b, float f)
     for (k = 0; k < 24; k += 8) r |= (uint32_t)((float)((a >> k) & 255) * (1.0f - f) + (float)((b >> k) & 255) * f) << k;
     return r | 0xFF000000u;
 }
+/* el destello (lo que se suma con la textura a 1) y el fondo que deja en c la media de los dos; el tono, el de la zona */
+static uint32_t agua_brillo, agua_base;
+static void agua_reparte(uint32_t c)
+{
+    uint32_t b = 0xFF000000u, o = 0; int k;
+    for (k = 0; k < 24; k += 8) {
+        int q = (int)((c >> k) & 255), h = 56 + q * 5 / 8, f = q - (int)(agua_media * (float)h + 0.5f);
+        b |= (uint32_t)h << k; o |= (uint32_t)(f < 0 ? 0 : f) << k;
+    }
+    agua_brillo = b; agua_base = o;
+}
+static float agua_u0, agua_v0;                                  /* el origen de la textura (un vertice del plano: va con la etapa al recentrar) y la deriva */
 static void agua_malla(const modelo_t *mo, const malla_t *m, uint32_t c)
 {
     const vert_t *v = mo->verts + m->v0; uint32_t i, n = m->n > 256 ? 256 : m->n;
+    if (agua_olas && !agua_fresnel) agua_reparte(c);
     for (i = 0; i < n; i++) {
         float x = v[i].x, y = v[i].y, z = v[i].z, w;
         if (agua_fresnel) {
@@ -12558,8 +12633,20 @@ static void agua_malla(const modelo_t *mo, const malla_t *m, uint32_t c)
         }
         mat_trans_single3_nodivw(x, y, z, w);
         pw[i].x = x; pw[i].y = y; pw[i].w = w;
+        if (agua_olas) {
+            if (agua_fresnel) agua_reparte(c);
+            pw[i].u = (v[i].x - agua_u0) * (1.0f / AGUA_LADO); pw[i].v = (v[i].z - agua_v0) * (1.0f / AGUA_LADO);
+            pw[i].c = agua_brillo; pw[i].o = agua_base;
+            continue;
+        }
         pw[i].u = pw[i].v = 0.0f;                                   /* sin textura */
         pw[i].c = c; pw[i].o = 0;                                   /* color plano de la zona */
+    }
+    if (agua_olas) {                                                /* repeticiones enteras fuera, desde el vertice mas cercano: la PowerVR */
+        uint32_t j = 0; float a, b;                                 /* pierde precision con UV grandes (el plano mide kilometros) */
+        for (i = 1; i < n; i++) if (fabsf(pw[i].w) < fabsf(pw[j].w)) j = i;
+        a = floorf(pw[j].u); b = floorf(pw[j].v);
+        for (i = 0; i < n; i++) { pw[i].u -= a; pw[i].v -= b; }
     }
     for (i = 0; i + 2 < n; i++) {
         if (pw[i].w < cerca && pw[i + 1].w < cerca && pw[i + 2].w < cerca) continue;
@@ -12582,8 +12669,14 @@ static void agua_dibuja(void)
     c = agua_color_de(e->zona);                                 /* color solido de la zona */
     agua_fresnel = !memcmp(e->zona, "NIAG", 4);                 /* (agua_malla) */
     agua_fondo = 0xFF1A4470u; agua_cielo = 0xFF6A9AC6u;
+    for (k = mo->inicio[3]; k < mo->inicio[4]; k++) if (mo->mallas[k].nodo == AGUA_NODO) {
+        const vert_t *v0 = mo->verts + mo->mallas[k].v0;
+        agua_u0 = v0->x + fmodf((float)crono * (AGUA_DERIVA * 0.5f / 60.0f), AGUA_LADO);
+        agua_v0 = v0->z + fmodf((float)crono * (AGUA_DERIVA * 0.87f / 60.0f), AGUA_LADO);
+        break;
+    }
     mat_load(&vista); geo_vista(mo);
-    pvr_prim(&agua_cab, sizeof(pvr_poly_hdr_t));                /* color plano, sin textura ni niebla */
+    pvr_prim(&agua_cab, sizeof(pvr_poly_hdr_t));                /* una cabecera para todo el plano */
     for (k = mo->inicio[3]; k < mo->inicio[4]; k++) {
         const malla_t *m = mo->mallas + k;
         if (m->n >= 3 && m->nodo == AGUA_NODO) agua_malla(mo, m, c);
@@ -17922,7 +18015,7 @@ int main(int argc, char **argv)
     lb_prueba();
 #endif
     vblank_handler_add(vbl_despues, NULL);
-    agua_prepara();                                             /* cabecera del agua: color plano, sin textura */
+    agua_prepara();                                             /* agua: su textura (7,5 KB, una vez) y la cabecera */
     /* la prueba de alfa de la lista de recorte, como la del original: el TEST_1 del GS de los materiales con prueba de
        alfa (los 888 de PALM, LAKE, INDU, SNOW, METR y BEAC: ATST GEQUAL, AREF 0x40 con 0x80 = 1) deja pasar el alfa
        filtrado >= 0,5. La PowerVR arranca con PT_ALPHA_REF = 0xFF (KallistiOS no lo cambia): solo pasaba el alfa 1 tras
