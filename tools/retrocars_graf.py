@@ -214,6 +214,8 @@ def pon_v(gl, F):
     g = V.crop(bv).resize((bo[2] - bo[0] - 1, bm[3] - bm[1]), Image.LANCZOS); im = Image.new('RGBA', V.size, (0, 0, 0, 0))
     im.paste(g, (max(0, bo[0] - 1), bm[1])); gl[ord('v')] = im; i, j = ord('v') - F.pri, ord('o') - F.pri; F.met[i] = F.met[j]   # (y sus medidas, las de la 'o')
     if F.ker is not None: F.ker[i * F.n:(i + 1) * F.n] = F.ker[j * F.n:(j + 1) * F.n]; F.ker[i::F.n] = F.ker[j::F.n]
+    if F.ker is not None:                                       # v-i-l, mas sueltas: con el borde de los rotulos se pegaban
+        for x, y in ('vi', 'il'): F.ker[(ord(x) - F.pri) * F.n + ord(y) - F.pri] -= 1
 
 
 def rotulo(texto, w, h, gl, F, relleno=(255, 255, 255, 255), relleno2=None, borde=None, grosor=1, cursiva=0.0,
