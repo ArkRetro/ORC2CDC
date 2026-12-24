@@ -1,4 +1,4 @@
-# Blost-movil (RetroCars, Rev 2.15.69 a 2.15.72)
+# Blost-movil (RetroCars, Rev 2.15.69 a 2.15.73)
 
 El septimo coche de RetroCars, pedido por el usuario con su paquete `Blost-movil_r1` (Race.glb). Uso personal, experimental y no
 comercial. Los modelos y los datos no van en el repositorio, solo las herramientas.
@@ -43,6 +43,13 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
 - A peticion del usuario, `MARCO` pasa de 64 a 77 pixeles de techo en el centro (un 20 % mas) y ya no baja por los lados: el arco cruza la
   pantalla de borde a borde. El resto de la cabina, igual.
 
+## Rev 2.15.73: la cabina pequena de la foto
+- `MARCO`: el parabrisas es una visera curva y baja, con 146 pixeles de techo en el centro y mas hacia los lados; sin montantes.
+- `ARCO`: el salpicadero, bajo y recto delante del piloto; a la derecha sube con la curva del cristal.
+- `GIRO_BL`: el bloque de relojes, girado hacia el piloto: el velocimetro (su aguja marca, en cientos de km/h), el cuentavueltas y once
+  pequenos, con pilotos entre ellos. Detras del volante, llaves y dos cajas de pilotos. Ya no estan la tableta ni los visores verdes.
+- El lado de la copiloto, mas alto por dentro, y los cantos mas oscuros.
+
 ## Juego (demo/main.c, `es_movil()`)
 - Fisica, barra (derrape y rebufo), boton del claxon y 20 s de turbo a 400 km/h: los de BlosTeam-A, sin tocar su codigo ni sus tiempos.
 - Distinto: sin ariete ni halo. La guia aparta el coche del trafico y, si no hay hueco, lo atraviesa, como el aceleron del taxi.
@@ -52,4 +59,4 @@ nombre, y tiene que seguir ahi en cualquier copia. Sin emblemas de terceros: el 
 
 ## Comprobado (Flycast; no en una consola)
 OUTRUN, COAST 2 COAST y OUTRUN2SP, vista interior, menu, barra cargando con derrapes, turbo a 400 km/h, y BlosTeam-A y el DeLorean como antes.
-Quedan 0,5 MB libres en el GD-ROM (2.15.72).
+Quedan 0,5 MB libres en el GD-ROM (2.15.73).

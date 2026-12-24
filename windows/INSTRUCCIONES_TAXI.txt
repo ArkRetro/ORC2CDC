@@ -1,12 +1,12 @@
-OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.72)
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.73)
 ====================================================================
 
-Pone la version 2.15.72 del juego en un disco de RetroCars que ya tengas.
+Pone la version 2.15.73 del juego en un disco de RetroCars que ya tengas.
 
 QUE NECESITAS
 - Windows 10 u 11 de 64 bits. No hay que instalar nada mas.
 - Tu disco de RetroCars: disc.gdi, track01.iso, track02.raw y track03.iso, juntos en una carpeta.
-  Lo recomendado es partir del disco 2.15.72: trae Blost-movil con su cabina al dia y la cancion PULSE BLOSTE KNIGHT. Con el 2.15.69 sale el Blost-movil de antes. Con el 2.15.67 o el 2.15.68 funciona, sin el. Con el 2.15.65 o el 2.15.66 funciona, pero sin el interior nuevo de la furgoneta. Con el 2.15.62 o el 2.15.63 tambien funciona y conserva sus seis coches,
+  Lo recomendado es partir del disco 2.15.73: trae Blost-movil con su cabina al dia y la cancion PULSE BLOSTE KNIGHT. Con el 2.15.69 sale el Blost-movil de antes. Con el 2.15.67 o el 2.15.68 funciona, sin el. Con el 2.15.65 o el 2.15.66 funciona, pero sin el interior nuevo de la furgoneta. Con el 2.15.62 o el 2.15.63 tambien funciona y conserva sus seis coches,
   sus sonidos y su musica, pero no trae lo nuevo de los datos (mira mas abajo).
 - Unos 3 GB libres.
 
@@ -22,20 +22,20 @@ El disco nuevo queda en <tu carpeta>\OR_RetroCars : disc.gdi y sus tres pistas.
 - Flycast: abre disc.gdi.
 - GDEMU: copia los cuatro ficheros a una carpeta numerada de la tarjeta SD.
 
-SI PARTES DEL DISCO 2.15.72
+SI PARTES DEL DISCO 2.15.73
 - Sale el mismo juego, con los siete coches y las siete canciones.
 
-SI PARTES DEL DISCO 2.15.71
-- Igual, pero la cabina de Blost-movil sale con el techo mas alto y el marco de los lados: la nueva va en los datos del disco 2.15.72.
+SI PARTES DEL DISCO 2.15.71 O 2.15.72
+- Igual, pero con la cabina de Blost-movil de esos discos: la nueva va en los datos del disco 2.15.73.
 
 SI PARTES DEL DISCO 2.15.70
-- Los siete coches, sin el techo de la cabina de Blost-movil y sin PULSE BLOSTE KNIGHT: van en los datos de los discos 2.15.71 y 2.15.72.
+- Los siete coches, sin el techo de la cabina de Blost-movil y sin PULSE BLOSTE KNIGHT: van en los datos de los discos 2.15.71 a 2.15.73.
 
 SI PARTES DEL DISCO 2.15.69
 - Tambien los siete, pero Blost-movil con la cabina y la pintura de antes: las nuevas estan en los datos del disco 2.15.70.
 
 SI PARTES DEL DISCO 2.15.67 O 2.15.68
-- Blost-movil no aparece: su modelo, su tarjeta y sus sonidos estan en los datos de los discos 2.15.69 a 2.15.72.
+- Blost-movil no aparece: su modelo, su tarjeta y sus sonidos estan en los datos de los discos 2.15.69 a 2.15.73.
 - Los otros seis coches, el Salon con sus letras y las olas en el agua funcionan igual.
 
 SI PARTES DEL DISCO 2.15.65 O 2.15.66

@@ -2,7 +2,8 @@
 -z). Alrededor de los ocupantes del juego: los de la furgoneta, con la misma postura, 0,70 m mas abajo, 0,94 m mas atras y mas juntos
 (el coche mide 1,37 m de alto).
 (Rev 2.15.70) Rehecho sobre las fotos de referencia del usuario (el de la 2.15.69 era de cabina de avion, con visera cuadrada y volante
-abierto): salpicadero negro en arco, dos relojes grandes de aro blanco (el velocimetro, con la aguja que marca, y el cuentavueltas), seis
+abierto). (Rev 2.15.73) El salpicadero, otra vez, sobre otra foto suya: techo bajo y parabrisas en visera curva, panel de llaves y pilotos
+detras del volante y un bloque de relojes apinados, girado hacia el piloto, que sigue la curva del cristal. Lo de la 2.15.70: salpicadero negro en arco, dos relojes grandes de aro blanco (el velocimetro, con la aguja que marca, y el cuentavueltas), seis
 pequenos, una tableta con la ruta entre visores verdes, botones rojos y verdes, volante redondo de tres radios de acero con agujeros,
 consola con la palanca, el freno de mano rojo y un mazo de cables rojos y amarillos, suelo de goma con tacos y dos baquets de cuero negro
 acolchado con arnes. Dibujo propio: sin los emblemas ni los rotulos de las fotos (en la tableta y el cubo, los del coche del usuario).
@@ -29,12 +30,14 @@ R = dict(cuadro=(0, 0, 400, 180), panel=(400, 0, 512, 90), goma=(400, 90, 512, 1
 CX0, ESC, CY1 = -0.590, 480.0, 0.815
 CX1, CY0 = CX0 + 400 / ESC, CY1 - 180 / ESC
 Z_AB, Z_AR = -.400, -.462               # el plano: z abajo y arriba
-VELO, VUEL, DIAL_R = (-.386, .692), (-.224, .692), 33.0
-ARCO = ((-.600, .690), (-.540, .722), (-.470, .752), (-.390, .776), (-.300, .790), (-.200, .799), (-.100, .803), (-.010, .802), (.060, .800), (.120, .795), (.175, .784), (.215, .762), (.2425, .715))
-MARCO = ((1.30, .290, .43), (1.10, .345, .42), (.92, .388, .41), (.70, .427, .40), (.47, .457, .395), (.24, .474, .39), (0.0, .479, .39))   # (techo, a peticion del usuario: 77 pixeles en el centro y sin montantes a los lados: el arco sale por los bordes de la pantalla)
+VELO, VUEL, DIAL_R, VUEL_R = (-.092, .716), (.187, .681), 25.0, 21.0   # el velocimetro (con aguja) y el cuentavueltas, en el bloque del centro
+X_BL, GIRO_BL = -.160, .20               # el bloque de relojes: donde empieza y cuanto se gira hacia el piloto (m por m)
+ARCO = ((-.600, .768), (-.500, .772), (-.400, .775), (-.300, .776), (-.200, .776), (-.160, .778), (-.110, .791), (-.050, .799), (.020, .802), (.080, .799), (.140, .789), (.190, .770), (.2425, .728))   # (2.15.73: bajo y recto delante del piloto; el bloque de relojes sigue la curva del cristal)
+MARCO = ((1.30, -.020, .43), (1.10, .068, .42), (.92, .138, .41), (.70, .202, .40), (.47, .246, .395), (.24, .270, .39), (0.0, .277, .39))   # (techo, a peticion del usuario: el parabrisas de su foto, una visera curva y baja: 146 pixeles en el centro y mas a los lados, sin montantes)
 AMBAR, ROJO, VERDE, METAL, NEGRO, BLANCO = (255, 178, 60), (232, 34, 26), (120, 250, 60), (150, 154, 160), (9, 9, 11), (236, 236, 228)
 
 
+def _zx(x): return GIRO_BL * np.maximum(0, x - X_BL)       # (el bloque de relojes, girado hacia el piloto)
 def _z(y): return Z_AB + (Z_AR - Z_AB) * (y - CY0) / (CY1 - CY0)
 
 
@@ -69,45 +72,35 @@ def textura():
     def px(x, y): return (x - CX0) * ESC, (CY1 - y) * ESC
     # ---- el frente del salpicadero
     grano('cuadro', 25, 5)
-    # los dos relojes grandes, sobre su placa
-    (vx, vy), (tx, ty) = px(*VELO), px(*VUEL); r = DIAL_R
-    d.rounded_rectangle([(vx - r - 7) * E, (vy - r - 6) * E, (tx + r + 7) * E, (vy + r + 6) * E], radius=(r + 5) * E, fill=(15, 15, 17), outline=(58, 60, 65), width=E)
-    reloj(vx, vy, r, n=0); reloj(tx, ty, r, n=0)
+    # (Rev 2.15.73, sobre la foto del usuario) detras del volante, un panel negro liso con una fila de llaves y dos cajas de pilotos
+    for k in range(9): x_, y_ = px(-.452 + .030 * k, .742); palanquita(x_, y_, k % 3 != 1)
+    x_, y_ = px(-.560, .752); rect(x_ - 9, y_ - 4, x_ + 33, y_ + 40, 2, fill=(15, 15, 17), outline=(52, 54, 59), width=E // 2)
+    for k in range(12): boton(x_ + 1 + 11 * (k % 3 + k % 2 * .3), y_ + 4 + 9.5 * (k // 3), 1.8, (ROJO, ROJO, VERDE, ROJO, AMBAR)[k % 5])
+    x_, y_ = px(-.300, .712); rect(x_ - 22, y_ - 7, x_ + 34, y_ + 44, 2, fill=(15, 15, 17), outline=(52, 54, 59), width=E // 2)
+    for k in range(15): boton(x_ - 15 + 10.5 * (k % 5), y_ + 2 + 15 * (k // 5), 2.4, (ROJO, BLANCO, ROJO, VERDE, ROJO, AMBAR)[k * 7 % 6])
+    # el bloque de relojes: dos grandes y siete pequenos, apinados, con pilotos entre ellos
+    x_, _ = px(X_BL, 0); rect(x_, 0, 400, 180, 0, fill=(15, 15, 17)); linea([(x_ + .7, 0), (x_ + .7, 180)], (66, 68, 74), 1.2)
+    (vx, vy), (tx, ty) = px(*VELO), px(*VUEL); r = DIAL_R; r2 = VUEL_R
+    reloj(vx, vy, r, n=0); reloj(tx, ty, r2, n=0)
     for k in range(0, VEL_MAX + 1, 20):
-        t = np.radians(VEL_A0 + (VEL_A1 - VEL_A0) * k / VEL_MAX); c, s = np.cos(t), np.sin(t); q = k % 100 == 0; a, b = r * .88, r * (.70 if q else .79)
-        linea([(vx + a * c, vy - a * s), (vx + b * c, vy - b * s)], BLANCO if k < 320 else ROJO, 1.7 if q else 1.0)
-        if q: texto(vx + r * .50 * c, vy - r * .50 * s + .5, str(k), 7.0)
-    texto(vx, vy + r * .72, 'km/h', 5.6, (255, 150, 60))
+        t = np.radians(VEL_A0 + (VEL_A1 - VEL_A0) * k / VEL_MAX); c, s = np.cos(t), np.sin(t); q = k % 100 == 0; a, b = r * .88, r * (.68 if q else .78)
+        linea([(vx + a * c, vy - a * s), (vx + b * c, vy - b * s)], BLANCO if k < 320 else ROJO, 1.6 if q else .9)
+        if q: texto(vx + r * .46 * c, vy - r * .46 * s + .5, str(k // 100), 7.4)
+    texto(vx, vy + r * .72, 'x100', 5.0, (255, 150, 60))
     for k in range(0, 21):
-        t = np.radians(225 - 270 * k / 20); c, s = np.cos(t), np.sin(t); q = k % 2 == 0; a, b = r * .88, r * (.70 if q else .79)
-        linea([(tx + a * c, ty - a * s), (tx + b * c, ty - b * s)], BLANCO if k < 16 else ROJO, 1.7 if q else 1.0)
-        if q: texto(tx + r * .54 * c, ty - r * .54 * s + .5, str(k // 2), 7.0)
-    texto(tx, ty + r * .72, 'x1000', 5.4, (255, 150, 60)); t = np.radians(225 - 270 * .42); linea([(tx, ty), (tx + r * .74 * np.cos(t), ty - r * .74 * np.sin(t))], (255, 96, 28), 2.2); disco(tx, ty, 4.2, fill=(70, 72, 78))
-    # a la izquierda: dos relojes de esfera blanca y los interruptores
-    for y, a in ((.672, .35), (.614, .6)): x_, y_ = px(-.512, y); reloj(x_, y_, 12, fondo=(228, 228, 220), marca=(30, 30, 32), aguja=a, aro=(228, 228, 220))
-    for k in range(3): x_, y_ = px(-.563, .672 - .042 * k); palanquita(x_, y_, k != 1); boton(x_ , y_ + 9.5, 1.7, (VERDE, ROJO, AMBAR)[k])
-    # bajo los relojes grandes: una fila de llaves y pilotos (se ve a traves del volante)
-    for k in range(9): x_, y_ = px(-.452 + .036 * k, .574); palanquita(x_, y_, k % 3 != 1); boton(x_, y_ + 11, 2.0, (ROJO, VERDE, ROJO, AMBAR, VERDE, ROJO, VERDE, AMBAR, ROJO)[k])
-    # seis relojes pequenos en dos columnas
-    for k in range(6): x_, y_ = px(-.098 + .053 * (k % 2), .762 - .055 * (k // 2)); reloj(x_, y_, 10.2, aguja=(.4, .62, .3, .75, .5, .55)[k], n=6, rojo=1)
-    for k in range(4): x_, y_ = px(-.105 + .024 * k, .596); boton(x_, y_, 2.9, (ROJO, VERDE, ROJO, VERDE)[k])
-    # la tableta, con la ruta y el nombre del coche
-    (ax, ay), (bx, by) = px(.005, .782), px(.140, .598); rect(ax, ay, bx, by, 5, fill=(150, 153, 158)); rect(ax + 1.3, ay + 1.3, bx - 1.3, by - 1.3, 4.4, fill=(6, 6, 8)); rect(ax + 5, ay + 7, bx - 5, by - 9, 1, fill=(10, 13, 17))
-    m = (ax + bx) / 2
-    for k in range(4): rect(m - 22.5 + 12 * k, ay + 11, m - 14.5 + 12 * k, ay + 19, 1.6, fill=((220, 224, 230), (70, 160, 235), (250, 200, 60), (220, 224, 230))[k])
-    for q in (-1, 1): linea([(m + q * 11 + 2, ay + 58), (m + q * 7 + 5, ay + 47), (m + q * 4 - 2, ay + 37), (m + q * 2 + 1, ay + 27)], (90, 200, 255), 1.4)
-    for k in range(4): linea([(m + 2 + (0, 2.6, 1, -1)[k], ay + 57 - 8.3 * k), (m + 2.4 + (0, 2, -.6, -1)[k], ay + 53 - 8.3 * k)], (225, 230, 236), .9)
-    disco(m + 1.6, ay + 60, 2.4, fill=(255, 120, 40)); texto(m, ay + 69, 'BLOST', 10.5); texto(m, ay + 76.2, 'M O V I L', 4.4, (170, 174, 180)); disco(m, by - 4.6, 2.2, outline=(90, 92, 98), width=E // 2)
-    # los visores verdes, a su derecha
-    for k in range(3):
-        x_, y_ = px(.188, .745 - .058 * k); rect(x_ - 16, y_ - 11.5, x_ + 16, y_ + 11.5, 3, fill=(34, 35, 38), outline=(92, 95, 101), width=E // 2)
-        rect(x_ - 12.5, y_ - 8.5, x_ + 12.5, y_ + 4, 1, fill=(104, 226, 30)); texto(x_, y_ - 2, ('88.4', '137', '400')[k], 8.2, (18, 50, 8))
-        for q in (-9, 0, 9): rect(x_ + q - 2.6, y_ + 6, x_ + q + 2.6, y_ + 9, .8, fill=(110, 113, 118))
-    # la fila de botones de abajo del centro
-    for k in range(7): x_, y_ = px(.004 + .0365 * k, .560); boton(x_, y_, 3.1, (ROJO, VERDE, (60, 120, 240), ROJO, VERDE, AMBAR, ROJO)[k])
-    for k in range(7): x_, y_ = px(.004 + .0365 * k, .515); palanquita(x_, y_, k % 2 == 0)
-    for x_, y_ in ((-.575, .56), (-.575, .47), (-.14, .56), (-.02, .56), (-.02, .47), (.228, .47), (.228, .60), (-.145, .775), (-.3, .775)): tornillo(*px(x_, y_))
-    for k in range(5): linea([px(-.50, .53 - .011 * k), px(-.16, .53 - .011 * k)], (9, 9, 10), 2.4)      # (una rejilla)
+        t = np.radians(225 - 270 * k / 20); c, s = np.cos(t), np.sin(t); q = k % 4 == 0; a, b = r2 * .88, r2 * (.68 if q else .78)
+        linea([(tx + a * c, ty - a * s), (tx + b * c, ty - b * s)], BLANCO if k < 16 else ROJO, 1.5 if q else .9)
+        if q: texto(tx + r2 * .46 * c, ty - r2 * .46 * s + .5, str(k // 2), 6.6)
+    t = np.radians(225 - 270 * .42); linea([(tx, ty), (tx + r2 * .74 * np.cos(t), ty - r2 * .74 * np.sin(t))], (255, 96, 28), 2.0); disco(tx, ty, 3.2, fill=(70, 72, 78))
+    for (x, y), a in zip(((-.004, .754), (.053, .757), (.108, .745), (.000, .696), (.057, .699), (.109, .685), (-.120, .636), (-.058, .640), (.003, .638), (.060, .641), (.117, .627)), (.4, .62, .3, .75, .5, .55, .2, .45, .66, .35, .58)):
+        reloj(*px(x, y), 10.6, aguja=a, n=6, rojo=1)
+    for k, (x, y) in enumerate(((.0245, .726), (.081, .727), (-.030, .725), (.029, .669), (.085, .669), (-.028, .668), (.142, .742), (.152, .632), (.182, .612), (.212, .626))):
+        boton(*px(x, y), 2.7, (ROJO, VERDE, ROJO, ROJO, AMBAR, VERDE, ROJO, ROJO, VERDE, ROJO)[k])
+    # debajo, los botones de la consola: el teclado de colores y las llaves
+    for k in range(18): x_, y_ = px(-.100 + .034 * (k % 9), .575 - .032 * (k // 9)); rect(x_ - 5.5, y_ - 4.5, x_ + 5.5, y_ + 4.5, 1.2, fill=((190, 30, 24), (24, 130, 60), (190, 190, 184), (190, 30, 24), (40, 42, 47))[k * 3 % 5])
+    for k in range(9): x_, y_ = px(-.100 + .034 * k, .500); palanquita(x_, y_, k % 2 == 0)
+    for x_, y_ in ((-.575, .47), (-.18, .47), (-.145, .47), (.228, .47), (.228, .74), (-.18, .755)): tornillo(*px(x_, y_))
+    for k in range(5): linea([px(-.50, .53 - .011 * k), px(-.20, .53 - .011 * k)], (9, 9, 10), 2.4)      # (una rejilla)
     # ---- el panel de la copiloto: una pantalla apagada, pilotos rojos y verdes y llaves
     x0, y0, x1, y1 = R['panel']; grano('panel', 26, 5); rect(x0 + 4, y0 + 8, x0 + 52, y1 - 26, 3, fill=(52, 54, 59)); rect(x0 + 7, y0 + 11, x0 + 49, y1 - 29, 2, fill=(8, 10, 13)); linea([(x0 + 13, y1 - 33), (x0 + 32, y0 + 14)], (26, 31, 38), 3)
     for k in range(6): boton(x0 + 64 + 16 * (k % 3), y0 + 18 + 18 * (k // 3), 4.4, (ROJO, ROJO, AMBAR, VERDE, VERDE, ROJO)[k])
@@ -193,17 +186,17 @@ class Cabina(bc.Cabina):
         dentro = pieza == P_INTERIOR; t = s.tex; arco = np.array(ARCO if dentro else ARCO[::2]); xs, ys = arco.T; n = len(xs); u = (xs - xs[0]) / (xs[-1] - xs[0])
         def cu(x, y): return min(1.0, max(0.0, (x - CX0) / (CX1 - CX0))), (CY1 - y) / (CY1 - CY0)
         # el frente, recortado por el arco
-        s.banda([(x, y, _z(y)) for x, y in arco], [(x, CY0, Z_AB) for x in xs], 'cuadro', [cu(x, y) for x, y in arco], [cu(x, CY0) for x in xs], pieza, (1.0, 1.0))
+        s.banda([(x, y, _z(y) + _zx(x)) for x, y in arco], [(x, CY0, Z_AB + _zx(x)) for x in xs], 'cuadro', [cu(x, y) for x, y in arco], [cu(x, CY0) for x in xs], pieza, (1.0, 1.0))
         # la visera: un canto redondeado que sale hacia el piloto, y la tapa hasta el cristal
-        lab = [(0, .004, .0, 40), (.010, -.002, .040, 26), (.018, .006, .048, 84), (.026, .014, .036, 96), (.029, .017, .010, 70)]   # (cuanto se ensancha, dy, dz, tono)
-        L = [[(x + (x > .1) * a, y + b, _z(y) + c) for x, y in arco] for a, b, c, _ in lab]
+        lab = [(0, .004, .0, 30), (.010, -.002, .040, 18), (.018, .006, .048, 52), (.026, .014, .036, 64), (.029, .017, .010, 46)]   # (cuanto se ensancha, dy, dz, tono)
+        L = [[(x + (x > .1) * a, y + b, _z(y) + _zx(x) + c) for x, y in arco] for a, b, c, _ in lab]
         for k in range(len(lab) - 1): A, Bp = L[k], L[k + 1]; P = np.empty((2 * n, 3)); P[0::2] = A; P[1::2] = Bp; c = np.empty(2 * n, np.uint32); c[0::2] = g(lab[k][3]); c[1::2] = g(lab[k + 1][3]); s.Sa.malla(0, -1, P, c, pieza=pieza)
         fin = [(x + (x > .1) * .029, .700 + .35 * (y - .700), -.640) if not dentro else (x + (x > .1) * .029, y - .015, _z(y) - .075) for x, y in arco]
         s.banda(fin, L[-1], 'grano', [(q, 0) for q in u], [(q, 1) for q in u], pieza, (.7, 1.0))
         # el costado derecho del arco, hacia los pies de la copiloto
-        xd = xs[-1]; yd = ys[-1]; s.cinta([(xd, yd + .017, _z(yd) + .01), (xd, .56, _z(.56)), (xd, CY0, Z_AB)], [(xd + .029, yd + .017, _z(yd) - .07), (xd + .029, .56, -.50), (xd + .029, CY0, -.50)], [g(66), g(40), g(20)], pieza)
+        xd = xs[-1]; yd = ys[-1]; s.cinta([(xd, yd + .017, _z(yd) + _zx(xd) + .01), (xd, .56, _z(.56) + _zx(xd)), (xd, CY0, Z_AB + _zx(xd))], [(xd + .029, yd + .017, _z(yd) - .07), (xd + .029, .56, -.50), (xd + .029, CY0, -.50)], [g(66), g(40), g(20)], pieza)
         # el lado de la copiloto: una repisa mas baja y retrasada con su panel
-        a, zf, ya, yb = xd + .02, -.485, .668, .490
+        a, zf, ya, yb = xd + .02, -.485, .668 if not dentro else .738, .490 if not dentro else .560   # (por dentro, mas alta: cierra la cabina por la derecha)
         t([(a, ya + .012, -.640 if not dentro else -.56), (X, ya + .012, -.640 if not dentro else -.56), (X, ya, zf + .012), (a, ya, zf + .012)], 'grano', pieza, (.7, .7, 1.0, 1.0), sub=(0, 0, .6, 1))
         s.cinta([(a, ya, zf + .012), (a, ya - .014, zf + .016), (a, ya - .022, zf)], [(X, ya, zf + .012), (X, ya - .014, zf + .016), (X, ya - .022, zf)], [g(88), g(62), g(20)], pieza)
         t([(a, ya - .022, zf), (X, ya - .022, zf), (X, yb, zf + .02), (a, yb, zf + .02)], 'panel', pieza, 1.0)
@@ -282,18 +275,24 @@ class Cabina(bc.Cabina):
         i = [5, 7, 6]; s.Sa.malla(0, s.t, [C[u] for u in i], 0xFFFFFFFF, [s._uv('cubo', .5 + .49 * np.cos(k[u]), .5 - .49 * np.sin(k[u])) for u in i], pieza=P_VOLANTE)
         s.cinta(C, [(x * 1.02, y * 1.02, -.03) for x, y, _ in C], g(56), P_VOLANTE)
 
+    def aguja(s, largo):
+        """la de BLOSTE-A, mas gruesa: la esfera es pequena y la fina se perdia entre dos lineas de la pantalla"""
+        s.Sa.malla(0, -1, [(-.014, .0042, 0), (-.014, -.0042, 0), (largo, .0026, 0), (largo, -.0026, 0)], 0xFFFF5020, pieza=P_AGUJA)
+        P = [(.007 * np.cos(q), .007 * np.sin(q), .002) for q in np.linspace(0, 2 * np.pi, 7)[:-1]]; s.Sa.malla(0, -1, [P[k] for k in (0, 1, 5, 2, 4, 3)], g(70), pieza=P_AGUJA)
+
     def techo(s):
-        """(Rev 2.15.71; 2.15.72: mas bajo y sin montantes) el techo visto desde dentro: el arco de encima del parabrisas, de borde a
+        """(Rev 2.15.71; 2.15.72: sin montantes; 2.15.73: mas bajo y mas recto) el techo visto desde dentro: el arco de encima del parabrisas, de borde a
         borde de la pantalla, con el canto claro y el forro de cuero cosido que viene hacia la camara. MARCO: por donde pasa el borde,
         en pendientes desde OJO (x / fondo, y / fondo) y su fondo; asi se decide cuanto tapa"""
         for sg in (-1, 1): s.cinta([(sg * X, .705, -.56), (sg * X, .705, .70)], [(sg * (X + .03), .727, -.56), (sg * (X + .03), .727, .70)], g(46), P_INTERIOR)
         izq = MARCO[:-1]; m = np.array([(-a, b, d) for a, b, d in izq] + [MARCO[-1]] + [(a, b, d) for a, b, d in izq[::-1]])
         def anillo(ancho, cerca): q = m * (1, 1, cerca); f = np.hypot(m[:, 0], m[:, 1] + .3); q[:, :2] += ancho * np.column_stack([m[:, 0], np.maximum(0, m[:, 1] + .1)]) / f[:, None]; return np.array(OJO) + np.column_stack([q[:, 0], q[:, 1], -np.ones(len(q))]) * q[:, 2:]
         L = [anillo(0, 1.03), anillo(.012, 1.0), anillo(.034, .985), anillo(.050, .97)]
-        for k, (c0, c1) in enumerate(((16, 58), (58, 92), (92, 30))):
+        for k, (c0, c1) in enumerate(((12, 40), (40, 62), (62, 22))):
             P = np.empty((2 * len(m), 3)); P[0::2] = L[k]; P[1::2] = L[k + 1]; s.Sa.malla(0, -1, P, np.tile(np.array([g(c0), g(c1)], np.uint32), len(m)), pieza=P_INTERIOR)
         r = np.r_[0, np.cumsum(np.linalg.norm(np.diff(L[3], axis=0), axis=1))] / .22; u = np.abs((r + 1) % 2 - 1); q = len(m)   # (el pespunte, en espejo cada 22 cm)
-        s.banda(anillo(.62, .72), L[3], 'grano', [(k, 0) for k in u], [(k, 1) for k in u], P_INTERIOR, (.55, 1.0))
+        fondo = anillo(0, .72); fondo[:, 1] = OJO[1] + 1.0 * m[:, 2] * .72   # (hasta mas alla del borde de arriba de la pantalla)
+        s.banda(fondo, L[3], 'grano', [(k, 0) for k in u], [(k, 1) for k in u], P_INTERIOR, (.55, 1.0))
 
 
 def monta(Sa, pz):
@@ -302,6 +301,6 @@ def monta(Sa, pz):
     for p in (0, P_INTERIOR): c.salpicadero(p); c.tina(p)
     c.volante(); c.techo()
     x, y = VELO; dy, dz = CY1 - CY0, Z_AR - Z_AB; n = np.array([0, -dz, dy]) / np.hypot(dy, dz)
-    c.aguja(DIAL_R * .80 / ESC); p = np.array([x, y, _z(y)]) + n * .004
+    c.aguja(DIAL_R * .80 / ESC); p = np.array([x, y, _z(y) + _zx(x)]) + n * .013   # (delante del bloque girado)
     pz[P_VOLANTE] = (*VOLANTE, -INCLINA, 0); pz[P_AGUJA] = (*p, -np.arctan2(-dz, dy), 0)
     return dict(asiento=(*ASIENTO, 1))

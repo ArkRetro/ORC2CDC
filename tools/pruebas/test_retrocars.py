@@ -145,7 +145,7 @@ def test_movil_chapa_y_cabina():
     for a, b, c, d in mc.R.values(): m[b:d, a:c] += 1
     assert m.max() == 1
     a, b, d = np.array(mc.MARCO).T                           # (Rev 2.15.71) el arco del techo: de borde a borde del cuadro (focal 340) y solo arriba
-    assert (np.diff(b) > 0).all() and a.max() > 320 / 340 and .45 < b.max() < 240 / 340 and b.min() > .25 and a[-1] == 0 and (d > .3).all()   # (2.15.72: sin montantes)
+    assert (np.diff(b) > 0).all() and a.max() > 320 / 340 and .25 < b.max() < 240 / 340 and (b[a < .94] > .1).all() and a[-1] == 0 and (d > .3).all()   # (2.15.72: sin montantes)
 
 
 def test_freno_bloste():
