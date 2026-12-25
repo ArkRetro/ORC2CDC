@@ -29,6 +29,8 @@ Las marcas de terceros de los adhesivos del paquete no se usan: `conv_moto.atlas
   la moto acelera un 10% mas; abajo, en recta, con gas y sin freno, un caballito corto (`moto.ccab`).
 - **La pierna fuera** (2.15.80): derrapando de `MOTO_PIE_D0` a `MOTO_PIE_D1` grados, la del lado de la curva, con la rodilla doblada y la bota
   plana a ras del asfalto (`pose_pierna`; va detras de los pesos en CEL1; un COCHE08.DAT de la 2.15.79 vale, sin ella).
+- **Sombra** (2.15.80): 12 trozos del modelo y las dos ruedas, llevados por el sol a la calzada (`moto_som`, `moto_sombra_dibuja`), en prismas
+  cerrados como los de la vaina. Sigue la tumbada, el caballito y la pierna. La de contacto (pieza 12), estrecha y difuminada.
 - **Motor** (2.15.80): las capas arrancaban con volumen 0 y `sfx_muestra_bucle_en` no las ponia: solo se oia el ralenti. Van con las
   revoluciones y las marchas, y sus bucles estan 6 dB mas altos (`moto_sonido.FUERTE`).
 - **Noche**: el haz sale de un solo punto, el faro.

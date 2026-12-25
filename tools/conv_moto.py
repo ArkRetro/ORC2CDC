@@ -426,7 +426,7 @@ def construye(con, sin, dice=print):
     Sa = csc.Sal(); blanco = np.full((8, 8, 4), 255, np.uint8)
     t_cel = Sa.textura_rgba('cel', blanco, 0, 0, F_PLANO); t_tin = Sa.textura_rgba('tinta', blanco, 0, 0, F_REVES)
     at = atlas(); dv = vq.codifica(at, 0); t_lab = Sa.textura('adhesivos', 512, 256, 0x100 | 255 << 16, 1, dv[0])
-    A, B = np.mgrid[-1:1:64j, -1:1:64j]; so = np.zeros((64, 64, 4), np.uint8); so[:, :, 3] = np.clip((1 - B ** 4 - A ** 8) * 380, 0, 144); t_som = Sa.textura_rgba('sombra', so, 2, 2)
+    A, B = np.mgrid[-1:1:64j, -1:1:64j]; so = np.zeros((64, 64, 4), np.uint8); k = np.clip((1 - B ** 2 - np.abs(A) ** 3) / .9, 0, 1); so[:, :, 3] = 158 * k * k * (3 - 2 * k); t_som = Sa.textura_rgba('sombra', so, 2, 2)
     t_vel = Sa.textura_rgba('velocimetro', velocimetro(), 2, 2); t_rot = Sa.textura_rgba('turbo', rotulo(), 2, 2); assert t_rot == t_vel + 1
     TODO = []
     for q in L + tintas:
@@ -445,7 +445,7 @@ def construye(con, sin, dice=print):
     for q in J:
         c = cols[q['col']] if q['lista'] == 0 else q.get('color', 0xffffffff); Sa.malla(q['lista'], q['tex'], q['P'], c, q['uv'], pieza=0, grupo=q['grupo'])
         Sa.mallas[-1].update(nodo=q['nodo'], q=q)
-    Sa.malla(2, t_som, [(-.39, 0, -1.27), (.39, 0, -1.27), (-.39, 0, 1.27), (.39, 0, 1.27)], 0xffffffff, [(0, 0), (1, 0), (0, 1), (1, 1)], pieza=P_SOMBRA)
+    Sa.malla(2, t_som, [(-.36, 0, -1.30), (.36, 0, -1.30), (-.36, 0, 1.30), (.36, 0, 1.30)], 0xffffffff, [(0, 0), (1, 0), (0, 1), (1, 1)], pieza=P_SOMBRA)
     Sa.mallas[-1]['q'] = dict(cls=np.full(4, C_NADA, np.uint8), col=np.zeros(4, np.uint8), w=np.zeros((4, 2), np.uint8), pose=np.zeros((4, 3), np.int8), pier=np.zeros((4, 3), np.int8))
     M = sorted(Sa.mallas, key=lambda m: (m['lista'], m['tex'], m['orden'])); cat = lambda k: np.concatenate([m['q'][k] for m in M])
     w = cat('w'); ps = cat('pose'); vi = np.flatnonzero(w.any(1) | ps.any(1)); vw = b''.join(struct.pack('<HBB4b', int(i), *w[i].tolist(), *ps[i].tolist(), 0) for i in vi)

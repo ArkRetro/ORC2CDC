@@ -18459,12 +18459,36 @@ static void vaina_cables_dibuja(void)
 #endif
 #define CEL_NDIR 160
 enum { CEL_BLANCO = 250, CEL_NADA, CEL_TINTA, CEL_NEON2, CEL_NEON, CEL_FIJO };   /* clases sin direccion (tools/conv_moto.py) */
+#define MOTO_SOM 12                                             /* (Rev 2.15.80) trozos de la sombra de la moto, sin las ruedas (moto_som_lee) */
 static struct {
     int ok; uint32_t nc, nw; const uint32_t *pal; const float *dir; const uint8_t *w, *pie; uint32_t np; const uint16_t *ini, *ord; const uint8_t *col;
-    uint8_t banda[CEL_NDIR]; float t[4][3], ne, piel, pose, ag, pier[2], sube[2][2]; uint32_t lut[4][CEL_MAXCOL]; int todo;
+    uint8_t banda[CEL_NDIR]; float t[4][3], ne, piel, pose, ag, pier[2], sube[2][2]; uint16_t som[MOTO_SOM][26]; uint32_t lut[4][CEL_MAXCOL]; int todo;
 } cel;
 /* CEL1 (detras de GHO1): [1] palabras, [2] colores, [3] direcciones, [4] vertices, [5] vertices con peso; la paleta, las direcciones, los
    pesos (u16 vertice, u8 torso, u8 rodilla, 3 i8 de la pose de la meta, 0), el principio de cada clase (257 u16), los vertices por clase (u16) y su color (u8) */
+/* (Rev 2.15.80, pedido del usuario) la sombra de la moto: trozos convexos del modelo (pieza y caja, en reposo); de cada uno, los vertices que asoman
+   mas en 26 direcciones. Como son los del modelo, la sombra sigue la tumbada, el caballito, el piloto agachado y la pierna */
+static const struct { int8_t pz; float a[3], b[3]; } moto_som[MOTO_SOM] = {
+    { 0, { -1, 0, -2 }, { 1, 2, -0.55f } }, { 0, { -1, 0, -0.62f }, { 1, 2, -0.10f } }, { 0, { -1, 0, -0.17f }, { 1, 2, 0.42f } }, { 0, { -1, 0.38f, 0.35f }, { 1, 2, 2 } },
+    { 1, { -0.20f, 0.42f, -0.02f }, { 0.20f, 2, 1 } }, { 1, { -1, 0.62f, -1 }, { -0.16f, 2, 1 } }, { 1, { 0.16f, 0.62f, -1 }, { 1, 2, 1 } },
+    { 1, { -1, 0.33f, -0.25f }, { -0.03f, 0.61f, 0.20f } }, { 1, { 0.03f, 0.33f, -0.25f }, { 1, 0.61f, 0.20f } }, { 1, { -1, 0, -1 }, { -0.05f, 0.56f, -0.17f } }, { 1, { 0.05f, 0, -1 }, { 1, 0.56f, -0.17f } },
+    { PZ_ALERON, { -1, 0, -1 }, { 1, 2, 1 } } };
+FRIO static void moto_som_lee(void)
+{
+    static float ma[MOTO_SOM][26]; uint32_t k, i; int s, d;
+    for (s = 0; s < MOTO_SOM; s++) for (d = 0; d < 26; d++) { ma[s][d] = -1e9f; cel.som[s][d] = 0xffff; }
+    for (k = 0; k < coche.nmallas; k++) {
+        const malla_t *m = coche.mallas + k; const int pz = m->nodo < 0 ? 0 : (m->nodo >> 8) & 0xFF;
+        for (s = 0; s < MOTO_SOM; s++) if (moto_som[s].pz == pz) for (i = m->v0; i < m->v0 + m->n; i++) {
+            const vert_t *v = coche.verts + i; const float *a = moto_som[s].a, *b = moto_som[s].b;
+            if (v->x < a[0] || v->x > b[0] || v->y < a[1] || v->y > b[1] || v->z < a[2] || v->z > b[2]) continue;
+            for (d = 0; d < 26; d++) {
+                const int e = d < 13 ? d : d + 1; const float q = (float)(e % 3 - 1) * v->x + (float)(e / 3 % 3 - 1) * v->y + (float)(e / 9 - 1) * v->z;
+                if (q > ma[s][d]) { ma[s][d] = q; cel.som[s][d] = (uint16_t)i; }
+            }
+        }
+    }
+}
 FRIO static const uint32_t *cel_lee(const uint32_t *g, const uint32_t *fin)
 {
     uint32_t nv, k;
@@ -18481,7 +18505,7 @@ FRIO static const uint32_t *cel_lee(const uint32_t *g, const uint32_t *fin)
     for (k = 0; k < nv; k++) if (cel.ord[k] >= nv || cel.col[k] >= cel.nc) return g + g[1];
     for (k = 0; k < cel.nw; k++) if (((const uint16_t *)cel.w)[4 * k] >= nv) return g + g[1];
     if (cel.ini[256] != nv) return g + g[1];
-    cel.ok = cel.todo = 1; return g + g[1];
+    cel.ok = cel.todo = 1; moto_som_lee(); return g + g[1];
 }
 /* un paso (1/60 s): se tumba lo que pide la curva que hace de verdad el coche (velocidad x giro del camino: 30 grados con MOTO_G, 45 como
    mucho), un poco mas derrapando y con el primer toque del volante, con un muelle amortiguado (~0,3 s). El derrape del Port se dibuja como
@@ -18641,7 +18665,7 @@ static void moto_sombra(matrix_t S)
 {
     int j; const float t = fabsf(mv.t);
     if (mv.g != 0.0f) m_ry(S, -mv.g);
-    m_tras(S, 0.32f * mv.t, 0, 0); for (j = 0; j < 4; j++) S[0][j] *= 1.0f + 0.9f * t;
+    {   const float c_ = fmaxf(0.0f, fminf(1.0f, mv.cab * 2.6f)); m_tras(S, 0.32f * mv.t, 0, 0.55f * c_); for (j = 0; j < 4; j++) { S[0][j] *= 1.0f + 0.9f * t; S[2][j] *= 1.0f - 0.45f * c_; } }   /* (2.15.80: en el caballito, bajo la rueda de atras) */
 }
 /* que piezas no se ven: en el Salon el piloto (1 cuerpo, 2 casco, 3 pelo, 5 cara); con el color 1 el pelo y con el 2 el casco; y en primera
    persona la cabeza */
@@ -20069,12 +20093,69 @@ static void sombra_luz(float *d)
     c = cosf(marco_et[3]); sn = sinf(marco_et[3]);              /* en el marco de la etapa (modelo_coloca) */
     d[0] = x * c + z * sn; d[2] = -x * sn + z * c;
 }
+/* (Rev 2.15.80, pedido del usuario) la sombra de la moto: cada trozo (moto_som y las dos ruedas) se lleva por el sol a la calzada, se toma su
+   contorno convexo (12 lados como mucho) y se hace un prisma vertical cerrado, como los de la vaina: sin las tapas, los volumenes de los
+   coches dejaban un velo gris alrededor del piloto. El sol, a 25 grados como poco: mas bajo, la sombra no acaba nunca */
+#define MOTO_SOM_L 12
+static void moto_sombra_dibuja(matrix_t mc)
+{
+    static pvr_modifier_vol_t t[4 * MOTO_SOM_L] __attribute__((aligned(32)));
+    pvr_mod_hdr_t h; float d[3], L[3], kx, kz; int s, i, j;
+    if (!cel.ok || cur_nodo < 0) return;
+    sombra_luz(d); for (i = 0; i < 3; i++) L[i] = d[0] * mc[i][0] + d[1] * mc[i][1] + d[2] * mc[i][2];
+    if (L[1] > -0.02f) return;
+    {   const float l_ = sqrtf(L[0] * L[0] + L[2] * L[2]), m_ = fminf(-1.0f / L[1], 2.1445f / fmaxf(l_, 1e-4f)); kx = L[0] * m_; kz = L[2] * m_; }
+    mat_load(&vista); mat_apply((matrix_t *)mc);
+    for (s = 0; s < MOTO_SOM + 2; s++) {
+        float P[26][2], H[54][2], S[2 * MOTO_SOM_L][3]; int n = 0, m = 0, ok = 1, r0;
+        const int pz = s < MOTO_SOM ? moto_som[s].pz : s == MOTO_SOM ? PZ_PINZA : 0; const float (*M)[4] = (const float (*)[4])ani_m[pz];
+        for (i = 0; i < (s < MOTO_SOM ? 26 : 20); i++) {
+            float p[3], q[3];
+            if (s < MOTO_SOM) { const vert_t *v; if (cel.som[s][i] == 0xffff) continue; v = coche.verts + cel.som[s][i]; p[0] = v->x; p[1] = v->y; p[2] = v->z; }
+            else { const float a_ = (float)(i >> 1) * 0.6283185f, *o = s == MOTO_SOM ? NULL : ani.pz[PZ_RUEDA + 2]; p[0] = i & 1 ? 0.10f : -0.10f; p[1] = cosf(a_) * 0.32f + (o ? o[1] : 0.0f); p[2] = sinf(a_) * 0.32f + (o ? o[2] : 0.0f); }
+            for (j = 0; j < 3; j++) q[j] = p[0] * M[0][j] + p[1] * M[1][j] + p[2] * M[2][j] + M[3][j];
+            q[1] = fmaxf(q[1], 0.0f); P[n][0] = q[0] + kx * q[1]; P[n][1] = q[2] + kz * q[1]; n++;
+        }
+        for (i = 1; i < n; i++) {                               /* por x (y z), y el contorno convexo de Andrew */
+            const float x = P[i][0], z = P[i][1]; for (j = i - 1; j >= 0 && (P[j][0] > x || (P[j][0] == x && P[j][1] > z)); j--) { P[j + 1][0] = P[j][0]; P[j + 1][1] = P[j][1]; }
+            P[j + 1][0] = x; P[j + 1][1] = z;
+        }
+#define GIRO_(a, b, c) (((b)[0] - (a)[0]) * ((c)[1] - (a)[1]) - ((b)[1] - (a)[1]) * ((c)[0] - (a)[0]))
+        for (i = 0; i < n; i++) { while (m >= 2 && GIRO_(H[m - 2], H[m - 1], P[i]) <= 1e-6f) m--; H[m][0] = P[i][0]; H[m][1] = P[i][1]; m++; }
+        for (i = n - 2, r0 = m + 1; i >= 0; i--) { while (m >= r0 && GIRO_(H[m - 2], H[m - 1], P[i]) <= 1e-6f) m--; H[m][0] = P[i][0]; H[m][1] = P[i][1]; m++; }
+        m--;
+        while (m > MOTO_SOM_L) {                                /* fuera el pico que menos quita */
+            float me = 1e9f; int q = 0; for (i = 0; i < m; i++) { const float a_ = GIRO_(H[(i + m - 1) % m], H[i], H[(i + 1) % m]); if (a_ < me) { me = a_; q = i; } }
+            for (i = q; i < m - 1; i++) { H[i][0] = H[i + 1][0]; H[i][1] = H[i + 1][1]; } m--;
+        }
+#undef GIRO_
+        if (m < 3) continue;
+        for (i = 0; i < 2 * m; i++) {
+            float X = H[i % m][0], Y = i < m ? 0.3f : -1.0f, Z = H[i % m][1], w; mat_trans_single3_nodivw(X, Y, Z, w);
+            if (!(w > cerca + 0.05f)) { ok = 0; break; }
+            S[i][0] = X / w; S[i][1] = Y / w; S[i][2] = 1.0f / w;
+        }
+        if (!ok) continue;
+        n = 0;
+#define TRI_(a, b, c) do { pvr_modifier_vol_t *v = t + n++; const float *a_ = S[a], *b_ = S[b], *c_ = S[c]; v->flags = PVR_CMD_VERTEX_EOL; v->ax = a_[0]; v->ay = a_[1]; v->az = a_[2]; \
+            v->bx = b_[0]; v->by = b_[1]; v->bz = b_[2]; v->cx = c_[0]; v->cy = c_[1]; v->cz = c_[2]; v->d1 = v->d2 = v->d3 = v->d4 = v->d5 = v->d6 = 0; } while (0)
+        for (i = 1; i < m - 1; i++) { TRI_(0, i, i + 1); TRI_(m, m + i + 1, m + i); }
+        for (i = 0; i < m; i++) { const int k = (i + 1) % m; TRI_(i, m + i, k); TRI_(k, m + i, m + k); }
+#undef TRI_
+        {   const uint32_t tb = 40 * n + 32, c = tb * ta_f >> 8; if (ta_vb + c > ta_lim) { ta_corto = 1; return; } ta_vb += c; sombra_teo += tb; sombra_tri += n; }
+        pvr_mod_compile(&h, PVR_LIST_OP_MOD, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE); pvr_prim_real(&h, sizeof h);
+        for (i = 0; i < n - 1; i++) pvr_prim_real(t + i, sizeof(pvr_modifier_vol_t));
+        pvr_mod_compile(&h, PVR_LIST_OP_MOD, PVR_MODIFIER_INCLUDE_LAST_POLY, PVR_CULLING_NONE); pvr_prim_real(&h, sizeof h);
+        pvr_prim_real(t + n - 1, sizeof(pvr_modifier_vol_t));
+    }
+}
 /* en la lista OP_MOD, con la vista y el coche (mc) cargados */
 static void sombra_dibuja(matrix_t mc)
 {
     static pvr_modifier_vol_t t[SOMBRA_TRI] __attribute__((aligned(32)));
     pvr_mod_hdr_t h; float d[3], L[3]; int j, k;
     if (es_vaina()) { vaina_sombra_dibuja(); return; }          /* (Rev 2.15.47) la sombra propia de la vaina */
+    if (es_moto() && cel.ok) { moto_sombra_dibuja(mod_coche); return; }   /* (Rev 2.15.80) y la de la moto */
     if (!nsvol || cur_nodo < 0) return;
     sombra_luz(d);
     for (k = 0; k < 3; k++) L[k] = d[0] * mc[k][0] + d[1] * mc[k][1] + d[2] * mc[k][2];   /* al marco del coche */
