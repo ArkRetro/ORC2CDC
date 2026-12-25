@@ -217,18 +217,40 @@ def test_moto_tiras():
 
 
 def test_moto_pose_meta():
-    """(Rev 2.15.79) la pose de la meta: la bota izquierda en el suelo y lejos de la moto, las manos en los punos, la derecha en su estribo; y la
-    misma tumbada en la herramienta y en el juego"""
+    """(Rev 2.15.79) la pose de la meta, la del render del autor: la bota izquierda plana en el suelo y lejos de la moto, las manos en los punos, la
+    derecha en su estribo, la cara hacia la camara; y los numeros de demo/main.c, los de la herramienta"""
     import re, numpy as np, conv_moto as cm
-    H, T, R = cm.esqueleto(); c, s = np.cos(cm.TUMBA_META), np.sin(cm.TUMBA_META); t = cm.TUMBA_META / .7854
-    def mundo(q): return np.array([q[0] * c + q[1] * s, -q[0] * s + q[1] * c + .09 * t * t, q[2]])
-    pie = next(h for h in H if h[3] < 0 and abs(h[0][1] - .20) < .01)
-    x, y, z = mundo(pie[5]); assert .05 < y < .15 and x < -.5
-    P = np.array([[-.285, .715, -.14], [.285, .715, -.14], [.24, .20, -.47], [-.238, .20, -.40]]); D = cm.pose_meta(P) * cm.POSE_MAX / 127
-    assert np.abs(D[:3]).max() < .03 and np.allclose(P[3] + D[3], pie[5], atol=.05)
-    for h in H: assert np.linalg.norm(h[6] - h[5]) < 1.35 * np.linalg.norm(h[1] - h[0]) + 1e-6       # (ningun hueso estirado de mas)
+    c, s, t = np.cos(cm.TUMBA_META), np.sin(cm.TUMBA_META), cm.TUMBA_META / .7854
+    def mundo(q): return np.array([q[0] * c - q[1] * s, q[0] * s + q[1] * c + .09 * t * t, q[2]])     # (tumbada hacia la izquierda)
+    assert np.allclose(mundo(cm.a_la_moto((-.855, .082, -.164))), (-.855, .082, -.164))
+    P = np.array([[-.285, .715, -.14], [.285, .715, -.14], [.24, .20, -.47], [-.232, .215, -.385]]); D = cm.pose_meta(P) * cm.POSE_MAX / 127
+    assert np.abs(D[:3]).max() < .04 and np.allclose(mundo(P[3] + D[3]), (-.855, .082, -.164), atol=.05)
+    pos, R = cm.cabeza_meta(); v = R @ [0, 0, -1]; v = np.array([v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]]); assert v[0] < -.9     # (el morro del casco, a la izquierda: a la camara)
     m = open(os.path.join(os.path.dirname(cm.__file__), '..', 'demo', 'main.c'), encoding='utf-8').read()
-    assert float(re.search(r'#define MOTO_META_TUMBA ([\d.]+)f', m).group(1)) == cm.TUMBA_META
+    assert float(re.search(r'#define MOTO_META_TUMBA ([\d.]+)f', m).group(1)) == cm.TUMBA_META and '(%.1ff / 127.0f)' % cm.POSE_MAX in m
+    for x in (abs(pos[0]), pos[1], abs(pos[2])): assert '%.4ff * fi' % x in m
+    assert np.allclose(cm._rot('z', 33), [[np.cos(.576), np.sin(.576), 0], [-np.sin(.576), np.cos(.576), 0], [0, 0, 1]], atol=1e-3)
+
+
+def test_salon_moto():
+    """(Rev 2.15.79) la moto en el Salon ocupa un registro sin coche, no toca los demas y no se pone dos veces"""
+    import struct, retrocars_graf as rg
+    m = open(os.path.join(os.path.dirname(rg.__file__), '..', 'comun', 'menu.c'), encoding='utf-8').read(); assert 'b == 0x%x) return 1;' % rg.SAL_LIBRE in m
+    x = bytearray(b'SAL1' + bytes(5084 - 4)); cm = 8 + 12 * 259 + 4 * 0xd1 + 4 * 26
+    for k, f in ((0, lambda i: i), (2, lambda i: 30 + i)): struct.pack_into('<30i', x, cm + 120 * k, *map(f, range(30)))
+    a = bytes(x); coche = type('C', (), dict(modelo=2, nombre='BlostKira Bike', lista='BLOSTKIRA'))
+    class B:
+        D = type('D', (), dict(tex=[(512, 256, 0x302, 0, b'')] * 7, spr=[]))
+        def extra(s): return a
+        def pon_extra(s, y): raise AssertionError('no debia escribir')
+    class Dm:
+        def fuente(s): return None
+    import menu_musica; g = menu_musica.glifos; menu_musica.glifos = lambda *k: None
+    try: assert not rg.salon_moto(B(), coche, 7, Dm(), log=lambda *k: None)        # (sin sus sprites, nada)
+    finally: menu_musica.glifos = g
+    r = rg.SALON_MOTO; struct.pack_into('<i', x, cm + 4 * r, 2); struct.pack_into('<i', x, cm + 240 + 4 * r, 7); a = bytes(x)
+    assert rg.salon_moto(B(), coche, 7, Dm(), log=lambda *k: None)                  # (ya puesta: igual)
+    struct.pack_into('<i', x, cm + 240 + 4 * r, 3); a = bytes(x); assert not rg.salon_moto(B(), coche, 7, Dm(), log=lambda *k: None)   # (de otro coche: no)
 
 
 def test_silencios(tmp_path):

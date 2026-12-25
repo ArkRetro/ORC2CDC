@@ -724,6 +724,31 @@ SALON_RESTOS = [(0, (0, 280, 72, 295), 'lista', 'COCHES'), (7, (0, 43, 27, 58), 
 SALON_IMAGENES = [(5, 'coches'), (1, 'colores')]       # las imagenes de la pagina principal (290x256, textura propia)
 
 
+SALON_MOTO, SAL_LIBRE = 12, 0x4000      # el registro de COCHES de un Ferrari que ya no se ve (clase PROFESIONAL); objeto que ya se tiene (comun/menu.c)
+SALON_MOTO_ROT = [(6, (264, 175, 369, 190), 'lista'), (6, (191, 101, 369, 150), 'logo')]
+
+
+def salon_moto(B, coche, sitio, Dm, log=print):
+    """(Rev 2.15.79) BlostKira Bike en la pagina COCHES del Salon (B: Banco de un SALON.DAT de RetroCars): el registro SALON_MOTO pasa a ser el suyo
+    (modelo, `sitio` en ELEGIR COCHE, color 1 y ya comprado, que la moto no se vende) y sus dos rotulos se redibujan en su sitio. Los demas
+    registros y sprites, igual. Devuelve si esta puesto"""
+    import menu_musica as mm, menu_coche as mc
+    x = bytearray(B.extra()); assert x[:4] == b'SAL1', 'SALON.DAT sin SAL1'
+    cm = 8 + 12 * 259 + 4 * 0xd1 + 4 * 26; r = SALON_MOTO; lee = lambda k: struct.unpack_from('<i', x, cm + 120 * k + 4 * r)[0]
+    if lee(0) == coche.modelo and lee(2) == sitio: return True
+    if lee(2) < 30: log('SALON.DAT: el registro %d ya tiene coche: la moto se queda fuera del Salon' % r); return False
+    D = B.D; F = Dm.fuente(); gl = mm.glifos(Dm, F); plan = []
+    for ti, q, clase in SALON_MOTO_ROT:
+        W, H = D.tex[ti][:2]; si = [j for j, s in enumerate(D.spr) if s[0] == ti and tuple(int(round(v)) for v in (s[4] * W, s[5] * H, s[6] * W, s[7] * H)) == q]
+        if len(si) != 1: log('SALON.DAT: sin el sprite %s del atlas %d: la moto se queda fuera del Salon' % (q, ti)); return False
+        plan.append((si[0], q, clase))
+    for si, q, clase in plan:
+        w, h = q[2] - q[0], q[3] - q[1]
+        pon_sprite(D, si, mc._logo(coche.nombre, w, h) if clase == 'logo' else mc._lista(coche.lista, w, h, mc._color(B.imagen(si)), gl, F, mm))
+    for k, v in ((0, coche.modelo), (1, SAL_LIBRE), (2, sitio)): struct.pack_into('<i', x, cm + 120 * k + 4 * r, v)
+    x[cm + 360 + r] = 1; B.pon_extra(bytes(x)); log('SALON.DAT: %s en la pagina COCHES (registro %d)' % (coche.nombre, r)); return True
+
+
 def _fondo_salon(a):
     """el fondo claro de una imagen del salon sin los coches: lo saturado u oscuro se rellena con el fondo cercano
     (convolucion normalizada a varias escalas)"""

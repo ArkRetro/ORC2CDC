@@ -503,6 +503,18 @@ def graficos(ent, sal, Dm, mm):
     B = rg.Banco(os.path.join(sal, 'SALON.DAT')); rg.salon(B, COCHES, fotos, Dm); B.escribe(os.path.join(sal, 'SALON.DAT'))
 
 
+def salon_moto(ent, sal, Dm):
+    """(Rev 2.15.79) BlostKira Bike, si esta en la tabla, en el Salon (tools/retrocars_graf.py)"""
+    import retrocars_graf as rg
+    k = [i for i, c in enumerate(COCHES) if c.ficha == 8]; e = os.path.join(ent, 'SALON.DAT')
+    if not k or not os.path.isfile(e): return
+    B = rg.Banco(e)
+    if rg.salon_moto(B, COCHES[k[0]], k[0], Dm):
+        s = os.path.join(sal, 'SALON.DAT')
+        if os.path.islink(s): os.unlink(s)
+        B.escribe(s)
+
+
 def maqueta(ruta, maq):
     """la hoja de ELEGIR COCHE (los coches quietos y a medio camino, de dia y de noche)"""
     import menu_musica as mm
@@ -564,6 +576,7 @@ def main(a):
             tb = os.path.join(sal, 'TABLERO.DAT')
             if os.path.islink(tb): os.unlink(tb)
             B.escribe(tb)
+        salon_moto(ent, sal, D)
         if tit: print('AVISO: --titulo no se aplica sobre un MENU.DAT ya compactado (ya lleva su pantalla de inicio)')
         if maq: maqueta(ruta, maq)
         return
@@ -572,7 +585,7 @@ def main(a):
     fd, hs = spfe(open(os.path.join(ent, 'SPFE.DAT'), 'rb').read())
     _escribe(os.path.join(sal, 'SPFE.DAT'), fd)
     print('SPFE.DAT: coches en los huecos %s del frontal de OUTRUN2SP; los demas cerrados; sin voces de coche' % hs)
-    graficos(ent, sal, D, mm)
+    graficos(ent, sal, D, mm); salon_moto(sal, sal, D)
     print('SALON.DAT: %d registros de coche al sitio nuevo; los de los Ferrari, sin coche' % ns)
     print('MENU.DAT: %d bytes; %d coches en ELEGIR COCHE (modelos %s), %d piezas en el carrusel, atlas %d sprites, '
           'VRAM de la pantalla %dK -> %dK' % (n, r['coches'], r['modelos'], r['piezas'], r['sprites_atlas'],

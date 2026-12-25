@@ -14,12 +14,14 @@ Las marcas de terceros de los adhesivos del paquete no se usan: `conv_moto.atlas
 - `retrocars.py --blostkira` y `sp_tarjetas.py --blostkira` (desde la ISO) o `--anade-moto` (en un disco ya hecho).
 
 ## En el juego (demo/main.c, `moto_*`)
-- **Con casco y sin el**: los dos "colores" de la ficha (Y en ELEGIR COCHE). En el Salon, sin piloto. No se dibujan el conductor ni la
+- **Con casco y sin el**: los dos "colores" de la ficha (Y en ELEGIR COCHE). En el Salon, sin piloto
+  (pagina COCHES, ya comprada: `retrocars_graf.salon_moto` usa el registro 12, de un Ferrari que no se ve). No se dibujan el conductor ni la
   copiloto del juego; a ella se la sigue oyendo.
 - **Cel shading** (bloque CEL1): cada cara lleva su color y la clase de su normal; cada cuadro se elige un tono de tres por clase. El trazo
   negro es un casco invertido (textura con 0x4000, descarte de caras).
 - **Curvas**: se tumba con la fuerza de lado, 30 grados en una curva normal y hasta 45. El derrape del juego se dibuja como derrapada de
   moto: medio cruce y contravolante. La conduccion no cambia.
+- **El mismo modelo en carrera y en la meta**: `coche_sin_cerca` no le quita los detalles pequenos (1 422 vertices de 12 722).
 - **Turbo**: la barra solo se carga derrapando; llena, X da 10 s de turbo semiguiado (el de los demas coches, hasta 400 km/h de velocimetro)
   con las ruedas en azul neon.
 - **Noche**: el haz sale de un solo punto, el faro.
@@ -28,10 +30,11 @@ Las marcas de terceros de los adhesivos del paquete no se usan: `conv_moto.atlas
 
 ## Entrada en meta
 Solo con la moto (`moto_meta_paso`, `moto_meta_camara`); tiempos, musica y rotulos son los del guion del original. Cruza la pancarta, se
-atraviesa y derrapa hacia la camara hasta pararse. La pose (`conv_moto.esqueleto`, `pose_meta`) sale de un esqueleto: torso echado hacia
-delante y hacia fuera, cada mano en su puno, cabeza delante del hombro mirando a la camara y la pierna izquierda abierta, con la bota en el
-suelo. `TUMBA_META` tiene que ser igual que `MOTO_META_TUMBA`, o la bota no toca el suelo. Humo de las dos ruedas y del pie, chispas de la
-bota, foco blanco azulado, resplandor del piloto trasero y arcos verdes en la rueda de delante.
+atraviesa y derrapa hacia la camara hasta pararse. La pose es la del render del autor (su paquete Kaneda_Meta_R1): `conv_moto.py` usa los
+giros del torso y de la cabeza y las articulaciones de su `pose.py` tal cual, y se los pone al piloto de carrera (`esqueleto`, `pose_meta`,
+`cabeza_meta`), que pasa de una pose a la otra sin cambiar de modelo. La moto, 26 grados hacia el lado de la bota; la camara, a su angulo.
+`TUMBA_META`, `POSE_MAX` y `cabeza_meta` tienen que coincidir con demo/main.c (test_moto_pose_meta). Humo de las dos ruedas y del pie, brillo
+y chispas naranjas en la bota, foco blanco azulado, resplandor rojo del piloto trasero y arcos verdes en la rueda de delante.
 
 ## Cancion
 KANEDABLOST, del usuario, con su tarjeta: la octava de la seccion RETROCARS (`menu_tema.py --sitio 20`, tema 36, MUS84 a 24 kHz / MUS85,

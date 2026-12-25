@@ -266,13 +266,40 @@ def rotulo():
 
 
 # ------------------------------------------------------------------ la pose de la entrada en meta
-# el esqueleto del piloto en su sitio (medidas de su rider.py, en m; el lado izquierdo, x < 0) y en la pose de la meta, sobre la tarjeta del
-# autor: el torso echado hacia delante y hacia fuera, girado; la cabeza delante del hombro; cada mano en su puno, y la pierna izquierda
-# abierta y casi recta, con el pie en el suelo lejos de la moto. MOTO_META_TUMBA y la matriz de la cabeza, en demo/main.c moto_matrices
-POSE_MAX = 0.6                                                  # m que vale un 127 de la pose
-TUMBA_META = 0.45                                               # rad: la moto tumbada al otro lado (demo/main.c MOTO_META_TUMBA)
-CUELLO = np.array([0, .90, .25])
-META = dict(pelvis=(-.07, .0, .04), torso=(-.58, .66, -.34), giro=.60, tobillo=(-.66, .10, -.36), punta=(-.70, .30, -.45), rodilla=(-.2, .9, -.5))   # tobillo: en el mundo (y = 0, la calzada)
+# la del render del autor (su paquete Kaneda_Meta_R1: Fuente/pose.py, rider.py): sus giros del torso y de la cabeza y sus articulaciones, tal
+# cual (en m y con la x cambiada de signo, como en el juego). Se le ponen al piloto de carrera, que asi pasa de una pose a la otra sin cambiar
+# de modelo. En demo/main.c: MOTO_META_TUMBA y MOTO_META_CAB (lo que da cabeza_meta)
+POSE_MAX = 0.8                                                  # m que vale un 127 de la pose
+TUMBA_META = 0.4538                                             # rad (26 grados): la moto, tumbada hacia el lado de la bota (la izquierda)
+PIVOTE_CABEZA = np.array([0, .925, .20])
+CADERA_A, CADERA_B = np.array([0, .459, .150]), np.array([0, .448, .148])   # (el torso gira en ella)
+
+
+def _rot(eje, g):
+    """el giro del autor (en grados) en columnas y con la x del juego"""
+    k = 'xyz'.index(eje); a, b = (k + 1) % 3, (k + 2) % 3; R = np.eye(3); t = np.radians(g); R[a, a] = R[b, b] = np.cos(t); R[a, b] = -np.sin(t); R[b, a] = np.sin(t)
+    E = np.diag([-1., 1, 1]); return E @ R @ E
+
+
+PECHO = _rot('z', 9) @ _rot('y', -22) @ _rot('x', -32)
+
+
+def _cuerpo(q): return CADERA_B + (PECHO @ (np.asarray(q, float) - CADERA_A).T).T
+
+
+def cabeza_meta():
+    """(donde queda el pivote de la cabeza, su giro)"""
+    R = _rot('z', 33) @ _rot('y', -74)
+    return R @ (PIVOTE_CABEZA - [0, 1.013, .236]) + _cuerpo([0, .900, .182]) + [-.042, .104, -.055], R
+
+
+def _sin_recostar(P):
+    """los vertices antes de que su rider.py recueste los hombros (la pose del render parte de ahi)"""
+    Q = P.copy()
+    for _ in range(12):
+        l = np.clip((Q[:, 1] - .441) / .404, 0, 1) * np.clip((Q[:, 2] + .065) / .180, 0, 1); l = np.where(Q[:, 1] > .922, 1.0, l)
+        Q = P - l[:, None] * [0, -.026, .075]
+    return Q
 
 
 def _giro(a, b):
@@ -281,52 +308,46 @@ def _giro(a, b):
     return np.eye(3) + X + X @ X / max(1 + a @ b, 1e-6)
 
 
-def _eje(e, t):
-    e = e / np.linalg.norm(e); X = np.array([[0, -e[2], e[1]], [e[2], 0, -e[0]], [-e[1], e[0], 0]]); return np.eye(3) + np.sin(t) * X + (1 - np.cos(t)) * X @ X
+def _marco(d, arriba):
+    """una base con el primer eje en d y el segundo lo mas cerca de `arriba`"""
+    d = d / np.linalg.norm(d); u = np.asarray(arriba, float); u = u - (u @ d) * d; u = u / np.linalg.norm(u); return np.stack([d, u, np.cross(d, u)], 1)
 
 
-def _codo(a, b, l1, l2, hacia):
-    """la articulacion de en medio de dos huesos l1 y l2 entre a y b (estirados lo justo si no llegan), doblada hacia `hacia`"""
-    d = b - a; L = np.linalg.norm(d); k = max(1.0, L / (.985 * (l1 + l2))); l1, l2 = l1 * k, l2 * k; u = d / L
-    x = (l1 * l1 - l2 * l2 + L * L) / (2 * L); h = np.asarray(hacia, float); h = h - (h @ u) * u
-    return a + u * x + h / np.linalg.norm(h) * np.sqrt(max(l1 * l1 - x * x, 0))
+def a_la_moto(q):
+    """del mundo (y = 0, la calzada) a la moto tumbada, como moto_cuerpo de demo/main.c"""
+    c, s, t = np.cos(TUMBA_META), np.sin(TUMBA_META), TUMBA_META / .7854; x, y, z = q; y -= .09 * t * t; return np.array([x * c + y * s, -x * s + y * c, z])
 
 
-def esqueleto(m=None):
-    """los huesos: [(a, b, radio, lado, rotacion, a', b')] de la pose normal a la de la meta"""
-    m = m or META; v = lambda *x: np.array(x, float); c, s = np.cos(TUMBA_META), np.sin(TUMBA_META); t = TUMBA_META / .7854
-    def moto(q): x, y, z = q; y -= .09 * t * t; return v(x * c - y * s, x * s + y * c, z)       # del mundo a la moto tumbada (moto_cuerpo)
-    pv = v(*m['pelvis']); C = v(0, .50, .15); d = v(*m['torso']); C1 = C + pv; R = _eje(d, m['giro']) @ _giro(CUELLO - C, d)
-    T = lambda q: C1 + R @ (q - C)
-    H = [(v(0, .32, .14), C, .13, 0, np.eye(3), v(0, .32, .14) + pv, C1), (C, CUELLO, .15, 0, R, C1, T(CUELLO))]
-    def dos(a, b, e, a1, e1, b1, r1, r2, l):
-        H.append((a, b, r1, l, _giro(b - a, e1 - a1), a1, e1)); H.append((b, e, r2, l, _giro(e - b, b1 - e1), e1, b1))
+def esqueleto():
+    """los huesos: [(a, b, radio, lado, giro, a', b')] de la pose de carrera a la de la meta. El torso (None) no gira: va con _cuerpo"""
+    v = lambda *x: np.array(x, float); H = [(v(0, .30, .13), v(0, .47, .145), .13, 0, np.eye(3), v(0, .30, .13), v(0, .47, .145)),
+                                            (v(0, .56, .16), v(0, .88, .25), .15, 0, None, None, None)]
+    def hueso(a, b, r, l, a1, b1, G=None): H.append((a, b, r, l, _giro(b - a, b1 - a1) if G is None else G, a1, b1))
     for l in (-1, 1):
-        ho, co, mu, ma = v(l * .20, .81, .26), v(l * .247, .725, .10), v(l * .285, .715, -.10), v(l * .285, .715, -.17)
-        h1 = T(ho); dos(ho, co, mu, h1, _codo(h1, mu, np.linalg.norm(co - ho), np.linalg.norm(mu - co), (-.8, -.3, .6) if l < 0 else (.5, .8, .3)), mu, .08, .06, l)
-        H.append((mu, ma, .06, l, np.eye(3), mu, ma))
-        ca, ro, to, pu = v(l * .10, .43, .08), v(l * .165, .50, -.20), v(l * .238, .20, -.40), v(l * .245, .20, -.55)
+        ho, co, mu, ma = v(l * .185, .815, .262), v(l * .247, .728, .09), v(l * .278, .716, -.08), v(l * .285, .715, -.17)
+        h1 = _cuerpo(v(l * .171, .834, .181)); c1 = v(-.321, .684, .126) if l < 0 else v(.320, .769, .032)
+        hueso(ho, co, .08, l, h1, c1); hueso(co, mu, .06, l, c1, mu); hueso(mu, ma, .06, l, mu, ma)
+        ca, ro, to, pu = v(l * .09, .425, .10), v(l * .165, .50, -.20), v(l * .232, .215, -.385), v(l * .246, .275, -.565)
         if l < 0:
-            t1 = moto(m['tobillo']); c1 = ca + pv; dos(ca, ro, to, c1, _codo(c1, t1, np.linalg.norm(ro - ca), np.linalg.norm(to - ro), m['rodilla']), t1, .09, .075, l)
-            f = moto(v(*m['punta']) + (0, .09 * t * t, 0)); f = f / np.linalg.norm(f) * np.linalg.norm(pu - to)
-            H.append((to, pu, .05, l, _giro(pu - to, f), t1, t1 + f))
-        else:
-            dos(ca, ro, to, ca + pv, _codo(ca + pv, to, np.linalg.norm(ro - ca), np.linalg.norm(to - ro), (.2, 1, -.3)), to, .09, .075, l); H.append((to, pu, .05, l, np.eye(3), to, pu))
-    return H, T, R
+            A, B, C, D = (a_la_moto(q) for q in ((-.125, .317, .130), (-.471, .258, -.087), (-.855, .082, -.164), (-.990, .052, -.285)))
+            hueso(ca, ro, .09, l, A, B); hueso(ro, to, .075, l, B, C)
+            suelo = a_la_moto((0, 1, 0)) - a_la_moto((0, 0, 0)); hueso(to, pu, .05, l, C, D, _marco(D - C, suelo) @ _marco(pu - to, (0, 1, .3)).T)
+        else: hueso(ca, ro, .09, l, ca, ro); hueso(ro, to, .075, l, ro, to); hueso(to, pu, .05, l, to, pu)
+    return H
 
 
-def pose_meta(P, m=None):
+def pose_meta(P):
     """cuanto se mueve cada vertice del piloto en la pose de la meta: con los huesos que tiene cerca (la suma pesada de sus movimientos). En i8,
     127 = POSE_MAX"""
-    H, T, R = esqueleto(m); Q = np.zeros_like(P); W = np.zeros(len(P))
-    for a, b, r, l, G, a1, b1 in H:
-        u = b - a; L2 = u @ u; k = np.clip((P - a) @ u / L2, 0, 1); d = np.maximum(np.linalg.norm(P - a - k[:, None] * u, axis=1) - r, 0)
+    Q = np.zeros_like(P); W = np.zeros(len(P))
+    for a, b, r, l, G, a1, b1 in esqueleto():
+        u = b - a; L = np.linalg.norm(u); k = (P - a) @ u / (L * L); q = np.clip(k, 0, 1); d = np.maximum(np.linalg.norm(P - a - q[:, None] * u, axis=1) - r, 0)
         w = np.exp(-(d / .022) ** 2) + 1e-9 / (1e-3 + d)
         if l: w = w * np.clip((l * P[:, 0] + .02) / .05, 1e-9, 1)
-        k = (P - a) @ u / L2; e = np.linalg.norm(b1 - a1) / np.sqrt(L2); lo = a1 + (G @ (P - a).T).T; u1 = (b1 - a1) / np.linalg.norm(b1 - a1)
-        lo += (np.clip(k, 0, 1) * np.sqrt(L2) * (e - 1))[:, None] * u1   # (el hueso estirado, sin engordar)
+        if G is None: lo = _cuerpo(_sin_recostar(P))
+        else: L1 = np.linalg.norm(b1 - a1); lo = a1 + (G @ (P - a).T).T + (q * (L1 - L))[:, None] * (b1 - a1) / L1   # (el hueso estirado, sin engordar)
         Q += w[:, None] * lo; W += w
-    D = Q / W[:, None] - P; assert np.abs(D).max() < POSE_MAX * 1.05, 'pose: %.2f m' % np.abs(D).max()
+    D = Q / W[:, None] - P; assert np.abs(D).max() < POSE_MAX, 'pose: %.2f m' % np.abs(D).max()
     return np.clip(np.round(D / POSE_MAX * 127), -127, 127).astype(np.int8)
 
 

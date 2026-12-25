@@ -2433,6 +2433,7 @@ static int sa_tiene(int b)
     const uint8_t *p = c2_lic();
     /* los dos articulos cuentan como comprados tambien con el nombre ENTIRETY (es el mismo desbloqueo que lee el
        menu): asi la ficha no ofrece una compra que ya esta hecha y el icono de comprado sale desde el principio */
+    if (b == 0x4000) return 1;                              /* (Rev 2.15.79) BlostKira Bike: ya comprada (tools/retrocars_graf.py SAL_LIBRE) */
     if (b == SA_BIT_OUTRUNNERS && menu_or_ok()) return 1;
     if (b == SA_BIT_TAXI && menu_taxi_comprado()) return 1;   /* el nombre ENTIRETY ya lo desbloquea: sin precio ni compra */
     return b >= 0 && b < 0x96 * 8 && ((p[0x28 + b / 8] >> (b % 8)) & 1);

@@ -7829,8 +7829,8 @@ static void neum_paso(const coche_t *c, const float *r)
     ca = fis_ok ? cosf(fis.angulo_rueda) : 1; sa = fis_ok ? sinf(fis.angulo_rueda) : 0;
     for (n = 0; n < 4; n++) {
         neum_t *t = neum + n;
-        float fx = n < 2 ? fpar.cg_del : -fpar.cg_tras, lx = es_moto() ? (moto.fin && n == 1 ? -0.70f : 0.0f) : fpar.via[n >> 1] * ((n & 1) ? 0.5f : -0.5f), d2 = 0;
-        if (n == 1 && moto.fin && es_moto()) fx = 0.40f;         /* (el pie de la entrada en meta) */
+        float fx = n < 2 ? fpar.cg_del : -fpar.cg_tras, lx = es_moto() ? (moto.fin && n == 1 ? -0.90f : 0.0f) : fpar.via[n >> 1] * ((n & 1) ? 0.5f : -0.5f), d2 = 0;
+        if (n == 1 && moto.fin && es_moto()) fx = 0.18f;         /* (el pie de la entrada en meta) */
         memcpy(t->ant, t->p, 12);
         for (k = 0; k < 3; k++) t->p[k] = c->pos[k] + c->fw[k] * fx + r[k] * lx;
         if (!t->hay) { memcpy(t->ant, t->p, 12); t->hay = 1; }
@@ -18476,7 +18476,7 @@ static void moto_piel(float t)
 /* la pose de la entrada en meta (0..1): el pie izquierdo al suelo y el torso echado hacia el (tools/conv_moto.py pose_meta) */
 static void moto_pose(float t)
 {
-    const float d = (t - cel.pose) * (0.6f / 127.0f); uint32_t k;
+    const float d = (t - cel.pose) * (0.8f / 127.0f); uint32_t k;
     if (!cel.ok || d == 0.0f) return;
     for (k = 0; k < cel.nw; k++) {
         const uint8_t *w = cel.w + 8 * k; vert_t *v = coche.verts + *(const uint16_t *)w;
@@ -18500,9 +18500,9 @@ static void moto_matrices(int titulo, float ty)
     memcpy(ani_m[PZ_RUEDA], ani_m[PZ_PINZA], sizeof(matrix_t)); m_rx(ani_m[PZ_RUEDA], mv.gira[0]);
     m_tras(ani_m[PZ_RUEDA + 2], ani.pz[PZ_RUEDA + 2][0], ani.pz[PZ_RUEDA + 2][1], ani.pz[PZ_RUEDA + 2][2]); m_rx(ani_m[PZ_RUEDA + 2], mv.gira[1]);
     /* la cabeza (casco, pelo y cara) va con el torso, algo mas derecha que la moto y mirando a la salida de la curva */
-    {   const float k_ = 1.0f - fi;                              /* (en la meta, delante del hombro izquierdo y mirando a la camara: tools/conv_moto.py esqueleto) */
-        m_tras(ani_m[PZ_ALERON], 0.11f * t * k_ - 0.341f * fi, (0.925f - 0.035f * fabsf(t)) * k_ + 0.794f * fi, 0.20f * k_ + 0.022f * fi);
-        m_rz(ani_m[PZ_ALERON], phi * 0.40f * k_ + 0.60f * fi); m_ry(ani_m[PZ_ALERON], -phi * 0.30f * k_ + 1.20f * fi); m_rx(ani_m[PZ_ALERON], 0.10f * fi);
+    {   const float k_ = 1.0f - fi;                              /* (en la meta, delante del hombro izquierdo y mirando a la camara: tools/conv_moto.py cabeza_meta) */
+        m_tras(ani_m[PZ_ALERON], 0.11f * t * k_ - 0.1342f * fi, (0.925f - 0.035f * fabsf(t)) * k_ + 0.8953f * fi, 0.20f * k_ - 0.1084f * fi);
+        m_rz(ani_m[PZ_ALERON], phi * 0.40f * k_ - 0.5760f * fi); m_ry(ani_m[PZ_ALERON], -phi * 0.30f * k_ + 1.2915f * fi);
     }
     m_tras(ani_m[PZ_ALERON], 0, -0.925f, -0.20f);
     memcpy(ani_m[PZ_FAROS], ani_m[PZ_ALERON], sizeof(matrix_t)); memcpy(ani_m[PZ_PINZA + 1], ani_m[PZ_ALERON], sizeof(matrix_t));
@@ -18660,6 +18660,15 @@ static void moto_luces_dibuja(matrix_t mc, int on)
         for (s = -1; s <= 1; s += 2) {                          /* el destello, de lado */
             for (j = 0; j < 3; j++) b[j] = o[j] + (der[j] * 1.0f + arr[j] * 0.10f) * (float)s * 1.5f;
             llama_dibuja(o, b, 0.035f, col_esc(0xc080a8ffu, pu));
+        }
+        if (moto.v > 2.0f && moto.fi > 0.6f) {                   /* la bota contra el asfalto: brillo naranja y puntas hacia donde va */
+            for (j = 0; j < 3; j++) o[j] = neum[1].p[j] + 0.06f * yo.up[j];
+            resplandor_dibuja(o, 0.38f, 0x90ff5010u); resplandor_dibuja(o, 0.12f, 0xffffe890u);
+            for (i = 0; i < 6; i++) {
+                const uint32_t q = (uint32_t)(nf / 2 * 5 + i * 331) * 2654435761u; const float u = (float)((q >> 12) & 1023) * (1.0f / 1023) - 0.5f, l = 0.25f + 0.55f * (float)(q >> 24) * (1.0f / 255);
+                b[0] = o[0] + (moto.dir[0] - moto.dir[1] * u * 2.2f) * l; b[1] = o[1] + 0.35f * l * (float)((q >> 6) & 63) * (1.0f / 63); b[2] = o[2] + (moto.dir[1] + moto.dir[0] * u * 2.2f) * l;
+                llama_dibuja(o, b, 0.030f, 0xffffa030u); llama_dibuja(o, b, 0.012f, 0xfffff8c0u);
+            }
         }
         if (moto.v > 0.0f) for (i = 0; i < 3; i++) {             /* cada arco, seis tramos quebrados: halo verde ancho y nucleo fino casi blanco */
             uint32_t q = (uint32_t)(nf / 3 * 3 + i * 977) * 2654435761u; h = (float)(q >> 22) * (6.2831853f / 1024.0f);   /* cambian cada 3 cuadros */
@@ -20240,7 +20249,7 @@ static gh_cab_t gh_rep_cab; static int gh_nrec, gh_nrep, gh_clave = -1, gh_graba
 static int coche_modo(int carrera) { return !cam_ok || es_vaina() || es_moto() ? 2 : carrera ? cam_coche_modo(&cam) : 2; }   /* (Rev 2.15.50: la vaina, entera tambien en primera persona: sus motores delante) */
 /* (Rev 2.9.6) el coche del jugador sin las mallas NODO_CERCA: solo en carrera con la camara de persecucion, fuera de
    la escena de la salida y de la meta y sin mezcla de vistas (al pasar de una vista a otra el ojo pasa cerca) */
-static int coche_sin_cerca(int carrera) { return carrera && cam_ok && !fin24 && !meta_cam && !sal_on && cam.n33c == 0 && !(es_moto() && cam.vista <= 1); }
+static int coche_sin_cerca(int carrera) { return carrera && cam_ok && !fin24 && !meta_cam && !sal_on && cam.n33c == 0 && !es_moto(); }   /* (Rev 2.15.79, pedido del usuario: la BlostKira Bike en carrera, con todos sus detalles, como en la meta) */
 /* (Rev 2.9.8 P3) la camara en el cono trasero del coche del jugador: el ojo, en el marco del coche (mod_coche: filas
    derecha, arriba y detras) y desde su origen, a TRAS_DMIN o mas, con la guinada a 180 +- TRAS_GUI grados del morro, el
    cabeceo (el de una camara que mira al coche: negativo = hacia abajo) entre TRAS_CAB0 y TRAS_CAB1 y el alabeo (el
@@ -20543,11 +20552,11 @@ FRIO static void meta_sale(void)
     cerca = CERCA_PS2; lejos_guion = LEJOS_MAX;
 }
 /* ---- (Rev 2.15.79, pedido del usuario) la moto entra en meta derrapando: cruza la pancarta, se atraviesa (el morro a la derecha y algo hacia
-   atras) tumbada hacia atras con el pie izquierdo en el suelo, y se para MOTO_META_D m despues delante de la camara, que la espera baja en mitad
+   atras) tumbada hacia la camara con el pie izquierdo en el suelo, y se para MOTO_META_D m despues delante de la camara, que la espera baja en mitad
    de la calzada. Los tiempos, la musica, los rotulos y los sonidos son los del guion de la meta del original (meta_paso) */
 #define MOTO_META_D 92.0f
-#define MOTO_META_TUMBA 0.45f                                   /* rad (tools/conv_moto.py TUMBA_META: el pie, a esa altura) */
-#define MOTO_META_CAM 4.1f                                      /* m de la camara a donde se para */
+#define MOTO_META_TUMBA 0.4538f                                 /* rad (tools/conv_moto.py TUMBA_META: el pie, a esa altura) */
+#define MOTO_META_CAM 3.8f                                      /* m de la camara a donde se para */
 static float moto_suave(float a, float b, float x) { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3.0f - 2.0f * x); }
 FRIO static void moto_meta_paso(void)
 {
@@ -20559,9 +20568,9 @@ FRIO static void moto_meta_paso(void)
     memset(yo.pose_t, 0, sizeof yo.pose_t); memset(yo.pose_r, 0, sizeof yo.pose_r); yo.derrape = yo.t_derrape = yo.choque = 0;
     coche_paso(&yo, 0, 0, 0, 0);                                /* (dt 0: en su sitio de la ruta) */
     memcpy(f, yo.fw, sizeof f); moto.dir[0] = f[0]; moto.dir[1] = f[2];
-    y = 1.90f * moto_suave(0.15f, 1.05f, tp); c = cosf(y); s = sinf(y);
+    y = 1.76f * moto_suave(0.15f, 1.05f, tp); c = cosf(y); s = sinf(y);
     yo.fw[0] = f[0] * c + (f[1] * yo.up[2] - f[2] * yo.up[1]) * s; yo.fw[1] = f[1] * c + (f[2] * yo.up[0] - f[0] * yo.up[2]) * s; yo.fw[2] = f[2] * c + (f[0] * yo.up[1] - f[1] * yo.up[0]) * s;
-    moto.fi = moto_suave(0.35f, 1.0f, t); moto.phi += (MOTO_META_TUMBA * moto_suave(0.10f, 0.95f, t) - moto.phi) * 0.25f; moto.t = moto.phi * (1.0f / MOTO_TUMBA);
+    moto.fi = moto_suave(0.35f, 1.0f, t); moto.phi += (-MOTO_META_TUMBA * moto_suave(0.10f, 0.95f, t) - moto.phi) * 0.25f; moto.t = moto.phi * (1.0f / MOTO_TUMBA);
     if (moto.v > 0.0f) moto.phi += 0.010f * sinf(t * 31.0f) * moto.fi * fminf(moto.v * 0.05f, 1.0f);   /* (la goma a saltos) */
     moto.g = moto.b = moto.w = moto.vphi = 0.0f; moto.cab *= 0.9f; moto.ne += ((moto.v > 0.0f ? 0.0f : 0.0f) - moto.ne) * 0.05f; ari.t = 0.0f; moto.hay = 0;
     for (k = 0; k < 4; k++) ani.giro[k] -= moto.v * (1.0f - 0.85f * moto.fi) / (60.0f * ani.radio);
@@ -20585,10 +20594,10 @@ static void moto_meta_camara(void)
     {   float y = yo.pos[1] + 1.0f, x = yo.x - 0.35f; const float dolly = moto_suave(2.6f, 9.0f, t);
         p[0] += cosf(th) * x; p[2] += sinf(th) * x;
         if (suelo_mundo(p[0], p[2], &y, 0, NULL) == -2) y = yo.pos[1];
-        cam.ojo[0] = p[0]; cam.ojo[1] = y + 1.35f + 0.15f * dolly; cam.ojo[2] = p[2];
-        for (j = 0; j < 3; j++) cam.ojo[j] += (yo.pos[j] - cam.ojo[j]) * 0.10f * dolly;
+        cam.ojo[0] = p[0]; cam.ojo[1] = y + 1.46f + 0.06f * dolly; cam.ojo[2] = p[2];
+        for (j = 0; j < 3; j++) cam.ojo[j] += (yo.pos[j] - cam.ojo[j]) * 0.04f * dolly;
     }
-    for (j = 0; j < 3; j++) cam.mira[j] = yo.pos[j] + 0.42f * yo.up[j];   /* (el piloto, entre META y el panel de puntos) */
+    for (j = 0; j < 3; j++) cam.mira[j] = yo.pos[j] + 0.50f * yo.up[j];   /* (el piloto, entre META y el panel de puntos) */
     cam.balanceo = 0.05f; cam.fov = 0.98f; cam.despl[0] = cam.despl[1] = 0;
 }
 /* un paso de logica del modo 19: suceso 7 (4874A0), el coche (475720) y sus efectos */
