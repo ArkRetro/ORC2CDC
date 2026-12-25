@@ -83,6 +83,20 @@ def activa_movil():
     if MOVIL not in COCHES: COCHES.append(MOVIL)
 
 
+# (Rev 2.15.79) BlostKira Bike: la moto del usuario (tools/conv_moto.py), ficha 8, modelo 2 en la tabla (unico) con la fisica del DeLorean y la
+# ficha de prestaciones de los anadidos (PLANTILLA); hueco 7 de OUTRUN2SP. Dos "colores" (boton Y): con casco y sin el
+SP_MOTO = True
+NOMBRE_MOTO = 'BlostKira Bike'
+MOTO = Coche(8, 2, NOMBRE_MOTO, 'BLOSTKIRA', '', False, -1, 8, NOMBRE_MOTO, 7 if SP_MOTO else None, True, (9, 9, 9))
+DOS_COLORES = (8,)                  # fichas con solo los colores 1 y 2 abiertos
+
+
+def activa_moto():
+    """anade la BlostKira Bike al final de COCHES (la tarjeta 8), detras de Blost-movil y una sola vez"""
+    activa_movil()
+    if MOTO not in COCHES: COCHES.append(MOTO)
+
+
 SP_VAINA = True                     # (Rev 2.15.61) la vaina en el frontal de OUTRUN2SP (hueco 4); False = la 2.15.41-60 (sin hueco)
 if SP_VAINA: COCHES = [c._replace(sp=4) if c.ficha == 9 else c for c in COCHES]
 SP_TAXI_PLANTILLA = True            # (Rev 2.15.61) la tarjeta del taxi en OUTRUN2SP hecha como las demas (retrocars_graf.spfe), no la suya
@@ -119,7 +133,7 @@ ATLAS_DOBLE = True                  # (Rev 2.15.62) si el atlas de ELEGIR COCHE 
 LOGO_BLOSTE = (150, 28)             # (alto: el nombre y la linea de debajo)
 BLOSTE_LINEA = 'Dise\u00f1o: ArkRetro'   # (Rev 2.15.62) bajo el nombre de BLOSTE-A en ELEGIR COCHE; '' = sin ella
 
-LINEA = {13: BLOSTE_LINEA, 14: 'Base 3D: Dsk001 (CC BY 4.0)'}   # (Rev 2.15.69) ficha -> la linea de debajo del nombre (Blost-movil: el credito que pide la licencia de su geometria)
+LINEA = {13: BLOSTE_LINEA, 14: 'Base 3D: Dsk001 (CC BY 4.0)', 8: BLOSTE_LINEA}   # (Rev 2.15.69) ficha -> la linea de debajo del nombre (Blost-movil: el credito que pide la licencia de su geometria)
 
 
 def logo_dos_lineas(mc, nombre, linea, w, h):
@@ -403,6 +417,7 @@ def menu(D, coches=COCHES, mm=None, mc=None):
             ndes[d] = des[s] if (c.desbloqueo is None or v) else c.desbloqueo
             ncb[8 * d:8 * d + 8] = cb[8 * s:8 * s + 8]; nci[d] = ci[s]
             if c.fijo: ncb[8 * d:8 * d + 8] = [-1] + [-3] * 7; nci[d] = 0
+            elif c.ficha in DOS_COLORES: ncb[8 * d:8 * d + 8] = [-1, -1] + [-2] * 6; nci[d] = 0   # (Rev 2.15.79)
     b[o:o + 30] = bytes(nmod); struct.pack_into('<30h', b, o + 30, *ndes)
     struct.pack_into('<240h', b, o + 90, *ncb); struct.pack_into('<30b', b, o + 570, *nci)
     D.mnu2 = bytes(b)
@@ -454,6 +469,8 @@ def spfe(d, coches=COCHES):
     for k in range(SP_HUECOS):
         struct.pack_into('<I', b, c + 40 * k, sp.get(k, SP_SIN))
         struct.pack_into('<I', b, voz + 4 * k, SP_SIN)
+    for x in coches:                                        # (Rev 2.15.79) los dos "colores" de la moto (con casco y sin el), no los del Ferrari del hueco
+        if x.ficha in DOS_COLORES and x.sp is not None: struct.pack_into('<16I', b, c + 400 + 64 * x.sp, 2, 1, 2, *[0] * 13)
     return bytes(b), sorted(sp)
 
 
@@ -513,6 +530,7 @@ def main(a):
         if i < len(a) and a[i].lower().endswith('.png'): EMBLEMA_PNG = a[i]; del a[i]   # (Rev 2.15.52) --emblema <png>: el logo del usuario
     if '--bloste-a' in a: a.remove('--bloste-a'); activa_bloste()   # (Rev 2.15.62; antes de cambiar COCHES: los valores por defecto son esta lista)
     if '--blost-movil' in a: a.remove('--blost-movil'); activa_movil()   # (Rev 2.15.69)
+    if '--blostkira' in a: a.remove('--blostkira'); activa_moto()   # (Rev 2.15.79)
     if '--sin-vaina' in a:                                  # (Rev 2.15.75) solo los cuatro de la 2.15.44; la vaina, en la segunda pasada, con los
         a.remove('--sin-vaina')                             # coches nuevos (tools/retrocars_iso.py): asi el atlas de ELEGIR COCHE cabe en 512x256
         COCHES[:] = [c for c in COCHES if 'KIT_VAINA' not in c.banderas]

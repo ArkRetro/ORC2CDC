@@ -82,7 +82,7 @@ def con_ferrari(D):
     try:
         with open(os.path.join(D, 'COCHES.DAT'), 'rb') as f: b = f.read()
     except OSError: return True
-    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15] if k not in (9, 13, 14))   # (la 9, la vaina, Rev 2.15.45; la 13, BLOSTE-A, 2.15.62; la 14, Blost-movil, 2.15.69)
+    return b[:4] != b'CCH1' or any(4 + k < len(b) and b[4 + k] != 0xFF for k in FERRARI + [15] if k not in (8, 9, 13, 14))   # (la 8, BlostKira Bike, 2.15.79) (la 9, la vaina, Rev 2.15.45; la 13, BLOSTE-A, 2.15.62; la 14, Blost-movil, 2.15.69)
 
 def ficha_rc(D, k):
     """la ficha k (9 la vaina, 13 BLOSTE-A: las dos eran de un Ferrari) es del disco de RetroCars que hay en D: su
@@ -274,7 +274,7 @@ def fichas_sp(D, W, informe):
     if not os.path.isfile(sp) or not os.path.isfile(mn): return False
     informe('== nombres de las fichas de OUTRUN2SP (tools/sp_tarjetas.py --fichas)')
     with open(os.path.join(W, 'registro', 'sp_fichas.txt'), 'w', encoding='utf-8', errors='replace') as log:
-        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'sp_tarjetas.py'), sp, n, '--fichas', '--blost-movil' if ficha_rc(D, 14) else '--bloste-a', '--menu', mn], stdout=log, stderr=subprocess.STDOUT)
+        r = subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'sp_tarjetas.py'), sp, n, '--fichas', '--blostkira' if ficha_rc(D, 8) else '--blost-movil' if ficha_rc(D, 14) else '--bloste-a', '--menu', mn], stdout=log, stderr=subprocess.STDOUT)
     if r.returncode or not os.path.isfile(n):
         if os.path.isfile(n): os.remove(n)
         informe('  AVISO: no se pudieron cambiar (ver registro/sp_fichas.txt): se queda el SPFE.DAT de tu disco'); return False
@@ -457,7 +457,7 @@ def convierte(D, W, car, iso, racer, logo, op, informe):
 
 PAQUETE = os.path.join(AQUI, 'paquete', 'retrocars.orc')         # (Rev 2.15.75) lo propio de RetroCars, cifrado: solo lo abre tu ISO
 # en el modo desde la ISO, los Ferrari que no se convierten: todos menos las fichas de los coches de RetroCars
-ISO_SIN = ['COCHE07L.DAT', 'COCHE15.DAT'] + ['COCHE%02d%s.DAT' % (k, l) for k in (0, 1, 2, 3, 4, 5, 6, 8) for l in ('', 'L')]
+ISO_SIN = ['COCHE07L.DAT', 'COCHE08L.DAT', 'COCHE15.DAT'] + ['COCHE%02d%s.DAT' % (k, l) for k in (0, 1, 2, 3, 4, 5, 6) for l in ('', 'L')]
 TERCEROS = ['MUS%d.ADP' % k for k in range(72, 78)]             # KNIGHT RIDER, POWER OF LOVE y GHOSTBUSTERS: del disco del usuario
 
 
@@ -666,6 +666,74 @@ def coches_al_dia(D, informe):
     informe('  coches de RetroCars: %s' % (('puestos al dia ' + ', '.join(x[:-4] for x in h)) if h else 'ya eran los de esta revision'))
 
 
+MOTO = ['COCHE08.DAT', 'KSFX.DAT', 'KTURB.DAT']
+CANCION = ['MUS84.ADP', 'MUS85.ADP']
+
+
+def moto_al_disco(D, W, informe):
+    """(Rev 2.15.79) BlostKira Bike en un disco de RetroCars de la 2.15.69 a la 2.15.78: su coche y sus sonidos (del paquete cifrado, con las llaves
+    del propio disco), su sitio en ELEGIR COCHE y los records (tools/retrocars.py) y su tarjeta de OUTRUN2SP (tools/sp_tarjetas.py
+    --anade-moto). Se hace aparte y solo si todo sale bien pasa al disco"""
+    if not os.path.isfile(PAQUETE): return False
+    if not ficha_rc(D, 14):
+        informe('AVISO: BlostKira Bike necesita un disco de la Rev 2.15.69 o posterior (con Blost-movil), o el modo desde la ISO: no se anade'); return False
+    import paquete_rc
+    if ficha_rc(D, 8):
+        try: paquete_rc.saca(PAQUETE, D, MOTO)
+        except paquete_rc.Fallo as e: informe('AVISO: %s (se queda la moto de tu disco)' % e)
+        return True
+    informe('== BlostKira Bike: el octavo coche (tools/retrocars.py y tools/sp_tarjetas.py)')
+    t = os.path.join(W, 'moto'); s = os.path.join(t, 's')
+    if os.path.isdir(t): shutil.rmtree(t)
+    os.makedirs(s)
+    for f in os.listdir(D):
+        if f in TABLA or f in [c[0] for c in paquete_rc.CERRADURAS] or (f.startswith('COCHE') and f != 'COCHES.DAT'): shutil.copyfile(os.path.join(D, f), os.path.join(t, f))
+    try: paquete_rc.saca(PAQUETE, t, MOTO + ['logo.png'])          # (el logo: el de la tarjeta de la vaina, que se rehace con las demas)
+    except paquete_rc.Fallo as e: informe('AVISO: %s (tu disco se queda sin la moto)' % e); shutil.rmtree(t); return False
+    with open(os.path.join(W, 'registro', 'moto.txt'), 'w', encoding='utf-8', errors='replace') as log:
+        def ej(*a):
+            log.write('$ %s\n' % ' '.join(a)); log.flush()
+            return not subprocess.run([sys.executable, os.path.join(o2.TOOLS, a[0])] + list(a[1:]), stdout=log, stderr=subprocess.STDOUT).returncode
+        bien = ej('retrocars.py', t, s, '--vaina-disco', '--emblema', os.path.join(t, 'logo.png'), '--blostkira')
+        if bien:
+            for f in os.listdir(s): os.replace(os.path.join(s, f), os.path.join(t, f))
+            bien = ej('sp_tarjetas.py', os.path.join(t, 'SPFE.DAT'), os.path.join(t, 'SPFE.DAT'), '--anade-moto', '--datos', t, '--menu', os.path.join(t, 'MENU.DAT'))
+    if bien:
+        for f in TABLA + MOTO: os.replace(os.path.join(t, f), os.path.join(D, f))
+        informe('  en ELEGIR COCHE, OUTRUN2SP, los records y el Salon')
+    else: informe('AVISO: no se pudo anadir (ver registro/moto.txt): tu disco se queda con los siete coches de antes')
+    shutil.rmtree(t, ignore_errors=True); return bien
+
+
+def cancion_al_disco(D, W, informe):
+    """(Rev 2.15.79) KANEDABLOST, la cancion de BlostKira Bike (del autor, en el paquete cifrado), en un disco de RetroCars con la seccion de
+    canciones de la 2.15.71 (siete tarjetas): su tarjeta en MENU.DAT (tools/menu_tema.py --sitio 20) y MUS84 / MUS85. Todo o nada"""
+    if not os.path.isfile(PAQUETE): return False
+    import menu_musica, menu_tema, paquete_rc, retrocars_iso
+    m = os.path.join(D, 'MENU.DAT'); M = menu_musica.Dat(m); q = M.pan[M.p('MUSICA1')]
+    puesta = q[11] == menu_tema.MARCA_20
+    if q[10] != menu_tema.MARCA_19: return False              # (sin las otras tarjetas no hay donde ponerla)
+    if puesta and all(os.path.isfile(os.path.join(D, f)) for f in CANCION): return True
+    t = os.path.join(W, 'cancion')
+    if os.path.isdir(t): shutil.rmtree(t)
+    os.makedirs(t)
+    for c in paquete_rc.CERRADURAS:
+        if os.path.isfile(os.path.join(D, c[0])): shutil.copyfile(os.path.join(D, c[0]), os.path.join(t, c[0]))
+    try: paquete_rc.saca(PAQUETE, t, CANCION + ['caratula20.png'])
+    except paquete_rc.Fallo as e: informe('AVISO: %s (tu disco se queda sin KANEDABLOST)' % e); shutil.rmtree(t); return False
+    bien = True
+    if not puesta:
+        with open(os.path.join(W, 'registro', 'cancion.txt'), 'w', encoding='utf-8', errors='replace') as log:
+            bien = not subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'menu_tema.py'), m, t, '--sitio', '20', '--caratula', os.path.join(t, 'caratula20.png')],
+                                      stdout=log, stderr=subprocess.STDOUT).returncode
+    if bien:
+        for f in CANCION + ([] if puesta else ['MENU.DAT']): os.replace(os.path.join(t, f), os.path.join(D, f))
+        retrocars_iso.carrusel(m, D, informe)                 # (hecho desde la ISO: solo las canciones que haya)
+        informe('== KANEDABLOST, la cancion de BlostKira Bike, en la seccion RETROCARS')
+    else: informe('AVISO: no se pudo anadir KANEDABLOST (ver registro/cancion.txt): la seccion se queda como estaba')
+    shutil.rmtree(t, ignore_errors=True); return bien
+
+
 def graba(car, primero, ip, D, t0, informe):
     import gdi
     informe('== GD-ROM en %s' % car)
@@ -673,7 +741,13 @@ def graba(car, primero, ip, D, t0, informe):
     def progreso(n, total):
         p = 100 * n // max(total, 1)
         if p >= ultimo[0] + 10: ultimo[0] = p; informe('  track03: %d %%' % p)
-    gdi.escribe(car, primero, ip, D, progreso=progreso, informe=informe)
+    import musica_frec
+    # (Rev 2.15.79) con la moto y su cancion, los discos con todas las canciones se pasan unos 4,3 MB: solo si no cabe, y en este orden
+    for apuro in (musica_frec.silencios, musica_frec.remaster, None):
+        try: gdi.escribe(car, primero, ip, D, progreso=progreso, informe=informe); break
+        except gdi.NoCabe as e:
+            if apuro is None: raise
+            informe('  %s' % str(e).split(';')[0]); apuro(D, informe); ultimo[0] = -1
     shutil.rmtree(D, ignore_errors=True)
     informe('')
     informe('LISTO en %.0f s: %s' % (time.time() - t0, os.path.join(car, 'disc.gdi')))
@@ -770,7 +844,7 @@ def main():
         raise SystemExit('tu GD-ROM no es de Outrun RetroCars de la Rev 2.15.31 o posterior (le falta %s: el DeLorean, el '
                          'Ecto-1 y el Pontiac Firebird no salen de la ISO). Parte de un GD-ROM de RetroCars' % ', '.join(falta))
     if hecho:
-        informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe); turbo_furgoneta(D, W, informe); coches_al_dia(D, informe)
+        informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe); turbo_furgoneta(D, W, informe); coches_al_dia(D, informe); moto_al_disco(D, W, informe); cancion_al_disco(D, W, informe)
     else: convierte(D, W, car, iso, racer, logo, op, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return

@@ -182,3 +182,59 @@ def test_temas_retrocars():
             mt.configura(sitio)
             assert (16 + mt.TEMA, mt.PISTA, mt.PISTA_AVANCE, mt.MARCA) == (d['MUSICA_TEMA_' + t], d['MUSICA_PISTA_' + t], d['MUSICA_AVANCE_' + t], d[m])
     finally: vars(mt).update(antes)
+def test_blostkira():
+    """(Rev 2.15.79) --blostkira: detras de Blost-movil, una vez, con ficha, modelo y hueco de OUTRUN2SP libres, y dos colores (con casco y sin el)"""
+    antes = list(rc.COCHES)
+    try:
+        rc.activa_moto(); rc.activa_moto(); assert rc.COCHES == antes + [rc.BLOSTE, rc.MOVIL, rc.MOTO]
+        m, o = rc.MOTO, antes + [rc.BLOSTE, rc.MOVIL]
+        assert m.ficha == 8 and m.ficha not in [c.ficha for c in o] and m.modelo not in [c.modelo for c in o] and m.modelo != 9
+        assert sorted(c.sp for c in rc.COCHES) == list(range(8)) and not m.fijo and m.ficha in rc.DOS_COLORES and m.nombre == 'BlostKira Bike'
+        assert rc.coches_dat()[4 + 8] == m.modelo
+    finally: rc.COCHES[:] = antes
+
+
+def test_moto_sonido():
+    """(Rev 2.15.79) los sonidos de BlostKira Bike: repetibles, sin continua, los bucles sin salto y mas agudos que los del Blost-movil"""
+    import numpy as np, moto_sonido as ms, movil_sonido as mv
+    a, b = ms.muestras(), ms.muestras(); assert len(a) == 6 and all((x == y).all() for x, y in zip(a, b))
+    for k in (1, 4, 5): x = a[k]; assert abs(x[0] - x[-1]) <= np.abs(np.diff(x)).max() and abs(x.mean()) < 0.03
+    def graves(x): f = np.fft.rfftfreq(len(x), 1 / ms.HZ); e = np.abs(np.fft.rfft(x)) ** 2; return e[f < 200].sum() / e.sum()
+    assert graves(a[2]) < .5 * graves(mv.muestras()[2])
+    t = ms.turbo(); assert abs(t[-1]) < .01 and 2 < len(t) / ms.HZ < 3
+
+
+def test_moto_tiras():
+    """(Rev 2.15.79) reteje: los mismos triangulos, con el color y la luz de cada uno, en menos vertices"""
+    import numpy as np, conv_moto as cm
+    r = np.random.default_rng(3); L = []
+    for i in range(6):
+        x = np.arange(9) // 2 + 0.; P = np.column_stack([x, np.arange(9) % 2 + i, np.sin(x + i)])
+        for a in range(0, 8, 2):
+            if a + 4 <= 9: L.append(dict(lista=0, tex=0, nodo=0, grupo=0, P=P[a:a + 4], w=np.zeros((4, 2), np.uint8), pose=np.zeros((4, 3), np.int8), uv=np.zeros((4, 2)), col=r.integers(0, 5, 4).astype(np.uint8), cls=r.integers(0, 5, 4).astype(np.uint8)))
+    def tri(Q): return sorted((tuple(sorted(tuple(np.round(p, 4)) for p in q['P'][i - 2:i + 1])), int(q['col'][i]), int(q['cls'][i])) for q in Q for i in range(2, len(q['P'])) if np.linalg.norm(np.cross(q['P'][i - 1] - q['P'][i - 2], q['P'][i] - q['P'][i - 2])) > 1e-9)
+    S = cm.reteje(L, 0); assert tri(S) == tri(L) and sum(len(q['P']) for q in S) < .8 * sum(len(q['P']) for q in L)
+
+
+def test_moto_pose_meta():
+    """(Rev 2.15.79) la pose de la meta: la bota izquierda en el suelo y lejos de la moto, las manos en los punos, la derecha en su estribo; y la
+    misma tumbada en la herramienta y en el juego"""
+    import re, numpy as np, conv_moto as cm
+    H, T, R = cm.esqueleto(); c, s = np.cos(cm.TUMBA_META), np.sin(cm.TUMBA_META); t = cm.TUMBA_META / .7854
+    def mundo(q): return np.array([q[0] * c + q[1] * s, -q[0] * s + q[1] * c + .09 * t * t, q[2]])
+    pie = next(h for h in H if h[3] < 0 and abs(h[0][1] - .20) < .01)
+    x, y, z = mundo(pie[5]); assert .05 < y < .15 and x < -.5
+    P = np.array([[-.285, .715, -.14], [.285, .715, -.14], [.24, .20, -.47], [-.238, .20, -.40]]); D = cm.pose_meta(P) * cm.POSE_MAX / 127
+    assert np.abs(D[:3]).max() < .03 and np.allclose(P[3] + D[3], pie[5], atol=.05)
+    for h in H: assert np.linalg.norm(h[6] - h[5]) < 1.35 * np.linalg.norm(h[1] - h[0]) + 1e-6       # (ningun hueso estirado de mas)
+    m = open(os.path.join(os.path.dirname(cm.__file__), '..', 'demo', 'main.c'), encoding='utf-8').read()
+    assert float(re.search(r'#define MOTO_META_TUMBA ([\d.]+)f', m).group(1)) == cm.TUMBA_META
+
+
+def test_silencios(tmp_path):
+    """(Rev 2.15.79) solo se cortan trozos enteros de silencio del final, nunca lo que suena, y la segunda pasada no quita nada"""
+    import numpy as np, musica_frec as mf
+    s = np.random.default_rng(1).integers(1, 255, 41 * mf.BLOQUE).astype(np.uint8); z = np.tile(np.array([0, 0, 0x88, 0], np.uint8), 3 * mf.BLOQUE // 4)
+    for n, x in (('MUS1.ADP', np.concatenate([s, z])), ('MUS2.ADP', s), ('MUS70.ADP', np.concatenate([s, z]))): (tmp_path / n).write_bytes(x.tobytes())
+    assert mf.silencios(str(tmp_path), lambda t: None) == 2 * mf.BLOQUE >> 10 and mf.silencios(str(tmp_path), lambda t: None) == 0
+    assert (tmp_path / 'MUS1.ADP').read_bytes()[:len(s)] == s.tobytes() and (tmp_path / 'MUS2.ADP').stat().st_size == len(s) and (tmp_path / 'MUS70.ADP').stat().st_size == len(s) + len(z)

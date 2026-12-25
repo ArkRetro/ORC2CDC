@@ -60,7 +60,13 @@ void musica_nivel(float n);         /* volumen de la musica 0..1 (opcion de musi
 #define MUSICA_PISTA_EXTRA7 82
 #define MUSICA_AVANCE_EXTRA7 83
 #define MUSICA_MARCA_RC3 0x35334352u       /* 'RC35' */
-#define MUSICA_ES_EXTRA(k) ((unsigned)((k) - MUSICA_TEMA_EXTRA) <= MUSICA_TEMA_EXTRA7 - MUSICA_TEMA_EXTRA)   /* con tarjeta y avance propios (29..35) */
+/* (Rev 2.15.79) la tarjeta 21, detras de la 20: tema 36, MUS84.ADP y avance MUS85.ADP (la cancion de BlostKira Bike, del usuario:
+   KANEDABLOST, tools/menu_tema.py --sitio 20), marca 'RC36' en el cuarto y ultimo campo libre de MUSICA1: la octava de la seccion */
+#define MUSICA_TEMA_EXTRA8 36
+#define MUSICA_PISTA_EXTRA8 84
+#define MUSICA_AVANCE_EXTRA8 85
+#define MUSICA_MARCA_RC4 0x36334352u       /* 'RC36' */
+#define MUSICA_ES_EXTRA(k) ((unsigned)((k) - MUSICA_TEMA_EXTRA) <= MUSICA_TEMA_EXTRA8 - MUSICA_TEMA_EXTRA)   /* con tarjeta y avance propios (29..36) */
 int musica_pista_tema(int k);       /* pista de carrera del tema k del selector (k; el 28, la 67; el 29, la 70; el 30, la 72) */
 int musica_avance_tema(int k);      /* pista del avance del tema k (0x21 + k; el 29, la 71; el 30, la 73; el 28 no tiene) */
 int musica_tema_pista(int n);       /* al reves (la 67: el 28; la 70: el 29; la 72: el 30) */

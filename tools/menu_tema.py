@@ -32,7 +32,7 @@ sprite del original, tal cual) con un dibujo procedural encima: fondo negro y un
 El icono y el rotulo de la lista son los de la lista 2, y los puntos de la lista los del tema 11 mas tres (15), con el
 encendido en el ultimo.
 
---sitio 15..19: las tarjetas de detras (configura()); la 17, la 18 y la 19 (Rev 2.15.52, 2.15.64 y 2.15.71) son las canciones del usuario en la
+--sitio 15..20: las tarjetas de detras (configura()); la 17, la 18 y la 19 (Rev 2.15.52, 2.15.64 y 2.15.71) son las canciones del usuario en la
 seccion RETROCARS, con su imagen en --caratula.
 
 La cancion es del usuario: no va al repositorio."""
@@ -67,6 +67,7 @@ COL_RC2 = (0, 120, 56)
 COL_RC2_CLARO, COL_RC2_CONTORNO = (0, 150, 70), (0, 45, 20)
 DIBUJO = 'escaner'
 MARCA_19 = 0x35334352                     # (Rev 2.15.71) 'RC35' (MUSICA_MARCA_RC3), campo 10 de MUSICA1
+MARCA_20 = 0x36334352                     # (Rev 2.15.79) 'RC36' (MUSICA_MARCA_RC4), campo 11 de MUSICA1: el ultimo libre
 MARCA_17, MARCA_18 = 0x33334352, 0x34334352   # 'RC33' y 'RC34' (comun/musica.h MUSICA_MARCA_RC / RC2), campos 8 y 9 de MUSICA1
 # (Rev 2.15.64) las tarjetas 18 y 19 con el visor y el rotulo de la seccion en VQ, cada uno con su libro: con otras dos texturas sin
 # comprimir (28 KB) la lista no cabia en la VRAM del selector (comun/menu.c MUSICA_VRAM_MAX). False: como en la 2.15.52-63
@@ -106,6 +107,14 @@ def configura(sitio):
         NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'PULSE BLOSTE KNIGHT', 'REMIX', 'ARKRETRO', 'imagen'
         COL_TAG = (226, 40, 160, 255)
         return
+    if sitio == 20:     # (Rev 2.15.79) la tarjeta 21: tema 36, MUS84 / MUS85, marca 'RC36' en el cuarto campo libre de MUSICA1 (no queda
+        # otro): la octava de la seccion RETROCARS (KANEDABLOST, la de BlostKira Bike, cancion e imagen del usuario)
+        TEMA = 20; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 18 * T_TEXTO
+        MARCA = MARCA_20; CAMPO = 11; PREVIA = (11, 0x37314D54); PANT_MARCA = 'MUSICA1'
+        PISTA, PISTA_AVANCE = 84, 85
+        NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'KANEDABLOST', 'ORIGINAL', 'ARKRETRO', 'imagen'
+        COL_TAG = (235, 92, 30, 255)
+        return
     if sitio == 16:     # (Ecto-1, ronda 2) la tarjeta 17: tema 32, MUS76 / MUS77, marca 'TM17' en el cuarto campo; detras de la 16
         TEMA = 16; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 6 * T_TEXTO
         MARCA = 0x37314D54; CAMPO = 11; PREVIA = (10, 0x36314D54)
@@ -113,7 +122,7 @@ def configura(sitio):
         NOMBRE, ETIQUETA, ARTISTA, DIBUJO = 'GHOSTBUSTERS (REMIX)', 'REMIX', 'ECTO', 'png'
         COL_TAG = (206, 20, 26, 255)
         return
-    if sitio != 15: raise SystemExit('--sitio: 14 a 19')
+    if sitio != 15: raise SystemExit('--sitio: 14 a 20')
     TEMA = 15; CUADRO = 20 + 40 * TEMA; C0 = CUADRO - 1; TITULO = 110 * 14 + 3 * T_TEXTO   # (detras del titulo de la 15: 1705)
     MARCA = 0x36314D54; CAMPO = 10; PREVIA = (9, 0x35314D54)  # 'TM16' (comun/musica.h MUSICA_MARCA_EXTRA3); detras de 'TM15'
     PISTA, PISTA_AVANCE = 74, 75
@@ -238,6 +247,7 @@ def quita(D):
     pm = D.p('MUSICA2'); pmm = D.p(PANT_MARCA)
     if TEMA == 17 and D.pan[pmm][9] == MARCA_18: raise SystemExit('el MENU.DAT lleva la tarjeta 19 (--sitio 18), que va detras: antes --sitio 18 --quita')
     if TEMA == 18 and D.pan[pmm][10] == MARCA_19: raise SystemExit('el MENU.DAT lleva la tarjeta 20 (--sitio 19), que va detras: antes --sitio 19 --quita')
+    if TEMA == 19 and D.pan[pmm][11] == MARCA_20: raise SystemExit('el MENU.DAT lleva la tarjeta 21 (--sitio 20), que va detras: antes --sitio 20 --quita')
     if D.pan[pmm][CAMPO] != MARCA: return []
     if TEMA >= 18: quita_l3(D)                              # (la seccion, otra vez con las cinco de antes: quien llama la rehace)
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2'); u_l2, u_t2 = D.u('MUSICA_L2'), D.u('MUSICA_T2')
@@ -471,11 +481,14 @@ def anade(D, nombre=NOMBRE, etiqueta=ETIQUETA, artista=ARTISTA):
         raise SystemExit('el MENU.DAT no lleva la tarjeta anterior (tools/menu_tema.py sin --sitio): esta va detras')
     if TEMA == 18 and D.pan[D.p('MUSICA1')][8] != MARCA_17: raise SystemExit('el MENU.DAT no lleva la tarjeta 18 (--sitio 17): esta va detras')
     if TEMA == 19 and D.pan[D.p('MUSICA1')][9] != MARCA_18: raise SystemExit('el MENU.DAT no lleva la tarjeta 19 (--sitio 18): esta va detras')
+    if TEMA == 20 and D.pan[D.p('MUSICA1')][10] != MARCA_19: raise SystemExit('el MENU.DAT no lleva la tarjeta 20 (--sitio 19): esta va detras')
     if TEMA == 18 and D.pan[D.p('MUSICA1')][10] == MARCA_19: quita(D)   # (lo dice y no sigue)
+    if TEMA == 19 and D.pan[D.p('MUSICA1')][11] == MARCA_20: quita(D)
     if TEMA >= 18: quita_l3(D)
     quita(D)
     vram0 = D.pan[pm][7]
     if TEMA == 19: visores_vq(D)
+    if TEMA == 20: visores_vq(D, (14, 15, 16))           # (Rev 2.15.79) y el de la 15: con la tarjeta 21 pasaba 11 KB
     g_l2, g_t2 = D.g('MUSICA_L2'), D.g('MUSICA_T2')
     if D.grp[g_l2][1] != CUADRO - 40 + 1 or D.grp[g_t2][1] != TITULO:
         raise SystemExit('lista 2 con %d / %d cuadros: se esperaban %d / %d (%d tarjetas)' % (

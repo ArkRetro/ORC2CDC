@@ -24,10 +24,10 @@ sys.path.insert(0, AQUI)
 MARCA = b'ORCPAQ01'
 VUELTAS = 200000
 CERRADURAS = [('PARAM.DAT', 'conv_param.py', 'fichero'), ('SALIDA.DAT', 'conv_salida.py', 'dir'), ('FAROS.DAT', 'conv_faros.py', 'fichero')]
-COCHES = ['COCHE%d%s.DAT' % (k, l) for k in (10, 11, 12, 13, 14) for l in ('', 'L')]
-SONIDOS = ['BARIE.DAT', 'BSFX.DAT', 'DLSFX.DAT', 'ECSFX.DAT', 'KITT.DAT', 'MSFX.DAT', 'MTURB.DAT', 'SALTO.DAT', 'VDESP.DAT', 'VSFX.DAT', 'VSILB.DAT', 'VUELO.DAT']
-CANCIONES = ['MUS%d.ADP' % k for k in range(78, 84)]   # las del autor: NEON COAST OVERDRIVE, COASTAL DRIVE-A y PULSE BLOSTE KNIGHT
-RECURSOS = ['logo.png', 'titulo.png', 'titulo.json', 'caratula18.png', 'caratula19.png']
+COCHES = ['COCHE%d%s.DAT' % (k, l) for k in (10, 11, 12, 13, 14) for l in ('', 'L')] + ['COCHE08.DAT']   # (Rev 2.15.79: la 8, BlostKira Bike)
+SONIDOS = ['BARIE.DAT', 'BSFX.DAT', 'DLSFX.DAT', 'ECSFX.DAT', 'KITT.DAT', 'KSFX.DAT', 'KTURB.DAT', 'MSFX.DAT', 'MTURB.DAT', 'SALTO.DAT', 'VDESP.DAT', 'VSFX.DAT', 'VSILB.DAT', 'VUELO.DAT']
+CANCIONES = ['MUS%d.ADP' % k for k in range(78, 86)]   # las del autor: NEON COAST OVERDRIVE, COASTAL DRIVE-A, PULSE BLOSTE KNIGHT y KANEDABLOST
+RECURSOS = ['logo.png', 'titulo.png', 'titulo.json', 'caratula18.png', 'caratula19.png', 'caratula20.png']
 NUNCA = ['COCHE07.DAT', 'COCHE09.DAT', 'COCHE09L.DAT', 'MUS67.ADP'] + ['MUS%d.ADP' % k for k in range(70, 78)]   # de otros juegos o de terceros
 
 
@@ -347,6 +347,19 @@ def pon_al_dia(ruta, D, informe=print):
             with open(r + '.tmp', 'wb') as f: f.write(b)
             os.replace(r + '.tmp', r); hechos.append(n)
     return hechos
+
+
+def saca(ruta, D, nombres):
+    """(Rev 2.15.79) los ficheros propios (sin huecos) del paquete en los datos D de un disco de RetroCars, con las llaves del propio disco"""
+    def suyas():
+        for n, _, _ in CERRADURAS:
+            r = os.path.join(D, n)
+            if os.path.isfile(r):
+                with open(r, 'rb') as f: yield n, f.read()
+    cab, fs = contenido(ruta, suyas())
+    for n in nombres:
+        if cab['huecos'].get(n): raise Fallo('%s lleva partes de los coches de la ISO' % n)
+        with open(os.path.join(D, n), 'wb') as f: f.write(fs[n][1])
 
 
 def main(a):

@@ -343,6 +343,7 @@ registro de arranque.
 | 2.15.76 | El programa de Windows saca el taxi, Axel y ALL I WANT directamente del disco de Crazy Taxi del usuario (`tools/crazytaxi_lee.py`): ya no hace falta un RetroCars anterior, que sigue valiendo en su lugar. El ejecutable del juego no cambia. |
 | 2.15.77 | El programa de Windows busca las canciones del usuario tambien en `canciones/` (al lado del .bat) y, si falta alguna, avisa antes de empezar y pide su carpeta (`carpeta_canciones`). El ejecutable del juego no cambia |
 | 2.15.78 | Estetica exterior nueva de los cinco coches propios (revision R1 del autor: carrocerias, pinturas, cristales y mapas de reflejo), con las normales del reflejo y las luces animadas al dia (`tools/retoca_coche.py`). Un disco 2.15.62 o posterior recibe tambien los coches (`paquete_rc.pon_al_dia`). El ejecutable del juego no cambia |
+| 2.15.79 | BlostKira Bike, el octavo vehiculo, la moto del usuario (docs/BLOSTKIRA.md): cel shading, se tumba en las curvas, turbo de 10 s, entrada en meta propia y movimientos a 25 cuadros por segundo. KANEDABLOST, la octava cancion de la seccion RETROCARS. Los rotulos de los records se reparten otra vez por su ancho. Un disco 2.15.69 o posterior recibe la moto, y desde el 2.15.71, la cancion |
 
 ## Estetica R1 (Rev 2.15.78)
 
@@ -368,7 +369,7 @@ cifrado, y solo se abre con su ISO.
 | En su lugar, un GD-ROM de RetroCars del usuario | esos dos ficheros y, si las lleva, la vaina y MUS72 a MUS77 |
 | Star Wars Episode I Racer de Dreamcast, opcional | la vaina con su piloto (`tools/conv_vaina.py`); sin el, la del GD-ROM o la de serie |
 | Carpeta `canciones` (o `extras`), opcional | `knight_rider`, `power_of_love`, `ghostbusters` (mp3 / wav...) y `splash_wave_remaster.mp3` con `supneo.jpg` |
-| `programa/paquete/retrocars.orc`, cifrado | lo propio: COCHE10 a 14, sonidos, KITT.DAT, MUS78 a 83, el logo, la fila del titulo (y donde va en cada cuadro de la pelicula: buscarlo son ~50 minutos de procesador) y dos caratulas |
+| `programa/paquete/retrocars.orc`, cifrado | lo propio: COCHE08, COCHE10 a 14, sonidos, KITT.DAT, MUS78 a 85, el logo, la fila del titulo (y donde va en cada cuadro de la pelicula: buscarlo son ~50 minutos de procesador) y tres caratulas |
 
 **El taxi** (`tools/crazytaxi_lee.py`, rehecho: el de antes se perdio). Contra el COCHE07.DAT de la 2.15.74: mallas, vertices, colores,
 pivotes y texturas identicos byte a byte, menos la matricula de atras (la de antes tenia encima restos de otro rotulo; ahora se lee

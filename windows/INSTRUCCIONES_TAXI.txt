@@ -1,4 +1,4 @@
-OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.78)
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.79)
 ====================================================================
 
 Hace el disco de RetroCars desde tu ISO de PS2 de OutRun 2006.
@@ -42,7 +42,9 @@ carpeta o seguir sin ellos (esas canciones no salen en el selector de musica).
 SOLO PONER AL DIA UN DISCO DE RETROCARS (minutos)
 Si ya tienes un disco 2.15.62 o posterior: doble clic, pulsa Cancelar cuando pida la ISO y elige su disc.gdi.
 Se cambian el programa del juego y los cinco coches propios (DeLorean, Ecto-1, Firebird, BlosTeam-A y Blost-movil);
-la vaina, el taxi, los sonidos y la musica se quedan como estan.
+la vaina, el taxi y sus sonidos se quedan como estan.
+BlostKira Bike se anade si tu disco es 2.15.69 o posterior, y su cancion KANEDABLOST si es 2.15.71 o posterior.
+Si el disco no cabe, el programa quita el silencio del final de las canciones del juego y pasa SPLASH WAVE REMASTER a 29 400 Hz.
 
 SI ALGO FALLA
 - Lee el mensaje de la ventana y vuelve a lanzarlo con la misma carpeta.

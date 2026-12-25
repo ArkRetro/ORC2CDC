@@ -54,13 +54,30 @@ def main():
     ap.add_argument('--blost-movil', action='store_true', help='(Rev 2.15.69) con Blost-movil (el hueco 6), ademas de BlosTeam-A; con --conserva-de, como --bloste-a')
     ap.add_argument('--fichas', action='store_true', help='(Rev 2.15.63) solo las fichas pequenas del coche elegido (escena 2E0011) de un '
                     'SPFE.DAT de RetroCars ya hecho: el nombre de cada coche en vez del Ferrari de su hueco; necesita --menu')
-    a = ap.parse_args(); a.bloste_a = a.bloste_a or a.blost_movil
+    ap.add_argument('--blostkira', action='store_true', help='(Rev 2.15.79) con BlostKira Bike (el hueco 7), ademas de los otros siete')
+    ap.add_argument('--anade-moto', action='store_true', help='(Rev 2.15.79) BlostKira Bike en un SPFE.DAT de RetroCars ya hecho (2.15.69 o posterior), sin el '
+                    'original, y en RANKSP.DAT y RUTASP.DAT de --datos; necesita --menu')
+    a = ap.parse_args(); a.blost_movil = a.blost_movil or a.blostkira or a.anade_moto; a.bloste_a = a.bloste_a or a.blost_movil
     import retrocars_graf as rg
     B = rg.Banco(a.entrada)
+    if a.anade_moto:
+        import retrocars as rc, menu_musica as mm
+        if not a.datos or not a.menu: ap.error('--anade-moto necesita --datos y --menu')
+        rc.activa_moto(); Dm = mm.Dat(a.menu); F = Dm.fuente(); gl = mm.glifos(Dm, F)
+        if rg.spfe_anade(B, rc.MOTO, a.datos, gl, F):
+            B.escribe(a.salida)
+            with open(a.salida, 'rb') as f: b = f.read()
+            b, huecos = rc.spfe(b, rc.COCHES)
+            with open(a.salida, 'wb') as f: f.write(b)
+            cs = [c._replace(nombre=rc.VAINA_DISCO) if 'KIT_VAINA' in c.banderas else c for c in rc.COCHES]   # (los records, repartidos otra vez)
+            for n, h in (('RANKSP.DAT', lambda R: rg.ranksp(R, cs, gl, F)), ('RUTASP.DAT', lambda R: rg.rutasp_anade(R, rc.MOTO, a.datos))):
+                R = rg.Banco(os.path.join(a.datos, n)); h(R); R.escribe(os.path.join(a.datos, n))
+        return
     if a.fichas:
         import retrocars as rc, menu_musica as mm
         if a.bloste_a: rc.activa_bloste()
         if a.blost_movil: rc.activa_movil()
+        if a.blostkira: rc.activa_moto()
         if not a.menu: ap.error('--fichas necesita --menu')
         Dm = mm.Dat(a.menu); F = Dm.fuente(); rg.fichas_resumen(B, rc.COCHES, mm.glifos(Dm, F), F)
         if os.path.islink(a.salida): os.unlink(a.salida)
@@ -69,6 +86,7 @@ def main():
         import retrocars as rc, menu_musica as mm
         if a.bloste_a: rc.activa_bloste()
         if a.blost_movil: rc.activa_movil()
+        if a.blostkira: rc.activa_moto()
         if not a.datos or not a.menu: ap.error('--desde-original necesita --datos y --menu')
         Dm = mm.Dat(a.menu); F = Dm.fuente(); gl = mm.glifos(Dm, F)
         rg.spfe(B, rc.COCHES, a.datos, gl, F, nombre_vaina=rc.VAINA_DISCO if a.vaina_disco else None)
@@ -93,7 +111,9 @@ def main():
         with open(a.salida, 'wb') as f: f.write(b)
         print('SPFE.DAT: %d tarjetas de OUTRUN2SP desde el original (huecos %s)' % (len(huecos), huecos))
         if a.mapa_y_records:                                   # (el coche del mapa de la ruta y los rotulos de los records: se rehacen enteros)
-            R = rg.Banco(os.path.join(a.datos, 'RUTASP.DAT')); rg.rutasp(R, rc.COCHES, a.datos); R.escribe(os.path.join(a.datos, 'RUTASP.DAT'))
+            R = rg.Banco(os.path.join(a.datos, 'RUTASP.DAT')); rg.rutasp(R, [c for c in rc.COCHES if c != rc.MOTO], a.datos)
+            if rc.MOTO in rc.COCHES: rg.rutasp_anade(R, rc.MOTO, a.datos)   # (Rev 2.15.79: la escena por defecto)
+            R.escribe(os.path.join(a.datos, 'RUTASP.DAT'))
             cs = [c._replace(nombre=rc.VAINA_DISCO) if a.vaina_disco and 'KIT_VAINA' in c.banderas else c for c in rc.COCHES]
             R = rg.Banco(os.path.join(a.datos, 'RANKSP.DAT')); rg.ranksp(R, cs, gl, F); R.escribe(os.path.join(a.datos, 'RANKSP.DAT'))
         return

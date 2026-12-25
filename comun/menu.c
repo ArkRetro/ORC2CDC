@@ -580,11 +580,11 @@ int menu_taxi_comprado(void)
 }
 static int lista, curs[N_LISTAS], elegido;                  /* 84B0F4, 84B0EC y 830364 del PC */
 static int n_listas = 3;                                    /* (Rev 2.15.52) 4 con la seccion RETROCARS */
-static int n_rc = 5;                                        /* (Rev 2.15.64) temas de esa seccion: 6 con la tarjeta 19 (marca 'RC34'), 7 con la 20 ('RC35') */
-static uint8_t rc_t[7]; static int sin_29;                  /* (Rev 2.15.75) los temas de esa seccion cuyo MUSnn.ADP esta en el disco; sin SPLASH WAVE REMASTER */
+static int n_rc = 5;                                        /* (Rev 2.15.64) temas de esa seccion: 6 con la tarjeta 19 (marca 'RC34'), 7 con la 20 ('RC35'), 8 con la 21 ('RC36') */
+static uint8_t rc_t[8]; static int sin_29;                  /* (Rev 2.15.75) los temas de esa seccion cuyo MUSnn.ADP esta en el disco; sin SPLASH WAVE REMASTER */
 static int l3_ok;                                           /* (Rev 2.15.54) la seccion con su carrusel propio */
 
-static const uint8_t RC_TEMAS[7] = { 28, 30, 31, 32, 33, 34, 35 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
+static const uint8_t RC_TEMAS[8] = { 28, 30, 31, 32, 33, 34, 35, 36 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
 /* (Rev 2.15.75) RetroCars hecho desde la ISO de PS2: las canciones que no pone el usuario no estan en el disco; aqui se quitan de la
    lista 3 (su carrusel lo compacta igual tools/retrocars_iso.py carrusel(), en el mismo orden y por el mismo fichero) y de la 2 */
 static int hay_tema(int k) { char f[16]; uint32_t a, b; sprintf(f, "MUS%d.ADP", musica_pista_tema(k)); return !gd_busca(f, &a, &b); }
@@ -933,9 +933,10 @@ int menu_inicia(void)
         TEMAS_LISTA[2] = 18; n_listas = 4; l3_ok = us[U_L3] >= 0 && us[U_T3] >= 0;
         if (pan[pidx[V_MUS1]]._r[1] == MUSICA_MARCA_RC2) { TEMAS_LISTA[2] = 19; n_rc = 6; }   /* (Rev 2.15.64) y el 34 (COASTAL DRIVE-A) */
         if (n_rc == 6 && pan[pidx[V_MUS1]]._r[2] == MUSICA_MARCA_RC3) { TEMAS_LISTA[2] = 20; n_rc = 7; }   /* (Rev 2.15.71) y el 35 (PULSE BLOSTE KNIGHT) */
+        if (n_rc == 7 && pan[pidx[V_MUS1]]._r[3] == MUSICA_MARCA_RC4) { TEMAS_LISTA[2] = 21; n_rc = 8; }   /* (Rev 2.15.79) y el 36 (KANEDABLOST) */
         rc_filtra();
     }
-    dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? n_rc > 6 ? "; seccion RETROCARS (lista 3) con 7" : n_rc > 5 ? "; seccion RETROCARS (lista 3) con 6" : "; seccion RETROCARS (lista 3) con 5" : "");
+    dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? n_rc > 7 ? "; seccion RETROCARS (lista 3) con 8" : n_rc > 6 ? "; seccion RETROCARS (lista 3) con 7" : n_rc > 5 ? "; seccion RETROCARS (lista 3) con 6" : "; seccion RETROCARS (lista 3) con 5" : "");
     {   /* la VRAM del selector de musica (COMUN, MUSICA y la lista mayor) frente a la que deja libre el menu con el
            coche 3D fuera (1824K medidos), con pan[].vram (la de MUSICA2 es la suma real desde tools/menu_tema.py de la
            2.15.33; la del original se quedaba 162K corta): tools/pruebas/test_menu_vram.py lo mide en bloques de
@@ -1308,6 +1309,7 @@ int menu_coche3d(void)
 int menu_modelo(void) { return sp_sel ? fsp_modelo() : pant == P_SALON && sa_car_on ? sa_reg[sa_car_reg].modelo : c_modelo(c_indice()); }
 int menu_coche(void) { return ficha_de(menu_modelo()); }
 int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : c_fijo(c_indice()) ? 1 : colores[c_indice()] + 1; }
+int menu_en_salon(void) { return pant == P_SALON; }              /* (Rev 2.15.79) la BlostKira Bike, en el Salon sin piloto */
 float menu_giro(void) { return giro; }
 int menu_vista(void) { const uint8_t *p = activa(); return p ? l32(p, 0xd8) : 2; }
 int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) == 1 : 0; }

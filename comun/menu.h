@@ -48,6 +48,7 @@ int menu_coche3d(void);                     /* 1 si hay que dibujar el coche 3D 
 int menu_coche(void);                       /* COCHEnn.DAT del coche elegido (nn, o -1 si su modelo no esta) */
 int menu_modelo(void);                      /* modelo del original (car+0x11, 0..29) del coche elegido */
 int menu_color(void);                       /* color elegido de esa ficha: 1..8 (car+0x12 del original; boton Y) */
+int menu_en_salon(void);
 float menu_giro(void);                      /* giro del coche de la seleccion (radianes, +100/65536 de vuelta por paso) */
 void menu_fichas(const uint8_t *ficha_modelo, int n);   /* modelo de cada COCHEnn.DAT (0xFF si no hay) */
 unsigned menu_vram(void);                   /* bytes de VRAM del menu en uso */

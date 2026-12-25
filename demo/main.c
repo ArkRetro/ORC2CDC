@@ -1071,6 +1071,9 @@ static inline int mip_sesgo(int d)
     return d;
 #endif
 }
+#ifndef MOTO_REVES
+#define MOTO_REVES PVR_CULLING_CCW
+#endif
 FRIO static void compila_cab(modelo_t *m, uint32_t i, int especular)   /* especular: 1 desplazamiento, 2 ademas sumada */
 {
     pvr_poly_cxt_t cx; tex_t *t = m->texs + i; uint32_t f, fb = t->fmt & 0xff, vq = t->fmt & 0x100, n = ((t->fmt >> 16) & 0xff) + 1;
@@ -1079,6 +1082,8 @@ FRIO static void compila_cab(modelo_t *m, uint32_t i, int especular)   /* especu
         pvr_poly_cxt_txr(&cx, LISTA[t->lista], FMT[fb] | PVR_TXRFMT_TWIDDLED | (vq ? PVR_TXRFMT_VQ_ENABLE : 0), t->w, t->h, dir,
                          PVR_FILTER_BILINEAR);
         cx.gen.fog_type = f ? PVR_FOG_DISABLE : PVR_FOG_TABLE; cx.gen.culling = PVR_CULLING_NONE;
+        if (t->fmt & 0x4000) cx.gen.culling = MOTO_REVES;       /* (Rev 2.15.79) el contorno de tinta: solo las caras de detras del casco agrandado */
+        if (t->fmt & 0x8000) cx.gen.shading = PVR_SHADE_FLAT;   /* y el cel shading: un tono por triangulo (tools/conv_moto.py) */
         cx.txr.env = PVR_TXRENV_MODULATE;
         if (especular) cx.gen.specular = PVR_SPECULAR_ENABLE;   /* textura x color + desplazamiento (oargb) */
 #ifndef CRISTAL_SUMA
@@ -3984,7 +3989,20 @@ static uint8_t ficha_modelo[N_FICHAS]; static int coche_respaldo = FICHA_INI, co
 #define HALO_ALTO 2.2f
 #define ARIETE_NDES 4                                           /* destellos a la vez */
 static struct { float carga, t; int on, n, id, cd, re; struct { float p[3], v[3], t; } d[ARIETE_NDES]; } ari;
-static int es_bloste(void), es_movil(void);
+#ifndef MOTO_FICHA
+#define MOTO_FICHA 8                                            /* (Rev 2.15.79) BlostKira Bike, la moto del usuario (tools/conv_moto.py, docs/BLOSTKIRA.md): fisica del DeLorean, se tumba en las curvas, cel
+                                                                   shading, y la barra solo con el derrape: llena, X da MOTO_T s de turbo semiguiado con las ruedas en azul neon */
+#endif
+#define MOTO_T 10.0f                                            /* s del turbo entero (6 de empuje y los ARIETE_CAIDA de caida) */
+#define MOTO_TUMBA 0.7854f                                      /* rad: lo mas que se tumba (45 grados) */
+#define MOTO_G 1.65f                                            /* g de lado con los que se tumba 2/3 de eso (30 grados): moto_paso */
+#define MOTO_CAM (-0.30f)                                       /* m, como BLOSTE_CAM: la persecucion mas cerca y baja (2,3 m de largo) */
+#define MOTO_MENU_D 4.9f                                        /* m de la camara de ELEGIR COCHE y del Salon, y de OUTRUN2SP */
+#define MOTO_SP_D 5.2f
+/* phi: cuanto se tumba (+ a la derecha) y su velocidad; w: giro del camino (rad/s); b: la deriva (+ el camino a la derecha del morro);
+   g: lo que el dibujo vuelve de esa deriva; cab: morro arriba; ne: neon 0..1; t: phi / MOTO_TUMBA */
+static struct { float p[3], th, phi, vphi, w, b, g, cab, ne, t; int hay, ve; float ty, fi, dir[2], v0, v, d; int fin, reloj; } moto; static struct { float t, g, cab, fi, dir, gira[2]; } mv;                      /* ve: 1 el Salon (sin piloto), 2 primera persona (sin cabeza ni contorno) */
+static int es_bloste(void), es_movil(void), es_moto(void), sin_ariete(void); static void moto_camara(void), moto_meta_paso(void);
 static void ariete_toca(int i); static void ariete_halo(void);
 #ifndef VAINA_FICHA_FISICA
 #define VAINA_FICHA_FISICA 10                                   /* la ficha del DeLorean (COCHES.DAT: modelo 11) */
@@ -4595,6 +4613,13 @@ static trafc_t trc[NMODT];
 static trafc_t cjm[30];                                         /* los coches del jugador (bloque CJM1), por modelo */
 static float acl[7][5];
 static int trc_ok, cambio_cd;                                   /* cambio_cd: cuadros desde el ultimo cambio (804350) */
+/* la caja del jugador contra el trafico; la de la moto, de sus medidas (0,8 x 2,5 m) y no la del modelo del original */
+static const trafc_t *yo_caja(void)
+{
+    static trafc_t m; static const float c[7] = { 0.42f, 1.2f, 1.25f, -0.42f, 0.0f, -1.25f, 16.0f };
+    if (!es_moto()) return cjm + fpar.modelo;
+    m = cjm[fpar.modelo]; m.radio = 1.35f; memcpy(m.caja, c, sizeof c); return &m;
+}
 static void traf_medidas(void)
 {
     int m; uint32_t i;
@@ -5385,7 +5410,7 @@ static void traf_choques(void)
         f[0] = sinf(th); f[1] = cosf(th); r[0] = cosf(th); r[1] = -sinf(th);
         float ap_ = 0.0f;                                       /* (turbo boost) el techo mas alto que tiene justo debajo */
         if (!yo_wa_ok) yo_pose_ant();
-        forma_de(yo.s, yo.x, yo.a + yo.deriva, yo_wa, cjm + fpar.modelo, yo.pose_t[1], ox, oy, &fa);
+        forma_de(yo.s, yo.x, yo.a + yo.deriva, yo_wa, yo_caja(), yo.pose_t[1], ox, oy, &fa);
         ult = -1;
         for (i = 0; i < NTRAF; i++) {
             trafico_t *t = traf + i; float rp, sl; int kb, nb;
@@ -5409,7 +5434,7 @@ static void traf_choques(void)
             }
             if (!contacto_cajas(&fa, &fa, &fb[0], &fb[kb], &k)) continue;
             /* (Rev 2.15.42) con la guia del aceleron, el trafico no choca: se atraviesa, y sigue asi mientras se tocan */
-            if (BLOSTE_ARIETE && ari.t > 0.0f && !es_movil() && !t->ha && !t->rc) { ariete_toca(i); break; }   /* (Rev 2.15.62) MODO ARIETE: fuera, sin reaccion (los de una mision y los rivales, el choque de siempre) */
+            if (BLOSTE_ARIETE && ari.t > 0.0f && !sin_ariete() && !t->ha && !t->rc) { ariete_toca(i); break; }   /* (Rev 2.15.62) MODO ARIETE: fuera, sin reaccion (los de una mision y los rivales, el choque de siempre) */
 #ifndef GUIA_ANTES
             if (eg.peso > 0.0f || (eg_fant >> i & 1u)) {
 #if defined(REG_DIAG) || defined(PRUEBA_AUTO)
@@ -6828,8 +6853,8 @@ static int __attribute__((noinline)) ecto_guia_pasillo(const coche_t *c)
         lo = xa; hi = xb;
     }
     eg.x_lo = lo; eg.x_hi = hi;
-    if (turbo_taxi_es() == 4 && !es_movil()) { eg.aparta = 0.0f; eg.lateral = ARIETE_LATERAL; return 1; }   /* (Rev 2.15.66) el MODO ARIETE: a por el trafico, sin apartarse */
-    eg.lateral = es_movil() ? ARIETE_LATERAL : ECTO_GUIA_LATERAL;   /* (2.15.69: Blost-movil, el volante de BlosTeam-A, pero apartandose del trafico) */
+    if (turbo_taxi_es() == 4 && !sin_ariete()) { eg.aparta = 0.0f; eg.lateral = ARIETE_LATERAL; return 1; }   /* (Rev 2.15.66) el MODO ARIETE: a por el trafico, sin apartarse */
+    eg.lateral = sin_ariete() ? ARIETE_LATERAL : ECTO_GUIA_LATERAL;   /* (2.15.69: Blost-movil, el volante de BlosTeam-A, pero apartandose del trafico) */
     /* (Rev 2.15.42) el trafico: el mas cercano por delante en el camino del coche (a menos de ECTO_GUIA_HUECO de lado,
        hasta donde lo alcanza en ECTO_GUIA_ANTE s) aparta la guia hacia el lado con hueco dentro del pasillo (el sitio a
        ECTO_GUIA_HUECO de el que no tapa otro); sin hueco, nada (lo atraviesa: traf_choques) */
@@ -6887,7 +6912,7 @@ static struct { uint32_t a[6], n[6], hz[6]; int ok, c, k; } vsl;   /* (Rev 2.15.
 static struct { uint32_t a[3], n[3], hz[3]; int ok, c; } vdp;    /* (Rev 2.15.60) VDESP.DAT: el despegue de la vaina */
 static int vaina_x;                                             /* (Rev 2.15.60) X pulsado (sin la reserva del turbo boost: bst.x_retiene) */
 static void vsf_calla(void) { if (vsf.on) { sfx_canal_calla(vsf.c[0]); if (vsf.capas) { sfx_canal_calla(vsf.c[2]); sfx_canal_calla(vsf.c[3]); } vsf.on = 0; } }
-static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], vsf.tipo == 3 && k == 2 ? 0x3fff : 0x3000);   /* (2.15.69: el rugido de Blost-movil, a tope) */
+static void __attribute__((noinline)) vsf_toca(int k) { if (vsf.ok > 0) sfx_muestra_toca_en(vsf.c[1], vsf.a[k], vsf.n[k], vsf.hz[k], vsf.tipo >= 3 && k == 2 ? 0x3fff : 0x3000);   /* (2.15.69: el rugido de Blost-movil, a tope) */
 #if defined(PRUEBA_VAINA)
     dbglog(DBG_INFO, "VSFX: toca %d a %d km/h\n", k, (int)fis.velocidad_hud);
 #endif
@@ -6904,7 +6929,7 @@ FRIO static void vsf_empieza(int vaina)
         if (!vaina) return;
     }
     if (!vsf.ok) {
-        k = dls1_carga(vaina == 3 ? "MSFX.DAT" : vaina == 2 ? "BSFX.DAT" : "VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);   /* (2.15.62: 2, BLOSTE-A: su V8 sintetico) */
+        k = dls1_carga(vaina == 4 ? "KSFX.DAT" : vaina == 3 ? "MSFX.DAT" : vaina == 2 ? "BSFX.DAT" : "VSFX.DAT", vsf.a, vsf.n, vsf.hz, VSF_CAPAS ? 6 : 4);   /* (2.15.62: 2, BLOSTE-A: su V8 sintetico) */
         vsf.ok = k >= 4 ? 1 : -1; vsf.capas = VSF_CAPAS && k == 6;   /* (Rev 2.15.51) 6 muestras: las capas del motor */
         if (vsf.ok > 0 && !vsf.c[1] && (vsf.c[0] = sfx_canal_nuevo()) >= 0) vsf.c[1] = sfx_canal_nuevo();   /* (2.15.62: los canales, una sola vez) */
         if (vsf.c[1] < 0) vsf.ok = -1;
@@ -6916,6 +6941,7 @@ FRIO static void vsf_empieza(int vaina)
     if (VAINA_DESPEGUE_SFX == 2 && vaina == 1 && !vdp.ok) vdp.ok = (k = dls1_carga("VDESP.DAT", vdp.a, vdp.n, vdp.hz, 3)) > VAINA_DESPEGUE_VAR ? k : -1;   /* (Rev 2.15.60) */
     if (BLOSTE_ARIETE && vaina == 2 && !vdp.ok) vdp.ok = dls1_carga("BARIE.DAT", vdp.a, vdp.n, vdp.hz, 3) == 2 ? 2 : -1;   /* (Rev 2.15.62) MODO ARIETE: 0 entra, 1 el golpe */
     if (BLOSTE_ARIETE && vaina == 3 && !vdp.ok) vdp.ok = dls1_carga("MTURB.DAT", vdp.a, vdp.n, vdp.hz, 3) >= 1 ? 2 : -1;   /* (Rev 2.15.69) Blost-movil: el encendido de la tobera */
+    if (BLOSTE_ARIETE && vaina == 4 && !vdp.ok) vdp.ok = dls1_carga("KTURB.DAT", vdp.a, vdp.n, vdp.hz, 3) >= 1 ? 2 : -1;   /* (Rev 2.15.79) la moto: el turbo */
     if (vdp.ok == 2 && vaina == 2 && vdp.c <= 0) vdp.c = sfx_canal_nuevo();   /* (Rev 2.15.67) el golpe, en su canal: ni corta el turbo ni lo cortan las sueltas del motor */
     vsf.t = -1; vsf.tono = 0.72f; vsf.x = 0.0f; vsf.vol_act = 0x1400; vsf.fr = vsf.ga = 99;   /* el arranque, al primer cuadro con sonido */
 }
@@ -6990,12 +7016,12 @@ FRIO static void vsf_paso(int listo)   /* (Rev 2.15.60: -Os; la mezcla de sonido
         /* (Rev 2.15.49) las sueltas, solo en carrera desde 0,5 s despues del GO (listo) y por encima de 30 km/h: nada que
            suene a frenazo o derrape al empezar aunque el freno o el gas se pisen en la cuenta atras */
         if (vsf.libre > 0) vsf.libre--;
-        else if (vsf.tipo == 3 && listo && ga && !fr && vsf.ga > 30 && v < 260.0f) { vsf_toca(2); vsf.libre = (int)(vsf.n[2] / (vsf.hz[2] / 60u)); }   /* (Rev 2.15.69) el rugido: al salir y cada vez que se pisa */
+        else if (vsf.tipo >= 3 && listo && ga && !fr && vsf.ga > 30 && v < 260.0f) { vsf_toca(2); vsf.libre = (int)(vsf.n[2] / (vsf.hz[2] / 60u)); }   /* (Rev 2.15.69) el rugido: al salir y cada vez que se pisa */
         else if (!listo || v < 30.0f) ;
         else if (fr && vsf.fr > 30 && v > 100.0f) { vsf_toca(3); vsf.libre = (int)(vsf.n[3] / (vsf.hz[3] / 60u)); }
         else if (ga && vsf.ga > 30 && v < 150.0f) { vsf_toca(2); vsf.libre = (int)(vsf.n[2] / (vsf.hz[2] / 60u)); }
     }
-    vsf.fr = fr ? 0 : vsf.fr + 1; vsf.ga = ga && (listo || vsf.tipo != 3) ? 0 : vsf.ga + 1;   /* (2.15.69: con el gas pisado desde la cuenta atras, Blost-movil ruge en el GO) (cuadros con el pedal suelto) */
+    vsf.fr = fr ? 0 : vsf.fr + 1; vsf.ga = ga && (listo || vsf.tipo < 3) ? 0 : vsf.ga + 1;   /* (2.15.69: con el gas pisado desde la cuenta atras, Blost-movil ruge en el GO) (cuadros con el pedal suelto) */
 }
 /* (Rev 2.15.50) vaina_entrada (agarre, punta, derrape propio, enderezado) y vaina_pared_paso (la pared blanda y el freno fuera
    del asfalto) fuera: la vaina se conduce como el Ferrari de su modelo */
@@ -7467,8 +7493,8 @@ static void camara_paso(int boton, int salida, int agotado)
     }
     cam_paso(&cam, &cam_tab, &e);
     if (BLOSTE_CAM > 0.0f && es_bloste()) {                     /* (Rev 2.15.62) la persecucion, mas alta; con un filtro de ~0,25 s al entrar y salir de los guiones */
-        static float k_, g_; int i_; const float bl_ = es_movil() ? MOVIL_CAM : BLOSTE_CAM;                            /* y el guion de la salida, a 7 m como poco (x 2,4 como mucho: pasa pegado a un coche bajo y con este iria por dentro; de lejos, igual) */
-        k_ += ((cam.vista >= 2 && cam.vista <= 21 && !e.guion ? 1.0f : 0.0f) - k_) * 0.065f; g_ += ((e.guion ? 1.0f : 0.0f) - g_) * 0.065f;
+        static float k_, g_; int i_; const float bl_ = es_moto() ? MOTO_CAM : es_movil() ? MOVIL_CAM : BLOSTE_CAM;                            /* y el guion de la salida, a 7 m como poco (x 2,4 como mucho: pasa pegado a un coche bajo y con este iria por dentro; de lejos, igual) */
+        k_ += ((cam.vista >= 2 && cam.vista <= 21 && !e.guion ? 1.0f : 0.0f) - k_) * 0.065f; g_ += ((e.guion && !es_moto() ? 1.0f : 0.0f) - g_) * 0.065f;
         const float dx_ = cam.ojo[0] - yo.pos[0], dy_ = cam.ojo[1] - yo.pos[1], dz_ = cam.ojo[2] - yo.pos[2];
         const float f_ = fmaxf(fminf(7.0f / fmaxf(sqrtf(dx_ * dx_ + dy_ * dy_ + dz_ * dz_), 0.1f), 2.4f) - 1.0f, 0.0f) * g_;
         if (cam.vista >= 2) for (i_ = 0; i_ < 3; i_++) {
@@ -7476,6 +7502,7 @@ static void camara_paso(int boton, int salida, int agotado)
             cam.mira[i_] += yo.up[i_] * (k_ * bl_ * 0.4f + f_ * 0.36f);
         }
     }
+    if (es_moto() && cam.vista <= 1) moto_camara();             /* (Rev 2.15.79) primera persona: los ojos del piloto, que se tumba con la moto */
     if (es_vaina()) {
         /* (Rev 2.15.50, pedido del usuario) la camara de la vaina, de sus medidas reales (vaina_marcas: el hueco entre las
            toberas y la cabina, la cola de la cabina y su altura, ya recolocada). Persecucion (vistas 2 y siguientes): el ojo
@@ -7684,7 +7711,7 @@ static void chispas_paso(const coche_t *c, const float *r)
 {
     int i, k, n, nacer[4]; float q[4][3], mov[4], vc[3];
     for (i = 0; i < 4; i++) {
-        float fx = i < 2 ? fpar.cg_del : -fpar.cg_tras, ly = fpar.via[i >> 1] * ((i & 1) ? -0.5f : 0.5f), d2 = 0;
+        float fx = i < 2 ? fpar.cg_del : -fpar.cg_tras, ly = es_moto() ? 0.0f : fpar.via[i >> 1] * ((i & 1) ? -0.5f : 0.5f), d2 = 0;
         for (k = 0; k < 3; k++) { q[i][k] = c->pos[k] + c->fw[k] * fx + r[k] * ly; d2 += (q[i][k] - chispa_ant[i][k]) * (q[i][k] - chispa_ant[i][k]); }
         mov[i] = sqrtf(d2);
     }
@@ -7802,7 +7829,8 @@ static void neum_paso(const coche_t *c, const float *r)
     ca = fis_ok ? cosf(fis.angulo_rueda) : 1; sa = fis_ok ? sinf(fis.angulo_rueda) : 0;
     for (n = 0; n < 4; n++) {
         neum_t *t = neum + n;
-        float fx = n < 2 ? fpar.cg_del : -fpar.cg_tras, lx = fpar.via[n >> 1] * ((n & 1) ? 0.5f : -0.5f), d2 = 0;
+        float fx = n < 2 ? fpar.cg_del : -fpar.cg_tras, lx = es_moto() ? (moto.fin && n == 1 ? -0.70f : 0.0f) : fpar.via[n >> 1] * ((n & 1) ? 0.5f : -0.5f), d2 = 0;
+        if (n == 1 && moto.fin && es_moto()) fx = 0.40f;         /* (el pie de la entrada en meta) */
         memcpy(t->ant, t->p, 12);
         for (k = 0; k < 3; k++) t->p[k] = c->pos[k] + c->fw[k] * fx + r[k] * lx;
         if (!t->hay) { memcpy(t->ant, t->p, 12); t->hay = 1; }
@@ -8275,9 +8303,10 @@ static void efectos_paso(const coche_t *c, float dt)
     part_paso(c, r);
     for (i = 0; i < 4; i++) {
         rueda_marca_t *mk = rmarca + i;
-        float fx = i < 2 ? fpar.cg_del : -fpar.cg_tras, ly = fpar.via[i >> 1] * ((i & 1) ? -0.5f : 0.5f);
+        float fx = i < 2 ? fpar.cg_del : -fpar.cg_tras, ly = es_moto() ? 0.0f : fpar.via[i >> 1] * ((i & 1) ? -0.5f : 0.5f);
         float b[3], a[3], L[3], R[3], la, mov, ancho = param_dat ? param_dat[(40 + (i >> 1)) * 19 + columna] : 0.245f;
         uint32_t f = sup_rueda[i ^ 1]; int pone = 0, clase = 0;   /* (sup_rueda va en el orden del original) */
+        if ((i & 1) && es_moto()) continue;                     /* (Rev 2.15.79) la moto: una delante y otra detras */
         for (k = 0; k < 3; k++) q[k] = c->pos[k] + c->fw[k] * fx + r[k] * ly;   /* contacto (car+130 en el mundo) */
         if (!mk->hay) { memcpy(mk->ant, q, 12); memcpy(mk->izq, q, 12); memcpy(mk->der, q, 12); mk->hay = 1; continue; }
         for (k = 0; k < 3; k++) b[k] = q[k] - mk->ant[k];
@@ -14165,6 +14194,8 @@ static void focos_carga(const tex_t *t, const uint8_t *d, pvr_ptr_t dir);
 #define FAROS_NC 7                                              /* columnas de la rejilla por lado (k = 0, 1/2 .. 3) */
 static const uint8_t faros_div[7] = { 0, 0, 1, 1, 1, 2, 6 };    /* filas por tira 0..6 (1,3 1,8 2,6 3,7 5,5 8,8 17,2 80 m) */
 #define FAROS_NL 12                                             /* lineas de la rejilla: 1 + suma de faros_div */
+#define MOTO_FARO_Z (-0.98f)                                    /* z del faro de la moto (y MOTO_FARO_Y de alto) */
+#define MOTO_FARO_Y 0.68f
 static float faros_g[2][FAROS_NL][FAROS_NC][4];                 /* x, z, u, v en el marco del coche (y = 0) */
 static vert_t faros_vw[2 * (FAROS_NL - 1) * 2 * FAROS_NC];      /* las tiras del cuadro en el mundo */
 static malla_t faros_wm[2 * (FAROS_NL - 1)];
@@ -14261,9 +14292,10 @@ static void faros_dibuja(matrix_t *mc, uint32_t ban, int choque)
         r[0] = col_et.ok ? &col_et : NULL; r[1] = col_un.ok ? &col_un : NULL;
         for (l = 0; l < 2; l++) {
             for (L = 0; L < FAROS_NL; L++) for (c = 0; c < FAROS_NC; c++) {
-                const float *g = faros_g[l][L][c]; float *p = P[L][c], y;
+                const float *g = faros_g[l][L][c]; float *p = P[L][c], y, kx_ = 1.0f;
+                if (es_moto()) kx_ = fmaxf(0.0f, fminf((fabsf(g[1]) + MOTO_FARO_Z) * (1.0f / 15.0f), 1.0f)) * 0.75f;   /* (Rev 2.15.79) un solo faro: el haz se abre desde un punto del morro */
                 if (l && c == FAROS_NC - 1) continue;           /* (x = 0: el punto del otro lado, ya en P) */
-                for (i = 0; i < 3; i++) p[i] = g[0] * (*mc)[0][i] + g[1] * (*mc)[2][i] + (*mc)[3][i];
+                for (i = 0; i < 3; i++) p[i] = g[0] * kx_ * (*mc)[0][i] + g[1] * (*mc)[2][i] + (*mc)[3][i];
                 y = p[1];
 #ifndef FAROS_TODAS
                 if (hay && Hok[l][L] && ((L + turno) & 1)) { p[1] = y + H[l][L][c]; continue; }   /* (la del cuadro anterior) */
@@ -15150,13 +15182,15 @@ static int es_vaina(void) { return 0; }                         /* (prueba, Rev 
 #else
 static int es_vaina(void) { return kit.ok && (kit.ban & KIT_VAINA); }
 #endif
-static int es_bloste(void) { return coche_ficha == BLOSTE_FICHA || coche_ficha == MOVIL_FICHA; }
+static int es_moto(void) { return coche_ficha == MOTO_FICHA; }     /* (Rev 2.15.79) */
+static int es_bloste(void) { return coche_ficha == BLOSTE_FICHA || coche_ficha == MOVIL_FICHA || coche_ficha == MOTO_FICHA; }
+static int sin_ariete(void) { return coche_ficha == MOVIL_FICHA || coche_ficha == MOTO_FICHA; }
 static int es_movil(void) { return coche_ficha == MOVIL_FICHA; }   /* (Rev 2.15.69) */
 /* (Rev 2.15.62, BLOSTE_ARIETE) MODO ARIETE de BlosTeam-A (docs/BLOSTE-A.md). (Rev 2.15.66, pedido del usuario) la barra carga con el
    derrape y con el rebufo (las leyes del turbo boost, x ARIETE_RITMO) y no baja; llena, el boton del claxon lo enciende: ARIETE_T s
    con el turbo semiguiado (el del taxi con la guia del aceleron: la furgoneta sigue la carretera y el volante la lleva de lado),
    el halo del morro y su sonido en vez del claxon. La barra ensena lo que queda */
-FRIO static void ariete_carrera(int piloto_) { memset(&ari, 0, sizeof ari); ari.on = BLOSTE_ARIETE && es_bloste() && fis_ok && !piloto_; }
+FRIO static void ariete_carrera(int piloto_) { memset(&ari, 0, sizeof ari); moto.fin = 0; moto.fi = moto.phi = moto.vphi = 0.0f; ari.on = BLOSTE_ARIETE && es_bloste() && fis_ok && !piloto_; }
 /* un coche del trafico tocado en el modo (traf_choques): fuera ya, sin tocar la velocidad del jugador; la plaza queda libre y el
    trafico del juego abre otro mas adelante (traf_aparece). Destello, chispas y golpe */
 static void __attribute__((noinline, optimize("Os"))) ariete_toca(int i)
@@ -15188,7 +15222,7 @@ static void __attribute__((noinline, optimize("Os"))) ariete_paso(int boton)
     for (k = 0; k < ARIETE_NDES; k++) if (ari.d[k].t > 0.0f) { ari.d[k].t -= 1.0f / 24.0f; for (j = 0; j < 3; j++) ari.d[k].p[j] += ari.d[k].v[j]; }
     if (ari.cd) ari.cd--;
     if (ari.t > 0.0f) {
-        ari.t -= 1.0f / 60.0f; ari.carga = ari.t * (1.0f / ARIETE_T);
+        ari.t -= 1.0f / 60.0f; ari.carga = ari.t / (es_moto() ? MOTO_T : ARIETE_T);
         if (ari.t <= 0.0f) { ari.t = ari.carga = 0.0f; dbglog(DBG_INFO, "ARIETE: fin, %d coches, %d km/h\n", ari.n, (int)fis.velocidad_hud); }
         /* el turbo, hasta el final del modo: al entrar y, si un golpe o un paso sin pasillo lo corta, otra vez */
         if (ari.re) ari.re--;
@@ -15200,13 +15234,13 @@ static void __attribute__((noinline, optimize("Os"))) ariete_paso(int boton)
     /* (derrapa: con la trasera a mas de BOOST_DESLIZ_MIN grados, lo mira boost_carga_paso; no hace falta el temporizador del derrape de
        OutRun, que con el gas a fondo no arranca. Los trompos y rebotes de un golpe no cuentan; rozar el muro derrapando, si) */
     c = boost_carga_paso(ari.carga, !(fis.t_choque > 0.0f) && fis.c283 <= 0 && fis.grua <= 0, fis.desliz_grados, fis.velocidad_hud, ARIETE_RITMO / 60.0f);
-    c = boost_carga_rebufo(c, fis.rebufo > 0.18f && fabsf(fis.beta) < 0.144f, fis.velocidad_hud, ARIETE_RITMO / 60.0f);   /* (el rebufo que senala el HUD, como el DeLorean) */
+    if (!es_moto()) c = boost_carga_rebufo(c, fis.rebufo > 0.18f && fabsf(fis.beta) < 0.144f, fis.velocidad_hud, ARIETE_RITMO / 60.0f);   /* (el rebufo que senala el HUD, como el DeLorean) */
 #if defined(PRUEBA_ARIETE) && PRUEBA_ARIETE > 0
     c = fminf(c + 1.0f / (60.0f * (PRUEBA_ARIETE)), 1.0f);      /* prueba: se llena sola en PRUEBA_ARIETE s */
 #endif
     ari.carga = c;
     if (c >= 1.0f && boton && !(fis.t_choque > 0.0f) && fis.grua <= 0) {
-        ari.t = ARIETE_T; ari.n = ari.re = 0;
+        ari.t = es_moto() ? MOTO_T : ARIETE_T; ari.n = ari.re = 0;
         if (sfx_ok) {                                           /* BARIE.DAT 0, el turbo (tools/v8_sintetico.py); las sueltas del motor, detras */
             if (vdp.ok == 2) { sfx_muestra_toca_en(vsf.c[1], vdp.a[0], vdp.n[0], vdp.hz[0], 0x3fff); vsf.libre = (int)(vdp.n[0] / (vdp.hz[0] / 60u)); }
             else sfx_menu(SFX_ACEPTA);
@@ -15861,11 +15895,12 @@ static void __attribute__((noinline, optimize("Os"))) vvel_vuelo(uint32_t cuadro
 static void __attribute__((noinline, optimize("Os"))) ariete_hud(uint32_t cuadro_)
 {
     const int act = ari.t > 0.0f, luz = act ? (cuadro_ % 16u) < 9u : ari.carga >= 1.0f && (cuadro_ % 24u) < 14u;   /* (2.15.66: llena, parpadea hasta pulsar el claxon) */
-    if (es_movil()) vvel_borde(30.0f * ari.carga, luz ? 0xfffff0c0u : 0xb0b87810u, 0xd0100a04u, luz ? 0xffffd060u : 0xffa86808u, luz ? 0xfffff4d8u : 0xffffb020u);   /* (2.15.69: ambar) */
+    if (es_moto()) vvel_borde(30.0f * ari.carga, luz ? 0xffc0f0ffu : 0xb0106ca8u, 0xd0040810u, luz ? 0xff40c8ffu : 0xff0868a8u, luz ? 0xffe8faffu : 0xff20b8ffu);   /* (2.15.79: azul neon) */
+    else if (es_movil()) vvel_borde(30.0f * ari.carga, luz ? 0xfffff0c0u : 0xb0b87810u, 0xd0100a04u, luz ? 0xffffd060u : 0xffa86808u, luz ? 0xfffff4d8u : 0xffffb020u);   /* (2.15.69: ambar) */
     else vvel_borde(30.0f * ari.carga, luz ? 0xffffd0c0u : 0xb0b01810u, 0xd0100404u, luz ? 0xffff7050u : 0xffa00c08u, luz ? 0xffffe0d0u : 0xffff3018u);
     if (act && kit.rot && kit.rot < coche.ntex && coche.tv && coche.tv[kit.rot]) {
         const tex_t *t = coche.texs + kit.rot; pvr_poly_cxt_t cx; pvr_poly_hdr_t hd; pvr_vertex_t v;
-        const int gr = ari.t > ARIETE_T - 2.0f; const float s = gr ? 1.35f : 0.65f, w = (float)t->w * s, h = (float)t->h * s;
+        const int gr = ari.t > (es_moto() ? MOTO_T : ARIETE_T) - 2.0f; const float s = gr ? 1.35f : 0.65f, w = (float)t->w * s, h = (float)t->h * s;
         const float x = gr ? 320.0f - w * 0.5f : VVEL_X - w * 0.5f, y = gr ? 150.0f : VVEL_Y - VVEL_R - 6.0f - h;
         pvr_poly_cxt_txr(&cx, PVR_LIST_TR_POLY, FMT[t->fmt & 0xff] | PVR_TXRFMT_TWIDDLED, t->w, t->h, coche.tv[kit.rot], PVR_FILTER_BILINEAR);
         cx.gen.fog_type = PVR_FOG_DISABLE; cx.txr.env = PVR_TXRENV_MODULATEALPHA; pvr_poly_compile(&hd, &cx); pvr_prim(&hd, sizeof hd);
@@ -15895,7 +15930,7 @@ static void __attribute__((noinline, optimize("Os"))) vaina_velo_dibuja(uint32_t
     f = (float)kmh * (40.0f / 400.0f);
     for (i = 0; i < 40; i++) {                                  /* el anillo: 40 segmentos de 10 km/h */
         const float a0 = A0 + (A1 - A0) * ((float)i + 0.12f) / 40.0f, a1 = A0 + (A1 - A0) * ((float)i + 0.88f) / 40.0f;
-        uint32_t c = es_movil() ? ((float)i < f ? boost_mezcla(0xffe08a10u, 0xffffe890u, (float)i / 33.0f) : 0x60402808u) : es_bloste() ? ((float)i < f ? boost_mezcla(0xffd81c14u, 0xffff9080u, (float)i / 33.0f) : 0x60401010u) :
+        uint32_t c = es_moto() ? ((float)i < f ? boost_mezcla(0xff1078d8u, 0xff90f0ffu, (float)i / 33.0f) : 0x60102840u) : es_movil() ? ((float)i < f ? boost_mezcla(0xffe08a10u, 0xffffe890u, (float)i / 33.0f) : 0x60402808u) : es_bloste() ? ((float)i < f ? boost_mezcla(0xffd81c14u, 0xffff9080u, (float)i / 33.0f) : 0x60401010u) :
                      (float)i < f ? (turbo_taxi.activo ? 0xffff4030u : i >= 33 ? 0xffff40e0u : boost_mezcla(0xff30e0ffu, 0xff80ffffu, (float)i / 33.0f)) : 0x60204050u;
         vvel_seg(a0, a1, VVEL_R * 0.70f, VVEL_R * 0.84f, c, 20.1f);
     }
@@ -15913,7 +15948,7 @@ static void __attribute__((noinline, optimize("Os"))) vaina_velo_dibuja(uint32_t
     if (ari.on) ariete_hud(cuadro_);                            /* (Rev 2.15.62) BLOSTE-A */
     else if (VAINA_VELO_VUELO && bst.on) vvel_vuelo(cuadro_);       /* (Rev 2.15.59) la barra del vuelo en el borde */
     sprintf(b, "%03d", kmh < 0 ? 0 : kmh > 999 ? 999 : kmh);
-    hud_cifras("VELOCIDAD", b, VVEL_X - 30.0f, VVEL_Y + 18.0f, es_movil() ? 0xffd070u : es_bloste() ? 0xffffffu : turbo_taxi.activo ? 0xff6040u : 0xc0f4ffu);
+    hud_cifras("VELOCIDAD", b, VVEL_X - 30.0f, VVEL_Y + 18.0f, es_moto() ? 0x90e4ffu : es_movil() ? 0xffd070u : es_bloste() ? 0xffffffu : turbo_taxi.activo ? 0xff6040u : 0xc0f4ffu);
 }
 
 #ifdef PRUEBA_BOOST
@@ -17880,6 +17915,7 @@ static void coche_anima_reposo(void)
     ani.i204 = ani.s204 = ani.i1cc = 0; ani.roof = ani.aleron = ani.fase = ani.v_ant = 0; ani.caliente = 0;
     ani.ban = ani.pz[PZ_FAROS][4] > 0 ? 0 : 0x800;              /* sin escamoteables: 0x800 siempre (46AE70) */
 }
+static const uint32_t *cel_lee(const uint32_t *g, const uint32_t *fin);
 /* lee el bloque ANI1 del coche recien cargado (detras de los grupos y del SVL1 de CEX2) */
 FRIO static void coche_ani_lee(void)
 {
@@ -17897,6 +17933,7 @@ FRIO static void coche_ani_lee(void)
     if (q + 9 + 5 * NPZ_ANI > fin || memcmp(q, "ANI1", 4) || q[1] < 9 + 5 * NPZ_ANI) return;
     {   const uint32_t *g = q + q[1];                            /* GHO1 (tools/conv_coche.py fantasma): el coche fantasma */
         if (g + 3 <= fin && !memcmp(g, "GHO1", 4) && g + 3 + 5 * g[2] <= fin) { gho_n = g[2]; gho_t = (const int16_t *)(g + 3); g += g[1]; }
+        g = cel_lee(g, fin);                                     /* CEL1 (Rev 2.15.79): el cel shading de la moto */
         if (g + 9 <= fin && !memcmp(g, "KIT1", 4) && g[1] >= 9 && g + g[1] <= fin && 9 + 4 * g[3] + (g[4] * 2 + 3) / 4 <= g[1]) {
             uint32_t k_, bien = 1;
             kit.ban = g[2]; kit.nm = g[3]; kit.nv = g[4]; memcpy(&kit.per, g + 5, 4); kit.ncol = g[6] > 32 ? 32 : g[6];
@@ -17943,6 +17980,7 @@ static int ani_rand(void)
     ani.azar = ani.azar * 214013u + 2531011u; return (ani.azar >> 16) & 0x7FFF;
 }
 static void traf_anima_paso(float dt);
+static void moto_paso(int titulo);
 /* un paso de logica (1001/60 ms reales, 1/60,2 s de fisica) en carrera: el estado de las piezas como lo dejan los
    pasos del original */
 static void coche_anima_paso(int titulo)
@@ -17953,6 +17991,7 @@ static void coche_anima_paso(int titulo)
         coche_ban = b; }
     traf_anima_paso(dt);
     if (!ani.ok) return;
+    if (es_moto()) moto_paso(titulo);
     if (titulo) { coche_anima_reposo(); return; }
     vmf = fis_ok ? fis.vel_mf : yo.v / 60.2f;                   /* car+1C4 (m por cuadro) */
     int gm = meta_pas || sal_rue || fin_rue;                    /* 486EF0 escribe las ruedas (meta y salida; el final: el guion) */
@@ -18346,6 +18385,296 @@ static void vaina_cables_dibuja(void)
     }
     if (VAINA_CABLE_MATRIZ) vaina_fuego_dibuja();               /* (Rev 2.15.51) el fuego, despues: los cables tienen su sitio en el TA */
 }
+/* ---------------------------------------------------------------- (Rev 2.15.79) BlostKira Bike (docs/BLOSTKIRA.md) */
+#define CEL_MAXCOL 96
+#ifndef MOTO_BAL
+#define MOTO_BAL 0.66f
+#endif
+#define CEL_NDIR 160
+enum { CEL_BLANCO = 250, CEL_NADA, CEL_TINTA, CEL_NEON2, CEL_NEON, CEL_FIJO };   /* clases sin direccion (tools/conv_moto.py) */
+static struct {
+    int ok; uint32_t nc, nw; const uint32_t *pal; const float *dir; const uint8_t *w; const uint16_t *ini, *ord; const uint8_t *col;
+    uint8_t banda[CEL_NDIR]; float t[4][3], ne, piel, pose; uint32_t lut[4][CEL_MAXCOL]; int todo;
+} cel;
+/* CEL1 (detras de GHO1): [1] palabras, [2] colores, [3] direcciones, [4] vertices, [5] vertices con peso; la paleta, las direcciones, los
+   pesos (u16 vertice, u8 torso, u8 rodilla, 3 i8 de la pose de la meta, 0), el principio de cada clase (257 u16), los vertices por clase (u16) y su color (u8) */
+FRIO static const uint32_t *cel_lee(const uint32_t *g, const uint32_t *fin)
+{
+    uint32_t nv, k;
+    memset(&cel, 0, sizeof cel); memset(&moto, 0, sizeof moto);
+    if (g + 6 > fin || memcmp(g, "CEL1", 4) || g + g[1] > fin) return g;
+    nv = g[4]; cel.nc = g[2]; cel.nw = g[5];
+    if (nv != coche.nvert || cel.nc > CEL_MAXCOL || g[3] != CEL_NDIR || g[1] != 6 + cel.nc + 3 * CEL_NDIR + 2 * cel.nw + (257 * 2 + 3 * nv + 3) / 4) return g + g[1];
+    cel.pal = g + 6; cel.dir = (const float *)(cel.pal + cel.nc); cel.w = (const uint8_t *)(cel.dir + 3 * CEL_NDIR);
+    cel.ini = (const uint16_t *)(cel.w + 8 * cel.nw); cel.ord = cel.ini + 257; cel.col = (const uint8_t *)(cel.ord + nv);
+    for (k = 0; k < nv; k++) if (cel.ord[k] >= nv || cel.col[k] >= cel.nc) return g + g[1];
+    for (k = 0; k < cel.nw; k++) if (((const uint16_t *)cel.w)[4 * k] >= nv) return g + g[1];
+    if (cel.ini[256] != nv) return g + g[1];
+    cel.ok = cel.todo = 1; return g + g[1];
+}
+/* un paso (1/60 s): se tumba lo que pide la curva que hace de verdad el coche (velocidad x giro del camino: 30 grados con MOTO_G, 45 como
+   mucho), un poco mas derrapando y con el primer toque del volante, con un muelle amortiguado (~0,3 s). El derrape del Port se dibuja como
+   una derrapada de moto: la mitad del cruce y la rueda de delante contravolanteando */
+/* (Rev 2.15.79, pedido del usuario) los movimientos de la moto (tumbada, giro, direccion, ruedas, piloto y pose de la meta) a MOTO_FPS cuadros por
+   segundo, como en el cine, aunque el juego vaya a mas: se fijan en mv y se mantienen hasta el siguiente. Su sitio en la carretera, la
+   camara, el humo y las luces, a los del juego. 0: todo a los del juego */
+#ifndef MOTO_FPS
+#define MOTO_FPS 25
+#endif
+static void moto_cuadro(void)
+{
+    moto.reloj += MOTO_FPS; if (MOTO_FPS && moto.reloj < 60) return;
+    moto.reloj = MOTO_FPS ? moto.reloj - 60 : 0;
+    mv.t = moto.t; mv.g = moto.g; mv.cab = moto.cab; mv.fi = moto.fi; mv.gira[0] = ani.giro[0]; mv.gira[1] = ani.giro[2];
+    mv.dir = moto.fi > 0.0f ? 0.50f * moto.fi : !fis_ok || meta_pas || sal_rue ? 0.0f : fmaxf(-0.42f, fminf(0.42f, (float)fis.r[0].ang * 9.58738019e-05f * 0.6f - (moto.b - moto.g) * 0.9f));
+}
+static void moto_paso(int titulo)
+{
+    if (moto.fin && !titulo) return;                            /* (la entrada en meta: moto_meta_paso) */
+    float d[3], r[3], v = 0, th, w = 0, b = 0, o = 0, s, ne; int k; const int quieta = titulo || meta_pas || fin_rue || sal_on;
+    r[0] = yo.fw[1] * yo.up[2] - yo.fw[2] * yo.up[1]; r[1] = yo.fw[2] * yo.up[0] - yo.fw[0] * yo.up[2]; r[2] = yo.fw[0] * yo.up[1] - yo.fw[1] * yo.up[0];
+    for (k = 0; k < 3; k++) { d[k] = yo.pos[k] - moto.p[k]; v += d[k] * d[k]; }
+    memcpy(moto.p, yo.pos, sizeof moto.p); v = sqrtf(v) * 60.0f;
+    if (v > 1.5f && v < 240.0f && !quieta) {
+        th = atan2f(d[0], -d[2]);
+        if (moto.hay) { w = th - moto.th; if (w > 3.14159265f) w -= 6.2831853f; else if (w < -3.14159265f) w += 6.2831853f; w = fmaxf(-2.5f, fminf(2.5f, w * 60.0f)); }
+        moto.th = th; moto.hay = 1;
+        b = atan2f(d[0] * r[0] + d[1] * r[1] + d[2] * r[2], d[0] * yo.fw[0] + d[1] * yo.fw[1] + d[2] * yo.fw[2]); if (fabsf(b) > 1.2f) b = 0.0f;
+    } else moto.hay = 0;
+    if (fis_ok && (fis.t_choque > 0.0f || fis.grua > 0)) w = b = 0.0f;
+    moto.w += (w - moto.w) * 0.20f; moto.b += (b - moto.b) * 0.25f;
+    if (!quieta) {
+        s = v * moto.w * (0.894f / (9.81f * MOTO_G)); o = MOTO_TUMBA * s / sqrtf(1.0f + s * s);
+        o -= 0.14f * fmaxf(-1.0f, fminf(1.0f, moto.b * 3.0f));
+        if (fis_ok && !(fis.t_choque > 0.0f)) o -= 0.16f * fmaxf(-1.0f, fminf(1.0f, (float)fis.r[0].ang * 9.58738019e-05f * 5.0f)) * fminf(v * (1.0f / 14.0f), 1.0f);
+        o = fmaxf(-MOTO_TUMBA, fminf(MOTO_TUMBA, o * fminf(v * (1.0f / 12.0f), 1.0f)));
+    }
+    moto.vphi += (90.0f * (o - moto.phi) - 17.5f * moto.vphi) * (1.0f / 60); moto.phi += moto.vphi * (1.0f / 60);
+    moto.phi = fmaxf(-MOTO_TUMBA, fminf(MOTO_TUMBA, moto.phi)); moto.t = moto.phi * (1.0f / MOTO_TUMBA);
+    moto.g += (fmaxf(-0.45f, fminf(0.45f, moto.b * 0.5f)) - moto.g) * 0.2f; if (fabsf(moto.g) < 0.001f) moto.g = 0.0f;
+    s = ari.t > MOTO_T - 1.1f && !quieta ? sinf((MOTO_T - ari.t) * (3.14159265f / 1.1f)) * 0.20f : 0.0f;   /* el turbo levanta el morro */
+    if (fis_ok && !quieta) s += fmaxf(-0.06f, fminf(0.06f, fis.cabeceo)); moto.cab += (s - moto.cab) * 0.25f;
+    ne = ari.t > 0.0f && !quieta ? fminf(1.0f, ari.t * 1.5f) : 0.0f; moto.ne += (ne - moto.ne) * 0.15f; if (moto.ne < 0.004f) moto.ne = 0.0f;
+    moto_cuadro();
+#ifdef PRUEBA_MOTO
+    {   static int n_; if (++n_ % 6 == 0 && !titulo) dbglog(DBG_INFO, "MOTO tumba %.1f g %.2f deriva %.1f kmh %d barra %.2f turbo %.1f neon %.2f\n",
+            (double)(moto.phi * 57.3f), (double)(v * moto.w / 9.81f), (double)(moto.b * 57.3f), fis_ok ? fis.kmh : 0, (double)ari.carga, (double)ari.t, (double)moto.ne); }
+#endif
+}
+/* el piloto se descuelga hacia dentro: el torso (peso 0) y la rodilla de ese lado (peso 1); las manos y los pies no se mueven */
+static void moto_piel(float t)
+{
+    const float dt = t - cel.piel, dy = -0.035f * (fabsf(t) - fabsf(cel.piel)), dx = 0.11f * dt, r0 = 0.10f * (fminf(t, 0.0f) - fminf(cel.piel, 0.0f)), r1 = 0.10f * (fmaxf(t, 0.0f) - fmaxf(cel.piel, 0.0f));
+    uint32_t k;
+    if (!cel.ok || (fabsf(dt) < 0.006f && (t != 0.0f || dt == 0.0f))) return;
+    for (k = 0; k < cel.nw; k++) {
+        const uint8_t *w = cel.w + 8 * k; vert_t *v = coche.verts + *(const uint16_t *)w; const float a = w[2] * (1.0f / 255.0f);
+        v->x += a * dx; v->y += a * dy; if (w[3]) v->x += w[3] * (1.0f / 255.0f) * (v->x < 0.0f ? r0 : r1);
+    }
+    cel.piel = t;
+}
+/* la pose de la entrada en meta (0..1): el pie izquierdo al suelo y el torso echado hacia el (tools/conv_moto.py pose_meta) */
+static void moto_pose(float t)
+{
+    const float d = (t - cel.pose) * (0.6f / 127.0f); uint32_t k;
+    if (!cel.ok || d == 0.0f) return;
+    for (k = 0; k < cel.nw; k++) {
+        const uint8_t *w = cel.w + 8 * k; vert_t *v = coche.verts + *(const uint16_t *)w;
+        v->x += (float)(int8_t)w[4] * d; v->y += (float)(int8_t)w[5] * d; v->z += (float)(int8_t)w[6] * d;
+    }
+    cel.pose = t;
+}
+static void moto_cuerpo(matrix_t M, float t, float g, float cab, float ty)
+{
+    m_id(M); m_tras(M, 0, 0.09f * t * t + 0.25f * ty, 0);       /* (el flanco del neumatico, no su centro, y los bajos sin enterrarse) */
+    m_ry(M, -g); m_rz(M, -t * MOTO_TUMBA);
+    if (cab != 0.0f) { m_tras(M, 0, 0, 0.945f); m_rx(M, cab); m_tras(M, 0, 0, -0.945f); }
+}
+static void moto_matrices(int titulo, float ty)
+{
+    const float t = titulo ? 0.0f : mv.t, phi = t * MOTO_TUMBA, g = titulo ? 0.0f : mv.g, fi = titulo ? 0.0f : mv.fi; int k; const float dir = titulo ? 0.0f : mv.dir;
+    matrix_t *M = &ani_m[0];
+    moto_cuerpo(*M, t, g, titulo ? 0.0f : mv.cab, titulo ? 0.0f : ty); moto.ty = ty;
+    for (k = 1; k < PZ_SOMBRA; k++) memcpy(ani_m[k], *M, sizeof(matrix_t));
+    m_tras(ani_m[PZ_PINZA], ani.pz[PZ_PINZA][0], ani.pz[PZ_PINZA][1], ani.pz[PZ_PINZA][2]); m_ry(ani_m[PZ_PINZA], dir);
+    memcpy(ani_m[PZ_RUEDA], ani_m[PZ_PINZA], sizeof(matrix_t)); m_rx(ani_m[PZ_RUEDA], mv.gira[0]);
+    m_tras(ani_m[PZ_RUEDA + 2], ani.pz[PZ_RUEDA + 2][0], ani.pz[PZ_RUEDA + 2][1], ani.pz[PZ_RUEDA + 2][2]); m_rx(ani_m[PZ_RUEDA + 2], mv.gira[1]);
+    /* la cabeza (casco, pelo y cara) va con el torso, algo mas derecha que la moto y mirando a la salida de la curva */
+    {   const float k_ = 1.0f - fi;                              /* (en la meta, delante del hombro izquierdo y mirando a la camara: tools/conv_moto.py esqueleto) */
+        m_tras(ani_m[PZ_ALERON], 0.11f * t * k_ - 0.341f * fi, (0.925f - 0.035f * fabsf(t)) * k_ + 0.794f * fi, 0.20f * k_ + 0.022f * fi);
+        m_rz(ani_m[PZ_ALERON], phi * 0.40f * k_ + 0.60f * fi); m_ry(ani_m[PZ_ALERON], -phi * 0.30f * k_ + 1.20f * fi); m_rx(ani_m[PZ_ALERON], 0.10f * fi);
+    }
+    m_tras(ani_m[PZ_ALERON], 0, -0.925f, -0.20f);
+    memcpy(ani_m[PZ_FAROS], ani_m[PZ_ALERON], sizeof(matrix_t)); memcpy(ani_m[PZ_PINZA + 1], ani_m[PZ_ALERON], sizeof(matrix_t));
+    moto_piel(fi > 0.0f ? 0.0f : t); moto_pose(fi);
+}
+/* primera persona (vistas 0 y 1): los ojos del piloto, que van con la moto tumbada, y dos tercios de su inclinacion en el horizonte */
+static void moto_camara(void)
+{
+    static matrix_t m_ __attribute__((aligned(32))); const matrix_t *M = &m_; const float p[3] = { 0.07f * moto.t, 1.13f, 0.02f }; float a[3], r[3]; int j;
+    moto_cuerpo(m_, moto.t, moto.g, moto.cab, moto.ty);          /* (la camara, a los cuadros del juego) */
+    r[0] = yo.fw[1] * yo.up[2] - yo.fw[2] * yo.up[1]; r[1] = yo.fw[2] * yo.up[0] - yo.fw[0] * yo.up[2]; r[2] = yo.fw[0] * yo.up[1] - yo.fw[1] * yo.up[0];
+    for (j = 0; j < 3; j++) a[j] = p[0] * (*M)[0][j] + p[1] * (*M)[1][j] + p[2] * (*M)[2][j] + (*M)[3][j];
+    for (j = 0; j < 3; j++) cam.ojo[j] = yo.pos[j] + r[j] * a[0] + yo.up[j] * a[1] - yo.fw[j] * a[2];
+    for (j = 0; j < 3; j++) cam.mira[j] = cam.ojo[j] + 30.0f * (yo.fw[j] * (*M)[2][2] - r[j] * (*M)[2][0]) - yo.up[j] * 3.2f;
+    cam.balanceo = MOTO_BAL * moto.phi;
+}
+/* la sombra plana: del lado al que se tumba y mas ancha */
+static void moto_sombra(matrix_t S)
+{
+    int j; const float t = fabsf(mv.t);
+    if (mv.g != 0.0f) m_ry(S, -mv.g);
+    m_tras(S, 0.32f * mv.t, 0, 0); for (j = 0; j < 4; j++) S[0][j] *= 1.0f + 0.9f * t;
+}
+/* que piezas no se ven: en el Salon el piloto (1 cuerpo, 2 casco, 3 pelo, 5 cara); con el color 1 el pelo y con el 2 el casco; y en primera
+   persona la cabeza */
+static int moto_oculta(int p)
+{
+    if (!es_moto() || p == 0 || p > 5 || p == PZ_PINZA) return 0;
+    if (moto.ve == 1 || (moto.ve == 2 && p != 1)) return 1;
+    return p == (menu_color() == 2 ? PZ_ALERON : PZ_FAROS);
+}
+static void sombra_luz(float *d);
+static uint32_t cel_tono(uint32_t c, const float *t, float blanco)
+{
+    int k; uint32_t o = 0xff000000u;
+    for (k = 0; k < 3; k++) { float x = (float)((c >> (16 - 8 * k)) & 255); x = (x + (255.0f - x) * blanco) * t[k]; o |= (uint32_t)(x > 255.0f ? 255.0f : x) << (16 - 8 * k); }
+    return o;
+}
+static uint32_t cel_neon(uint32_t c, float n)
+{
+    static const float N[3] = { 40.0f, 190.0f, 255.0f }; int k; uint32_t o = 0xff000000u;
+    for (k = 0; k < 3; k++) { const float x = (float)((c >> (16 - 8 * k)) & 255); o |= (uint32_t)(x + (N[k] - x) * n) << (16 - 8 * k); }
+    return o;
+}
+/* el cel shading, cada cuadro: la luz (el sol y el cielo de la etapa en el marco de la moto tumbada; en los menus, desde arriba a la izquierda
+   de la camara) da a cada direccion uno de cuatro tonos planos (sombra violeta, medio, luz y brillo). Solo se escriben los vertices de las
+   clases que cambian de tono, o todos si cambia el color de la luz */
+static void moto_cel(matrix_t mc, int on)
+{
+    float v[16], d[3], e[3], L[3], H[3], t[4][3], l; int j, k, q; uint32_t i, a, b; const uint32_t noche = on ? ani.ban & 0x300 : 0;
+    if (!cel.ok) return;
+    if (on && cur_nodo >= 0) {
+        luz_actual(2, v, d); sombra_luz(e); if (e[1] < -0.05f) memcpy(d, e, sizeof d);   /* (el rayo que hace la sombra) */
+        l = 0.0f; for (j = 0; j < 3; j++) { e[j] = 0.62f * v[j] + 0.55f * v[6 + j] + 0.10f * v[9 + j]; l += e[j] * (1.0f / 3.0f); }
+        l = l > 0.01f ? 1.0f / l : 1.0f;
+        for (j = 0; j < 3; j++) { float x = 1.0f + (e[j] * l - 1.0f) * 0.55f; const float n = noche ? (j == 2 ? 0.80f : j ? 0.66f : 0.64f) : fmaxf(0.80f, fminf(1.0f, 1.0f / l + 0.15f)); e[j] = fmaxf(0.7f, fminf(1.2f, x)) * n; }
+    } else {
+        for (j = 0; j < 3; j++) { d[j] = der[j] * 0.45f - arr[j] * 0.70f + ade[j] * 0.55f; e[j] = 1.0f; }
+    }
+    l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); l = l > 1e-4f ? 1.0f / l : 1.0f;
+    for (j = 0; j < 3; j++) { L[j] = -d[j] * l; H[j] = ojo[j] - mc[3][j] - 0.6f * mc[1][j]; }   /* L: hacia la luz; H: hacia el ojo */
+    l = sqrtf(H[0] * H[0] + H[1] * H[1] + H[2] * H[2]); l = l > 0.05f ? 1.0f / l : 1.0f; for (j = 0; j < 3; j++) H[j] = H[j] * l + L[j];
+    l = sqrtf(H[0] * H[0] + H[1] * H[1] + H[2] * H[2]); l = l > 0.05f ? 1.0f / l : 1.0f;
+    {   /* al marco de la carroceria: ani_m[0] (filas en el del coche) por mc */
+        float A[3], B[3];
+        for (j = 0; j < 3; j++) { A[j] = L[0] * mc[j][0] + L[1] * mc[j][1] + L[2] * mc[j][2]; B[j] = (H[0] * mc[j][0] + H[1] * mc[j][1] + H[2] * mc[j][2]) * l; }
+        for (j = 0; j < 3; j++) { const float *f = ani_m[0][j]; L[j] = A[0] * f[0] + A[1] * f[1] + A[2] * f[2]; H[j] = B[0] * f[0] + B[1] * f[1] + B[2] * f[2]; }
+    }
+    for (j = 0; j < 3; j++) { t[0][j] = e[j] * (j == 0 ? 0.52f : j == 1 ? 0.46f : 0.66f); t[1][j] = e[j] * (j == 2 ? 0.86f : 0.80f); t[2][j] = t[3][j] = e[j]; }
+    for (l = 0.0f, k = 0; k < 4; k++) for (j = 0; j < 3; j++) l = fmaxf(l, fabsf(t[k][j] - cel.t[k][j]));
+    if (l > 0.025f) cel.todo = 1;
+    if (cel.todo) {
+        memcpy(cel.t, t, sizeof t);
+        for (k = 0; k < 4; k++) for (i = 0; i < cel.nc; i++) cel.lut[k][i] = cel_tono(cel.pal[i], t[k], k == 3 ? 0.42f : 0.0f);
+    }
+    for (q = 0; q < CEL_NDIR; q++) {
+        const float *n = cel.dir + 3 * q; const int o = cel.banda[q];
+        const float nl = n[0] * L[0] + n[1] * L[1] + n[2] * L[2], nh = n[0] * H[0] + n[1] * H[1] + n[2] * H[2];
+        k = nh > (o == 3 ? 0.945f : 0.957f) && nl > 0.2f ? 3 : nl > (o >= 2 ? 0.36f : 0.42f) ? 2 : nl > (o >= 1 ? -0.16f : -0.10f) ? 1 : 0;
+        if (k == o && !cel.todo) continue;
+        cel.banda[q] = (uint8_t)k;
+        for (i = cel.ini[q], b = cel.ini[q + 1]; i < b; i++) coche.verts[cel.ord[i]].c = cel.lut[k][cel.col[i]];
+    }
+    if (cel.todo) {
+        const uint32_t bl = cel_tono(0xffffffffu, t[2], 0.0f);
+        for (i = cel.ini[CEL_BLANCO]; i < cel.ini[CEL_BLANCO + 1]; i++) coche.verts[cel.ord[i]].c = bl;
+        for (i = cel.ini[CEL_TINTA]; i < cel.ini[CEL_TINTA + 1]; i++) coche.verts[cel.ord[i]].c = cel.pal[cel.col[i]];
+        for (i = cel.ini[CEL_FIJO]; i < cel.ini[CEL_FIJO + 1]; i++) coche.verts[cel.ord[i]].c = cel.lut[2][cel.col[i]];
+    }
+    l = on ? moto.ne : 0.0f;
+    if (cel.todo || fabsf(l - cel.ne) > 0.02f || (l != cel.ne && (l == 0.0f || l > 0.99f))) {   /* las ruedas, en azul neon con el turbo */
+        cel.ne = l;
+        for (q = CEL_NEON2; q <= CEL_NEON; q++)
+            for (i = cel.ini[q], a = cel.ini[q + 1]; i < a; i++) coche.verts[cel.ord[i]].c = cel_neon(cel.lut[2][cel.col[i]], l * (q == CEL_NEON ? 1.0f : 0.30f));
+    }
+    cel.todo = 0;
+}
+/* un punto de la pieza pz al mundo */
+static void moto_pto(matrix_t mc, int pz, float x, float y, float z, float *o)
+{
+    float a[3]; int j; matrix_t *M = &ani_m[pz];
+    for (j = 0; j < 3; j++) a[j] = x * (*M)[0][j] + y * (*M)[1][j] + z * (*M)[2][j] + (*M)[3][j];
+    for (j = 0; j < 3; j++) o[j] = a[0] * mc[0][j] + a[1] * mc[1][j] + a[2] * mc[2][j] + mc[3][j];
+}
+/* aditivo, en la lista TR: con el turbo, un aro de neon a cada lado de las dos ruedas y su luz en la calzada; de noche o en tunel, el haz del
+   faro, que sale de UN punto del morro (el charco de luz de la calzada, faros_dibuja, se abre desde el mismo sitio) */
+static void moto_luces_dibuja(matrix_t mc, int on)
+{
+    static pvr_poly_hdr_t cab __attribute__((aligned(32))); static int cab_ok, nf; int r, s, i, j;
+    const int faro = on && (ani.ban & 0x900) == 0x900 && !(fis_ok && fis.t_choque > 0.0f); const float ne = on ? moto.ne : 0.0f;
+    const float meta_ = on ? moto.fi : 0.0f, cola = on ? fmaxf(meta_, (ani.ban & 0x300) || (fis_ok && fis.freno_op != 0) ? 0.5f : 0.0f) : 0.0f;
+    if ((!faro && ne <= 0.0f && cola <= 0.0f) || !ta_cabe(560)) return;
+    if (!cab_ok) {
+        pvr_poly_cxt_t cx; pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
+        cx.gen.culling = PVR_CULLING_NONE; cx.gen.alpha = PVR_ALPHA_ENABLE; cx.blend.src = PVR_BLEND_SRCALPHA; cx.blend.dst = PVR_BLEND_ONE; cx.depth.write = PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&cab, &cx); cab_ok = 1;
+    }
+    mat_load(&vista); pvr_prim(&cab, sizeof cab); nf++;
+    if (ne > 0.0f) {
+        static const float RA[4] = { 0.175f, 0.222f, 0.235f, 0.40f }; const float pu = ne * (0.86f + 0.14f * sinf((float)nf * 0.42f));
+        const uint32_t C[4] = { 0, col_esc(0xff30b8ffu, pu), col_esc(0xff30b8ffu, pu), 0 };
+        for (r = 0; r < 2; r++) {
+            const int pz = r ? PZ_RUEDA + 2 : PZ_PINZA; const float cy = r ? 0.0f : 0.0f; float p[3];
+            for (s = -1; s <= 1; s += 2) for (j = 0; j < 3; j += 2) for (i = 0; i <= 16; i++) {
+                const float a = (float)i * 0.392699f, cs = cosf(a), sn = sinf(a);
+                moto_pto(mc, pz, (float)s * 0.135f, cy + cs * RA[j], sn * RA[j], p); adit_vtx(p, C[j], 0);
+                moto_pto(mc, pz, (float)s * 0.135f, cy + cs * RA[j + 1], sn * RA[j + 1], p); adit_vtx(p, C[j + 1], i == 16);
+            }
+            for (i = 0; i <= 8; i++) {                          /* el reflejo en la calzada */
+                const float a = (float)i * 0.785398f; float c[3], q[3]; const float z = r ? 0.945f : -0.945f;
+                for (j = 0; j < 3; j++) { c[j] = mc[3][j] + z * mc[2][j] + 0.04f * mc[1][j]; q[j] = c[j] + cosf(a) * 0.75f * mc[0][j] + sinf(a) * 1.05f * mc[2][j]; }
+                adit_vtx(q, 0, i == 8); if (i < 8) adit_vtx(c, col_esc(0xa01878e0u, pu), 0);
+            }
+        }
+    }
+    if (faro) {
+        float o[3], f[3], q[3], n[3], l; moto_pto(mc, 0, 0, MOTO_FARO_Y, MOTO_FARO_Z, o); moto_pto(mc, 0, 0, MOTO_FARO_Y - 0.55f, MOTO_FARO_Z - 7.0f, f);
+        for (j = 0; j < 3; j++) { f[j] -= o[j]; q[j] = o[j] - ojo[j]; }
+        n[0] = f[1] * q[2] - f[2] * q[1]; n[1] = f[2] * q[0] - f[0] * q[2]; n[2] = f[0] * q[1] - f[1] * q[0]; l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (l > 1e-4f) for (l = 1.0f / l, s = -1; s <= 1; s += 2) for (i = 0; i <= 4; i++) {   /* la punta en el faro y dos medias cintas que se abren y se apagan */
+            const float u = (float)i * 0.25f; float a[3], b[3];
+            for (j = 0; j < 3; j++) { a[j] = o[j] + f[j] * u; b[j] = a[j] + n[j] * l * u * 1.25f * (float)s; }
+            adit_vtx(a, col_esc(0x70fff0c8u, (1.0f - u) * (1.0f - u)), 0); adit_vtx(b, 0, i == 4);
+        }
+        resplandor_dibuja(o, 0.26f, 0xc0fff4d8u);
+    }
+    if (cola > 0.0f) {                                          /* el piloto de atras: nucleo amarillo y halo rojo */
+        float o[3]; moto_pto(mc, 0, 0, 0.765f, 0.80f, o);
+        resplandor_dibuja(o, 0.30f + 0.55f * meta_, col_esc(0xc0ff3008u, 0.55f + 0.45f * meta_)); resplandor_dibuja(o, 0.07f + 0.06f * meta_, col_esc(0xffffd040u, cola));
+    }
+    if (meta_ > 0.0f) {                                         /* la entrada en meta: el foco, blanco azulado y deslumbrante, y arcos verdes en la rueda de delante */
+        float o[3], a[3], b[3], rr[3], h; const float pu = meta_ * (0.92f + 0.08f * sinf((float)nf * 0.7f));
+        moto_pto(mc, 0, -0.10f, MOTO_FARO_Y, MOTO_FARO_Z, o); for (j = 0; j < 3; j++) o[j] += (ojo[j] - o[j]) * 0.06f;
+        resplandor_dibuja(o, 1.00f, col_esc(0x803060ffu, pu)); resplandor_dibuja(o, 0.42f, col_esc(0xffa8c8ffu, pu)); resplandor_dibuja(o, 0.24f, col_esc(0xffffffffu, pu)); resplandor_dibuja(o, 0.20f, col_esc(0xffffffffu, pu));
+        for (s = -1; s <= 1; s += 2) {                          /* el destello, de lado */
+            for (j = 0; j < 3; j++) b[j] = o[j] + (der[j] * 1.0f + arr[j] * 0.10f) * (float)s * 1.5f;
+            llama_dibuja(o, b, 0.035f, col_esc(0xc080a8ffu, pu));
+        }
+        if (moto.v > 0.0f) for (i = 0; i < 3; i++) {             /* cada arco, seis tramos quebrados: halo verde ancho y nucleo fino casi blanco */
+            uint32_t q = (uint32_t)(nf / 3 * 3 + i * 977) * 2654435761u; h = (float)(q >> 22) * (6.2831853f / 1024.0f);   /* cambian cada 3 cuadros */
+            moto_pto(mc, PZ_PINZA, -0.16f, 0.12f + cosf(h) * 0.30f, sinf(h) * 0.33f, a);
+            for (j = 0; j < 3; j++) { b[j] = mc[3][j] - 0.945f * mc[2][j] + mc[0][j] * (-0.5f - 0.7f * (float)((q >> 6) & 255) * (1.0f / 255)) + mc[2][j] * ((float)((q >> 14) & 255) * (1.0f / 255) - 0.6f) * 1.3f; rr[j] = (b[j] - a[j]) * (1.0f / 6); }
+            b[1] = mc[3][1] + 0.03f;
+            memcpy(o, a, sizeof o);
+            for (s = 1; s <= 6; s++) {
+                for (j = 0; j < 3; j++) { q = q * 1664525u + 1013904223u; b[j] = a[j] + rr[j] * (float)s + (s < 6 ? ((float)(q >> 24) * (1.0f / 255) - 0.5f) * 0.22f : 0.0f); }
+                llama_dibuja(o, b, 0.045f, 0xb010ff48u); llama_dibuja(b, o, 0.045f, 0xb010ff48u); llama_dibuja(o, b, 0.010f, 0xffd8ffe0u); llama_dibuja(b, o, 0.010f, 0xffd8ffe0u);
+                memcpy(o, b, sizeof o);
+            }
+        }
+    }
+}
 static void coche_anima_matrices(int titulo)
 {
     const float U = 9.58738019e-05f;
@@ -18472,6 +18801,7 @@ static void coche_anima_matrices(int titulo)
         if (ani.giro[k] != 0) m_rx(*R, ani.giro[k]);
     }
     if (kit.ok && (kit.ban & KIT_VAINA)) vaina_matrices(ani_m, titulo);   /* (Rev 2.15.45) motores y cabina colgada */
+    if (es_moto()) moto_matrices(titulo, ty);                  /* (Rev 2.15.79) tumbada */
     /* sombra plana +0C (0x114630, en carrera desde 0x1886e0 y en la seleccion desde 0x18a138): car+B0 del coche del
        jugador ([0x557108] + 0xB0, aqui mod_coche) y T(0, 0,05, 0), fuera de car+F0: no sigue la suspension ni la
        subida de 4A2910 */
@@ -18483,6 +18813,7 @@ static void coche_anima_matrices(int titulo)
         m_rx(ani_m[PZ_SOMBRA], -bst.v.cab); m_tras(ani_m[PZ_SOMBRA], 0, -hs_, 0);
         for (j_ = 0; j_ < 4; j_++) { ani_m[PZ_SOMBRA][0][j_] *= e_; ani_m[PZ_SOMBRA][2][j_] *= e_; }
     }
+    if (es_moto()) moto_sombra(ani_m[PZ_SOMBRA]);
     m_tras(ani_m[PZ_SOMBRA], 0, 0.05f, 0);
     m_id(ani_m[PZ_INTERIOR]);                                   /* 46AE70 con vm = 2: la matriz local es la identidad */
 }
@@ -18563,6 +18894,7 @@ static void coche_dibuja(int l, matrix_t *mc, int interior)
     indices_delante = modelo_delante(&coche, (const float (*)[4])*mc);
     for (p = 0; p < NPZ; p++) {
         uint32_t a = ani.ini[l][p], b = ani.ini[l][p + 1];
+        if (moto_oculta(p)) continue;
         if (b <= a || (interior ? p != PZ_INTERIOR && p != PZ_FAROS && !(p == PZ_VOLANTE && ((kit.ban & KIT_VOLANTE) || es_bloste())) :   /* (2.15.67: el de BlosTeam-A, en las dos vistas) */
                        p == PZ_INTERIOR || (p == PZ_VOLANTE && (kit.ban & KIT_VOLANTE)))) continue;
         mat_load(&vista); mat_apply(mc); mat_apply(&ani_m[p]);
@@ -19905,10 +20237,10 @@ static gh_cab_t gh_rep_cab; static int gh_nrec, gh_nrep, gh_clave = -1, gh_graba
 /* 4A2BA0 con el modo de juego: la vista de carrera (interior 0x8000 o nada en la 0) solo vale en el modo 16 (carrera); en
    la salida (13 / 14), la meta (19), el fin del tiempo (20..22) y lo demas el coche va entero (0x4000: dl = 2, PC
    driving/pc_camera.cpp kind[]). Antes la meta desde la vista 1 seguia con el habitaculo: no se veia el derrape */
-static int coche_modo(int carrera) { return !cam_ok || es_vaina() ? 2 : carrera ? cam_coche_modo(&cam) : 2; }   /* (Rev 2.15.50: la vaina, entera tambien en primera persona: sus motores delante) */
+static int coche_modo(int carrera) { return !cam_ok || es_vaina() || es_moto() ? 2 : carrera ? cam_coche_modo(&cam) : 2; }   /* (Rev 2.15.50: la vaina, entera tambien en primera persona: sus motores delante) */
 /* (Rev 2.9.6) el coche del jugador sin las mallas NODO_CERCA: solo en carrera con la camara de persecucion, fuera de
    la escena de la salida y de la meta y sin mezcla de vistas (al pasar de una vista a otra el ojo pasa cerca) */
-static int coche_sin_cerca(int carrera) { return carrera && cam_ok && !fin24 && !meta_cam && !sal_on && cam.n33c == 0; }
+static int coche_sin_cerca(int carrera) { return carrera && cam_ok && !fin24 && !meta_cam && !sal_on && cam.n33c == 0 && !(es_moto() && cam.vista <= 1); }
 /* (Rev 2.9.8 P3) la camara en el cono trasero del coche del jugador: el ojo, en el marco del coche (mod_coche: filas
    derecha, arriba y detras) y desde su origen, a TRAS_DMIN o mas, con la guinada a 180 +- TRAS_GUI grados del morro, el
    cabeceo (el de una camara que mira al coche: negativo = hacia abajo) entre TRAS_CAB0 y TRAS_CAB1 y el alabeo (el
@@ -20210,11 +20542,61 @@ FRIO static void meta_sale(void)
     meta_termina(); meta_pas = meta_cam = 0; efe_mascara = 0; meta.activa = 0;
     cerca = CERCA_PS2; lejos_guion = LEJOS_MAX;
 }
+/* ---- (Rev 2.15.79, pedido del usuario) la moto entra en meta derrapando: cruza la pancarta, se atraviesa (el morro a la derecha y algo hacia
+   atras) tumbada hacia atras con el pie izquierdo en el suelo, y se para MOTO_META_D m despues delante de la camara, que la espera baja en mitad
+   de la calzada. Los tiempos, la musica, los rotulos y los sonidos son los del guion de la meta del original (meta_paso) */
+#define MOTO_META_D 92.0f
+#define MOTO_META_TUMBA 0.45f                                   /* rad (tools/conv_moto.py TUMBA_META: el pie, a esa altura) */
+#define MOTO_META_CAM 4.1f                                      /* m de la camara a donde se para */
+static float moto_suave(float a, float b, float x) { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3.0f - 2.0f * x); }
+FRIO static void moto_meta_paso(void)
+{
+    float t, tp, y, c, s, f[3]; int k;
+    if (!moto.fin) { moto.d = 0.0f; moto.v0 = fmaxf(yo.v, 38.0f); moto.v = moto.v0; meta_cam = 0; }
+    moto.fin++; t = (float)moto.fin * (1.0f / 60); tp = MOTO_FPS ? floorf(t * (MOTO_FPS + 0.0f)) / (MOTO_FPS + 0.001f) : t;   /* (la pose, a los cuadros de la moto) */
+    if (moto.d < MOTO_META_D - 0.02f) moto.v = fmaxf(0.4f, sqrtf(fmaxf(0.0f, moto.v0 * moto.v0 * (1.0f - moto.d / MOTO_META_D)))); else moto.v = 0.0f;
+    moto.d += moto.v * (1.0f / 60); yo.s = fminf(yo.s + moto.v * (1.0f / 60), longitud - 1.0f); yo.x *= 0.985f; yo.v = moto.v; yo.a *= 0.9f; yo.deriva = 0.0f;
+    memset(yo.pose_t, 0, sizeof yo.pose_t); memset(yo.pose_r, 0, sizeof yo.pose_r); yo.derrape = yo.t_derrape = yo.choque = 0;
+    coche_paso(&yo, 0, 0, 0, 0);                                /* (dt 0: en su sitio de la ruta) */
+    memcpy(f, yo.fw, sizeof f); moto.dir[0] = f[0]; moto.dir[1] = f[2];
+    y = 1.90f * moto_suave(0.15f, 1.05f, tp); c = cosf(y); s = sinf(y);
+    yo.fw[0] = f[0] * c + (f[1] * yo.up[2] - f[2] * yo.up[1]) * s; yo.fw[1] = f[1] * c + (f[2] * yo.up[0] - f[0] * yo.up[2]) * s; yo.fw[2] = f[2] * c + (f[0] * yo.up[1] - f[1] * yo.up[0]) * s;
+    moto.fi = moto_suave(0.35f, 1.0f, t); moto.phi += (MOTO_META_TUMBA * moto_suave(0.10f, 0.95f, t) - moto.phi) * 0.25f; moto.t = moto.phi * (1.0f / MOTO_TUMBA);
+    if (moto.v > 0.0f) moto.phi += 0.010f * sinf(t * 31.0f) * moto.fi * fminf(moto.v * 0.05f, 1.0f);   /* (la goma a saltos) */
+    moto.g = moto.b = moto.w = moto.vphi = 0.0f; moto.cab *= 0.9f; moto.ne += ((moto.v > 0.0f ? 0.0f : 0.0f) - moto.ne) * 0.05f; ari.t = 0.0f; moto.hay = 0;
+    for (k = 0; k < 4; k++) ani.giro[k] -= moto.v * (1.0f - 0.85f * moto.fi) / (60.0f * ani.radio);
+    moto_cuadro();
+    efe_mascara = moto.v > 1.0f && t > 0.25f ? 0xFu : 0u;       /* humo y marca de las dos ruedas y del pie */
+    if (moto.v > 2.0f && moto.fi > 0.6f) for (k = 0; k < 5 && chispa_n < NCHISPA; k++) {   /* las chispas de la bota contra el asfalto */
+        chispa_t *h = chispas + chispa_n++; int j;
+        for (j = 0; j < 3; j++) { h->p[j] = neum[1].p[j] + 0.04f * yo.up[j] + chispa_azar() * 0.05f; h->v[j] = f[j] * moto.v * (0.85f / 60.0f) + chispa_azar() * 0.030f; }
+        h->v[1] += 0.022f; h->vida = 10 + k * 3;
+    }
+    traf_paso(1.0f / 60); efectos_paso(&yo, 1.0f / 60);
+}
+static void moto_meta_camara(void)
+{
+    const float t = (float)moto.fin * (1.0f / 60); float p[3], th, e = longitud - 1.0f, s; int j;
+    if (t < 0.55f) {                                            /* la de carrera, quieta: la moto cruza la meta y se va */
+        for (j = 0; j < 3; j++) cam.mira[j] += (yo.pos[j] + 0.6f * yo.up[j] - cam.mira[j]) * 0.25f;
+        return;
+    }
+    s = fminf(yo.s - moto.d + MOTO_META_D + MOTO_META_CAM, e); ruta_en(s, p, &th, NULL, NULL);
+    {   float y = yo.pos[1] + 1.0f, x = yo.x - 0.35f; const float dolly = moto_suave(2.6f, 9.0f, t);
+        p[0] += cosf(th) * x; p[2] += sinf(th) * x;
+        if (suelo_mundo(p[0], p[2], &y, 0, NULL) == -2) y = yo.pos[1];
+        cam.ojo[0] = p[0]; cam.ojo[1] = y + 1.35f + 0.15f * dolly; cam.ojo[2] = p[2];
+        for (j = 0; j < 3; j++) cam.ojo[j] += (yo.pos[j] - cam.ojo[j]) * 0.10f * dolly;
+    }
+    for (j = 0; j < 3; j++) cam.mira[j] = yo.pos[j] + 0.42f * yo.up[j];   /* (el piloto, entre META y el panel de puntos) */
+    cam.balanceo = 0.05f; cam.fov = 0.98f; cam.despl[0] = cam.despl[1] = 0;
+}
 /* un paso de logica del modo 19: suceso 7 (4874A0), el coche (475720) y sus efectos */
 FRIO static void __attribute__((noinline)) meta_juego_paso(void)   /* (Rev 2.15.59: FRIO, la escena de la meta: ya sin carrera) */
 {
     int k; float o[3] = { 0, 0, 0 }, x[3] = { 1, 0, 0 }, y[3] = { 0, 1, 0 }, z[3] = { 0, 0, 1 }, w[3];
     meta_paso(&meta);
+    if (es_moto()) { moto_meta_paso(); return; }                 /* (Rev 2.15.79) la moto, su propia entrada: cruzada y con el pie en el suelo */
     if (meta.coloca >= 0) meta_marco = meta.coloca ? col_un.marco : col_et.marco;   /* op 7: el coche al origen */
     if (meta.cerca > 0) cerca = meta.cerca;                     /* op 19 / 20: camara +BC / +C0 */
     if (meta.lejos > 0) lejos_guion = meta.lejos > LEJOS_MAX ? LEJOS_MAX : meta.lejos;
@@ -21299,7 +21681,7 @@ int main(int argc, char **argv)
                 turbo_taxi_ok = 0; turbo_taxi_modelo = -1;      /* el turbo del taxi se prepara al primer paso */
                 ecto_inicia(&ecto); ecs_calla(); eg.peso = 0.0f; vaina_pend_inicia(&vna.p); vna.carga = 0.0f; vna.hi = vna.lo = 0.0f; vna.cam = -1.0f; vna.flap[0] = vna.flap[1] = vna.gas = 0.0f;
                 if (kit.ok && (kit.ban & KIT_ECTO)) ecs_carga();
-                if (sfx_ok && !auto_) vsf_empieza(es_vaina() ? 1 : BLOSTE_V8 && es_bloste() ? (es_movil() ? 3 : 2) : 0);   /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT; 2.15.62: el V8 de BLOSTE-A, BSFX.DAT) */
+                if (sfx_ok && !auto_) vsf_empieza(es_vaina() ? 1 : BLOSTE_V8 && es_bloste() ? (es_moto() ? 4 : es_movil() ? 3 : 2) : 0);   /* (Rev 2.15.46) el sonido de la vaina (VSFX.DAT; 2.15.62: el V8 de BLOSTE-A, BSFX.DAT) */
                 if (sfx_ok && !auto_ && es_vaina()) sfx_voces_coche_carga("VAINA.DAT");   /* (Rev 2.15.45) las voces de la vaina, si estan */
                 if (sfx_ok && !auto_ && es_kitt()) sfx_kitt_carga();   /* (Rev 2.15.38) las voces de KITT, solo con el Firebird;
                                                                    (2.15.40) no en la atraccion, que ahora es con el Firebird */
@@ -22148,7 +22530,8 @@ int main(int argc, char **argv)
             if (estado != CUENTA && !robot_band_visible()) band_suelta();   /* a mas de 40 m: ya no se mueve */
         }
         if (cam_ok && estado != TITULO && !pausa && !mundo_fuera) {
-            if (estado == META && meta_cam) meta_camara();      /* 4853D0 (modo 19) */
+            if (estado == META && moto.fin) moto_meta_camara();
+            else if (estado == META && meta_cam) meta_camara();      /* 4853D0 (modo 19) */
             else camara_paso((nuevo & CONT_Y) != 0, estado == CUENTA && (sal_on ? sal_f < 120 : t_estado < 180), estado == AGOTADO);
         }
         if (!pausa && estado != AGOTADO) coche_anima_paso(estado == TITULO);   /* ruedas, volante, faros, carroceria (46AE70) */
@@ -22170,7 +22553,8 @@ int main(int argc, char **argv)
                borde derecho. Solo para la ficha 7 se aleja la camara; el resto de coches sigue igual. */
             float d = coche_ficha == 7 ? 8.6f : MENU_CAM_D;
             if (SP_TAXI_GIRO && coche_ficha == 7 && menu_sp()) a += 3.14159265f;   /* (Rev 2.15.59) OUTRUN2SP: el capo a la izquierda */
-            if (es_movil()) d = menu_sp() ? MOVIL_SP_D : MOVIL_MENU_D;   /* (Rev 2.15.69) */
+            if (es_moto()) d = menu_sp() ? MOTO_SP_D : MOTO_MENU_D;   /* (Rev 2.15.79) */
+            else if (es_movil()) d = menu_sp() ? MOVIL_SP_D : MOVIL_MENU_D;   /* (Rev 2.15.69) */
             else if (es_bloste()) d *= menu_sp() ? SP_BLOSTE_CAM : BLOSTE_MENU_CAM;   /* (Rev 2.15.62) */
             if (SP_VAINA_CAM != 1.0f && coche_ficha == 9 && menu_sp()) d *= SP_VAINA_CAM;   /* (Rev 2.15.61) OUTRUN2SP: la vaina mas cerca */
             yo.s = SALIDA; yo.x = SALIDA_X; yo.v = 0; yo.y_ok = 0; coche_paso(&yo, 0, 0, 0, 0); cam_y = yo.pos[1];
@@ -22314,6 +22698,7 @@ int main(int argc, char **argv)
 #else
         if (cex_n) { int r_ = refl_elige(estado != TITULO); if (r_) { coche_reflejo(mod_coche, r_); ENT_OTRO(); } else coche_entorno(mod_coche); }
 #endif
+        if (es_moto() && ani.ok) moto.ve = estado == TITULO && menu_en_salon() ? 1 : estado == CARRERA && !fin24 && cam_ok && cam.vista <= 1 ? 2 : 0, moto_cel(mod_coche, estado != TITULO);
         if (cex_n) coche_luz(mod_coche, estado != TITULO);     /* la luz del entorno 2 en la pintura */
         rc_chr.listo = rc_band.listo = 0; chr_vtx_ult = chr_vtx; chr_us_ult = chr_us; chr_vtx = chr_us = 0;
         if (fin24 && chr_ok == 1) robot_matrices(&rc_chr, &mod_coche, 0);   /* la pareja del final */
@@ -22440,7 +22825,8 @@ int main(int argc, char **argv)
                 cables_vaina_ok = 1;                            /* (Rev 2.15.53) la vaina se dibuja entera aqui: sus cables tambien */
 #ifndef DIAG_SIN_COCHE
                 sin_cerca = coche_sin_cerca(estado == CARRERA);                  /* (Rev 2.9.6) la persecucion: sin lo que solo se ve de cerca */
-                sin_trasero = tras_dentro;                      /* (Rev 2.9.8 P3) la camara detras: sin lo que no se ve */
+                sin_trasero = tras_dentro || (es_moto() && moto.ve == 2);   /* (2.15.79: en primera persona, sin el contorno) */
+                                                                                   /* (Rev 2.9.8 P3) la camara detras: sin lo que no se ve */
                 coche_dibuja(l, &mod_coche, 0);
                 sin_cerca = sin_trasero = 0;
 #endif
@@ -22455,6 +22841,7 @@ int main(int argc, char **argv)
             if (variante == 5 && l == 2 && estado == CARRERA) { camp_zona_dibuja(); camp_lineas_dibuja(); }
             if (l == 2 && (kit.ban & KIT_VAINA) && (estado == CUENTA || estado == CARRERA || estado == META || (VAINA_CABLES_MENU && estado == TITULO && menu_coche3d())
                 || (VAINA_CABLES_ESCAPARATE && cables_vaina_ok))) vaina_cables_dibuja();   /* (Rev 2.15.45) los cables de la vaina (2.15.51: y en el menu; 2.15.53: donde se dibuje) */
+            if (l == 2 && cables_vaina_ok && es_moto() && ani.ok) moto_luces_dibuja(mod_coche, estado != TITULO);   /* (Rev 2.15.79) el neon de las ruedas y el haz del faro */
             if (l == 2 && cables_vaina_ok && es_movil() && ani.ok) vaina_fuego_dibuja();   /* (Rev 2.15.69) el fuego de la tobera */
             if (l == 2 && estado == CARRERA && (kit.ban & KIT_ECTO)) ecto_rayo_dibuja();   /* el rayo de la caza */   /* (C2C) la zona del 5, las lineas del 20 */
             POP_CAT(2);
@@ -22500,7 +22887,7 @@ int main(int argc, char **argv)
 #ifdef DIAG_CICLO
             if (dg_fase != 2)
 #endif
-            if (l == 2 && estado != TITULO && !mundo_fuera) { mat_load(&vista); efectos_dibuja(); if (BLOSTE_ARIETE && ari.t > 0.0f && !es_movil() && estado == CARRERA) ariete_halo(); }
+            if (l == 2 && estado != TITULO && !mundo_fuera) { mat_load(&vista); efectos_dibuja(); if (BLOSTE_ARIETE && ari.t > 0.0f && !sin_ariete() && estado == CARRERA) ariete_halo(); }
 #ifdef DIAG_CICLO
             if (dg_fase != 1)
 #endif
@@ -22513,6 +22900,7 @@ int main(int argc, char **argv)
             {   /* (turbo boost) en el aire la luz de los faros sigue en la calzada: la matriz del coche, a su altura */
                 static matrix_t mfa_ __attribute__((aligned(32))); matrix_t *mf_ = &mod_coche;
                 if (bst.v.fase) { memcpy(mfa_, mod_coche, sizeof mfa_); mfa_[3][1] -= bst.v.h; mf_ = &mfa_; }
+                if (es_moto() && mv.g != 0.0f) { if (mf_ != &mfa_) { memcpy(mfa_, mod_coche, sizeof mfa_); mf_ = &mfa_; } m_ry(mfa_, -mv.g); }   /* (el haz, hacia donde mira la moto) */
                 faros_dibuja(mf_, ani.ban, fis_ok && fis.t_choque > 0);
             }
             POP_CAT(5);
