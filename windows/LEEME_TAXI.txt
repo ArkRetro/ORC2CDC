@@ -1,4 +1,4 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.79, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.80, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Desde tu ISO de PS2 (Rev 2.15.75)
@@ -16,6 +16,8 @@ dia un GD-ROM de RetroCars. Con uno anterior a la 2.15.62, dale tambien la ISO d
 
 Con un disco de la Rev 2.15.62 o posterior
 ------------------------------------------
+(Rev 2.15.80) Con un disco 2.15.79 se cambian el programa de la Dreamcast y la moto (su sonido y la pierna que saca en los
+derrapes); el resto se queda como esta.
 (Rev 2.15.79) BlostKira Bike, la moto, se anade a los discos 2.15.69 o posteriores (coche, sonidos, ELEGIR COCHE,
 OUTRUN2SP y records), y su cancion, KANEDABLOST, a los 2.15.71 o posteriores. Si con ellas el disco no cabe, se quitan los
 trozos de silencio del final de las canciones del juego y, si aun hace falta, SPLASH WAVE REMASTER pasa a 29 400 Hz.

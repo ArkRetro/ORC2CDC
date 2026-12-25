@@ -185,7 +185,7 @@ def junta(L, quita, tope=250):
         k = (q['lista'], q['tex'], q['nodo'], q['grupo']); a = ab.get(k); n = len(q['P'])
         if quita > 0 and id(q) in cortas and a is not None and len(a['P']) + n + 3 <= tope:
             x = 1 + (len(a['P']) % 2 if a['cls'][0] == C_TINTA else 0); quita -= 1
-            for c in ('P', 'col', 'cls', 'uv', 'w', 'pose'): a[c] = np.concatenate([a[c]] + [a[c][-1:]] * x + [q[c][:1], q[c]])
+            for c in ('P', 'col', 'cls', 'uv', 'w', 'pose', 'pier'): a[c] = np.concatenate([a[c]] + [a[c][-1:]] * x + [q[c][:1], q[c]])
         else:
             q = dict(q); sal.append(q)
             if id(q) not in cortas: ab[k] = q
@@ -205,7 +205,7 @@ def reteje(L, tex, tope=250):
             k = []
             for i in range(len(q['P'])):
                 c = tuple(np.round(q['P'][i] / 5e-5).astype(int).tolist()) + tuple(q['w'][i].tolist())
-                if c not in ids: ids[c] = len(dat); dat.append((q['P'][i], q['w'][i], q['pose'][i]))
+                if c not in ids: ids[c] = len(dat); dat.append((q['P'][i], q['w'][i], q['pose'][i], q['pier'][i]))
                 k.append(ids[c])
             for i in range(2, len(k)):
                 if len({k[i - 2], k[i - 1], k[i]}) == 3 and np.linalg.norm(np.cross(q['P'][i - 1] - q['P'][i - 2], q['P'][i] - q['P'][i - 2])) > 1e-9:
@@ -236,7 +236,7 @@ def reteje(L, tex, tope=250):
                 if mejor is None or len(v) > len(mejor[0]): mejor = (v, fs)
             v, fs = mejor; libre -= set(fs); c = [at[fs[0]]] * 2 + [at[h] for h in fs]
             sal.append(dict(lista=0, tex=tex, nodo=nodo, grupo=grupo, P=np.array([dat[x][0] for x in v]), uv=np.zeros((len(v), 2)), w=np.array([dat[x][1] for x in v], np.uint8),
-                            pose=np.array([dat[x][2] for x in v], np.int8), col=np.array([x[0] for x in c], np.uint8), cls=np.array([x[1] for x in c], np.uint8)))
+                            pose=np.array([dat[x][2] for x in v], np.int8), pier=np.array([dat[x][3] for x in v], np.int8), col=np.array([x[0] for x in c], np.uint8), cls=np.array([x[1] for x in c], np.uint8)))
     return sal
 
 
@@ -313,9 +313,9 @@ def _marco(d, arriba):
     d = d / np.linalg.norm(d); u = np.asarray(arriba, float); u = u - (u @ d) * d; u = u / np.linalg.norm(u); return np.stack([d, u, np.cross(d, u)], 1)
 
 
-def a_la_moto(q):
+def a_la_moto(q, g=TUMBA_META):
     """del mundo (y = 0, la calzada) a la moto tumbada, como moto_cuerpo de demo/main.c"""
-    c, s, t = np.cos(TUMBA_META), np.sin(TUMBA_META), TUMBA_META / .7854; x, y, z = q; y -= .09 * t * t; return np.array([x * c + y * s, -x * s + y * c, z])
+    c, s, t = np.cos(g), np.sin(g), g / .7854; x, y, z = q; y -= .09 * t * t; return np.array([x * c + y * s, -x * s + y * c, z])
 
 
 def esqueleto():
@@ -336,19 +336,48 @@ def esqueleto():
     return H
 
 
-def pose_meta(P):
-    """cuanto se mueve cada vertice del piloto en la pose de la meta: con los huesos que tiene cerca (la suma pesada de sus movimientos). En i8,
-    127 = POSE_MAX"""
+def _mueve(P, huesos, tope):
+    """cuanto se mueve cada vertice con los huesos que tiene cerca (la suma pesada de sus movimientos). En i8, 127 = tope"""
     Q = np.zeros_like(P); W = np.zeros(len(P))
-    for a, b, r, l, G, a1, b1 in esqueleto():
+    for a, b, r, l, G, a1, b1 in huesos:
         u = b - a; L = np.linalg.norm(u); k = (P - a) @ u / (L * L); q = np.clip(k, 0, 1); d = np.maximum(np.linalg.norm(P - a - q[:, None] * u, axis=1) - r, 0)
         w = np.exp(-(d / .022) ** 2) + 1e-9 / (1e-3 + d)
         if l: w = w * np.clip((l * P[:, 0] + .02) / .05, 1e-9, 1)
         if G is None: lo = _cuerpo(_sin_recostar(P))
         else: L1 = np.linalg.norm(b1 - a1); lo = a1 + (G @ (P - a).T).T + (q * (L1 - L))[:, None] * (b1 - a1) / L1   # (el hueso estirado, sin engordar)
         Q += w[:, None] * lo; W += w
-    D = Q / W[:, None] - P; assert np.abs(D).max() < POSE_MAX, 'pose: %.2f m' % np.abs(D).max()
-    return np.clip(np.round(D / POSE_MAX * 127), -127, 127).astype(np.int8)
+    D = Q / W[:, None] - P; assert np.abs(D).max() < tope, 'pose: %.2f m' % np.abs(D).max()
+    return np.clip(np.round(D / tope * 127), -127, 127).astype(np.int8)
+
+
+def pose_meta(P):
+    """la pose de la entrada en meta (127 = POSE_MAX)"""
+    return _mueve(P, esqueleto(), POSE_MAX)
+
+
+# (Rev 2.15.80, pedido del usuario) la pierna fuera en los derrapes grandes, la del lado de la curva: la rodilla doblada y abierta, la espinilla
+# cayendo hacia el asfalto y la bota plana en el, al lado de la moto. PIERNA_FUERA, en el mundo con la moto tumbada TUMBA_PIERNA (la izquierda,
+# en positivo). En demo/main.c: MOTO_PIE_* (el tobillo recogido y fuera, en la moto)
+PIERNA_MAX = 0.6                                                # m que vale un 127
+TUMBA_PIERNA = 0.5236                                           # rad (30 grados)
+PIERNA = ((.09, .425, .10), (.165, .50, -.20), (.232, .215, -.385), (.246, .275, -.565))
+PIERNA_FUERA = ((.565, .390, -.070), (.755, .095, -.150), (.830, .085, -.315))
+
+
+def pierna_fuera():
+    """(cadera, rodilla, tobillo y punta de la pierna izquierda fuera, y la vertical del mundo), en la moto"""
+    f = lambda q: a_la_moto((-q[0], q[1], q[2]), TUMBA_PIERNA)
+    return [np.array(PIERNA[0]) * [-1, 1, 1]] + [f(q) for q in PIERNA_FUERA] + [f((0, 1, 0)) - f((0, 0, 0))]
+
+
+def pose_pierna(P):
+    """cuanto se mueve cada vertice del piloto al sacar la pierna de su lado (127 = PIERNA_MAX): el torso, los brazos y la cadera, quietos"""
+    H = [h for h in esqueleto() if h[3] == 0 or h[0][1] > .6]; H = [(a, b, r, l, np.eye(3), a, b) for a, b, r, l, *_ in H]
+    for l in (-1, 1):
+        A = [np.array(q, float) * [l, 1, 1] for q in PIERNA]; *B, y = (q * [-l, 1, 1] for q in pierna_fuera())
+        for k, r in enumerate((.09, .075, .05)):
+            a, b = A[k + 1] - A[k], B[k + 1] - B[k]; H.append((A[k], A[k + 1], r, l, _giro(a, b) if k < 2 else _marco(b, y) @ _marco(a, (0, 1, .3)).T, B[k], B[k + 1]))
+    return _mueve(P, H, PIERNA_MAX)
 
 
 def construye(con, sin, dice=print):
@@ -406,9 +435,10 @@ def construye(con, sin, dice=print):
         if q.get('uv') is None: q['uv'] = np.zeros((n, 2))
         q['w'] = pesos(q['P']) if q['pieza'] == P_PILOTO else np.zeros((n, 2), np.uint8)
         q['pose'] = pose_meta(q['P']) if q['pieza'] == P_PILOTO else np.zeros((n, 3), np.int8)
+        q['pier'] = pose_pierna(q['P']) if q['pieza'] == P_PILOTO else np.zeros((n, 3), np.int8)
         tam = np.linalg.norm(q['P'].max(0) - q['P'].min(0))
         q['nodo'] = q['pieza'] << 8 | (F_TINTA if tin else 0) | (CERCA if (q['pieza'] == P_CARA and not tin) or (fino and tam < 0.20 and not q['grupo'] and q['pieza'] != P_PILOTO) else 0)
-        TODO.append({k: q[k] for k in ('lista', 'tex', 'nodo', 'grupo', 'P', 'uv', 'col', 'cls', 'w', 'pose', 'color') if k in q})
+        TODO.append({k: q[k] for k in ('lista', 'tex', 'nodo', 'grupo', 'P', 'uv', 'col', 'cls', 'w', 'pose', 'pier', 'color') if k in q})
     TODO = reteje(TODO, t_cel); J = junta(TODO, len(TODO) - MALLAS)
     cols = np.zeros(len(idx), np.uint32)
     for c, k in idx.items(): cols[k] = c
@@ -416,13 +446,15 @@ def construye(con, sin, dice=print):
         c = cols[q['col']] if q['lista'] == 0 else q.get('color', 0xffffffff); Sa.malla(q['lista'], q['tex'], q['P'], c, q['uv'], pieza=0, grupo=q['grupo'])
         Sa.mallas[-1].update(nodo=q['nodo'], q=q)
     Sa.malla(2, t_som, [(-.39, 0, -1.27), (.39, 0, -1.27), (-.39, 0, 1.27), (.39, 0, 1.27)], 0xffffffff, [(0, 0), (1, 0), (0, 1), (1, 1)], pieza=P_SOMBRA)
-    Sa.mallas[-1]['q'] = dict(cls=np.full(4, C_NADA, np.uint8), col=np.zeros(4, np.uint8), w=np.zeros((4, 2), np.uint8), pose=np.zeros((4, 3), np.int8))
+    Sa.mallas[-1]['q'] = dict(cls=np.full(4, C_NADA, np.uint8), col=np.zeros(4, np.uint8), w=np.zeros((4, 2), np.uint8), pose=np.zeros((4, 3), np.int8), pier=np.zeros((4, 3), np.int8))
     M = sorted(Sa.mallas, key=lambda m: (m['lista'], m['tex'], m['orden'])); cat = lambda k: np.concatenate([m['q'][k] for m in M])
     w = cat('w'); ps = cat('pose'); vi = np.flatnonzero(w.any(1) | ps.any(1)); vw = b''.join(struct.pack('<HBB4b', int(i), *w[i].tolist(), *ps[i].tolist(), 0) for i in vi)
     col, cls = cat('col'), cat('cls'); o = np.argsort(cls, kind='stable'); ini = np.searchsorted(cls[o], np.arange(257)).astype('<u2'); assert len(cls) < 65536
     x = ini.tobytes() + o.astype('<u2').tobytes() + col[o].astype('u1').tobytes(); x += b'\0' * (-len(x) % 4)   # los vertices, ordenados por clase
     cel = struct.pack('<4sI4I', b'CEL1', 0, len(cols), N_DIR, len(col), len(vi)) + cols.astype('<u4').tobytes() + direcciones().astype('<f4').tobytes() + vw + x
-    cel = cel[:4] + struct.pack('<I', len(cel) // 4) + cel[8:]
+    pi = cat('pier'); pv = np.flatnonzero((np.abs(pi) > 1).any(1))   # (Rev 2.15.80) detras, las piernas: cuantos vertices y, de cada uno, u16 y 3 i8 de lo que se mueve, y 0
+    cel += struct.pack('<I', len(pv)) + b''.join(struct.pack('<H4b', int(i), *pi[i].tolist(), 0) for i in pv); cel += b'\0' * (-len(cel) % 4)
+    cel = cel[:4] + struct.pack('<I', len(cel) // 4) + cel[8:]; dice('CEL1: %d vertices del piloto, %d de las piernas' % (len(vi), len(pv)))
     # sombra, fantasma y pivotes, como su build
     P = np.unique(np.round(np.vstack([q['mundo'] for q in op if q['pieza'] not in (P_RD, P_RT, P_PELO)]) / .04) * .04, axis=0)
     vo = csc.volumenes(P, [(0, .315, z, .315, .104) for z in (-.945, .945)], 5); sv = conv_coche.bloque_svl(vo); gh = conv_coche.fantasma(vo)[0]

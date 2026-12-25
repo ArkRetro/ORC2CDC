@@ -1,4 +1,4 @@
-# BlostKira Bike (RetroCars, Rev 2.15.79)
+# BlostKira Bike (RetroCars, Rev 2.15.80)
 
 El octavo vehiculo de RetroCars, la moto creada por el usuario (sus paquetes R1, sin piloto; R2, sin casco; R3, con casco). Uso personal,
 experimental y no comercial. Los modelos, la cancion y las imagenes no van en el repositorio, solo las herramientas. Ficha 8, modelo 2 y
@@ -24,6 +24,13 @@ Las marcas de terceros de los adhesivos del paquete no se usan: `conv_moto.atlas
 - **El mismo modelo en carrera y en la meta**: `coche_sin_cerca` no le quita los detalles pequenos (1 422 vertices de 12 722).
 - **Turbo**: la barra solo se carga derrapando; llena, X da 10 s de turbo semiguiado (el de los demas coches, hasta 400 km/h de velocimetro)
   con las ruedas en azul neon.
+- **Turbo, los rayos** (2.15.80): cuatro cintas en zigzag por rueda, turquesa con el nucleo casi blanco (`moto_rayo`).
+- **Arriba y abajo** (2.15.80; cruceta o palanca, salvo que la disposicion de mandos ya las use): arriba, el piloto se agacha (`MOTO_AG_*`) y
+  la moto acelera un 10% mas; abajo, en recta, con gas y sin freno, un caballito corto (`moto.ccab`).
+- **La pierna fuera** (2.15.80): derrapando de `MOTO_PIE_D0` a `MOTO_PIE_D1` grados, la del lado de la curva, con la rodilla doblada y la bota
+  plana a ras del asfalto (`pose_pierna`; va detras de los pesos en CEL1; un COCHE08.DAT de la 2.15.79 vale, sin ella).
+- **Motor** (2.15.80): las capas arrancaban con volumen 0 y `sfx_muestra_bucle_en` no las ponia: solo se oia el ralenti. Van con las
+  revoluciones y las marchas, y sus bucles estan 6 dB mas altos (`moto_sonido.FUERTE`).
 - **Noche**: el haz sale de un solo punto, el faro.
 - **25 cuadros por segundo** (`MOTO_FPS`): tumbada, giro, direccion, ruedas y piloto cambian 25 veces por segundo aunque el juego vaya a mas.
   Su sitio en la carretera, la camara y el humo, a los del juego.

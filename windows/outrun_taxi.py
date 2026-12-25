@@ -679,7 +679,7 @@ def moto_al_disco(D, W, informe):
         informe('AVISO: BlostKira Bike necesita un disco de la Rev 2.15.69 o posterior (con Blost-movil), o el modo desde la ISO: no se anade'); return False
     import paquete_rc
     if ficha_rc(D, 8):
-        try: paquete_rc.saca(PAQUETE, D, MOTO)
+        try: paquete_rc.saca(PAQUETE, D, MOTO); informe('  BlostKira Bike: su modelo y sus sonidos, los de esta revision')
         except paquete_rc.Fallo as e: informe('AVISO: %s (se queda la moto de tu disco)' % e)
         return True
     informe('== BlostKira Bike: el octavo coche (tools/retrocars.py y tools/sp_tarjetas.py)')

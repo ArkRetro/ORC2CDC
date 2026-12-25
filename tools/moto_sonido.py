@@ -69,11 +69,22 @@ def muestras():
     return M
 
 
+def fuerte(x, db):
+    """(Rev 2.15.80) a db de media (RMS), con los picos redondeados y no cortados: el motor en carrera, por encima de la retencion"""
+    x = norma(x); lo, hi = .01, 4.0
+    for _ in range(40):
+        g = (lo + hi) / 2; y = .89 * np.tanh(g * x); lo, hi = (g, hi) if y.std() < 10 ** (db / 20) else (lo, g)
+    return np.round(y * 32767).astype(np.int16)
+
+
+FUERTE = {1: -8.5, 5: -8.0, 4: -12.5}                          # los bucles: medio, alto y ralenti
+
+
 def main():
     ap = argparse.ArgumentParser(description='los sonidos de BlostKira Bike (KSFX.DAT, KTURB.DAT)'); ap.add_argument('salida'); ap.add_argument('--wav', action='store_true')
     a = ap.parse_args(); import delorean_sonido as ds
     alto = lambda x: np.round(x / np.abs(x).max() * 10 ** (-2 / 20) * 32767).astype(np.int16)
-    M = muestras(); P = [v8.pcm(x) for x in M]; P[2] = alto(M[2]); T = [alto(turbo())]; os.makedirs(a.salida, exist_ok=True)
+    M = muestras(); P = [v8.pcm(x) for x in M]; P[2] = alto(M[2]); P = [fuerte(M[k], FUERTE[k]) if k in FUERTE else p for k, p in enumerate(P)]; T = [alto(turbo())]; os.makedirs(a.salida, exist_ok=True)
     for nom, L in (('KSFX.DAT', P), ('KTURB.DAT', T)):
         b = ds.empaqueta(L)
         with open(os.path.join(a.salida, nom), 'wb') as f: f.write(b)

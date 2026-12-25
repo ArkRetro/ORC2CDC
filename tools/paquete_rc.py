@@ -3,6 +3,7 @@
 sonidos, canciones e imagenes PROPIOS, que el programa de Windows lleva cifrados y solo abre con tu ISO de PS2 de OutRun 2006.
 
   python3 -I tools/paquete_rc.py crea <retrocars.orc> --datos <datos de RetroCars> --recursos <dir> --iso-datos <datos de la ISO>
+  python3 -I tools/paquete_rc.py cambia <retrocars.orc> <ficheros propios sin huecos>... --iso-datos <datos de la ISO>
   python3 -I tools/paquete_rc.py abre <retrocars.orc> <tu.iso> <salida/> [--trabajo dir]
   python3 -I tools/paquete_rc.py mira <retrocars.orc>
 
@@ -200,6 +201,32 @@ def rellena(b, H, don):
 
 
 # ---------------------------------------------------------------- hacer y abrir
+def cambia(ruta, nuevos, I, informe=print):
+    """(Rev 2.15.80) el paquete con otros ficheros propios sin huecos (rutas en `nuevos`) y todo lo demas tal cual: volver a crearlo desde los
+    abiertos rehace los mapas de reflejo, que pierden algo cada vez"""
+    v = {os.path.basename(r): r for r in nuevos}; cab, fs = contenido(ruta, llaves_dir(I))
+    for n in v:
+        if n not in fs or cab['huecos'].get(n): raise Fallo('%s no esta en el paquete o tiene huecos' % n)
+        with open(v[n], 'rb') as f: fs[n] = (fs[n][0], f.read())
+    trozos = io.BytesIO(); L = []
+    for n, clase, *_ in cab['ficheros']: b = fs[n][1]; L.append([n, clase, trozos.tell(), len(b), hashlib.sha256(b).hexdigest()]); trozos.write(b)
+    cab['ficheros'] = L; escribe(ruta, cab, trozos.getvalue(), I); informe('%s: cambiados %s' % (os.path.basename(ruta), ', '.join(sorted(v))))
+
+
+def llaves_dir(I):
+    for n, _, _ in CERRADURAS:
+        with open(os.path.join(I, n), 'rb') as f: yield n, f.read()
+
+
+def escribe(ruta, cab, trozos, I):
+    m = os.urandom(32); sal = os.urandom(16); c = json.dumps(cab, separators=(',', ':')).encode()
+    x = sella(m, lzma.compress(struct.pack('<I', len(c)) + c + trozos, preset=6)); cer = [sella(clave_de(b, sal + n.encode()), m) for n, b in llaves_dir(I)]
+    with open(ruta, 'wb') as f:
+        f.write(MARCA + sal + struct.pack('<I', len(cer)))
+        for y in cer: f.write(struct.pack('<I', len(y)) + y)
+        f.write(x)
+
+
 def crea(ruta, D, R, I, informe=print):
     don = Donantes(I); cab = dict(ficheros=[], huecos={}); trozos = io.BytesIO()
     def mete(n, b, clase):
@@ -224,15 +251,7 @@ def crea(ruta, D, R, I, informe=print):
         mete(n, b, 'datos')
     for n in RECURSOS:
         with open(os.path.join(R, n), 'rb') as f: mete(n, f.read(), 'recursos')
-    m = os.urandom(32); sal = os.urandom(16); c = json.dumps(cab, separators=(',', ':')).encode()
-    x = sella(m, lzma.compress(struct.pack('<I', len(c)) + c + trozos.getvalue(), preset=6))
-    cer = []
-    for n, _, _ in CERRADURAS:
-        with open(os.path.join(I, n), 'rb') as f: cer.append(sella(clave_de(f.read(), sal + n.encode()), m))
-    with open(ruta, 'wb') as f:
-        f.write(MARCA + sal + struct.pack('<I', len(cer)))
-        for y in cer: f.write(struct.pack('<I', len(y)) + y)
-        f.write(x)
+    escribe(ruta, cab, trozos.getvalue(), I)
     informe('%s: %d ficheros propios, %.1f MB' % (os.path.basename(ruta), len(cab['ficheros']), os.path.getsize(ruta) / 1e6))
 
 
@@ -339,6 +358,7 @@ def pon_al_dia(ruta, D, informe=print):
         if not os.path.isfile(r): continue
         with open(r, 'rb') as f: v = f.read()
         if len(v) != len(b) or not _misma_forma(_ord7(v), _ord7(bytes(b))):
+            if n == 'COCHE08.DAT': continue                      # (la moto, entera y sin huecos: la cambia moto_al_disco de windows/outrun_taxi.py)
             informe('  AVISO: %s de tu disco es de una revision anterior con otra forma: se queda el suyo' % n); continue
         for h in cab['huecos'].get(n, []):
             o, l = h[1], h[2] * (24 if h[0] == 'M' else 1); y = v[o:o + l]
@@ -369,6 +389,7 @@ def main(a):
     dat, rec, iso, tra = op('--datos'), op('--recursos'), op('--iso-datos'), op('--trabajo')
     try:
         if len(a) == 2 and a[0] == 'crea' and dat and rec and iso: crea(a[1], dat, rec, iso)
+        elif len(a) > 2 and a[0] == 'cambia' and iso: cambia(a[1], a[2:], iso)
         elif len(a) == 4 and a[0] == 'abre': abre(a[1], a[2], a[3], os.path.join(a[3], 'recursos'), tra or os.path.join(a[3], 'trabajo'))
         elif len(a) == 2 and a[0] == 'mira':
             b = open(a[1], 'rb').read(); print('%s: %s, %d cerraduras, %.1f MB' % (a[1], b[:8].decode('latin1'), struct.unpack_from('<I', b, 24)[0], len(b) / 1e6))

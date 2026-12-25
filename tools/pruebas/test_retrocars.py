@@ -211,7 +211,7 @@ def test_moto_tiras():
     for i in range(6):
         x = np.arange(9) // 2 + 0.; P = np.column_stack([x, np.arange(9) % 2 + i, np.sin(x + i)])
         for a in range(0, 8, 2):
-            if a + 4 <= 9: L.append(dict(lista=0, tex=0, nodo=0, grupo=0, P=P[a:a + 4], w=np.zeros((4, 2), np.uint8), pose=np.zeros((4, 3), np.int8), uv=np.zeros((4, 2)), col=r.integers(0, 5, 4).astype(np.uint8), cls=r.integers(0, 5, 4).astype(np.uint8)))
+            if a + 4 <= 9: L.append(dict(lista=0, tex=0, nodo=0, grupo=0, P=P[a:a + 4], w=np.zeros((4, 2), np.uint8), pose=np.zeros((4, 3), np.int8), pier=np.zeros((4, 3), np.int8), uv=np.zeros((4, 2)), col=r.integers(0, 5, 4).astype(np.uint8), cls=r.integers(0, 5, 4).astype(np.uint8)))
     def tri(Q): return sorted((tuple(sorted(tuple(np.round(p, 4)) for p in q['P'][i - 2:i + 1])), int(q['col'][i]), int(q['cls'][i])) for q in Q for i in range(2, len(q['P'])) if np.linalg.norm(np.cross(q['P'][i - 1] - q['P'][i - 2], q['P'][i] - q['P'][i - 2])) > 1e-9)
     S = cm.reteje(L, 0); assert tri(S) == tri(L) and sum(len(q['P']) for q in S) < .8 * sum(len(q['P']) for q in L)
 
@@ -230,6 +230,19 @@ def test_moto_pose_meta():
     assert float(re.search(r'#define MOTO_META_TUMBA ([\d.]+)f', m).group(1)) == cm.TUMBA_META and '(%.1ff / 127.0f)' % cm.POSE_MAX in m
     for x in (abs(pos[0]), pos[1], abs(pos[2])): assert '%.4ff * fi' % x in m
     assert np.allclose(cm._rot('z', 33), [[np.cos(.576), np.sin(.576), 0], [-np.sin(.576), np.cos(.576), 0], [0, 0, 1]], atol=1e-3)
+
+
+def test_moto_pierna():
+    """(Rev 2.15.80) la pierna fuera en los derrapes: la rodilla doblada y hacia fuera, la bota en el suelo, los huesos sin estirar, cada lado el espejo
+    del otro, y el torso, los brazos y la moto quietos; y los numeros de demo/main.c, los de la herramienta"""
+    import re, numpy as np, conv_moto as cm
+    B = cm.pierna_fuera()[:4]; L = lambda q: [np.linalg.norm(np.subtract(q[k + 1], q[k])) for k in range(3)]; assert np.allclose(L(B), L(cm.PIERNA), atol=.02)
+    u, v = B[1] - B[0], B[2] - B[1]; assert 40 < np.degrees(np.arccos(u @ v / np.linalg.norm(u) / np.linalg.norm(v))) < 110
+    g = cm.TUMBA_PIERNA; c, s = np.cos(g), np.sin(g); alto = lambda q: q[0] * s + q[1] * c + .09 * (g / .7854) ** 2; assert alto(B[1]) > .3 and .07 < alto(B[2]) < .12
+    P = np.array([[-.232, .215, -.385], [.232, .215, -.385], [0, .7, .2], [-.285, .715, -.14], [.285, .715, -.14]]); D = cm.pose_pierna(P) * cm.PIERNA_MAX / 127
+    assert np.allclose(P[0] + D[0], B[2], atol=.05) and np.allclose(D[0] * [-1, 1, 1], D[1], atol=.01) and np.abs(D[2:]).max() < .02
+    m = open(os.path.join(os.path.dirname(cm.__file__), '..', 'demo', 'main.c'), encoding='utf-8').read(); n = lambda k: float(re.search(r'#define MOTO_PIE_%s ([\d.]+)f' % k, m).group(1))
+    assert n('X0') == cm.PIERNA[2][0] and abs(n('X1') + B[2][0]) < .001 and abs(n('Y1') - B[2][1]) < .001 and '(%.1ff / 127.0f)' % cm.PIERNA_MAX in m
 
 
 def test_salon_moto():
