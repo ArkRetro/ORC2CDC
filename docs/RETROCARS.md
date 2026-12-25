@@ -346,6 +346,7 @@ registro de arranque.
 | 2.15.79 | BlostKira Bike, el octavo vehiculo, la moto del usuario (docs/BLOSTKIRA.md): cel shading, se tumba en las curvas, turbo de 10 s, entrada en meta propia y movimientos a 25 cuadros por segundo. KANEDABLOST, la octava cancion de la seccion RETROCARS. Los rotulos de los records se reparten otra vez por su ancho. Un disco 2.15.69 o posterior recibe la moto, y desde el 2.15.71, la cancion |
 | 2.15.80 | BlostKira Bike: camara exterior un 15% mas cerca, caballito (abajo, en recta), piloto agachado y 10% mas de aceleracion (arriba), pierna del lado de la curva fuera en los derrapes grandes, rayos turquesa en las ruedas durante el turbo, sombra con su silueta y el motor oyendose en carrera. El turbo guiado de todos los RetroCars deja elegir rama en las bifurcaciones (`eg_rama_*`). El arreglo de las capas del motor (`vsf_paso`) vale tambien para los demas coches con ese sonido. Cambian el ejecutable, COCHE08.DAT y KSFX.DAT |
 | 2.15.81 | BlostKira Bike, la entrada en meta: el recorrido y la camara del guion del original. GOAL se cruza y se lee del derecho, la moto derrapa hacia el fondo y acaba de cara a la camara, a la que el piloto sigue con la cabeza. Solo cambia el ejecutable |
+| 2.15.82 | MADRID DREAM, la etapa propia, de dia y de noche, en OUTRUN, CONTRARRELOJ y OUTRUN2SP; taxis de Madrid en su trafico y segundo color del Crazy Taxi (docs/MADRID_DREAM.md). El programa la hace en el PC con los datos del disco (`madrid_al_disco`) y comprime sin perdida FINE1, 5, 6 y 9 |
 
 ## Estetica R1 (Rev 2.15.78)
 

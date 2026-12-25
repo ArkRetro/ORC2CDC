@@ -1,4 +1,4 @@
-Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.81, para Dreamcast (orc2cdc) - programa para Windows
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.82, para Dreamcast (orc2cdc) - programa para Windows
 ==================================================================================================
 
 Desde tu ISO de PS2 (Rev 2.15.75)
@@ -16,6 +16,11 @@ dia un GD-ROM de RetroCars. Con uno anterior a la 2.15.62, dale tambien la ISO d
 
 Con un disco de la Rev 2.15.62 o posterior
 ------------------------------------------
+(Rev 2.15.82) MADRID DREAM, la etapa propia, de dia y de noche: el programa la hace en tu PC con las texturas de tu disco
+(unos minutos mas) y la anade a los discos 2.15.62 o posteriores. Esta en OUTRUN (la quinta, a la derecha de las cuatro;
+arriba / abajo, de dia o de noche), en CONTRARRELOJ (las dos ultimas, con sus records) y en OUTRUN2SP (en el modo de
+juego, con R). El Crazy Taxi se puede poner de taxi de Madrid con Y en la seleccion de coche.
+Si no se pudiera hacer, el disco sale igual sin la etapa y lo dice (trabajo\registro\madrid.txt).
 (Rev 2.15.81) Con un disco 2.15.80 solo cambia el programa de la Dreamcast: la entrada en meta de la moto.
 (Rev 2.15.80) Con un disco 2.15.79 se cambian el programa de la Dreamcast y la moto (su sonido y la pierna que saca en los
 derrapes); el resto se queda como esta.

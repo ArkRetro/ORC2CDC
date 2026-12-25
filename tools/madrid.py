@@ -15,6 +15,7 @@ import madrid_traza, madrid_tex as mt
 
 SEG, ARBOL, POS, BK = 66, 400, 8.0, 900                         # (la de noche: SEG + 1, ARBOL + 1, BK + 1 y la misma colision)
 #                        # etapa, arbol de CURSO.DAT, m por posicion y union de la meta
+VERSION = 1                                                     # al final de MADCART.DAT ('MVER'): subirla si cambia lo que se hace aqui
 Q_BK = 676                                                      # f_bk en el registro de etapa (demo/main.c etapa_t)
 VERT = np.dtype([('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('u', '<f4'), ('v', '<f4'), ('c', '<u4')])
 SOL = np.array([-0.52, 0.72, 0.46]); SOL = SOL / np.linalg.norm(SOL)      # hacia el sol
@@ -516,7 +517,15 @@ def tarjetas(sal):
     import vq
     b = b''
     for no in (False, True): d = vq.codifica(mt.tarjeta(no), 1, 256)[0]; assert len(d) == 2048 + 16384; b += d
-    open(os.path.join(sal, 'MADCART.DAT'), 'wb').write(b'MCT1' + struct.pack('<I', 2) + bytes(24) + b)
+    open(os.path.join(sal, 'MADCART.DAT'), 'wb').write(b'MCT1' + struct.pack('<I', 2) + bytes(24) + b + b'MVER' + struct.pack('<I', VERSION))
+
+
+def version_de(D):
+    """la VERSION de la etapa que hay en D (0: no esta)"""
+    f = os.path.join(D, 'MADCART.DAT')
+    if not os.path.isfile(f): return 0
+    with open(f, 'rb') as q: b = q.read()
+    return struct.unpack('<I', b[-4:])[0] if b[-8:-4] == b'MVER' else 0
 
 
 def cambia_texturas(D, sal, nombre, modelo, pinta):

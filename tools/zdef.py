@@ -15,12 +15,12 @@ def comprime(b):
 def expande(b): return zlib.decompress(b[16:], -15) if b[:4] == b'ZDEF' else b
 
 
-def carpeta(D, nombres):
+def carpeta(D, nombres, informe=print):
     a = z = 0
     for n in nombres:
         f = os.path.join(D, n); b = open(f, 'rb').read(); r = comprime(b); assert expande(r) == expande(b); a += len(b); z += len(r)
         if r is not b: open(f + '.tmp', 'wb').write(r); os.replace(f + '.tmp', f)
-    print('ZDEF: %d ficheros, %d -> %d KB' % (len(nombres), a >> 10, z >> 10))
+    informe('ZDEF: %d ficheros, %d -> %d KB' % (len(nombres), a >> 10, z >> 10))
 
 
 if __name__ == '__main__': carpeta(sys.argv[1], sys.argv[2:])

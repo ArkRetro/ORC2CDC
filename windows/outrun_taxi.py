@@ -652,7 +652,7 @@ def main_iso(op, pos, informe):
     if op.get('solo_preflight'): informe('preflight correcto (--solo-preflight: no se convierte nada)'); return
     op['canciones'] = carpeta_canciones(car, op, informe)
     t0 = time.time()
-    desde_iso(D, W, car, iso, taxi, racer, op, informe)
+    madrid_quita(D); desde_iso(D, W, car, iso, taxi, racer, op, informe); madrid_al_disco(D, W, informe)
     if op.get('solo_datos'): informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
     graba(car, primero, ip, D, t0, informe)
 
@@ -731,6 +731,42 @@ def cancion_al_disco(D, W, informe):
         retrocars_iso.carrusel(m, D, informe)                 # (hecho desde la ISO: solo las canciones que haya)
         informe('== KANEDABLOST, la cancion de BlostKira Bike, en la seccion RETROCARS')
     else: informe('AVISO: no se pudo anadir KANEDABLOST (ver registro/cancion.txt): la seccion se queda como estaba')
+    shutil.rmtree(t, ignore_errors=True); return bien
+
+
+MADRID = ['SEG66.DAT', 'SEG67.DAT', 'BK900.DAT', 'BK901.DAT', 'COL66.DAT', 'MADCART.DAT', 'MADTAXI.DAT', 'CTAXI.DAT']   # y CURSO / TAPD
+MADRID_ZDEF = ['FINE1.DAT', 'FINE5.DAT', 'FINE6.DAT', 'FINE9.DAT']   # comprimidos, sin perdida, para hacerle sitio
+
+
+def madrid_quita(D):
+    """(Rev 2.15.82) lo que dejo madrid_al_disco en unos datos cortados a medias: tools/regenera.py no lo entiende"""
+    import zdef
+    for f in MADRID:
+        if os.path.isfile(os.path.join(D, f)): os.remove(os.path.join(D, f))
+    for f in [os.path.join(D, x) for x in MADRID_ZDEF]:
+        if not os.path.isfile(f): continue
+        with open(f, 'rb') as q: b = q.read()
+        if b[:4] == b'ZDEF':
+            with open(f, 'wb') as q: q.write(zdef.expande(b))
+
+
+def madrid_al_disco(D, W, informe):
+    """(Rev 2.15.82) MADRID DREAM, la etapa propia (docs/MADRID_DREAM.md): tools/madrid.py la hace aqui, con las texturas de los datos
+    de D, aparte (W/madrid), y solo si todo sale bien pasa al disco. Si ya esta la de esta revision, nada"""
+    import madrid, zdef
+    if madrid.version_de(D) == madrid.VERSION and all(os.path.isfile(os.path.join(D, f)) for f in MADRID): informe('  MADRID DREAM: ya es la de esta revision'); return True
+    informe('== MADRID DREAM, de dia y de noche (tools/madrid.py): se calcula lo que se ve desde cada punto; unos minutos')
+    t = os.path.join(W, 'madrid')
+    if os.path.isdir(t): shutil.rmtree(t)
+    os.makedirs(t); reg = os.path.join(W, 'registro', 'madrid.txt'); t0 = time.time()
+    with open(reg, 'w', encoding='utf-8', errors='replace') as log:
+        bien = not subprocess.run([sys.executable, os.path.join(o2.TOOLS, 'madrid.py'), D, t], stdout=log, stderr=subprocess.STDOUT).returncode
+    hechos = MADRID + ['CURSO.DAT', 'TAPD.DAT']
+    if bien and all(os.path.isfile(os.path.join(t, f)) for f in hechos):
+        for f in hechos: os.replace(os.path.join(t, f), os.path.join(D, f))
+        zdef.carpeta(D, [f for f in MADRID_ZDEF if os.path.isfile(os.path.join(D, f))], informe=lambda l: informe('  ' + l))
+        informe('  en OUTRUN, CONTRARRELOJ y OUTRUN2SP (%.0f s)' % (time.time() - t0))
+    else: bien = False; informe('AVISO: no se pudo hacer (ver registro/madrid.txt): tu disco se queda sin la etapa')
     shutil.rmtree(t, ignore_errors=True); return bien
 
 
@@ -846,6 +882,7 @@ def main():
     if hecho:
         informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe); turbo_furgoneta(D, W, informe); coches_al_dia(D, informe); moto_al_disco(D, W, informe); cancion_al_disco(D, W, informe)
     else: convierte(D, W, car, iso, racer, logo, op, informe)
+    madrid_al_disco(D, W, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return
     graba(car, primero, ip, D, t0, informe)

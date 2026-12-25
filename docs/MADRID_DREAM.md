@@ -46,5 +46,8 @@ Caleido 181 m. Las Cuatro Torres y Caleido van en arco en la meta (en Madrid est
 ## Comprobado
 Solo en Flycast: vueltas enteras de dia y de noche con el piloto automatico (salida, trafico, tunel y meta, 0 texturas
 rebajadas), los tres menus, y el taxi blanco en los dos menus y en carrera. `test_madrid.py`, `test_madrid_menu.py` (records) y
-`test_zdef.py`. **Sin comprobar**: la consola de verdad y los cuadros por segundo. La etapa no esta todavia en el programa
-de Windows.
+`test_zdef.py`. **Sin comprobar**: la consola de verdad y los cuadros por segundo. 
+
+## En el programa de Windows (Rev 2.15.82)
+`madrid_al_disco` (windows/outrun_taxi.py) lanza `tools/madrid.py` sobre los datos ya convertidos, aparte, y solo si todo sale bien
+los pasa al disco. Con un disco que ya lleva la de esta revision (`madrid.VERSION`, al final de MADCART.DAT) no hace nada.
