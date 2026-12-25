@@ -342,6 +342,19 @@ registro de arranque.
 | 2.15.75 | El programa de Windows hace RetroCars desde la ISO de PS2; lo propio va cifrado en el programa ("RetroCars desde la ISO de PS2", abajo). El selector de musica quita las canciones que no estan en el disco |
 | 2.15.76 | El programa de Windows saca el taxi, Axel y ALL I WANT directamente del disco de Crazy Taxi del usuario (`tools/crazytaxi_lee.py`): ya no hace falta un RetroCars anterior, que sigue valiendo en su lugar. El ejecutable del juego no cambia. |
 | 2.15.77 | El programa de Windows busca las canciones del usuario tambien en `canciones/` (al lado del .bat) y, si falta alguna, avisa antes de empezar y pide su carpeta (`carpeta_canciones`). El ejecutable del juego no cambia |
+| 2.15.78 | Estetica exterior nueva de los cinco coches propios (revision R1 del autor: carrocerias, pinturas, cristales y mapas de reflejo), con las normales del reflejo y las luces animadas al dia (`tools/retoca_coche.py`). Un disco 2.15.62 o posterior recibe tambien los coches (`paquete_rc.pon_al_dia`). El ejecutable del juego no cambia |
+
+## Estetica R1 (Rev 2.15.78)
+
+El autor retoco COCHE10 a 14 (y sus L) sobre la 2.15.74: mismas mallas, vertices y texturas; cambian posiciones, colores y el mapa de
+reflejo. `tools/retoca_coche.py <original> <retocado> <salida>` termina cada uno:
+
+- las normales del reflejo giran lo que ha girado la chapa en cada punto (hasta 43 grados en unas pocas caras del Blost-movil);
+- las luces animadas (KIT1) toman el color retocado: en carrera el juego no usa el del vertice, y el azul nuevo del Ecto-1 no se veia.
+
+El mapa de reflejo del DeLorean, el Ecto-1, el Firebird y la BlosTeam-A es el de OutRun atenuado con las bandas de luz del autor encima.
+En el paquete van solo las bandas (hueco `R`); al abrirlo se suman al mapa de la ISO y se comprime otra vez: queda a 1,9 - 2,9 de 255 (RMS)
+del retocado a mano. No se guarda la diferencia byte a byte porque la VQ no sale identica en todos los ordenadores.
 
 ## RetroCars desde la ISO de PS2 (Rev 2.15.75)
 

@@ -657,6 +657,15 @@ def main_iso(op, pos, informe):
     graba(car, primero, ip, D, t0, informe)
 
 
+def coches_al_dia(D, informe):
+    """(Rev 2.15.78) los coches propios de esta revision en un disco de RetroCars reciente (tools/paquete_rc.py pon_al_dia)"""
+    import paquete_rc
+    if not os.path.isfile(PAQUETE): return
+    try: h = paquete_rc.pon_al_dia(PAQUETE, D, informe)
+    except paquete_rc.Fallo as e: informe('AVISO: %s (se quedan los coches de tu disco)' % e); return
+    informe('  coches de RetroCars: %s' % (('puestos al dia ' + ', '.join(x[:-4] for x in h)) if h else 'ya eran los de esta revision'))
+
+
 def graba(car, primero, ip, D, t0, informe):
     import gdi
     informe('== GD-ROM en %s' % car)
@@ -706,8 +715,8 @@ def main():
         with tempfile.TemporaryDirectory() as t:
             extrae(pista, base, tam, t, lambda *x: None, solo=('COCHES.DAT', 'COCHE09.DAT', 'COCHE13.DAT')); hecho = al_dia(t)
     if hecho:
-        informe('Tu disco ya es de la Rev 2.15.62 o posterior: tus coches, sonidos y musica se quedan como estan. Se cambian')
-        informe('el programa de la Dreamcast y los nombres de las fichas de OUTRUN2SP. No hacen falta la ISO de PS2 ni el disco de Racer.')
+        informe('Tu disco ya es de la Rev 2.15.62 o posterior: tus sonidos y musica se quedan como estan. Se cambian el')
+        informe('programa de la Dreamcast, los coches propios de RetroCars y los nombres de las fichas de OUTRUN2SP. No hacen falta la ISO de PS2 ni el disco de Racer.')
         sobra = [x for x in ('iso', 'extras', 'racer', 'vaina-audio', 'vaina-silbidos', 'spfe-original', 'logo', 'musica-rc', 'voltea-taxi-sp') if op.pop(x, None)]
         if sobra: informe('AVISO: con este disco no se usan: %s' % ', '.join('--' + x for x in sobra))
         op['sin_iso'] = True
@@ -761,7 +770,7 @@ def main():
         raise SystemExit('tu GD-ROM no es de Outrun RetroCars de la Rev 2.15.31 o posterior (le falta %s: el DeLorean, el '
                          'Ecto-1 y el Pontiac Firebird no salen de la ISO). Parte de un GD-ROM de RetroCars' % ', '.join(falta))
     if hecho:
-        informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe); turbo_furgoneta(D, W, informe)
+        informe('== datos: los %d ficheros de tu disco' % len(os.listdir(D))); fichas_sp(D, W, informe); turbo_furgoneta(D, W, informe); coches_al_dia(D, informe)
     else: convierte(D, W, car, iso, racer, logo, op, informe)
     if op.get('solo_datos'):
         informe('LISTO (solo los datos) en %.0f s: %s' % (time.time() - t0, D)); return

@@ -98,6 +98,33 @@ class Paquete(unittest.TestCase):
         for n in pq.COCHES: self.assertEqual(pq._quedan(fs[n][1], don), 0, n)
 
 
+class Reflejo(unittest.TestCase):
+    """(Rev 2.15.78) el mapa de reflejo del juego con las bandas del autor: en el paquete, solo las bandas"""
+    def mapas(self):
+        import vq
+        r = np.random.default_rng(3); y, x = np.mgrid[0:256, 0:256]
+        o = np.kron(r.integers(0, 200, (32, 32)), np.ones((8, 8))); cod = lambda a: vq.codifica(np.dstack([a] * 3 + [a * 0 + 255]).clip(0, 255).astype(np.uint8), 1, tiempo=60.0)[0]
+        return cod(o), cod(.3 * o + 120 * np.exp(-((y - 170) / 14.) ** 2) + 10)
+
+    def test_bandas(self):
+        o, r = self.mapas(); p = pq._bandas(r, o); self.assertEqual(len(p), len(r))
+        L = np.frombuffer(p, np.uint8, 3 * 72 * 72, 268).reshape(72, 72, 3).mean(2); O = pq._mapa(o).mean(2)[::4, ::4][:64, :64]
+        self.assertLess(L[:20].std(), 6)                                                          # sin rastro del mapa del juego
+        self.assertLess(np.sqrt(((pq._mapa(pq._reflejo(p, o)) - pq._mapa(r)) ** 2).mean()), 8)
+        self.assertTrue(pq._retocado(r, p)); self.assertFalse(pq._retocado(o, p))
+
+    def test_disco_al_dia(self):
+        """un disco reciente recibe los coches con sus propios huecos, sin la ISO; el de otra forma se queda"""
+        with mock.patch.object(pq, 'VUELTAS', 10), tempfile.TemporaryDirectory() as t:
+            D, R_, I, p = Paquete().banco(t); s = os.path.join(t, 's'); os.makedirs(s); viejo = X * .9
+            for n in pq.COCHES + ['FAROS.DAT']: open(os.path.join(s, n), 'wb').write(open(os.path.join(D if 'COCHE' in n else I, n), 'rb').read())
+            open(s + '/COCHE10.DAT', 'wb').write(ord7([JUEGO, PROPIA], [(0, 1, *viejo, *U, C)])); raro = ord7([JUEGO], [(0, 0, *X, *U, C)]); open(s + '/COCHE11.DAT', 'wb').write(raro)
+            av = []; self.assertIn('COCHE10.DAT', pq.pon_al_dia(p, s, av.append)); self.assertEqual(len(av), 1)
+            self.assertEqual(open(s + '/COCHE10.DAT', 'rb').read(), open(D + '/COCHE10.DAT', 'rb').read())
+            self.assertEqual(open(s + '/COCHE11.DAT', 'rb').read(), raro)
+            os.remove(s + '/FAROS.DAT'); self.assertRaises(pq.Fallo, pq.pon_al_dia, p, s, av.append)
+
+
 class DelDisco(unittest.TestCase):
     def test_sin_taxi(self):
         """un disco de la clasica (sin MUS67.ADP) no vale para el taxi"""

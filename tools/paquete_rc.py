@@ -89,6 +89,44 @@ class Donantes:
                 v = m['v'][q[4]:q[4] + q[5]]; s.uv.setdefault(v['u'].tobytes() + v['v'].tobytes(), []).append((n, j))
 
 
+# (Rev 2.15.78) el mapa de reflejo de estos coches es el de OutRun atenuado por el autor, con sus bandas de luz encima. Va solo lo suyo:
+# cuanto se atenua, las bandas (suaves: 72 x 72) y el cepillado por filas; al abrirlo se suma al mapa que sale de la ISO y se vuelve a
+# comprimir. Ocupa el sitio de la propia textura. {coche: textura}
+REFLEJO = {'COCHE10': 0, 'COCHE11': 0, 'COCHE12': 0, 'COCHE13': 1}
+REFLEJO_ISO = '4db77026c2e241f2'                        # la huella del mapa de los coches de la ISO
+LC, LT = 72, 256                                        # lado de las bandas y del mapa
+
+
+def _mapa(b):
+    import vq
+    return vq.decodifica(bytes(b), LT, LT, 1)[..., :3].astype(np.float64)
+
+
+def _bandas(x, y):
+    """lo del autor en su mapa x frente al de la ISO y (los dos, VQ de 256 x 256), en los mismos bytes"""
+    from scipy.ndimage import gaussian_filter as g
+    R, O = _mapa(x), _mapa(y); a = np.full(3, .3); f = 0.0; alto = lambda z: z - g(z, 1.5)
+    for _ in range(30):
+        D = R - a * O; m = D.mean((1, 2)); f = np.tile((m - g(m, 3))[:, None, None], (1, LT, 1)); f = f if np.abs(f).mean() > 1 else f * 0
+        L = g(D - f, (1.5, 1.5, 0), mode='nearest')
+        a = np.array([(alto(O[..., c]) * alto((R - f)[..., c])).sum() / (alto(O[..., c]) ** 2).sum() for c in range(3)])
+    q = (np.arange(LC) * (LT - 1) / (LC - 1)); i = np.minimum(q.astype(int), LT - 2); t = q - i
+    L = L[i] * (1 - t)[:, None, None] + L[i + 1] * t[:, None, None]; L = L[:, i] * (1 - t)[None, :, None] + L[:, i + 1] * t[None, :, None]
+    r = a.astype('<f4').tobytes() + np.clip(np.rint(f[:, 0, 0] * 4), -127, 127).astype(np.int8).tobytes() + np.clip(np.rint(L), 0, 255).astype(np.uint8).tobytes()
+    return r + b'\0' * (len(x) - len(r))
+
+
+def _reflejo(p, y):
+    """el mapa del coche: las bandas p sobre el de la ISO y"""
+    import vq
+    a = np.frombuffer(p, '<f4', 3).astype(np.float64); f = np.frombuffer(p, np.int8, LT, 12) / 4.0
+    L = np.frombuffer(p, np.uint8, 3 * LC * LC, 12 + LT).reshape(LC, LC, 3).astype(np.float64)
+    q = np.arange(LT) * (LC - 1) / (LT - 1); i = np.minimum(q.astype(int), LC - 2); t = q - i
+    L = L[i] * (1 - t)[:, None, None] + L[i + 1] * t[:, None, None]; L = L[:, i] * (1 - t)[None, :, None] + L[:, i + 1] * t[None, :, None]
+    P = np.full((LT, LT, 4), 255, np.uint8); P[..., :3] = np.clip(np.rint(a * _mapa(y) + L + f[:, None, None]), 0, 255)
+    return vq.codifica(P, 1, tiempo=60.0)[0]
+
+
 def _hu(b): return hashlib.sha256(b).hexdigest()[:16]
 
 
@@ -111,6 +149,10 @@ def vacia(nombre, b, don):
         x = bytes(m['blob'][t[4]:t[4] + t[5]])
         if x in don.tex and len(set(x)) > 4:
             n, j = don.tex[x]; o = m['o_blob'] + t[4]; H.append(['T', o, t[5], n, j, _hu(x)]); b[o:o + t[5]] = b'\0' * t[5]
+        elif REFLEJO.get(nombre[:7]) == i and t[:2] == (LT, LT):
+            y = next((y for y in don.tex if _hu(y) == REFLEJO_ISO), None)
+            if y is None or len(y) != t[5]: raise Fallo('%s: el mapa de reflejo de la ISO no esta o no mide lo mismo' % nombre)
+            n, j = don.tex[y]; o = m['o_blob'] + t[4]; H.append(['R', o, t[5], n, j, REFLEJO_ISO]); b[o:o + t[5]] = _bandas(x, y)
     if nombre.startswith('COCHE12'):                        # (el unico con mallas del original: ruedas, pinzas y sombra)
         pref = nombre
         for q in m['mall']:
@@ -142,10 +184,11 @@ def rellena(b, H, don):
     b = bytearray(b)
     for h in H:
         m = don.m[h[3]]
-        if h[0] == 'T':
+        if h[0] in 'TR':
             t = _origen(m, 'tex', h[4], h[5], lambda t: bytes(m['blob'][t[4]:t[4] + t[5]]))
             if t is None or t[5] != h[2]: raise Fallo('la textura %d de %s no es la esperada' % (h[4], h[3]))
-            b[h[1]:h[1] + h[2]] = m['blob'][t[4]:t[4] + t[5]]
+            y = bytes(m['blob'][t[4]:t[4] + t[5]])
+            b[h[1]:h[1] + h[2]] = _reflejo(bytes(b[h[1]:h[1] + h[2]]), y) if h[0] == 'R' else y
         else:
             q = _origen(m, 'mall', h[4], h[12], lambda q: m['v'][q[4]:q[4] + q[5]].tobytes())
             if q is None or q[5] != h[2]: raise Fallo('la malla %d de %s no es la esperada' % (h[4], h[3]))
@@ -170,6 +213,11 @@ def crea(ruta, D, R, I, informe=print):
             r = rellena(nb, H, don); e = 0.0
             if r != b:                                       # (las mallas, por minimos cuadrados: a menos de una centesima de mm)
                 e = max(float(np.abs(_ord7(r)['v'][a].astype(float) - _ord7(b)['v'][a]).max()) for a in 'xyz')
+                for h in H:
+                    if h[0] == 'R':
+                        d = float(np.sqrt(((_mapa(r[h[1]:h[1] + h[2]]) - _mapa(b[h[1]:h[1] + h[2]])) ** 2).mean()))
+                        informe('  %s: el mapa de reflejo rehecho, a %.1f de 255 del retocado' % (n, d))
+                        if d > 5: raise Fallo('%s: el mapa de reflejo rehecho no se parece al retocado (%.1f)' % (n, d))
                 if e > 1e-4: raise Fallo('%s: relleno se separa %.6f m del coche' % (n, e))
             cab['huecos'][n] = H; b = nb
             informe('  %s: %d huecos (%d bytes)%s' % (n, len(H), sum(h[2] * (24 if h[0] == 'M' else 1) for h in H), '; relleno a %.7f m' % e if r != b and e else ''))
@@ -264,6 +312,41 @@ def abre(ruta, iso, D, R, W, informe=print, jobs=4, donantes=None, it=None):
         with open(os.path.join(D if fs[n][0] == 'datos' else R, n), 'wb') as f: f.write(b)
     informe('  %d ficheros propios de RetroCars abiertos con tu ISO' % len(listos))
     return sorted(n for n in listos if fs[n][0] == 'datos')
+
+
+def _retocado(y, p):
+    """si el mapa y ya lleva las bandas p del autor (el de la ISO no se les parece: correlacion de -0,1 a 0,1)"""
+    L = np.frombuffer(p, np.uint8, 3 * LC * LC, 12 + LT).reshape(LC, LC, 3).mean(2)
+    i = np.rint(np.arange(LC) * (LT - 1) / (LC - 1)).astype(int); return float(np.corrcoef(L.ravel(), _mapa(y).mean(2)[i][:, i].ravel())[0, 1]) > .4
+
+
+def _misma_forma(a, b):
+    return len(a['v']) == len(b['v']) and a['tex'] == b['tex'] and [q[4:] for q in a['mall']] == [q[4:] for q in b['mall']] and len(a['blob']) == len(b['blob'])
+
+
+def pon_al_dia(ruta, D, informe=print):
+    """(Rev 2.15.78) los coches propios del paquete en los datos D de un disco de RetroCars reciente, sin la ISO: las llaves son los
+    mismos ficheros convertidos, que el disco ya lleva, y los huecos, los de los coches de antes del propio disco. Un coche con otra
+    forma (de una revision mas vieja) se queda como esta. Devuelve los cambiados"""
+    def suyas():
+        for n, _, _ in CERRADURAS:
+            r = os.path.join(D, n)
+            if os.path.isfile(r):
+                with open(r, 'rb') as f: yield n, f.read()
+    cab, fs = contenido(ruta, suyas()); hechos = []
+    for n in COCHES:
+        r = os.path.join(D, n); b = bytearray(fs[n][1])
+        if not os.path.isfile(r): continue
+        with open(r, 'rb') as f: v = f.read()
+        if len(v) != len(b) or not _misma_forma(_ord7(v), _ord7(bytes(b))):
+            informe('  AVISO: %s de tu disco es de una revision anterior con otra forma: se queda el suyo' % n); continue
+        for h in cab['huecos'].get(n, []):
+            o, l = h[1], h[2] * (24 if h[0] == 'M' else 1); y = v[o:o + l]
+            b[o:o + l] = _reflejo(bytes(b[o:o + l]), y) if h[0] == 'R' and not _retocado(y, bytes(b[o:o + l])) else y
+        if bytes(b) != v:
+            with open(r + '.tmp', 'wb') as f: f.write(b)
+            os.replace(r + '.tmp', r); hechos.append(n)
+    return hechos
 
 
 def main(a):
