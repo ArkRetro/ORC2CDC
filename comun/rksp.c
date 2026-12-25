@@ -110,7 +110,7 @@ int rkta_indice(int c)
 {
     if (c >= 0 && c < 0x3c) return c;
     if (c >= 0x46 && c < 0x50) return 0x3c + c - 0x46;
-    if (c >= 0x50 && c < 0x54) return 0x46 + c - 0x50;
+    if (c >= 0x50 && c < 0x56) return 0x46 + c - 0x50;     /* (0x54 / 0x55: MADRID DREAM, comun/madrid.h) */
     return -1;
 }
 uint8_t *rkta_tablas(void) { return tab_ta; }

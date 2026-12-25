@@ -173,10 +173,11 @@ def cuatro_torres(e, t, Marco):
 
 
 def monumentos(e, t, Marco):
-    P = e.prop; P['alcala'] = mt.alcala(), 1; P['palacio'] = mt.palacio(), 0; P['acero'] = mt.estadio(), 0; P['agua'] = mt.liso((92, 140, 158), 32, 32, 14), 0; P['marmol'] = mt.liso((226, 222, 212), 32, 32, 7), 0
-    P['bronce'] = mt.liso((92, 88, 70), 32, 32, 9), 0; P['oro'] = mt.liso((214, 168, 70), 32, 32, 12), 0; P['capitol'] = mt.ladrillo((212, 200, 178), (232, 224, 206), 3, 2, 64, 64), 0
-    P['espana'] = mt.ladrillo((178, 146, 108), (226, 220, 206), 5, 4), 0; P['espanab'] = mt.ladrillo((226, 224, 216), (242, 240, 234), 6, 4), 0; P['blanca'] = mt.ladrillo((224, 220, 210), (240, 238, 232), 3, 4), 0; P['kio'] = mt.vidrio((58, 64, 72), (128, 120, 116), 10, 10, 128, 128, semilla=4), 0
-    P['cristal'] = mt.vidrio((150, 178, 194), (120, 144, 160), 5, 8), 0
+    def f(q, g): P[q] = g(), 0; e.noche and P.__setitem__(q + '_n', (mt.de_noche(g, len(P)), 0))
+    P = e.prop; P['alcala'] = mt.alcala(), 1; f('palacio', lambda: mt.palacio()); P['acero'] = mt.estadio(), 0; P['agua'] = mt.liso((92, 140, 158), 32, 32, 14), 0; P['marmol'] = mt.liso((226, 222, 212), 32, 32, 7), 0
+    P['bronce'] = mt.liso((92, 88, 70), 32, 32, 9), 0; P['oro'] = mt.liso((214, 168, 70), 32, 32, 12), 0; f('capitol', lambda: mt.ladrillo((212, 200, 178), (232, 224, 206), 3, 2, 64, 64))
+    f('espana', lambda: mt.ladrillo((178, 146, 108), (226, 220, 206), 5, 4)); f('espanab', lambda: mt.ladrillo((226, 224, 216), (242, 240, 234), 6, 4)); f('blanca', lambda: mt.ladrillo((224, 220, 210), (240, 238, 232), 3, 4)); f('kio', lambda: mt.vidrio((58, 64, 72), (128, 120, 116), 10, 10, 128, 128, semilla=4))
+    f('cristal', lambda: mt.vidrio((150, 178, 194), (120, 144, 160), 5, 8))
     im, d = mt.lienzo(64, 64, (196, 188, 172, 255))             # columnata
     mt.R(d, 0, 0, 64, 6, (222, 214, 198, 255)); mt.R(d, 0, 6, 64, 64, (92, 94, 98, 255))
     for i in range(2): x = 6 + i * 32; mt.R(d, x, 6, x + 13, 64, (216, 208, 192, 255)); mt.R(d, x + 9, 10, x + 13, 60, (164, 156, 142, 255)); mt.R(d, x - 2, 6, x + 15, 11, (228, 220, 204, 255)); mt.R(d, x - 2, 59, x + 15, 64, (222, 214, 198, 255))
@@ -188,5 +189,7 @@ def monumentos(e, t, Marco):
     y, x = np.mgrid[0:64, 0:32]; r = np.random.RandomState(3).rand(64, 32); w = 2 + 9 * np.sin(np.clip((64 - y) / 64, 0, 1) * np.pi * .62); m = (abs(x - 15.5) < w) & (r > .42); a = np.zeros((64, 32, 4), np.uint8); a[..., :3] = 236; a[..., 3] = m * 255; P['chorro'] = a, 1
     P['plomo'] = mt.liso((128, 142, 156), 32, 32, 9), 0; P['lama'] = mt.liso((168, 164, 160), 16, 16, 3), 0
     out = []
-    for f in (alcala, cibeles, palacio_cibeles, metropolis, capitol, telefonica, espana, palacio_real, bernabeu, kio, cuatro_torres): out += f(e, t, Marco)
+    for q, foco in ((alcala, 1), (cibeles, 2), (palacio_cibeles, 1), (metropolis, 1), (capitol, 0), (telefonica, 1), (espana, 1), (palacio_real, 1), (bernabeu, 3), (kio, 0), (cuatro_torres, 0)):
+        e.foco = (None, (1.0, .80, .52), (.92, .90, 1.0), (.50, .58, 1.0))[foco] if e.noche else None; out += q(e, t, Marco)      # de noche, con focos
+    e.foco = None
     return out

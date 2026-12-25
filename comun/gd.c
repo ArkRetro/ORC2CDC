@@ -132,7 +132,7 @@ static int busca(const char *nombre, uint32_t *lba, uint32_t *tam)
 static int es_union(const char *n)
 {
     return (n[0] == 'B' && n[1] == 'K' && n[2] >= '0' && n[2] <= '9') || (n[0] == 'S' && n[1] == 'E' && n[2] == 'G' && n[3] >= '0' && n[3] <= '9')
-        || (n[0] == 'F' && n[1] == 'I' && n[2] == 'N' && (n[3] == 'C' || n[3] == 'G' || n[3] == 'H'));
+        || (n[0] == 'F' && n[1] == 'I' && n[2] == 'N' && (n[3] == 'C' || n[3] == 'G' || n[3] == 'H' || (n[3] == 'E' && n[4] >= '0' && n[4] <= '9')));   /* (FINEn: 'ZDEF') */
 }
 static uint8_t desc[2048] __attribute__((aligned(32)));
 static char pak_nom[17]; static uint32_t pak_lba, pak_tam;
@@ -151,7 +151,7 @@ int gd_tam(const char *nombre, uint32_t *tam)
             for (i = 0; i < tc_n && tc_lba[i] != lba; i++) ;
             if (i < tc_n) *tam = tc_tam[i];
             else {
-                if (!lee(lba, 1, sec) && !memcmp(sec, "PAKD", 4)) memcpy(tam, sec + 4, 4);
+                if (!lee(lba, 1, sec) && (!memcmp(sec, "PAKD", 4) || !memcmp(sec, "ZDEF", 4))) memcpy(tam, sec + 4, 4);
                 if (tc_n < TAM_CACHE) { tc_lba[tc_n] = lba; tc_tam[tc_n++] = *tam; }
             }
         }
@@ -193,6 +193,122 @@ void gd_cede(void)
     static uint64_t t; uint64_t a = timer_us_gettime64();
     if (gd_latido && thd_get_current() == juego) gd_latido();
     if (a - t >= CEDE_US) { thd_pass(); t = timer_us_gettime64(); }
+}
+/* Ficheros comprimidos sin perdida ('ZDEF', tools/zdef.py): deflate (RFC 1951) desde el byte 16. La ventana de 32 KB
+   del deflate es el propio destino y la de lectura, lo que sobra del hueco detras del fichero (hasta 64 KB) o el sector
+   de gd.c, como en pak_lee: ni monton ni RAM fija (las tablas, 5 KB, en el hilo que carga: de pila 4 KB no caben, van
+   estaticas con el mutex). */
+static struct { uint32_t lba, fin, ns, bits; uint8_t *v; const uint8_t *p, *e; int n, mal; } zf;
+#define ZB 10                                               /* codigos de hasta ZB bits por tabla; los demas, bit a bit */
+typedef struct { uint16_t cnt[16], sim[288], t[1 << ZB]; } zh_t;
+static zh_t zl, zd;
+static inline void z_llena(void)                            /* al menos 25 bits */
+{
+    while (zf.n <= 24) {
+        if (zf.p == zf.e) {
+            uint32_t k = zf.fin - zf.lba; if (k > zf.ns) k = zf.ns;
+            if (!k) { if (++zf.mal > 8) return; zf.n += 8; continue; }   /* (tras el final, ceros: unos pocos valen) */
+            if (lee(zf.lba, k, zf.v)) { zf.mal = 99; return; }
+            zf.lba += k; zf.p = zf.v; zf.e = zf.v + k * 2048;
+        }
+        zf.bits |= (uint32_t)*zf.p++ << zf.n; zf.n += 8;
+    }
+}
+static inline uint32_t z_bits(int k) { uint32_t r; z_llena(); r = zf.bits & ((1u << k) - 1); zf.bits >>= k; zf.n -= k; return r; }
+static int z_tabla(zh_t *h, const uint8_t *l, int n)
+{
+    uint16_t o[16]; int i, k, q = 1; uint32_t c = 0;
+    memset(h, 0, sizeof *h);
+    for (i = 0; i < n; i++) h->cnt[l[i]]++;
+    h->cnt[0] = 0; o[1] = 0;
+    for (i = 1; i < 16; i++) { q = (q << 1) - h->cnt[i]; if (q < 0) return -1; if (i < 15) o[i + 1] = o[i] + h->cnt[i]; }
+    for (i = 0; i < n; i++) if (l[i]) h->sim[o[l[i]]++] = (uint16_t)i;
+    for (k = 1, q = 0; k <= ZB; k++, c <<= 1)                /* codigo canonico -> indice con los bits al reves */
+        for (i = 0; i < h->cnt[k]; i++, c++, q++) {
+            uint32_t r = 0, x = c; int j; for (j = 0; j < k; j++, x >>= 1) r = r << 1 | (x & 1);
+            for (; r < (1u << ZB); r += 1u << k) h->t[r] = (uint16_t)(h->sim[q] << 4 | k);
+        }
+    return 0;
+}
+static inline int z_sim(const zh_t *h)
+{
+    uint32_t e; int k, c = 0, pri = 0, ind = 0;
+    z_llena(); e = h->t[zf.bits & ((1u << ZB) - 1)];
+    if (e) { zf.bits >>= e & 15; zf.n -= e & 15; return (int)(e >> 4); }
+    for (k = 1; k < 16; k++) {
+        c |= zf.bits & 1; zf.bits >>= 1; zf.n--;
+        if (c - h->cnt[k] < pri) return h->sim[ind + c - pri];
+        ind += h->cnt[k]; pri = (pri + h->cnt[k]) << 1; c <<= 1;
+    }
+    return -1;
+}
+static int infla(uint8_t *dst, uint32_t tam)
+{
+    static const uint16_t LB[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
+    static const uint8_t LX[29] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
+    static const uint16_t DB[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
+    static const uint8_t OR[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+    uint32_t o = 0, ced = PAK_TROZO; int fin, i, n;
+    do {
+        uint8_t l[320]; int tipo;
+        fin = z_bits(1); tipo = z_bits(2);
+        if (tipo == 0) {                                    /* sin comprimir */
+            uint32_t k; z_bits(zf.n & 7); k = z_bits(16); if ((z_bits(16) ^ 0xffff) != k || o + k > tam) return -2;
+            for (; k && !zf.mal; k--) dst[o++] = (uint8_t)z_bits(8);
+            continue;
+        }
+        if (tipo == 3) return -2;
+        if (tipo == 1) {
+            for (i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+            z_tabla(&zl, l, 288); memset(l, 5, 30); z_tabla(&zd, l, 30);
+        } else {
+            int nl = z_bits(5) + 257, nd = z_bits(5) + 1, nc = z_bits(4) + 4;
+            memset(l, 0, 19); for (i = 0; i < nc; i++) l[OR[i]] = z_bits(3);
+            if (nl > 286 || nd > 30 || z_tabla(&zl, l, 19)) return -2;
+            for (i = 0; i < nl + nd; ) {
+                int s = z_sim(&zl), v = 0, r = 1;
+                if (s < 0 || zf.mal > 8) return -2;
+                if (s < 16) v = s;
+                else if (s == 16) { if (!i) return -2; v = l[i - 1]; r = 3 + z_bits(2); }
+                else r = s == 17 ? 3 + z_bits(3) : 11 + z_bits(7);
+                if (i + r > nl + nd) return -2;
+                while (r--) l[i++] = (uint8_t)v;
+            }
+            if (z_tabla(&zd, l + nl, nd) || z_tabla(&zl, l, nl)) return -2;
+        }
+        for (;;) {
+            int s = z_sim(&zl);
+            if (s < 256) { if (s < 0 || o >= tam) return -2; dst[o++] = (uint8_t)s; }
+            else if (s == 256) break;
+            else {
+                uint32_t d; const uint8_t *q;
+                if ((s -= 257) >= 29) return -2;
+                n = LB[s] + (LX[s] ? z_bits(LX[s]) : 0);
+                if ((s = z_sim(&zd)) < 0 || s >= 30) return -2;
+                d = DB[s] + (s > 3 ? z_bits((s >> 1) - 1) : 0);
+                if (d > o || o + n > tam) return -2;
+                for (q = dst + o - d, i = 0; i < n; i++) dst[o + i] = q[i];
+                o += n;
+            }
+            if (o >= ced) { if (zf.mal) return -3; ced = o + PAK_TROZO; gd_cede(); }   /* (el bucle de la carrera) */
+        }
+    } while (!fin && !zf.mal);
+    return o == tam && zf.mal <= 8 ? 0 : -2;
+}
+static int zdef_lee(uint32_t lba, uint32_t tz, uint8_t *dst, uint32_t cap)
+{
+    uint32_t tam, ts, vt; int r;
+    mutex_lock(&m_gd);
+    if (lee(lba, 1, sec)) { mutex_unlock(&m_gd); return -3; }
+    memcpy(&tam, sec + 4, 4); ts = (tam + 2047) / 2048 * 2048;
+    if (ts > cap) { mutex_unlock(&m_gd); return -2; }
+    vt = (cap - ts) & ~2047u; if (vt > 65536) vt = 65536;
+    if (vt >= 8192) { zf.v = dst + ts; zf.ns = vt / 2048; } else { zf.v = sec; zf.ns = 1; }
+    zf.p = sec + 16; zf.e = sec + 2048; zf.lba = lba + 1; zf.fin = lba + (tz + 2047) / 2048; zf.bits = 0; zf.n = zf.mal = 0;
+    r = infla(dst, tam);
+    mutex_unlock(&m_gd);
+    if (!r) memset(dst + tam, 0, ts - tam);
+    return r;
 }
 static int pak_lee(uint32_t lba, uint32_t tdesc, uint8_t *dst, uint32_t cap)
 {
@@ -254,9 +370,9 @@ int gd_carga_en(const char *nombre, void *dst, uint32_t cap, uint32_t *tam)
     uint32_t lba, n, hecho = 0; uint8_t *b = dst;
     if (gd_busca(nombre, &lba, tam)) return -1;
     if (es_union(nombre)) {                                 /* descriptor de union empaquetada? */
-        int pk;
-        mutex_lock(&m_gd); pk = !lee(lba, 1, sec) && !memcmp(sec, "PAKD", 4); mutex_unlock(&m_gd);
-        if (pk) { uint32_t td = *tam; memcpy(tam, sec + 4, 4); return pak_lee(lba, td, b, cap); }
+        int pk, z;
+        mutex_lock(&m_gd); pk = !lee(lba, 1, sec); z = pk && !memcmp(sec, "ZDEF", 4); pk = pk && (z || !memcmp(sec, "PAKD", 4)); mutex_unlock(&m_gd);
+        if (pk) { uint32_t td = *tam; memcpy(tam, sec + 4, 4); return z ? zdef_lee(lba, td, b, cap) : pak_lee(lba, td, b, cap); }
     }
     n = (*tam + 2047) / 2048;
     if (n * 2048 > cap) return -2;

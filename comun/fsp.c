@@ -31,6 +31,7 @@
 #include "sfx.h"
 #include "menu.h"
 #include "fsp.h"
+#include "madrid.h"
 
 typedef struct {
     char m[4];
@@ -464,6 +465,8 @@ static void paso11_4c0de0(void)
     WP8(0xa, a); seq_k = 0; WP8(0x15, i);
     secuencia_4c2ac0(i);
 }
+static int taxi_col = 1;                                    /* el color del Crazy Taxi (Y en "Elige coche"): 2, de Madrid */
+static int mad, mad_no = 1;                                 /* 0: no esta puesta; la ultima que se vio */
 static void paso4_4c0110(void)
 {
     /* 453320 = [0x54c108] (PS2 0x178478) = el byte +0x13 de los ajustes de 0x5493d0 (0x178108, copiado por 0x178338),
@@ -489,7 +492,7 @@ static void fn5_init_4c01e0(void)
 {
     int r; static const int O[7] = { 0x3e, 0x3f, 0x40, 0x41, 0x19, 0x1a, 0x27 }; int i;
     WP8(8, WU8(8) & 0xfc); WP8(0xa, WU8(0xa) & 0xfc);
-    WP16(0x10, 0x384); WP16(0x12, 0x3c); WP16(0x3c, 0); WP8(0x1f, 0xff);
+    WP16(0x10, 0x384); WP16(0x12, 0x3c); WP16(0x3c, 0); WP8(0x1f, 0xff); mad = 0;
     r = I32(0x8449e0);
     P32(0x844950, 0);
     if (r >= 0 && r <= 2) lista_4bee90(T->m50[U32(0x844944) & 1], (int8_t)(r == 0 ? 3 : 5), T->f70[1], T->f70[0], 1080.0f, 7);
@@ -1167,6 +1170,23 @@ static void fn6_ctrl_4c2d20(void)
     if (elige_4bfbd0() == 1) return;
     coche_4c1ac0();
 }
+/* (RetroCars) MADRID DREAM, un recorrido mas de "modo de juego": R pasa de "OutRun2SP" a "OutRun2" y de ahi a la etapa
+   propia, y otra vez al primero; arriba / abajo, de dia o de noche; A la elige con el modo OutRun. Va por delante de
+   4C3DC0, que no se entera (mad_filtra quita los mandos que son suyos) */
+static void mad_filtra(void)
+{
+    if (fn_actual == 6 && (bot_nuevos & CONT_Y) && T && T->coche[(WI8(0x19) & 0x7f) % 10][0] == 0 && madrid_hay()) { taxi_col = 3 - taxi_col; sonido(1); }
+    if (fn_actual != 5 || !madrid_hay() || U32(0x844958) || (WU8(8) & 3) > 1 || U8(0x84a293)) return;
+    if (!mad) {
+        if (!(bot_nuevos >> 31) || WU8(0x3e) != 1 || U8(0x84a292)) return;
+        mad = mad_no; bot_nuevos &= ~(1u << 31); sonido(1); return;
+    }
+    if (bot_nuevos & CONT_B) { mad = 0; return; }           /* B: atras, lo de siempre */
+    if (bot_nuevos & (CONT_A | CONT_START)) { WP8(0x19, 0); return; }   /* la fila OutRun */
+    if (bot_nuevos >> 31) { mad = 0; return; }              /* R: 4C3DC0 vuelve al otro lado */
+    if (bot_nuevos & (CONT_DPAD_UP | CONT_DPAD_DOWN | CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) { mad = mad_no = 3 - mad; sonido(1); }
+    bot_nuevos = 0; eje_x = eje_x_ant = 0;
+}
 static void fn5_ctrl_4c3dc0(void)
 {
     uint32_t esi = WI8(0x3e) & 1, ebp = 0; uint16_t ax, cx;
@@ -1540,6 +1560,7 @@ int fsp_paso(unsigned nuevos)
         WP32(4, f);
         pon_funcion((int)f + 1);
     }
+    mad_filtra();
     fn_ctrl(fn_actual);
     capa8_4bfa20();
     spr_paso();
@@ -1551,19 +1572,36 @@ int fsp_paso(unsigned nuevos)
                salida == FSP_CARRERA ? "carrera" : "al menu", fsp_modelo(), fsp_color(), fsp_manual() ? "MT" : "AT",
                fsp_variante(), fsp_preset(), fsp_musica(), fsp_balance());
         res[0] = fsp_modelo(); res[1] = fsp_color(); res[2] = fsp_manual(); res[3] = fsp_variante();
-        res[4] = fsp_preset(); res[5] = fsp_musica(); res[6] = fsp_config(); res[7] = fsp_balance();
+        res[4] = fsp_preset(); res[5] = fsp_musica(); res[6] = fsp_config(); res[7] = fsp_balance(); if (salida != FSP_CARRERA) mad = 0;
         activo = 0;
         return salida;
     }
     return FSP_SIGUE;
 }
 
+/* la etapa propia sobre "modo de juego": las dos tarjetas en el panel (la elegida, con el marco naranja de las del original) y
+   una pequena en el sitio del rotulo del recorrido; en el lado "OutRun2", la pequena abajo: es la siguiente con R */
+static void mad_dibuja(void)
+{
+    int i;
+    if (fn_actual != 5 || !madrid_hay() || U32(0x844958) || (WU8(8) & 3) > 1) return;
+    if (mad) {
+        madrid_caja(30, 84, 495, 216, 0xff16283e, 60);
+        for (i = 0; i < 2; i++) {
+            float x = 88 + 212 * i, k = mad == i + 1;
+            if (k) madrid_caja(x - 5, 92, 167 + 10, 200, 0xffff8c1c, 61);
+            madrid_tarjeta(i, x, 97, 0.86f, k ? 1 : .45f, 62);
+        }
+        madrid_caja(46, 303, 132, 86, 0xff16283e, 60); madrid_tarjeta(mad - 1, 80, 306, 0.36f, 1, 62);
+    } else if (WU8(0x3e) == 1 && !U8(0x84a292)) { madrid_caja(340, 404, 130, 66, 0xff083c78, 60); madrid_tarjeta(mad_no - 1, 380, 406, 0.28f, 1, 62); }
+}
 void fsp_dibuja(int tras_coche)
 {
     if (!activo && !bk) return;
     fn_disp(fn_actual);
     if (tras_coche) { spr_dibuja(0, 8, 0.0002f, 1); spr_dibuja(8, SPR_CAPAS, 50.0f, 0); }
     else spr_dibuja(0, SPR_CAPAS, 50.0f, 0);
+    mad_dibuja();
 }
 
 void fsp_sale(void)
@@ -1573,6 +1611,7 @@ void fsp_sale(void)
     spr_cierra(bk); bk = NULL; T = NULL; activo = 0;
     if (fsp_hueco) fsp_hueco(0);
 }
+int fsp_madrid(void) { return mad; }
 int fsp_activo(void) { return activo; }
 int fsp_coche3d(void) { return activo && U32(0x84a318) == 2; }
 int fsp_modelo(void) { if (!activo) return res[0]; return T ? (int)T->coche[(WI8(fn_actual == 6 ? 0x19 : 0x1d) & 0x7f) % 10][0] : 0; }
@@ -1582,6 +1621,7 @@ int fsp_color(void)
     if (!activo) return res[1];
     if (!T) return 1;
     k = (WI8(fn_actual == 6 ? 0x19 : 0x1d) & 0x7f) % 10;
+    if (T->coche[k][0] == 0) return taxi_col;
     if (fn_actual == 6 && U32(0x844948)) return (int)T->col[k][1 + U32(0x844954) % (T->col[k][0] ? T->col[k][0] : 1)];
     return WU8(0x1e) ? WU8(0x1e) : 1;
 }

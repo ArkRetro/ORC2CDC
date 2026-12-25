@@ -13,7 +13,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import madrid_traza, madrid_tex as mt
 
-SEG, ARBOL, POS, BK = 66, 400, 8.0, 900                         # etapa, arbol de CURSO.DAT, m por posicion y union de la meta
+SEG, ARBOL, POS, BK = 66, 400, 8.0, 900                         # (la de noche: SEG + 1, ARBOL + 1, BK + 1 y la misma colision)
+#                        # etapa, arbol de CURSO.DAT, m por posicion y union de la meta
 Q_BK = 676                                                      # f_bk en el registro de etapa (demo/main.c etapa_t)
 VERT = np.dtype([('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('u', '<f4'), ('v', '<f4'), ('c', '<u4')])
 SOL = np.array([-0.52, 0.72, 0.46]); SOL = SOL / np.linalg.norm(SOL)      # hacia el sol
@@ -44,8 +45,8 @@ def luz(n, base=(0.50, 0.53, 0.60), sol=(0.56, 0.52, 0.44)):
 
 # ---------------------------------------------------------------- geometria
 class Escena:
-    def __init__(s, puerto):
-        s.p = puerto; s.tx = {}; s.texs = []; s.blob = b''; s.mallas = []; s.verts = []; s.nv = 0; s.nodos = []; s.act = -1; s.prop = {}
+    def __init__(s, puerto, noche=False):
+        s.noche = noche; s.fijo = False; s.foco = None; s.lum = None; s.p = puerto; s.tx = {}; s.texs = []; s.blob = b''; s.mallas = []; s.verts = []; s.nv = 0; s.nodos = []; s.act = -1; s.prop = {}
 
     def tex(s, clave):
         """indice de una textura: (etapa, numero) del port o el nombre de una propia (s.prop)"""
@@ -53,17 +54,37 @@ class Escena:
             if isinstance(clave, tuple): w, h, fmt, li, d = s.p.tex(*clave)
             else:
                 import modelo, vq
-                a, li = s.prop[clave]; a = a[::-1]; h, w = a.shape[:2]; fmt = 1 if li == 0 else 0
+                a, li = s.prop[clave]; a = a[::-1]; h, w = a.shape[:2]; fmt = (1, 0, 2)[li]
                 r = vq.elige(a, fmt); d = modelo.codifica16(a, fmt) if r is None else r[0]
                 fmt |= 0x800 | (0 if r is None else 0x100 | (r[1] - 1) << 16)
             d += b'\0' * (-len(d) % 32); s.tx[clave] = len(s.texs); s.texs.append((w, h, fmt, li, len(s.blob), len(d))); s.blob += d
         return s.tx[clave]
+
+    def noc(s, clave, P, C):
+        """la noche: (textura, color por vertice). Las farolas dejan charcos de luz en el suelo; los monumentos, con focos"""
+        n = len(P); az = np.array([.27, .30, .43])
+        if s.fijo: return clave, C                              # (el tunel: con su luz, como de dia)
+        if s.foco is not None: g = np.where(P[:, 1] < P[:, 1].min() + .5 * np.ptp(P[:, 1]) + .01, 1.1, .82)[:, None]; return clave, C * np.array(s.foco) * g
+        lam = np.zeros(n)
+        if s.lum is not None: d2 = ((P[:, None, 0] - s.lum[None, :, 0]) ** 2 + (P[:, None, 2] - s.lum[None, :, 1]) ** 2).min(1); lam = np.exp(-d2 / 150.0)
+        cal = lam[:, None] * np.array([1.0, .80, .50])
+        if isinstance(clave, tuple):
+            if clave in ((30, 116), (0, 107)): return clave, C * np.where(P[:, 1] < P[:, 1].min() + 1, 1, 0)[:, None] * np.array([.50, .46, .36]) + C * np.array([.16, .19, .24])
+            if clave in ((30, 119), (30, 120)): return clave, C * np.array([.86, .78, .68])
+            if clave in ((30, 86), (30, 133), (30, 134), (30, 130)): return clave, C * .92
+            return clave, C * (az + .85 * cal)
+        if clave + '_n' in s.prop: return clave + '_n', .72 + .28 * C
+        if clave in ('farola', 'neon', 'halo'): return clave, C
+        if clave == 'lama': return clave, C * np.array([.80, .84, 1.0])
+        if clave == 'cornisa': return clave, C * np.array([.52, .46, .42])
+        return clave, C * (az + .5 * cal)
 
     def nodo(s, umbral=7): s.nodos.append([None, 0.0, umbral, -1]); s.act = len(s.nodos) - 1; return s.act
 
     def tira(s, clave, P, UV, C):
         """una tira de triangulos; C: color por vertice (0..1, n x 3) o uno para todos"""
         P = np.asarray(P, np.float32); n = len(P); UV = np.asarray(UV, float); C = np.broadcast_to(np.asarray(C, float), (n, 3))
+        if s.noche: clave, C = s.noc(clave, P, C)
         i = s.tex(clave); v = np.zeros(n, VERT); v['x'], v['y'], v['z'] = P.T; v['u'], v['v'] = UV.T
         q = np.clip(C * 255, 0, 255).astype(np.uint32); v['c'] = 0xff000000 | q[:, 0] << 16 | q[:, 1] << 8 | q[:, 2]
         cc = (P.min(0) + P.max(0)) / 2; s.mallas.append([s.texs[i][3], i, cc, float(np.linalg.norm(P - cc, axis=1).max()), s.nv, n, None, s.act])
@@ -150,7 +171,7 @@ def calle(e, t):
     LAR = madrid_traza.LARGO; T0, T1 = madrid_traza.TUNEL; cortes = sorted(set(list(range(-madrid_traza.ATRAS, LAR, 64)) + [T0, T1, LAR])); osc = np.array([.60, .55, .47])
     PASOS = [(700, 708), (1112, 1120), (2540, 2548), (4180, 4188)]
     for s0, s1 in zip(cortes[:-1], cortes[1:]):
-        tun = en_tunel((s0 + s1) / 2); c = osc if tun else None; e.nodo(6)
+        tun = en_tunel((s0 + s1) / 2); c = osc if tun else None; e.nodo(6); e.fijo = tun
         for q in (-1, 0):                                       # calzada: dos franjas de media calzada en tiras de 8 m
             f0 = lambda s, q=q: q * t.ancho(s); f1 = lambda s, q=q: (q + 1) * t.ancho(s)
             fm = lambda s, q=q: (q + .5) * t.ancho(s)
@@ -168,6 +189,7 @@ def calle(e, t):
             for sg in (-1, 1):
                 e.nodo(7); f = lambda s, sg=sg: t.hueco(s, sg * 70); g = lambda s, sg=sg: t.hueco(s, sg * 165)
                 banda(e, t, (0, 4), s0, s1, f, g, .1, -1.5, lambda s, l: (s / 30, l * 3), paso=32, tono=.92)
+    e.fijo = False
     for a, b in PASOS:
         e.nodo(6); banda(e, t, (30, 7), a, b, lambda s: -t.ancho(s), lambda s: t.ancho(s), .02, .02, lambda s, l: (l * 3, (s - a) / 8 * 1.0))
 
@@ -190,6 +212,7 @@ def valla(e, t):
 
 def tunel(e, t):
     T0, T1 = madrid_traza.TUNEL; H = 5.8; an = lambda s: t.ancho(s) + 2.1
+    e.fijo = True
     for s0 in rango(T0, T1, 48)[:-1]:
         s1 = s0 + (T1 - T0) / (len(rango(T0, T1, 48)) - 1); e.nodo(6); c = np.array([.78, .70, .56])
         for sg in (-1, 1):
@@ -199,6 +222,7 @@ def tunel(e, t):
             q = lambda s, sg=sg: sg * an(s) * .52; r = lambda s, sg=sg: sg * an(s) * .40
             for x in np.arange(s0 + 4, s1, 12): banda(e, t, (13, 110), x, x + 5, q, r, H - .06, H - .06, lambda s, l: ((s - x) / 5, l), paso=5, luzv=(1, 1, .92))
         banda(e, t, (13, 113), s0, s1, lambda s: -an(s), lambda s: an(s), H, H, lambda s, l: (s / 6, l * 3), luzv=c * .5)
+    e.fijo = False
     for s, sg in ((T0, 1), (T1, -1)):                          # bocas: muro de granito con el hueco, y el terreno encima
         e.nodo(8); a = an(s); alto = H + 3.2; g = 58
         for x0, x1, y0, y1 in ((-g, -a, 0, alto), (a, g, 0, alto), (-a, a, H, alto)):
@@ -211,13 +235,16 @@ def tunel(e, t):
 
 # ---------------------------------------------------------------- ciudad
 def propias(e):
+    def fachadas(q, f): P[q] = f(), 0; e.noche and P.__setitem__(q + '_n', (mt.de_noche(f, len(P)), 0))
     P = e.prop; cr, bl, oc, sa, bk = (214, 200, 170), (232, 226, 212), (206, 172, 118), (206, 150, 122), (236, 230, 216)
-    P['cremaA'] = mt.estuco(cr, bk, semilla=1), 0; P['blanco'] = mt.estuco(bl, (246, 242, 232), arco=True, semilla=2, sillar=True), 0
-    P['ocre'] = mt.estuco(oc, bk, semilla=3), 0; P['salmon'] = mt.estuco(sa, bk, semilla=4), 0
-    P['piedra'] = mt.estuco((198, 190, 174), (218, 210, 194), n=4, semilla=5, sillar=True), 0; P['ladrillo'] = mt.ladrillo((166, 98, 70), (214, 204, 186)), 0
-    P['oficina'] = mt.vidrio((92, 112, 128), (186, 186, 180), franja=(196, 194, 186, 255)), 0; P['vidrio'] = mt.vidrio((96, 128, 150), (70, 84, 96), 6, 8), 0
-    P['tiendas'] = mt.tiendas(), 0; P['cornisa'] = mt.cornisa((222, 214, 196)), 0; P['pizarra'] = mt.pizarra(), 0; P['pizarraL'] = mt.pizarra(32, 32, False), 0
-    P['granito'] = mt.liso(mt.GRANITO, 64, 64, 6, 8), 0; P['liso'] = mt.liso((214, 208, 196)), 0; P['farola'] = mt.farola(), 1
+    fachadas('cremaA', lambda: mt.estuco(cr, bk, semilla=1)); fachadas('blanco', lambda: mt.estuco(bl, (246, 242, 232), arco=True, semilla=2, sillar=True))
+    fachadas('ocre', lambda: mt.estuco(oc, bk, semilla=3)); fachadas('salmon', lambda: mt.estuco(sa, bk, semilla=4))
+    fachadas('piedra', lambda: mt.estuco((198, 190, 174), (218, 210, 194), n=4, semilla=5, sillar=True)); fachadas('ladrillo', lambda: mt.ladrillo((166, 98, 70), (214, 204, 186)))
+    fachadas('oficina', lambda: mt.vidrio((92, 112, 128), (186, 186, 180), franja=(196, 194, 186, 255))); fachadas('vidrio', lambda: mt.vidrio((96, 128, 150), (70, 84, 96), 6, 8))
+    fachadas('tiendas', lambda: mt.tiendas()); P['cornisa'] = mt.cornisa((222, 214, 196)), 0; P['pizarra'] = mt.pizarra(), 0; P['pizarraL'] = mt.pizarra(32, 32, False), 0
+    P['granito'] = mt.liso(mt.GRANITO, 64, 64, 6, 8), 0; P['liso'] = mt.liso((214, 208, 196)), 0; P['panelA'] = mt.panel('ARKRETRO', 128, 64), 0; P['panelB'] = mt.panel('RETROCARS', 128, 32), 0; P['panelC'] = mt.panel('ARKRETRO', 128, 64, (30, 40, 120)), 0; P['sombra'] = mt.sombra(), 2
+    P['farola'] = (mt.de_noche(mt.farola, 1) if e.noche else mt.farola()), 1
+    if e.noche: P['neon'] = mt.neones(), 0; P['halo'] = mt.halo(), 2
 
 
 def casa(e, M, an, fo, plantas, est, r, moderno=False):
@@ -238,6 +265,11 @@ ZONAS = [(-160, 560, 1, 'media'), (-160, 560, -1, 'parque'), (560, 860, 0, 'plaz
          (2440, 2800, 1, 'nada'), (2800, 3010, 1, 'media'), (2800, 3330, -1, 'parque'), (3010, 3330, 1, 'nada'), (3330, 3450, 0, 'parque'), (4000, 4120, -1, 'norte'), (4120, 4330, -1, 'norte'),
          (4330, 4560, -1, 'norte'), (4560, 4990, -1, 'norte'), (4990, 5400, -1, 'jardin'), (4000, 4110, 1, 'parque'), (4110, 4400, 1, 'nada'), (4400, 5400, 1, 'norte')]
 EST = {'media': ['cremaA', 'blanco', 'piedra', 'ocre', 'blanco', 'salmon'], 'alta': ['blanco', 'piedra', 'cremaA', 'piedra', 'blanco'], 'norte': ['oficina', 'ladrillo', 'vidrio', 'oficina', 'ladrillo']}
+
+
+def banderola(e, M, an, n, sg):
+    """un neon vertical, perpendicular a la fachada (madrid_tex.neones)"""
+    e.nodo(7); u = (n // 2 % 4) * .25; y = 7.5 + n % 3; e.cuadro('neon', M.p(an * .5, y, -3.3), M.p(an * .5, y, -.4), 11.5, (u, u + .25, 0, 1) if sg > 0 else (u + .25, u, 0, 1), (1, 1, 1))
 
 
 def ciudad(e, t, ocupado):
@@ -264,6 +296,7 @@ def ciudad(e, t, ocupado):
                     if libre(pol):
                         pl = {'media': r.randint(5, 8), 'alta': r.randint(7, 11), 'norte': r.randint(7, 17)}[z] + (2 if fila else 0); es = EST[z][r.randint(len(EST[z]))]
                         casa(e, M, an, fo, pl, es, r.randint(6), moderno=z == 'norte'); puestos.append(pol); n += 1
+                        if e.noche and z == 'alta' and not fila and n % 2: banderola(e, M, an, n, sg)
                         s += an * max(.6, 1 - float(t.en(m, t.k)) * -lat) if False else an + (0 if r.rand() > .16 or fila else 9)
                     else: s += 5
     print('ciudad: %d edificios' % n); return libre
@@ -285,10 +318,14 @@ def mobiliario(e, t, libre):
                 lat = t.hueco(s, sg * (t.ancho(s) + 2.1 + q)); p = t.p(s + r.uniform(-3, 3), lat, .1); c = [p[[0, 2]] + np.array(v) * 1.6 for v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 if not libre(c): continue
                 e.nodo(7); al = r.uniform(8.5, 12) * (1.15 if z == 'parque' else 1); e.cruz((30, 116) if r.rand() < .7 else (0, 107), p, al * .95, al, r.uniform(.82, 1), r.uniform(0, 1.5)); nt += 1
+                if not e.noche and q < 8:                       # su sombra, hacia donde no da el sol
+                    o = p + np.array([-SOL[0], 0, -SOL[2]]) * al * .30 + [0, .05, 0]; w = al * .42; e.tira('sombra', [o + v for v in ((-w, 0, -w), (-w, 0, w), (w, 0, -w), (w, 0, w))], [(0, 0), (0, 1), (1, 0), (1, 1)], (1, 1, 1))
     for s in range(-140, madrid_traza.LARGO, 40):               # farolas
         if T0 - 6 < s < T1 + 6: continue
         for sg in (-1, 1): e.nodo(7); e.cruz('farola', t.p(s + (20 if sg > 0 else 0), sg * (t.ancho(s) + 3.0), .1), 2.1, 8.4, 1, t.rumbo(s), uno=True)
-    for a, b, sg in ((-60, 150, 1), (-60, 90, -1), (820, 860, -1), (700, 850, 1), (1010, 1120, -1), (1010, 1120, 1), (1700, 1880, -1), (2460, 2600, 1), (4120, 4320, 1), (5250, 5390, -1), (5250, 5390, 1)):
+        if e.noche:
+            for sg in (-1, 1): q = s + (20 if sg > 0 else 0); e.cruz('halo', t.p(q, sg * (t.ancho(q) + 3.0), 5.2), 4.6, 4.6, 1, t.rumbo(s), uno=True)
+    for a, b, sg in ((-60, 150, 1), (-60, 4, -1), (820, 860, -1), (700, 850, 1), (1010, 1120, -1), (1010, 1120, 1), (1700, 1880, -1), (2460, 2600, 1), (4120, 4320, 1), (5250, 5390, -1), (5250, 5390, 1)):
         for s in np.arange(a, b, 7.0):                          # publico detras de la valla
             e.nodo(7); u = r.randint(4) * .25; v = r.randint(2) * .5; tx = (30, 119) if r.rand() < .6 else (30, 120); l = sg * (t.ancho(s) + 3.4)
             e.cuadro(tx, t.p(s, l, .12), t.p(s + 6, sg * (t.ancho(s + 6) + 3.4), .12), 1.95, (u, u + .75, v + .01, v + .49), (.95, .94, .9))
@@ -306,6 +343,43 @@ def mobiliario(e, t, libre):
                 for x in (-.7, .7): e.cuadro((30, 125), M.p(x - .07, 0, .05), M.p(x + .07, 0, .05), 2.1, (0, .2, 0, 1), (.8, .8, .8))
         elif abs(kk) < 1 / 500.0: ini = None
     print('arboles %d' % nt)
+
+
+SALIDA = 22.0                                                   # m del arco START desde el principio de la ruta (los de PALM)
+
+
+def sitio_salida(t):
+    """el suelo de las gradas (nada de arboles ni edificios encima)"""
+    return [[t.p(s, l)[[0, 2]] for s, l in ((6, -14.5), (6, -32), (132, -32), (132, -14.5))]]
+
+
+def salida(e, t):
+    """la zona de salida de PALM (SEG00): el arco START con sus semaforos y su sombra, y las gradas con el publico. El arco
+    crece por igual (la avenida es mas ancha); los paneles de marcas ajenas llevan rotulos propios"""
+    m = e.p.etapa(0); k = t.ancho(SALIDA) / 8.0; o = np.array(m.ruta, float).reshape(-1, 55)[0, :3]; nodos = {}; n = 0
+    propio = {93: 'panelA', 122: 'panelB', 149: 'panelC'}; grada = (93, 122, 124, 125, 126, 128, 147, 149, 150, 157)
+    for x in m.mallas:
+        tx = int(x['tex'])
+        if x['nodo'] < 0 or x['n'] < 3 or tx not in grada + (39, 92, 94, 161): continue
+        v = m.verts[x['v0']:x['v0'] + x['n']]; d = v['p'] - o; la, y, f = d[:, 0], d[:, 1], -d[:, 2]      # (PALM sale recta hacia -z)
+        arco = 20 < f.min() and f.max() < 26 and abs(la).max() < 12; gr = tx in grada and la.max() < -26 and la.min() > -42 and f.min() > 11 and f.max() < 128
+        if not (arco or gr) or tx == 161 and e.noche: continue
+        if arco: P = [t.p(SALIDA + (b - SALIDA) * k, a * k, max(h, 0) * k + (.03 if tx == 161 else 0)) for a, h, b in zip(la, y, f)]
+        else: P = [t.p(b, a + 11.5, h + .05) for a, h, b in zip(la, y, f)]
+        q = (int(x['nodo']), arco)
+        if q not in nodos: nodos[q] = e.nodo(8 if arco else int(m.nodos[int(x['nodo'])]['fl']) & 15)
+        c = v['c']; C = np.stack([c >> 16 & 255, c >> 8 & 255, c & 255], 1) / 255.0; e.act = nodos[q]; e.foco = ((.95, .92, .86) if arco else (.74, .68, .60)) if e.noche else None
+        e.tira(propio.get(tx, (0, tx)), P, v['uv'], C); n += 1
+    e.foco = None; print('salida: %d tiras en %d nodos' % (n, len(nodos)))
+
+
+def pantallas(e, t):
+    """pantallas ARKRETRO (la del port, SEG00) sobre dos postes, a lo largo del recorrido"""
+    for s, sg in ((250, -1), (900, -1), (2500, -1), (3380, 1), (4060, 1), (4930, -1), (5230, 1)):
+        M = Marco(t.p(s, sg * (t.ancho(s) + 6.5)), t.rumbo(s) + sg * -.12); e.nodo(8); e.foco = (1, 1, 1) if e.noche else None
+        e.cuadro((0, 150), M.p(-4, 5.2, 0), M.p(4, 5.2, 0), 4.4, (0, 1, 0, 1), (1, 1, 1)); e.foco = (.4, .4, .5) if e.noche else None
+        for x in (-2.6, 2.6): e.cuadro((30, 125), M.p(x - .16, 0, .08), M.p(x + .16, 0, .08), 5.3, (0, .2, 0, 1), (.8, .8, .8))
+    e.foco = None
 
 
 # ---------------------------------------------------------------- ruta, colision y curso
@@ -357,22 +431,30 @@ def arboles(b):
 def curso(D, sal, t):
     """el arbol ARBOL al final de CURSO.DAT (si ya esta, se rehace): el registro de NEWY como etapa final del arbol 1
     con la luz, la niebla y el sol de PALM"""
-    b = open(os.path.join(D, 'CURSO.DAT'), 'rb').read(); n, r, i, L = arboles(b); regs = {e[0]: b[e[1]:e[1] + e[2] * r] for e in L if e[0] != ARBOL}; orden = [e[0] for e in L if e[0] != ARBOL]
-    q = bytearray(next(regs[1][k * r:(k + 1) * r] for k in range(15) if regs[1][k * r:k * r + 4] == b'NEWY')); palm = b[12:12 + r]; assert palm[:4] == b'PALM'
-    fin = t.p(madrid_traza.LARGO); struct.pack_into('<4sBBbb4f', q, 0, b'MADR', SEG, 0, -1, -1, *fin, t.rumbo(madrid_traza.LARGO))
-    q[64:268] = palm[64:268]; q[280:668] = palm[280:668]
-    for o in (64, 472):                                         # una niebla para toda la etapa
-        nn, = struct.unpack_from('<I', q, o)
-        if nn: struct.pack_into('<I2H', q, o, 1, 0, 4000)
-    struct.pack_into('<f', q, 56, madrid_traza.LARGO / round(madrid_traza.LARGO / 7.96)); q[668:676] = bytes(8); struct.pack_into('<2h', q, 680, 100, 560)
-    struct.pack_into('<h', q, Q_BK, BK)
-    regs[ARBOL] = bytes(q); orden.append(ARBOL); o = i + 8 + 12 * len(orden); d = b''; c = b''
+    b = open(os.path.join(D, 'CURSO.DAT'), 'rb').read(); n, r, i, L = arboles(b); mios = (ARBOL, ARBOL + 1); regs = {e[0]: b[e[1]:e[1] + e[2] * r] for e in L if e[0] not in mios}; orden = [e[0] for e in L if e[0] not in mios]
+    base = next(regs[1][k * r:(k + 1) * r] for k in range(15) if regs[1][k * r:k * r + 4] == b'NEWY'); palm = b[12:12 + r]; assert palm[:4] == b'PALM'
+    metr = next(q[k:k + r] for q in regs.values() for k in range(0, len(q), r) if q[k:k + 4] == b'METR'); fin = t.p(madrid_traza.LARGO)
+    for no, luz_de in ((0, palm), (1, metr)):
+        q = bytearray(base); struct.pack_into('<4sBBbb4f', q, 0, b'MADN' if no else b'MADR', SEG + no, 0, -1, -1, *fin, t.rumbo(madrid_traza.LARGO)); q[64:268] = luz_de[64:268]; q[280:668] = luz_de[280:668]
+        if no: q[268:272] = luz_de[268:272]                     # las banderas de METR: noche (faros) y su brillo
+        for o in (64, 472):                                     # una niebla para toda la etapa
+            nn, = struct.unpack_from('<I', q, o)
+            if nn: struct.pack_into('<I2H', q, o, 1, 0, 4000)
+        struct.pack_into('<f', q, 56, madrid_traza.LARGO / round(madrid_traza.LARGO / 7.96)); q[668:676] = bytes(8); struct.pack_into('<2h', q, 680, 100, 560)
+        struct.pack_into('<h', q, Q_BK, BK + no); regs[ARBOL + no] = bytes(q); orden.append(ARBOL + no)
+    o = i + 8 + 12 * len(orden); d = b''; c = b''
     for k in orden: d += struct.pack('<3I', k, o + len(c), len(regs[k]) // r); c += regs[k]
     open(os.path.join(sal, 'CURSO.DAT'), 'wb').write(b[:i] + b'CURS' + struct.pack('<I', len(orden)) + d + c)
     f = os.path.join(D, 'TAPD.DAT')                             # las apariciones de trafico: las de NEWY (SEG30)
     if os.path.exists(f):
-        x = open(f, 'rb').read(); m, = struct.unpack_from('<I', x, 4); z = (len(x) - 8) // m
-        if m >= SEG: open(os.path.join(sal, 'TAPD.DAT'), 'wb').write(x[:4] + struct.pack('<I', SEG + 1) + x[8:8 + SEG * z] + x[8 + 30 * z:8 + 31 * z])
+        x = open(f, 'rb').read(); m, = struct.unpack_from('<I', x, 4); z = (len(x) - 8) // m; ny = x[8 + 30 * z:8 + 31 * z]
+        if m >= SEG: open(os.path.join(sal, 'TAPD.DAT'), 'wb').write(x[:4] + struct.pack('<I', SEG + 2) + x[8:8 + SEG * z] + ny * 2)
+
+
+def cielo_noche(p, c):
+    """el cielo de dia, a oscuras: azul muy oscuro arriba y el resplandor violeta de la ciudad en el horizonte"""
+    f = np.exp(-np.maximum(p[:, 1], 0) / 330.0)[:, None]; q = np.stack([c >> 16 & 255, c >> 8 & 255, c & 255], 1) * (np.array([.07, .09, .21]) * (1 - f) + np.array([.42, .24, .40]) * f)
+    q = np.clip(q, 0, 255).astype(np.uint32); return (c & 0xff000000) | q[:, 0] << 16 | q[:, 1] << 8 | q[:, 2]
 
 
 def cielo(e, n=0):
@@ -381,28 +463,32 @@ def cielo(e, n=0):
     for x in m.mallas[m.listas[3]:m.listas[4]]:
         if x['nodo'] not in (-256, -257): continue
         i = e.tex((n, int(x['tex']))); w = e.texs[i]; v = np.zeros(int(x['n']), VERT); o = m.verts[x['v0']:x['v0'] + x['n']]
-        v['x'], v['y'], v['z'] = o['p'].T; v['u'], v['v'] = o['uv'].T; v['c'] = o['c']; e.mallas.append([3, i, np.array(x['c']), float(x['r']), e.nv, len(v), None, int(x['nodo'])]); e.verts.append(v); e.nv += len(v)
+        v['x'], v['y'], v['z'] = o['p'].T; v['u'], v['v'] = o['uv'].T; v['c'] = o['c'] if not e.noche else cielo_noche(o['p'], o['c']); e.mallas.append([3, i, np.array(x['c']), float(x['r']), e.nv, len(v), None, int(x['nodo'])]); e.verts.append(v); e.nv += len(v)
 
 
-def meta(D, sal, Marco):
+def meta(D, sal, Marco, noche=False):
     """BK900.DAT: la meta. La de NEWY (pancarta, publico, suelo y vallas del port) sin la estatua, con el norte de la
     Castellana de fondo (edificios de aqui)"""
     import modelo
-    n = 'BK29.DAT'; e = Escena(Puerto(D)); propias(e); m = e.p.etapa(n); r = np.random.RandomState(5)
+    n = 'BK29.DAT'; bk = BK + noche; e = Escena(Puerto(D), noche); propias(e); m = e.p.etapa(n); r = np.random.RandomState(5)
     nn = next((i for i, q in enumerate(m.nodos) if int(q['fl']) & 0x20), len(m.nodos))   # (los lejanos, al final: el motor no mira mas alla)
     e.nodos = [[np.float32(q['c']), float(q['r']), int(q['fl']), int(q['cartel']), int(q['x'][0]), int(q['x'][1])] for q in m.nodos[:nn]]; k0 = len(e.nodos)
     for j, x in enumerate(m.mallas):
         if int(x['tex']) in (8, 9) or x['nodo'] >= 0 and x['c'][1] > 60 or x['nodo'] >= nn: continue                    # la estatua y su pedestal
-        i = e.tex((n, int(x['tex']))); v = np.frombuffer(m.verts[x['v0']:x['v0'] + x['n']].tobytes(), VERT)
-        e.mallas.append([max(l for l in range(4) if m.listas[l] <= j), i, np.array(x['c']), float(x['r']), e.nv, len(v), None, int(x['nodo'])]); e.verts.append(v); e.nv += len(v)
+        i = e.tex((n, int(x['tex']))); v = np.frombuffer(m.verts[x['v0']:x['v0'] + x['n']].tobytes(), VERT).copy(); li = max(l for l in range(4) if m.listas[l] <= j)
+        if noche:
+            if x['nodo'] in (-256, -257): v['c'] = cielo_noche(m.verts['p'][x['v0']:x['v0'] + x['n']], v['c'])
+            else: c = v['c']; g = np.stack([c >> 16 & 255, c >> 8 & 255, c & 255], 1) * ((.88, .82, .74) if li == 1 else (.52, .47, .46)); g = g.astype(np.uint32); v['c'] = (c & 0xff000000) | g[:, 0] << 16 | g[:, 1] << 8 | g[:, 2]
+        e.mallas.append([li, i, np.array(x['c']), float(x['r']), e.nv, len(v), None, int(x['nodo'])]); e.verts.append(v); e.nv += len(v)
     for sg in (-1, 1):                                          # las dos aceras y el fondo
         z = -20.0 if sg > 0 else -245.0                         # (a la izquierda, sitio para las Cuatro Torres y Caleido)
         while z > -300:
             an = r.uniform(28, 44); casa(e, Marco((sg * 62, 0, z - an / 2 + (an / 2) * sg * -1), sg * -np.pi / 2), an, r.uniform(18, 26), r.randint(5, 10), EST['norte'][r.randint(5)], 0, moderno=True); z -= an + 6
         for z in np.arange(-16, -300, -13.0): e.nodo(7); al = r.uniform(8, 11); e.cruz((30, 116), np.array([sg * r.uniform(40, 50), 0, z]), al, al, r.uniform(.85, 1), r.uniform(0, 1.5))
+    e.foco = (.52, .47, .46) if noche else None
     for x0, x1, z0, z1 in [(sg * a, sg * (a + 60), z, z - 60) for sg in (-1, 1) for a in (18, 78, 138) for z in range(20, -400, -60)] + [(x, x + 36, -270, -400) for x in (-18,)]:
         e.nodo(8); e.tapa((30, 65), [(x0, z0), (x1, z0), (x1, z1), (x0, z1)], -.12, 6)
-    x = -190.0
+    x = -190.0; e.foco = None
     while x < 190:
         an = r.uniform(28, 46)
         if x < 20 and x + an > -20: x = 20.0                    # (el eje, libre: el motor quita lo que corta la carretera)
@@ -410,18 +496,64 @@ def meta(D, sal, Marco):
     e.cierra()
     for i in range(k0): q = m.nodos[i]; e.nodos[i] = [np.float32(q['c']), float(q['r']), int(q['fl']), int(q['cartel']), int(q['x'][0]), int(q['x'][1])]
     w = modelo.Modelo(); w.mallas, w.verts, w.nv, w.texs, w.blob, w.nodos = e.mallas, e.verts, e.nv, e.texs, e.blob, e.nodos; w._comprimido = w._ajustadas = True
-    w.carteles = list(m.carteles); w.ruta = m.ruta.astype(np.float32); fn = os.path.join(sal, 'BK%d.DAT' % BK); w.escribe(fn); print('BK%d: %d tiras, %d vertices, %d KB' % (BK, len(w.mallas), w.nv, os.path.getsize(fn) >> 10))
+    w.carteles = list(m.carteles); w.ruta = m.ruta.astype(np.float32); fn = os.path.join(sal, 'BK%d.DAT' % bk); w.escribe(fn); print('BK%d: %d tiras, %d vertices, %d KB' % (bk, len(w.mallas), w.nv, os.path.getsize(fn) >> 10))
+
+
+def etapa(D, sal, t, noche):
+    import modelo, pvs, grupos_nodos, madrid_mon
+    e = Escena(Puerto(D), noche); propias(e); seg = SEG + noche
+    if noche: e.lum = np.array([t.p(q, sg * (t.ancho(q) + 3.0))[[0, 2]] for s in range(-140, madrid_traza.LARGO, 40) for sg, q in ((-1, s), (1, s + 20))])
+    cielo(e); calle(e, t); valla(e, t); tunel(e, t); oc = madrid_mon.monumentos(e, t, Marco); libre = ciudad(e, t, list(oc) + sitio_salida(t)); mobiliario(e, t, libre); salida(e, t); pantallas(e, t); e.cierra()
+    m = modelo.Modelo(); m.mallas, m.verts, m.nv, m.texs, m.blob, m.nodos = e.mallas, e.verts, e.nv, e.texs, e.blob, e.nodos; m._comprimido = m._ajustadas = True
+    m.ruta = ruta(t); fn = os.path.join(sal, 'SEG%d.DAT' % seg); m.escribe(fn); grupos_nodos.aplica(fn)
+    if os.environ.get('PVS', '1') != '0': pvs.anade(fn)
+    print('SEG%d: %d tiras, %d vertices, %d nodos, %d texturas (%d KB), %d KB' % (seg, len(m.mallas), m.nv, len(m.nodos), len(m.texs), len(m.blob) >> 10, os.path.getsize(fn) >> 10))
+    meta(D, sal, Marco, noche)
+
+
+def tarjetas(sal):
+    """MADCART.DAT: las tarjetas de los menus (dia y noche): 'MCT1', n y, desde el byte 32, n texturas VQ de 256 x 256 RGB565"""
+    import vq
+    b = b''
+    for no in (False, True): d = vq.codifica(mt.tarjeta(no), 1, 256)[0]; assert len(d) == 2048 + 16384; b += d
+    open(os.path.join(sal, 'MADCART.DAT'), 'wb').write(b'MCT1' + struct.pack('<I', 2) + bytes(24) + b)
+
+
+def cambia_texturas(D, sal, nombre, modelo, pinta):
+    """un fichero con texturas de un modelo del port y sus cambiadas, para ponerlas en su sitio de la VRAM (demo/main.c
+    taxi_pon): 'MTX1', n, n indices y n tamanos (cabecera de 64 bytes), los texeles de las n suyas y los de las n nuevas.
+    pinta: {indice: f(RGBA del derecho)}"""
+    import vq
+    from sombra_ruta import Ord7
+    m = Ord7(open(os.path.join(D, modelo), 'rb').read()); a = []; b = []
+    for i, f in pinta.items():
+        w, h, fmt, li, o, tam = (int(v) for v in m.tex[i]); x = m.d[m.blob + o:m.blob + o + tam]; n = (fmt >> 16 & 255) + 1; assert fmt & 0x9ff == 0x101 and tam >= n * 8 + w * h // 4, (i, hex(fmt))
+        q = np.frombuffer(x, np.uint8)[n * 8:]; cod = np.frombuffer(x, '<u2', n * 4).reshape(n, 4); im = np.zeros((h, w), np.uint16); c = cod[q[modelo_twiddle(w // 2, h // 2)].astype(int) - (256 - n)]
+        im[0::2, 0::2], im[1::2, 0::2], im[0::2, 1::2], im[1::2, 1::2] = c[..., 0], c[..., 1], c[..., 2], c[..., 3]
+        rgb = np.stack([(im >> 11) * 255 // 31, (im >> 5 & 63) * 255 // 63, (im & 31) * 255 // 31, np.full_like(im, 255)], -1).astype(np.uint8)
+        d = vq.codifica(f(rgb[::-1])[::-1], 1, n)[0]; assert len(d) <= tam; a.append(bytes(x)); b.append(d + bytes(tam - len(d)))
+    n = len(a); cab = b'MTX1' + struct.pack('<%dI' % (1 + 2 * n), n, *pinta, *map(len, a)); open(os.path.join(sal, nombre), 'wb').write(cab + bytes(64 - len(cab)) + b''.join(a + b))
+
+
+def taxi(D, sal):
+    """MADTAXI.DAT: el taxi del trafico (TRAF7.DAT), de taxi de Madrid; CTAXI.DAT: el Crazy Taxi (COCHE07.DAT) en blanco con la franja"""
+    cambia_texturas(D, sal, 'MADTAXI.DAT', 'TRAF7.DAT', {1: mt.taxi, 6: lambda a: mt.taxi(a, True)})
+    if os.path.exists(os.path.join(D, 'COCHE07.DAT')): cambia_texturas(D, sal, 'CTAXI.DAT', 'COCHE07.DAT', {2: mt.taxi_loco, 12: lambda a: mt.taxi_loco(a, True), 15: mt.taxi_loco, 18: mt.taxi_loco})
+
+
+def modelo_twiddle(w, h):
+    import modelo
+    return modelo.twiddle(w, h)
 
 
 def main():
-    import modelo, pvs, grupos_nodos, madrid_mon
-    D = sys.argv[1]; sal = sys.argv[2] if len(sys.argv) > 2 else D; t = madrid_traza.Traza(); e = Escena(Puerto(D)); propias(e)
-    cielo(e); calle(e, t); valla(e, t); tunel(e, t); oc = madrid_mon.monumentos(e, t, Marco); libre = ciudad(e, t, oc); mobiliario(e, t, libre); e.cierra()
-    m = modelo.Modelo(); m.mallas, m.verts, m.nv, m.texs, m.blob, m.nodos = e.mallas, e.verts, e.nv, e.texs, e.blob, e.nodos; m._comprimido = m._ajustadas = True
-    m.ruta = ruta(t); fn = os.path.join(sal, 'SEG%d.DAT' % SEG); m.escribe(fn); grupos_nodos.aplica(fn)
-    if os.environ.get('PVS', '1') != '0': pvs.anade(fn)
-    print('SEG%d: %d tiras, %d vertices, %d nodos, %d texturas (%d KB), %d KB' % (SEG, len(m.mallas), m.nv, len(m.nodos), len(m.texs), len(m.blob) >> 10, os.path.getsize(fn) >> 10))
-    P = t.p(np.arange(-20, madrid_traza.LARGO, 8.0)); colision(t, os.path.join(sal, 'COL%d.DAT' % SEG), max(0, int(np.ceil((-3072 + 120 - P[2].min()) / 24)))); curso(D, sal, t); meta(D, sal, Marco)
+    import multiprocessing, zdef
+    D = sys.argv[1]; sal = sys.argv[2] if len(sys.argv) > 2 else D; t = madrid_traza.Traza()
+    ps = [multiprocessing.Process(target=etapa, args=(D, sal, t, no)) for no in (False, True)]     # el dia y la noche a la vez
+    for p in ps: p.start()
+    P = t.p(np.arange(-20, madrid_traza.LARGO, 8.0)); colision(t, os.path.join(sal, 'COL%d.DAT' % SEG), max(0, int(np.ceil((-3072 + 120 - P[2].min()) / 24)))); curso(D, sal, t); tarjetas(sal); taxi(D, sal)
+    for p in ps: p.join(); assert p.exitcode == 0
+    if os.environ.get('ZDEF', '1') != '0': zdef.carpeta(sal, ['SEG%d.DAT' % (SEG + i) for i in (0, 1)] + ['BK%d.DAT' % (BK + i) for i in (0, 1)])
 
 
 if __name__ == '__main__': main()

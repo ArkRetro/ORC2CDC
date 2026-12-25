@@ -29,7 +29,7 @@ int rkuj_expande(const uint8_t *in, uint32_t tam);     /* 0 bien */
    etapas 0x00..0x3b, metas del reves 0x46..0x4f y cursos seguidos 0x50..0x53 (RKTA_N tablas de RKTA_FILAS filas de 8
    bytes: u32 tiempo en ms (bits 0..22; 0x7FFFFF vacia) | modelo << 23 (4 bits) | bandera de la licencia << 27 (5 bits),
    char nombre[4] con el cambio en el bit 7 del primero). Ver comun/rksp.c */
-#define RKTA_N 0x4a
+#define RKTA_N 0x4c                                         /* (las dos ultimas: MADRID DREAM de dia y de noche, codigos 0x54 y 0x55) */
 #define RKTA_FILAS 10
 #define RKTA_TAM (RKTA_N * RKTA_FILAS * 8)
 int rkta_indice(int codigo);                /* la tabla del codigo, o -1 (las metas 0x3c..0x45 y lo demas) */

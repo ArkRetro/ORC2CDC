@@ -43,6 +43,7 @@
 #include "musica.h"
 #include "sfx.h"
 #include "menu.h"
+#include "madrid.h"
 #include "rksp.h"
 #include "vmu.h"
 #include "vmuesc.h"
@@ -573,6 +574,9 @@ static int menu_or_ok(void)
    tambien el frontal de OUTRUN2SP */
 int menu_taxi_comprado(void)
 {
+#ifdef PRUEBA_COCHES_TODOS
+    return 1;
+#endif
     const uint8_t *p = activa();
     if (!p) return 0;
     if (lic_entirety(p)) return 1;
@@ -783,7 +787,7 @@ unsigned menu_vram(void)
     for (p = 0; p < NV; p++) if (cargada[p]) s += pan[pidx[p]].vram;
     return s;
 }
-void menu_sale(void) { int p; c2_cierra(); sa_cierra(); tb_cierra(); for (p = 0; p < NV; p++) baja_p(p); fsp_sale(); hudd_vacia(); }
+void menu_sale(void) { int p; c2_cierra(); sa_cierra(); tb_cierra(); for (p = 0; p < NV; p++) baja_p(p); fsp_sale(); madrid_suelta(); hudd_vacia(); }
 /* antes del frontal de recreativa: la VRAM del menu fuera (sus tablas siguen en la RAM) */
 static void menu_libera_todo(void) { int p; for (p = 0; p < NV; p++) baja_p(p); if (menu_suelta_coche) menu_suelta_coche(); hudd_vacia(); }
 void menu_libera_vram(void)
@@ -982,13 +986,14 @@ static int c_color_ok(int i, int c)
 {
     int b; if (!t_colbit) return 1;
     if ((unsigned)i >= 30) return 0;
+    if (c_modelo(i) == 0) return c == 0 || (c == 1 && madrid_hay());   /* (RetroCars) el Crazy Taxi: amarillo o de Madrid */
     b = t_colbit[8 * i + c];
     return b < 0 ? b == -1 : lic_bit(b);
 }
 /* ficha de color fijo (DESVIACION pedida, docs/PARIDAD.md "Pontiac Firebird": tools/menu_coche.py --color-fijo deja
    en -3 los colores 1..7 de la ficha en la tabla de MENU.DAT): el boton Y no hace nada, su aviso de la barra de ayuda
    no se dibuja y el color es siempre el 1, guarde lo que guarde la licencia. Ninguna ficha del original lleva -3 */
-static int c_fijo(int i) { return t_colbit && i >= 0 && i < 30 && t_colbit[8 * i + 1] == -3; }
+static int c_fijo(int i) { return t_colbit && i >= 0 && i < 30 && (c_modelo(i) != 0 || !madrid_hay()) && t_colbit[8 * i + 1] == -3; }
 /* COCHEnn.DAT del modelo (los "_t", 15-29, no estan: el normal, modelo - 15) */
 static int ficha_de(int m)
 {
@@ -2895,7 +2900,11 @@ static int tb_k = 0x24; static int tb_sig = 0x24;                      /* clave 
 static uint32_t tb_bits;                                    /* raiz +0x208 (la declaracion de arriba) */
 static int tb_20c;                                          /* raiz +0x20c bit 0 (opcion B de la etapa 0) */
 static int tb_ra, tb_rd;                                    /* R de las metas (0x375e30) y de las etapas (0x375f50) */
-static int tb_madrid;                                       /* (RetroCars, etapa propia) MADRID DREAM elegida con X en el tablero de OUTRUN */
+/* (RetroCars) MADRID DREAM, la etapa propia (madrid.h): en OUTRUN, la posicion que sigue a la ultima del carrusel del tablero
+   0x24 (arriba / abajo: de dia o de noche); en la CONTRARRELOJ, dos posiciones mas detras de las etapas (tablero 0x27) con sus
+   records. El carrusel del original no lleva esos cuadros: se esconde y la tarjeta se dibuja aqui (tb_mad_dibuja) */
+static int tb_madrid;                                       /* la elegida: 0 ninguna, 1 de dia, 2 de noche */
+static int tb_mad, tb_mad_no = 1, tb_mad_t;                 /* la del carrusel (0: en las del original), la ultima de OUTRUN y sus pasos */
 static int tb_opb;                                          /* +0x27e68: opcion B puesta */
 static struct { const tb_d_t *t; int max, idx; sa_r_t r; } tb_car;   /* carrusel (0x26df20 = 51B7B0 del PC) */
 static sa_r_t tb_cur, tb_cand, tb_rind, tb_bani, tb_aviso;
@@ -2934,6 +2943,7 @@ static int tb_abre(void)
 static void tb_cierra(void)
 {
     if (!tb_bk) return;
+    madrid_suelta(); tb_mad = 0;
     spr_suelta_todas(); tb_lista_olvida(); spr_cierra(tb_bk); tb_bk = NULL; TB = NULL; TL = NULL;
     tb_car.r.h = tb_cur.h = tb_cand.h = tb_rind.h = tb_bani.h = tb_aviso.h = -1;
     if (menu_hueco) menu_hueco(0);
@@ -2951,7 +2961,7 @@ static void tb_car_conf(int e, int rev, int quieta)
 }
 static void tb_car_init(const tb_d_t *t, int n) { sr_suelta(&tb_car.r); tb_car.t = t; tb_car.max = (n - 1) / 2; tb_car.idx = 0; }
 static void tb_car_elige(int i) { if (i >= 0 && i <= tb_car.max) { tb_car.idx = i; sr_suelta(&tb_car.r); } }
-static void tb_car_paso(void) { sr_tick(&tb_car.r); if (sr_listo(&tb_car.r)) tb_car_conf(tb_car.idx * 2 + 1, 0, 1); }
+static void tb_car_paso(void) { if (tb_mad) { tb_mad_t++; return; } sr_tick(&tb_car.r); if (sr_listo(&tb_car.r)) tb_car_conf(tb_car.idx * 2 + 1, 0, 1); }
 static void tb_car_mueve(int der)
 {
     int v = tb_car.idx;
@@ -2986,6 +2996,7 @@ static void tb_car_etapas(int r)
 static int tb_candado(void)
 {
     int i = tb_car.idx, j = tb_juego();
+    if (tb_mad) return -1;
     switch (tb_k) {
     case 0x24: return tb_modo() == 1 && i >= 2 ? (i == 3 ? 0xcb : 0xcc) : -1;   /* (solo con OUTRUN: 4 posiciones) */
     case 0x26:
@@ -3008,7 +3019,7 @@ static void tb_entra(void)
     tb_k = tb_sig;
     sr_suelta(&tb_cur); sr_suelta(&tb_cand); sr_suelta(&tb_rind); sr_suelta(&tb_bani); sr_suelta(&tb_aviso);
     tb_lista_suelta();
-    tb_opb = 0;
+    tb_opb = 0; tb_mad = tb_madrid = 0;
 #if defined(PRUEBA_TABLERO_TODO)
     {   /* prueba (-DPRUEBA_TABLERO_TODO): la licencia activa con todas las ETAPAS y METAS del SALON (bits 0x8a..0xce)
            al entrar en un tablero por primera vez */
@@ -3021,7 +3032,6 @@ static void tb_entra(void)
 #endif
     switch (tb_k) {
     case 0x24:                                              /* 0x252b50 */
-        tb_madrid = 0;
         if (tb_modo() == 1) {                               /* OUTRUN: el carrusel en el juego guardado y los bits 0..1 a
                                                                0 / 1 (0x252d78..0x252e34: 0 y 2 -> 0, 1 y 3 -> 1) */
             tb_car_init(TB->b4, 8); tb_car_elige(tb_juego()); tb_bits &= ~2u;
@@ -3126,6 +3136,7 @@ static void tb_lista_llena(void)
     if (tb_k == 0x26) { c = tb_car.idx + (tb_ra ? 6 : 0); codigo = ta_codigo_de(tb_juego(), 1, c); tb_lclase = 6; }
     else { c = tb_car.idx + (tb_rd ? 0xf : 0); codigo = ta_codigo_de(tb_juego(), 0, c); tb_lclase = 7; }
     tb_lseg = codigo >= 0x50 && codigo <= 0x53;             /* 0x251c58: [0x375fac] = 1 con el curso seguido */
+    if (tb_mad) codigo = MADRID_TA + tb_mad;
     tb_letapa = tb_car.idx; tb_lcodigo = codigo;
     if (codigo >= 0x3c && codigo < 0x46) {                  /* metas A..E: rkuj con los dos cambios mezclados */
         const uint8_t *t = rkuj_hay() ? rkuj_tablas() : NULL;
@@ -3168,7 +3179,7 @@ static void tb_lista_ensena(void)
         d[3] = f->hay ? tb_fr(2, f->bandera) : NULL;
         d[4] = f->hay ? tb_fr(3, f->config) : NULL;
         d[5] = f->hay ? tb_fr(4, f->coche) : NULL;
-        d[6] = !f->hay ? NULL : tb_lclase == 7 ? tb_fr(10, tb_letapa) : tb_lseg ? tb_fr(8, 0) : tb_fr(9, f->ruta);
+        d[6] = !f->hay || tb_mad ? NULL : tb_lclase == 7 ? tb_fr(10, tb_letapa) : tb_lseg ? tb_fr(8, 0) : tb_fr(9, f->ruta);
         for (k = 0; k < 7; k++) {
             if (!d[k]) continue;
             sr_pon(&tb_fsr[i][k], d[k]->tok, (int)d[k]->pri, (int)d[k]->ult, CAPA[k], k == 0 ? 5 : 0, 1);
@@ -3189,7 +3200,7 @@ static int tb_lista_paso(void)
 {
     int clave;
     if (!TL || tb_modo() != 4 || (tb_k != 0x26 && tb_k != 0x27)) return 0;
-    clave = tb_k << 16 | tb_juego() << 12 | (tb_k == 0x26 ? tb_ra : tb_rd) << 8 | tb_car.idx;
+    clave = tb_mad << 24 | tb_k << 16 | tb_juego() << 12 | (tb_k == 0x26 ? tb_ra : tb_rd) << 8 | tb_car.idx;
     if (clave != tb_lclave) { tb_lclave = clave; tb_lfoco = 0; tb_lista_llena(); tb_lista_ensena(); }
     tb_lista_flecha();
     return tb_lfoco != 0;
@@ -3226,6 +3237,48 @@ static void tb_lista_dibuja(float z)                        /* 0x268910: nombre 
         texto_c(b, TL->xt, y, 1, 1, z, 0xFFFFFF);
     }
 }
+static int tb_mad_sitio(void)                               /* 1: el tablero lleva MADRID DREAM detras de su ultima posicion */
+{
+    return ((tb_k == 0x24 && tb_modo() == 1) || (tb_k == 0x27 && tb_modo() == 4 && !tb_rd)) && madrid_hay();
+}
+/* la accion a con MADRID DREAM en el carrusel o al entrar en ella: 1 si es suya, 2 elegida */
+static int tb_mad_control(int a)
+{
+    int v = tb_mad;
+    if (!tb_mad_sitio()) return 0;
+    if (!v) {
+        if (a != 5 || tb_car.idx != tb_car.max) return 0;
+        tb_mad = tb_k == 0x24 ? tb_mad_no : 1; sr_suelta(&tb_car.r);
+    } else if (a == 0) { tb_madrid = v; return 2; }
+    else if (a == 1 || a == 12) return 0;
+    else if (tb_k == 0x24 && (a == 2 || a == 4 || a == 11)) tb_mad = tb_mad_no = 3 - v;
+    else if (a == 3) { tb_mad = tb_k == 0x24 ? 0 : v - 1; if (!tb_mad) tb_car_conf(tb_car.idx * 2 + 1, 0, 1); }
+    else if (a == 5 && tb_k == 0x27 && v == 1) tb_mad = 2;
+    else return 1;
+    tb_mad_t = 0; sfx_menu(SFX_CURSOR); return 1;
+}
+static void tb_mad_dibuja(void)
+{
+    static const char *const N[3] = { "MADRID DREAM", "MADRID DREAM DIURNA", "MADRID DREAM NOCTURNA" };
+    float z = hudd_z() + 0.01f, f; int i, n = tb_car.max + 1, et = tb_k == 0x27, m = tb_mad;
+    if (!tb_mad_sitio() || (!m && tb_car.idx != tb_car.max)) return;
+    if (!m) {                                               /* la vecina, detras del rotulo de la ultima del original */
+        if (!sr_listo(&tb_car.r)) return;
+        f = et ? 330 : 440; madrid_caja(f, 368, 4, 4, 0xffc80a14, z); texto_c(et ? N[1] : N[0], f + 14, 361, 1, 0.45f, z, 0x5a6a70);
+        for (i = 0; i <= et; i++) madrid_caja(67 + 16 * (n + i), 389, 13, 4, 0xff5a6a70, z);
+        return;
+    }
+    f = tb_mad_t < 10 ? 1 - tb_mad_t * 0.1f : 0; f *= f;    /* entra desde la derecha */
+    madrid_tarjeta(m == 2, 54 + 60 * f, 118, 1, 1 - f, z);
+    texto_c(N[m], 67 + 60 * f, 361, 1, 1 - f, z + .005f, 0x46565c);
+    for (i = 0; i <= n + et; i++) madrid_caja(67 + 16 * i, 389, 13, 4, i == n + (et ? m - 1 : 0) ? 0xffc80a14 : 0xff5a6a70, z);
+    if (et && m == 1) { madrid_caja(340, 368, 4, 4, 0xffc80a14, z); texto_c(N[2], 354, 361, 1, 0.45f, z, 0x5a6a70); }
+    if (!et) {
+        texto_c("ETAPA PROPIA  5400 METROS", 262, 146, 1, 1, z, 0x46565c); texto_c("POR EL CENTRO DE MADRID", 262, 176, 1, 1, z, 0x46565c); texto_c("HASTA LAS CUATRO TORRES", 262, 198, 1, 1, z, 0x46565c);
+        for (i = 1; i <= 2; i++) { if (i == m) madrid_caja(258, 222 + 28 * i, 112, 24, 0xffc80a14, z); texto_c(i == 1 ? "DIURNA" : "NOCTURNA", 270, 226 + 28 * i, 1, 1, z + .005f, i == m ? 0xffffff : 0x5a6a70); }
+        texto_c("ARRIBA / ABAJO: CAMBIAR", 262, 316, 1, .8f, z, 0x5a6a70);
+    }
+}
 /* un paso del tablero: 0 sigue, 1 al coche (clave 0xa), 2 atras a UN JUGADOR, 3 a otro tablero (tb_sig) */
 static int tb_control(unsigned n, int atiende)
 {
@@ -3254,7 +3307,7 @@ static int tb_control(unsigned n, int atiende)
         sr_tick(&tb_bani);
     }
     i = tb_car.idx;
-    if (a == 9 && tb_k == 0x24 && tb_modo() == 1) { tb_madrid = 1; return 1; }   /* X: la etapa propia (menu_madrid) */
+    {   int r = tb_mad_control(a); if (r == 2) return 1; if (r) return 0; }
     switch (a) {
     case 0:                                                 /* A */
         switch (tb_k) {
@@ -3310,7 +3363,7 @@ static void tb_dibuja(void)
     if (!TB) return;
     spr_dibuja(0, SPR_CAPAS, 3, 0);
     tb_lista_dibuja(hudd_z() + 0.01f);                      /* Rev 2.9.4 */
-    if (tb_k == 0x24 && tb_modo() == 1) sa_texto("X: MADRID DREAM", 430, 250, hudd_z() + 0.02f, 0xffd040);
+    tb_mad_dibuja();
 }
 /* CONTRARRELOJ: el codigo del curso de la carrera ([656234]; 0x2a6758 = 4EEC80 del PC) o -1. preset: 0x2a6978 (juego
    0 -> 1, 1 -> 0) y los cursos seguidos (5 / 11: preset 2 / 3) */
@@ -3330,6 +3383,7 @@ int menu_ta_codigo(int *bandera)
     if (bandera) *bandera = 0;
     if (sp_sel || modo_sel != 3 || tb_modo() != 4) return -1;
     if (bandera && !(tb_bits & 0x800)) *bandera = tb_20c;
+    if (tb_madrid) { if (bandera) *bandera = 0; return MADRID_TA + tb_madrid; }
     return ta_codigo_de(tb_juego(), (tb_bits & 0x800) != 0, tb_codigo());
 }
 /* INFARTO: el juego de cursos elegido (raiz +0x208 bits 0..1): 0 OutRun 2 (csc_data_2: el arbol 0), 1 OutRun 2 SP
@@ -3338,8 +3392,8 @@ int menu_ha_juego(void) { return !sp_sel && modo_sel == 2 && tb_modo() == 2 ? tb
 /* el juego de cursos de los tableros (raiz +0x208 bits 0..1; se queda de una carrera a otra, como en el original): lo
    lee 0x2a6758 al salir del menu en cualquier modo de la consola (0x2a6978: el preset) */
 int menu_juego_cursos(void) { return tb_juego(); }
-/* MADRID DREAM (tools/madrid.py), pedida con X en el tablero de cursos de OUTRUN */
-int menu_madrid(void) { return !sp_sel && modo_sel == 1 && tb_modo() == 1 && tb_madrid; }
+/* MADRID DREAM elegida en OUTRUN o en OUTRUN2SP (la CONTRARRELOJ va por menu_ta_codigo) */
+int menu_madrid(void) { return sp_sel ? fsp_madrid() : modo_sel == 1 && tb_modo() == 1 ? tb_madrid : 0; }
 
 /* 0x1f6d70: tiempo de juego (licencia +0x10C, cuadros) en horas, minutos y segundos: s = cuadros / 60,2 */
 static void tiempo_lic(uint32_t cuadros, int *h, int *m, int *sg)

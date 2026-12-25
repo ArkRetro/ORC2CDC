@@ -20,6 +20,7 @@
 #include "../comun/hud.h"
 #include "../comun/menu.h"
 #include "../comun/musica.h"
+#include "../comun/madrid.h"
 
 static int tipo = PCARGA_NADA, dentro, pausa;
 static uint64_t t0, t_ult; static uint32_t t_min; static float avance;
@@ -31,13 +32,23 @@ int pcarga_tipo(int variante, int juego_sp)
 }
 int pcarga_activa(void) { return tipo != PCARGA_NADA; }
 
+#define MADRID (tipo > PCARGA_MADRID)
+static void madrid_dibuja(void)
+{
+    float f = avance, m = t_min ? (float)(timer_us_gettime64() - t0) / (t_min * 1000.0f) : 1.0f;
+    madrid_caja(0, 0, 640, 480, tipo == PCARGA_MADRID + 2 ? 0xff120c2c : 0xff14407c, 1); madrid_caja(0, 404, 640, 34, 0xff0a1c38, 1.1f);
+    madrid_tarjeta(tipo - PCARGA_MADRID - 1, 181, 44, 1.5f, 1, 2);
+    if (f > m) f = m;
+    madrid_caja(120, 416, 400, 10, 0xff26406c, 1.2f); madrid_caja(120, 416, 400 * f, 10, 0xffff8c1c, 1.3f);
+}
 static void dibuja(void)
 {
     if (pvr_wait_ready() < 0) return;
     pvr_set_bg_color(tipo == PCARGA_PROPIA ? 1.0f : 0, tipo == PCARGA_PROPIA ? 1.0f : 0, tipo == PCARGA_PROPIA ? 1.0f : 0);
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_TR_POLY);
-    if (tipo == PCARGA_MAPA_SP) sp_carga_dibuja();
+    if (MADRID) madrid_dibuja();
+    else if (tipo == PCARGA_MAPA_SP) sp_carga_dibuja();
     else {                                      /* la barra: lo cargado, sin pasar de la parte del minimo ya cumplida (la
                                                    pantalla se va cuando las dos estan enteras) */
         float f = avance, m = t_min ? (float)(timer_us_gettime64() - t0) / (t_min * 1000.0f) : 1.0f;
@@ -63,7 +74,8 @@ void pcarga_entra(int t, int variante, int preset, void *ram, uint32_t cap, uint
     pcarga_suelta();
     if (t == PCARGA_NADA) return;
     hudd_vacia();                               /* (lo que el menu solto: fuera ya) */
-    r = t == PCARGA_MAPA_SP ? sp_carga_entra(variante, preset, ram, cap) : menu_carga_entra();
+    if (t > PCARGA_MADRID) { madrid_sube(); r = 0; }
+    else r = t == PCARGA_MAPA_SP ? sp_carga_entra(variante, preset, ram, cap) : menu_carga_entra();
     if (r) { dbglog(DBG_ERROR, "PCARGA: sin la pantalla de carga %d (%d)\n", t, r); return; }
     tipo = t; pausa = 0; t_min = minimo; avance = 0; t_ult = 0; t0 = timer_us_gettime64();
     gd_latido = latido;
@@ -81,14 +93,15 @@ void pcarga_pausa(void)
     if (tipo == PCARGA_NADA || pausa) return;
     dibuja();
     pvr_wait_ready();                           /* (la PowerVR ya no lee sus texturas) */
-    if (tipo == PCARGA_MAPA_SP) sp_carga_baja(); else menu_carga_baja();
+    if (MADRID) madrid_suelta(); else if (tipo == PCARGA_MAPA_SP) sp_carga_baja(); else menu_carga_baja();
     hudd_vacia();
     pausa = 1;
 }
 void pcarga_sigue(void)
 {
     if (tipo == PCARGA_NADA || !pausa) return;
-    if (tipo == PCARGA_MAPA_SP ? sp_carga_sube() : menu_carga_sube()) return;   /* (sin VRAM: el ultimo cuadro) */
+    if (MADRID) madrid_sube();
+    else if (tipo == PCARGA_MAPA_SP ? sp_carga_sube() : menu_carga_sube()) return;   /* (sin VRAM: el ultimo cuadro) */
     pausa = 0;
     dibuja();
 }
@@ -109,6 +122,6 @@ void pcarga_suelta(void)
     }
     if (!pausa) dibuja();                       /* el ultimo cuadro se queda en la pantalla hasta la carrera */
     DIAGLOG(DBG_INFO, "PCARGA: fuera tras %u ms\n", (unsigned)((timer_us_gettime64() - t0) / 1000));
-    if (tipo == PCARGA_MAPA_SP) sp_carga_sale(); else menu_carga_sale();
+    if (MADRID) madrid_suelta(); else if (tipo == PCARGA_MAPA_SP) sp_carga_sale(); else menu_carga_sale();
     tipo = PCARGA_NADA; pausa = 0;
 }
