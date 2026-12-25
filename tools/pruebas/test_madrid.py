@@ -30,3 +30,13 @@ def test_colision_en_toda_la_ruta(tmp_path):
 def test_ruta():
     t = madrid_traza.Traza(); R = madrid.ruta(t); assert R.shape[1] == 55 and np.isfinite(R).all()
     assert np.abs(np.hypot(*np.diff(R[:-1, [0, 2]], axis=0).T) - 4).max() < .05
+
+
+def test_visibilidad_guardada():
+    """madrid_vis.bin: dos bloques enteros, cada uno con sus secciones completas"""
+    import zlib
+    b = open(madrid.VIS, 'rb').read(); o = n = 0
+    while o < len(b):
+        ni, nl, nm, nz = struct.unpack_from('<4I', b, o + 32); q = zlib.decompress(b[o + 48:o + 48 + nz]); assert len(q) == 4 * ni + nl + 2 * nm
+        ini = np.frombuffer(q, '<u4', ni); assert ini[-1] == nl and (np.diff(ini.astype(int)) >= 0).all() and np.frombuffer(q, '<u2', nm, 4 * ni + nl).max() < ni - 1; o += 48 + nz; n += 1
+    assert o == len(b) and n == 2

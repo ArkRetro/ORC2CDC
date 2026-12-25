@@ -50,4 +50,6 @@ rebajadas), los tres menus, y el taxi blanco en los dos menus y en carrera. `tes
 
 ## En el programa de Windows (Rev 2.15.82)
 `madrid_al_disco` (windows/outrun_taxi.py) lanza `tools/madrid.py` sobre los datos ya convertidos, aparte, y solo si todo sale bien
-los pasa al disco. Con un disco que ya lleva la de esta revision (`madrid.VERSION`, al final de MADCART.DAT) no hace nada.
+los pasa al disco. La visibilidad va ya calculada en
+`tools/madrid_vis.bin` (solo listas de tiras por seccion, de nuestra geometria; `guarda_visibilidad`); si la geometria no es esa, se
+calcula (varios minutos). Al cambiar la etapa: generarla con `MADRID_VIS=0`, volver a guardarla y subir `VERSION`. Con un disco que ya lleva la de esta revision (`madrid.VERSION`, al final de MADCART.DAT) no hace nada.

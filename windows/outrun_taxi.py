@@ -755,7 +755,7 @@ def madrid_al_disco(D, W, informe):
     de D, aparte (W/madrid), y solo si todo sale bien pasa al disco. Si ya esta la de esta revision, nada"""
     import madrid, zdef
     if madrid.version_de(D) == madrid.VERSION and all(os.path.isfile(os.path.join(D, f)) for f in MADRID): informe('  MADRID DREAM: ya es la de esta revision'); return True
-    informe('== MADRID DREAM, de dia y de noche (tools/madrid.py): se calcula lo que se ve desde cada punto; unos minutos')
+    informe('== MADRID DREAM, de dia y de noche (tools/madrid.py)')
     t = os.path.join(W, 'madrid')
     if os.path.isdir(t): shutil.rmtree(t)
     os.makedirs(t); reg = os.path.join(W, 'registro', 'madrid.txt'); t0 = time.time()

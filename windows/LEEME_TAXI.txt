@@ -17,7 +17,7 @@ dia un GD-ROM de RetroCars. Con uno anterior a la 2.15.62, dale tambien la ISO d
 Con un disco de la Rev 2.15.62 o posterior
 ------------------------------------------
 (Rev 2.15.82) MADRID DREAM, la etapa propia, de dia y de noche: el programa la hace en tu PC con las texturas de tu disco
-(unos minutos mas) y la anade a los discos 2.15.62 o posteriores. Esta en OUTRUN (la quinta, a la derecha de las cuatro;
+y la anade a los discos 2.15.62 o posteriores. Esta en OUTRUN (la quinta, a la derecha de las cuatro;
 arriba / abajo, de dia o de noche), en CONTRARRELOJ (las dos ultimas, con sus records) y en OUTRUN2SP (en el modo de
 juego, con R). El Crazy Taxi se puede poner de taxi de Madrid con Y en la seleccion de coche.
 Si no se pudiera hacer, el disco sale igual sin la etapa y lo dice (trabajo\registro\madrid.txt).

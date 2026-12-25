@@ -44,7 +44,7 @@ Si ya tienes un disco 2.15.62 o posterior: doble clic, pulsa Cancelar cuando pid
 Se cambian el programa del juego y los cinco coches propios (DeLorean, Ecto-1, Firebird, BlosTeam-A y Blost-movil);
 la vaina, el taxi y sus sonidos se quedan como estan.
 BlostKira Bike se anade si tu disco es 2.15.69 o posterior, y su cancion KANEDABLOST si es 2.15.71 o posterior.
-MADRID DREAM, la etapa nueva de dia y de noche, se anade a todos: el programa la calcula en tu PC (unos minutos mas).
+MADRID DREAM, la etapa nueva de dia y de noche, se anade a todos: el programa la calcula en tu PC.
 Si el disco no cabe, el programa quita el silencio del final de las canciones del juego y pasa SPLASH WAVE REMASTER a 29 400 Hz.
 
 SI ALGO FALLA

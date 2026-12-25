@@ -507,9 +507,49 @@ def etapa(D, sal, t, noche):
     cielo(e); calle(e, t); valla(e, t); tunel(e, t); oc = madrid_mon.monumentos(e, t, Marco); libre = ciudad(e, t, list(oc) + sitio_salida(t)); mobiliario(e, t, libre); salida(e, t); pantallas(e, t); e.cierra()
     m = modelo.Modelo(); m.mallas, m.verts, m.nv, m.texs, m.blob, m.nodos = e.mallas, e.verts, e.nv, e.texs, e.blob, e.nodos; m._comprimido = m._ajustadas = True
     m.ruta = ruta(t); fn = os.path.join(sal, 'SEG%d.DAT' % seg); m.escribe(fn); grupos_nodos.aplica(fn)
-    if os.environ.get('PVS', '1') != '0': pvs.anade(fn)
+    if os.environ.get('PVS', '1') != '0': visibilidad(fn, noche)
     print('SEG%d: %d tiras, %d vertices, %d nodos, %d texturas (%d KB), %d KB' % (seg, len(m.mallas), m.nv, len(m.nodos), len(m.texs), len(m.blob) >> 10, os.path.getsize(fn) >> 10))
     meta(D, sal, Marco, noche)
+
+
+VIS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'madrid_vis.bin')
+
+
+def huella(d):
+    """de la geometria de un ORD7 (pvs.lee): lo que tiene que coincidir para que valga una visibilidad ya calculada"""
+    import hashlib
+    h = hashlib.sha256(struct.pack('<3I', len(d['M']), len(d['V']), len(d['R'])))
+    for c in d['M'].dtype.names:
+        if d['M'][c].dtype.kind in 'iu': h.update(d['M'][c].astype('<i8').tobytes())
+    h.update(np.array([np.rint(d['V'][c].astype(np.float64).mean()) for c in 'xyz'], '<i8').tobytes()); return h.digest()
+
+
+def guarda_visibilidad(ficheros):
+    """madrid_vis.bin (32 bytes de huella, tres tamanos y, comprimido, las secciones de pvs.py) desde SEG66 / SEG67 ya calculados"""
+    import pvs, zlib, zdef
+    s = b''
+    for fn in ficheros:
+        b = zdef.expande(open(fn, 'rb').read()); t = fn + '.vis'; open(t, 'wb').write(b); d = pvs.lee(t); os.remove(t)
+        ns = d['h'][12] & ~pvs.XOR; assert ns and d['h'][12] & pvs.XOR
+        p = 56 + sum(len(d[k]) for k in ('texs', 'mallas', 'verts', 'ruta', 'nodos', 'carteles')); ini = np.frombuffer(b, '<u4', ns + 1, p); p += 4 * (ns + 1)
+        li = b[p:p + int(ini[-1])]; p += len(li); p += p % 2; mapa = b[p:p + 2 * len(d['R'])]; z = zlib.compress(ini.tobytes() + li + mapa, 9)
+        s += huella(d) + struct.pack('<4I', ns + 1, len(li), len(mapa) // 2, len(z)) + z
+    open(VIS, 'wb').write(s)
+
+
+def visibilidad(fn, noche):
+    """la ya calculada (madrid_vis.bin) si es de esta misma geometria; si no, se calcula aqui (pvs.py, varios minutos)"""
+    import pvs, zlib
+    if os.path.isfile(VIS) and os.environ.get('MADRID_VIS', '1') != '0':
+        b = open(VIS, 'rb').read(); d = pvs.lee(fn); k = huella(d); o = 0
+        while o < len(b):
+            ni, nl, nm, nz = struct.unpack_from('<4I', b, o + 32); z = b[o + 48:o + 48 + nz]
+            if b[o:o + 32] == k:
+                q = zlib.decompress(z); ini = np.frombuffer(q, '<u4', ni); pvs.escribe(d, fn, ini, q[4 * ni:4 * ni + nl], np.frombuffer(q, '<u2', nm, 4 * ni + nl))
+                print('%s: visibilidad ya calculada (%d secciones)' % (os.path.basename(fn), ni - 1)); return
+            o += 48 + nz
+        print('%s: la geometria no es la de madrid_vis.bin; se calcula' % os.path.basename(fn))
+    pvs.anade(fn)
 
 
 def tarjetas(sal):

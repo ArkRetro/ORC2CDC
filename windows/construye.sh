@@ -64,6 +64,7 @@ git -C "$REPO" log -1 --format='demo de orc2cdc %h (%cs)' > "$G/dc/VERSION.txt"
 
 echo "== codigo"
 cp "$REPO"/tools/*.py "$G/tools/"; cp "$REPO"/tools/ps2/*.py "$G/tools/ps2/"
+cp "$REPO/tools/madrid_vis.bin" "$G/tools/"                      # (Rev 2.15.82: la visibilidad ya calculada de MADRID DREAM)
 cp "$REPO/demo/decor_tabla.h" "$G/tools/"                       # (tools/aligera.py: la tabla de la demo)
 # (Rev 2.15.45) la vaina de carreras: solo el CODIGO (la de serie y el conversor del disco de Racer del usuario); ningun
 # modelo, textura ni tabla del juego va en el paquete; (Rev 2.15.46) ni el audio del usuario ni VSFX.DAT: solo tools/vaina_sonido.py

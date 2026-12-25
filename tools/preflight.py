@@ -50,7 +50,7 @@ SCRIPTS = ['regenera.py', 'gdi.py', 'nativo.py', 'fuentes.py', 'marcas.py', 'con
            'bloste_cabina.py', 'conv_delorean.py', 'delorean_atlas.py', 'delorean_cabina.py', 'delorean_carroceria.py', 'delorean_exterior.py',
            'delorean_lofting.py', 'delorean_luces.py', 'delorean_luz.py', 'delorean_mapas.py', 'ecto1_cabina.py', 'ecto1_capo.py',
            'ps2/gs.py', 'ps2/mips.py', 'ps2/stage.py', 'ps2/tex.py', 'ps2/vif.py']
-RECURSOS = ['decor_tabla.h']
+RECURSOS = ['decor_tabla.h', 'madrid_vis.bin']
 NOMBRE_PRUEBA = 'prueba ñandú €  日本 (preflight).tmp'
 # (winfix) lo mas largo que se escribe dentro de la carpeta de salida (<carpeta>/OutRunMod_Taxi o OutRun2DC), medido en
 # la conversion entera con margen: trabajo/marcas/<grupo>_NN_<paso>.json, trabajo/registro/<paso>.txt, los temporales
