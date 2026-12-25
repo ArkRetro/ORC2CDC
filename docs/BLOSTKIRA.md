@@ -38,10 +38,12 @@ Las marcas de terceros de los adhesivos del paquete no se usan: `conv_moto.atlas
   Su sitio en la carretera, la camara y el humo, a los del juego.
 
 ## Entrada en meta
-Solo con la moto (`moto_meta_paso`, `moto_meta_camara`); tiempos, musica y rotulos son los del guion del original. Cruza la pancarta, se
-atraviesa y derrapa hacia la camara hasta pararse. La pose es la del render del autor (su paquete Kaneda_Meta_R1): `conv_moto.py` usa los
+Solo con la moto (`moto_meta_paso`, `moto_meta_camara`); tiempos, musica y rotulos son los del guion del original. (Rev 2.15.81) El recorrido, el
+giro y la camara tambien: cruza la pancarta vista desde atras (GOAL, del derecho), rebasa la camara, que se queda en la calzada mirando hacia
+delante, y derrapa hacia el fondo hasta quedar de cara a ella, con la cabeza del piloto siguiendo a la camara (`mv.cy`, `mv.cx`). El giro del
+guion va por `MOTO_META_GIRO` y la mirada de la camara, a la altura de la moto. La pose es la del render del autor (su paquete Kaneda_Meta_R1): `conv_moto.py` usa los
 giros del torso y de la cabeza y las articulaciones de su `pose.py` tal cual, y se los pone al piloto de carrera (`esqueleto`, `pose_meta`,
-`cabeza_meta`), que pasa de una pose a la otra sin cambiar de modelo. La moto, 26 grados hacia el lado de la bota; la camara, a su angulo.
+`cabeza_meta`), que pasa de una pose a la otra sin cambiar de modelo. La moto, 26 grados hacia el lado de la bota.
 `TUMBA_META`, `POSE_MAX` y `cabeza_meta` tienen que coincidir con demo/main.c (test_moto_pose_meta). Humo de las dos ruedas y del pie, brillo
 y chispas naranjas en la bota, foco blanco azulado, resplandor rojo del piloto trasero y arcos verdes en la rueda de delante.
 
