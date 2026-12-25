@@ -13,7 +13,7 @@ typedef struct {
     const float *v, *nrm;                    /* vertices y normales (x, y, z) */
     const coli_pol_t *p;
     const uint16_t *rec, *rej, *li;          /* registros de normales (4), rejilla recortada, listas */
-    uint32_t n, x0, z0, gw, gh, tipo;
+    uint32_t n, x0, z0, gw, gh, tipo; int zc;                /* zc: celdas de z que se corre la rejilla (etapas propias) */
     float marco[4];                          /* colocacion en el marco de la carrera (x, y, z, giro y; modelo_coloca) */
     int ok;
     int mat;                                 /* 1: los bits 4-7 de banderas son el codigo de superficie (seccion 4) */

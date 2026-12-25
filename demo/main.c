@@ -8908,7 +8908,7 @@ static const char *const ZONA_NOMBRE[][2] = {
     { "PALM", "PALM BEACH" }, { "LAKE", "DEEP LAKE" }, { "INDU", "INDUSTRIAL COMPLEX" }, { "ALPI", "ALPINE" },
     { "SNOW", "SNOW MOUNTAIN" }, { "CLOU", "CLOUDY HIGHLAND" }, { "CAST", "CASTLE WALL" }, { "GHOS", "GHOST FOREST" },
     { "FORE", "CONIFEROUS FOREST" }, { "DESE", "DESERT" }, { "TULI", "TULIP GARDEN" }, { "METR", "METROPOLIS" },
-    { "RUIN", "ANCIENT RUINS" }, { "CAPE", "CAPE WAY" }, { "IMPE", "IMPERIAL AVENUE" } };
+    { "MADR", "MADRID DREAM" }, { "RUIN", "ANCIENT RUINS" }, { "CAPE", "CAPE WAY" }, { "IMPE", "IMPERIAL AVENUE" } };
 static const char *zona_nombre(int k)
 {
     static char zz[2][5]; static int t; char *z = zz[t ^= 1]; unsigned i;   /* (dos: izquierda y derecha en un rotulo) */
@@ -9106,7 +9106,7 @@ FRIO static void rk_un_jugador(int meta, int piloto)
 {
     const uint8_t *l = menu_licencia(); uint8_t rec[16]; uint32_t r0, r8, ms = meta ? (uint32_t)cuadros_ms(crono) : 0;
     int v, p = preset_curso & 3, c, ruta = 0, k, cambio = manual_ & 1, pos;
-    if (!l || piloto || juego_sp) return;
+    if (!l || piloto || juego_sp || curso_id == 400) return;    /* (400: MADRID DREAM, sin tabla de records) */
     if (variante == 1 || variante == 2) {
         if (variante == 2 && p > 1) return;                     /* (Rev 2.9.4) */
         for (k = 0; k < 4; k++) if (rama_nivel[k] == 1) ruta |= 1 << k;
@@ -9289,6 +9289,7 @@ FRIO static int curso_lee_etapa(int k)
     return r;
 }
 /* al empezar una carrera: la etapa de salida (leida otra vez si ya se habia liberado o era otra) y nada mas */
+#define CURSO_MADRID 400                                        /* tools/madrid.py: la etapa propia, sola y con meta */
 static int curso_pedido = PRUEBA_CURSO;                         /* arbol de la carrera siguiente (curso_id) */
 #ifdef PRUEBA_ORDEN
 /* prueba (tools/prueba/orden.sh, con -DPRUEBA_AUTO -DPRUEBA_SIN_TIEMPO -DPRUEBA_RAMA_FIJA=r -DPRUEBA_FIN -DPRUEBA_SALTO):
@@ -21870,6 +21871,7 @@ int main(int argc, char **argv)
                     } else if (variante == 2 && ha_ >= 0) curso_pedido = arbol_de_preset(preset_curso);   /* juego 1: preset 0, arbol 1 */
                     if (ta_ >= 0 || ha_ >= 0) dbglog(DBG_INFO, "CURSO: tablero, variante %d, codigo %d, juego %d -> arbol %d\n", variante, ta_, ha_, curso_pedido);
                 }
+                if (variante == 1 && !auto_ && !juego_sp && menu_madrid()) { curso_pedido = CURSO_MADRID; nodo_salida = 0; }   /* la etapa propia */
                 or2_choques_preset(&choq, preset_curso);        /* 0x191d20 / 0x191d70 */
                 /* difficulty_of de 44DC70 (PS2 0x1cdc98..0x1cdcbc): 0 en el juego de la consola (43F860 != 0); en el
                    de OUTRUN2SP 2 en la variante 4 y si no la de la licencia activa (+E0) */
@@ -22542,7 +22544,7 @@ int main(int argc, char **argv)
                         int fin_f, u_, pos_ = tr_fila(yo.s, &fin_f, &u_); float f;
                         if (!u_) fac_base = fin_f + 1;
                         f = (float)(u_ ? fac_base + pos_ : pos_) / (float)(fac_base + 0xF2);
-                        if (f >= (etapa_n ? 0.7f : 0.65f) && !fac_on) { fac_on = 1; t_bif = 0; }
+                        if (f >= (etapa_n ? 0.7f : 0.65f) && !fac_on && tiene_hijos(&curso[cur_nodo])) { fac_on = 1; t_bif = 0; }
                         if (f >= (etapa_n ? 0.75f : 0.72f) && fac_on) fac_on = 0;
                     } else fac_on = 0;
                     /* El checkpoint del original: el principio de la etapa siguiente (no la entrada de la union).

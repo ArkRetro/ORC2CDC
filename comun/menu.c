@@ -2895,6 +2895,7 @@ static int tb_k = 0x24; static int tb_sig = 0x24;                      /* clave 
 static uint32_t tb_bits;                                    /* raiz +0x208 (la declaracion de arriba) */
 static int tb_20c;                                          /* raiz +0x20c bit 0 (opcion B de la etapa 0) */
 static int tb_ra, tb_rd;                                    /* R de las metas (0x375e30) y de las etapas (0x375f50) */
+static int tb_madrid;                                       /* (RetroCars, etapa propia) MADRID DREAM elegida con X en el tablero de OUTRUN */
 static int tb_opb;                                          /* +0x27e68: opcion B puesta */
 static struct { const tb_d_t *t; int max, idx; sa_r_t r; } tb_car;   /* carrusel (0x26df20 = 51B7B0 del PC) */
 static sa_r_t tb_cur, tb_cand, tb_rind, tb_bani, tb_aviso;
@@ -3020,6 +3021,7 @@ static void tb_entra(void)
 #endif
     switch (tb_k) {
     case 0x24:                                              /* 0x252b50 */
+        tb_madrid = 0;
         if (tb_modo() == 1) {                               /* OUTRUN: el carrusel en el juego guardado y los bits 0..1 a
                                                                0 / 1 (0x252d78..0x252e34: 0 y 2 -> 0, 1 y 3 -> 1) */
             tb_car_init(TB->b4, 8); tb_car_elige(tb_juego()); tb_bits &= ~2u;
@@ -3252,6 +3254,7 @@ static int tb_control(unsigned n, int atiende)
         sr_tick(&tb_bani);
     }
     i = tb_car.idx;
+    if (a == 9 && tb_k == 0x24 && tb_modo() == 1) { tb_madrid = 1; return 1; }   /* X: la etapa propia (menu_madrid) */
     switch (a) {
     case 0:                                                 /* A */
         switch (tb_k) {
@@ -3307,6 +3310,7 @@ static void tb_dibuja(void)
     if (!TB) return;
     spr_dibuja(0, SPR_CAPAS, 3, 0);
     tb_lista_dibuja(hudd_z() + 0.01f);                      /* Rev 2.9.4 */
+    if (tb_k == 0x24 && tb_modo() == 1) sa_texto("X: MADRID DREAM", 430, 250, hudd_z() + 0.02f, 0xffd040);
 }
 /* CONTRARRELOJ: el codigo del curso de la carrera ([656234]; 0x2a6758 = 4EEC80 del PC) o -1. preset: 0x2a6978 (juego
    0 -> 1, 1 -> 0) y los cursos seguidos (5 / 11: preset 2 / 3) */
@@ -3334,6 +3338,8 @@ int menu_ha_juego(void) { return !sp_sel && modo_sel == 2 && tb_modo() == 2 ? tb
 /* el juego de cursos de los tableros (raiz +0x208 bits 0..1; se queda de una carrera a otra, como en el original): lo
    lee 0x2a6758 al salir del menu en cualquier modo de la consola (0x2a6978: el preset) */
 int menu_juego_cursos(void) { return tb_juego(); }
+/* MADRID DREAM (tools/madrid.py), pedida con X en el tablero de cursos de OUTRUN */
+int menu_madrid(void) { return !sp_sel && modo_sel == 1 && tb_modo() == 1 && tb_madrid; }
 
 /* 0x1f6d70: tiempo de juego (licencia +0x10C, cuadros) en horas, minutos y segundos: s = cuadros / 60,2 */
 static void tiempo_lic(uint32_t cuadros, int *h, int *m, int *sg)

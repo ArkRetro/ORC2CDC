@@ -16,7 +16,7 @@ __attribute__((optimize("Os"))) int coli_abre(coli_t *c, const uint8_t *d, uint3
     if (!d || tam < 52 || memcmp(d, "COL1", 4)) return -1;
     memcpy(h, d + 4, sizeof h);
     c->n = h[0]; nv = h[1]; nn = h[2]; nr = h[3]; c->x0 = h[4]; c->z0 = h[5]; c->gw = h[6]; c->gh = h[7]; nl = h[8];
-    c->tipo = h[9];
+    c->tipo = h[9]; c->zc = (int)h[10];                         /* (etapas propias: celdas que se corre la rejilla en z; 0 en las del original) */
     o = 52;
     c->v = (const float *)(d + o); o += nv * 12;
     c->nrm = (const float *)(d + o); o += nn * 12;
@@ -217,7 +217,7 @@ static int condicion(const coli_t *c, uint16_t lista, uint32_t modo, float x, fl
 /* ---- GetYPositionProg (pc_course_world.cpp get_y_position_prog_types) */
 static uint16_t celda(const coli_t *c, float x, float z)        /* CalcCollisionArea, en la rejilla recortada */
 {
-    int cx = (int)(x + 3072.0f) / 24, cz = (int)(z + 3072.0f) / 24;
+    int cx = (int)(x + 3072.0f) / 24, cz = (int)(z + 3072.0f + 24.0f * (float)c->zc) / 24;
     cx = cx < 0 ? 0 : cx > 255 ? 255 : cx; cz = cz < 0 ? 0 : cz > 255 ? 255 : cz;
     cx -= (int)c->x0; cz -= (int)c->z0;
     if (cx < 0 || cz < 0 || cx >= (int)c->gw || cz >= (int)c->gh) return 0;

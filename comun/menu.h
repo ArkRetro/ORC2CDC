@@ -28,6 +28,7 @@ void menu_sale(void);                       /* libera toda la VRAM del menu */
 int menu_modo(void);                        /* variante del modo: 1 OutRun, 2 Heart Attack (INFARTO), 7 Time Attack */
 int menu_ta_codigo(int *bandera);            /* CONTRARRELOJ: codigo del curso [656234] (0x2a6758) o -1; bandera: +0x20c bit 0 */
 int menu_ha_juego(void);                     /* INFARTO: juego de cursos del tablero (0 OutRun 2, 1 OutRun 2 SP) o -1 */
+int menu_madrid(void);                                          /* la etapa propia MADRID DREAM (arbol 400) */
 int menu_juego_cursos(void);                /* juego de cursos de los tableros (raiz +0x208 bits 0..1; 0x2a6978) */
 /* COAST 2 COAST (variante 6): las misiones que se pueden elegir (indice de Races.bin, clave y subclave), la elegida
    (-1: otro modo) y la nota de la mision en la licencia (495A20) */

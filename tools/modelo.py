@@ -583,7 +583,7 @@ class Modelo:
                 f.write(struct.pack('<4f2Iii', *cc, rad, i0, cnt, ti, nodo if isinstance(nodo, (int, np.integer)) else -1))
             for v in self.verts: f.write(v.tobytes())
             f.write(self.ruta.astype('<f4').tobytes())
-            for nd in self.nodos: f.write(struct.pack('<4fIi2I', *nd[0], nd[1], nd[2], nd[3], nd[4] if len(nd) > 4 else 0, 0))
+            for nd in self.nodos: f.write(struct.pack('<4fIi2I', *nd[0], nd[1], nd[2], nd[3], nd[4] if len(nd) > 4 else 0, nd[5] if len(nd) > 5 else 0))
             for W in self.carteles:
                 f.write(W.astype('<f4').tobytes())
             if nsec:
