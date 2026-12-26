@@ -734,8 +734,8 @@ def cancion_al_disco(D, W, informe):
     shutil.rmtree(t, ignore_errors=True); return bien
 
 
-MADRID = ['SEG66.DAT', 'SEG67.DAT', 'BK900.DAT', 'BK901.DAT', 'COL66.DAT', 'MADCART.DAT', 'MADTAXI.DAT', 'CTAXI.DAT']   # y CURSO / TAPD
-MADRID_ZDEF = ['FINE1.DAT', 'FINE5.DAT', 'FINE6.DAT', 'FINE9.DAT']   # comprimidos, sin perdida, para hacerle sitio
+MADRID = ['SEG66.DAT', 'SEG67.DAT', 'BK900.DAT', 'BK901.DAT', 'BK902.DAT', 'BK903.DAT', 'COL66.DAT', 'COLBK90.DAT', 'MADCART.DAT', 'MADTAXI.DAT', 'CTAXI.DAT']   # y CURSO / TAPD
+MADRID_ZDEF = ['FINE%d.DAT' % i for i in range(10)]             # comprimidos, sin perdida, para hacerle sitio (2.15.83: todos)
 
 
 def madrid_quita(D):

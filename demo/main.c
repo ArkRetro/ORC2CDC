@@ -3720,11 +3720,13 @@ static int ruta_pon(const modelo_t *m)
        los dos bloques a la vez). La primera vez se pide con RUTA_HOLGURA puntos de mas: las etapas tienen 1156-1375
        puntos y la de salida de cada carrera cabe en el mismo bloque, sin buscar ~700 KB seguidos con la RAM ya troceada
        (con CHR.DAT al fondo del monton la cima no llegaba: docs/DREAMCAST.md, RAM) */
-    if (m->nruta + 2000 > ruta_cap) { free(ruta_p); ruta_p = NULL; ruta_cap = 0; }
+    /* (Rev 2.15.83) MADRID DREAM, 2625 puntos: con la union (~250) y sin nada mas a la vez; en PALM ya se han quitado los suyos */
+    const uint32_t mas = m->nruta > 2000 ? 700 : 2000;
+    if (m->nruta + mas > ruta_cap) { free(ruta_p); ruta_p = NULL; ruta_cap = 0; }
 #ifdef DIAG_RUTA
     { unsigned u, l; ram_kb(&u, &l); dbglog(DBG_INFO, "RUTA: pide %u KB, libre %u KB, tope %p\n", (unsigned)(((m->nruta + 2000) * PR * 4) >> 10), l, sbrk(0)); }
 #endif
-    if (ruta_reserva(m->nruta + 2000 + (ruta_cap ? 0 : RUTA_HOLGURA))) return -1;
+    if (ruta_reserva(m->nruta + mas + (ruta_cap ? 0 : RUTA_HOLGURA))) return -1;
     memcpy(ruta_p, m->ruta, m->nruta * PR * sizeof(float)); ruta_n = m->nruta;
     ruta_prepara();
     return 0;
@@ -4639,10 +4641,11 @@ static int32_t *traf_remap[NMODT][3]; static int traf_ncol[NMODT]; static uint8_
 static int taxi_es;                                         /* 1: el taxi del trafico (modelo 7) es el de Madrid (taxi_madrid) */
 /* taxis de Madrid (tools/madrid.py cambia_texturas): las texturas de un modelo cambiadas en su sitio de la VRAM (mismo formato y
    tamano); on = 0, las suyas. 1: hecho */
+static uint8_t *taxi_ram; static uint32_t taxi_ram_t;             /* (Rev 2.15.83) MADTAXI.DAT mientras se corre Madrid delante de PALM: al dejarla no se lee el GD */
 FRIO static int __attribute__((noinline)) taxi_pon(const char *nom, const modelo_t *mo, int on)
 {
     uint8_t *b; uint32_t t, k, n, s = 0; const uint32_t *w, *tm; const uint8_t *q; int r = 0;
-    if (!mo->tv || !(b = gd_carga(nom, &t))) { dbglog(DBG_WARNING, "TAXI: sin %s\n", mo->tv ? nom : "texturas"); return 0; }
+    if (!mo->tv || !(b = taxi_ram && nom[0] == 'M' ? (t = taxi_ram_t, taxi_ram) : gd_carga(nom, &t))) { dbglog(DBG_WARNING, "TAXI: sin %s\n", mo->tv ? nom : "texturas"); return 0; }
     w = (const uint32_t *)b; n = w[1];
     if (t >= 64 && !memcmp(b, "MTX1", 4) && n && n <= 7) {
         tm = w + 2 + n;
@@ -4655,10 +4658,18 @@ FRIO static int __attribute__((noinline)) taxi_pon(const char *nom, const modelo
     }
     if (!r) dbglog(DBG_ERROR, "TAXI: %s no es de este modelo\n", nom);
     else dbglog(DBG_INFO, "TAXI: %s %d\n", nom, on);
-    free(b); return r;
+    if (b != taxi_ram) free(b);
+    return r;
 }
 static int ctaxi_es;                                        /* 1: puesto el de Madrid en el Crazy Taxi */
 FRIO static void taxi_madrid(int on) { if (on != taxi_es && taxi_pon("MADTAXI.DAT", mtraf + 7, on)) taxi_es = on; }
+/* la casilla de Madrid delante del mapa de cinco niveles (paneles de 640 x 480): blanca con borde, roja mientras se corre */
+static void madrid_casilla(int aqui)
+{
+    madrid_caja(26, 104, 17, 17, 0xC0202830, 31); madrid_caja(28, 106, 13, 13, aqui ? 0xFFE01010 : 0xFFF0A030, 32); madrid_caja(43, 111, 8, 3, 0xC0202830, 31);
+}
+FRIO static void taxi_ram_pide(int si) { free(taxi_ram); taxi_ram = NULL; if (si) taxi_ram = gd_carga("MADTAXI.DAT", &taxi_ram_t); }
+FRIO static void taxi_ram_deja(void) { taxi_madrid(0); free(taxi_ram); taxi_ram = NULL; }
 FRIO static void traf_colores(int m)
 {
     const uint32_t *w = (const uint32_t *)mtraf[m].ruta; uint32_t c, k, i;
@@ -8217,7 +8228,7 @@ static void humo_paso(void)                                     /* 0x10b178 */
    pantallas de area (el humo se queda con el resto de HUMO_PANTALLAS) */
 #define AGUA_TAM_MAX 1.2f
 #define AGUA_PANTALLAS 0.5f
-typedef struct { float p[3], v[3], tam; int vida; } agua_t;
+typedef struct { float p[3], v[3], tam; int16_t vida, fuente; } agua_t;     /* fuente: gota de una fuente (fuentes_pide) */
 static agua_t aguas[NAGUA]; static int agua_n, agua_cuenta[4];
 static void agua_pide(const float *vc)                         /* 0x10c988 */
 {
@@ -8241,12 +8252,35 @@ static void agua_pide(const float *vc)                         /* 0x10c988 */
                 if (agua_n >= NAGUA) return;                    /* (0x108850 sin sitio: se acaba la peticion) */
                 h = aguas + agua_n++;
                 part_nace(h->p, h->v, a, EP, bv, EV);
-                h->tam = 0.100000001f;
+                h->tam = 0.100000001f; h->fuente = 0;
                 h->vida = 30 + (int)(part_rand() * 30.0f);
                 for (k = 0; k < 3; k++) a[k] += d[k];
             }
         }
         if (--agua_cuenta[n] < 0) agua_cuenta[n] = 0;
+    }
+}
+/* (Rev 2.15.83) el agua de las fuentes de MADRID DREAM (Cibeles, Neptuno): gotas de las de aqui arriba, que suben por los
+   chorros de la mas cercana al coche. Como mucho FUENTE_GOTAS a la vez: el sitio de NAGUA que queda es de las ruedas */
+#include "../comun/madrid_fuentes.h"
+#define FUENTE_LEJOS 170.0f
+#define FUENTE_GOTAS 72
+static int madrid_en(int nodo); static void camp_marco_(const float *l, float *w); static int cur_nodo;
+static void fuentes_pide(const float *ojo)
+{
+    static const float EP[3] = { 0.15f, 0.05f, 0.15f }, EV[3] = { 0.0099999998f, 0.0099999998f, 0.0099999998f };
+    int k, j, m = -1; float w[3], c[3] = { 0, 0, 0 }, d, dm = FUENTE_LEJOS * FUENTE_LEJOS, v[3];
+    if ((part_cuadro & 3) || agua_n > FUENTE_GOTAS - 3 || cur_nodo < 0 || !madrid_en(cur_nodo)) return;
+    for (k = 0; k < MADRID_NFUENTES; k++) {
+        camp_marco_(madrid_fuentes[k], w); d = (w[0] - ojo[0]) * (w[0] - ojo[0]) + (w[2] - ojo[2]) * (w[2] - ojo[2]);
+        if (d < dm) { dm = d; m = k; memcpy(c, w, 12); }
+    }
+    if (m < 0) return;
+    for (j = 0; j < 3; j++) {
+        float a = (float)((part_cuadro >> 2) * 3 + j) * 0.7853982f * 3.0f, sn = sinf(a), cs = cosf(a), b[3]; agua_t *h = aguas + agua_n++;
+        b[0] = c[0] + madrid_fuentes[m][3] * cs; b[1] = c[1]; b[2] = c[2] + madrid_fuentes[m][3] * sn;
+        v[0] = -cs * 0.03f; v[2] = -sn * 0.03f; v[1] = sqrtf(2.0f * 0.0027f * madrid_fuentes[m][4]);      /* hacia dentro y arriba */
+        part_nace(h->p, h->v, b, EP, v, EV); h->tam = 0.5f; h->vida = (int)(2.0f * v[1] / 0.0027f); h->fuente = 1;
     }
 }
 static void agua_paso(const float *vc)                         /* 0x10cd58 */
@@ -8256,9 +8290,9 @@ static void agua_paso(const float *vc)                         /* 0x10cd58 */
         agua_t *h = aguas + i; int muere = 0;
         for (k = 0; k < 3; k++) h->p[k] += h->v[k];
         h->v[0] *= 0.99000001f; h->v[2] *= 0.99000001f;
-        if (part_plano(h->p, t) < 0) muere = 1;
+        if (!h->fuente && part_plano(h->p, t) < 0) muere = 1;
         h->v[1] -= 0.00270000007f;                              /* 0x3B315723 */
-        h->tam += v * AGUA_CRECE; if (h->tam > AGUA_TAM_MAX) h->tam = AGUA_TAM_MAX;
+        h->tam += h->fuente ? 0.006f : v * AGUA_CRECE; if (h->tam > AGUA_TAM_MAX) h->tam = AGUA_TAM_MAX;
         if (--h->vida <= 0) muere = 1;
         if (muere) *h = aguas[--agua_n]; else i++;
     }
@@ -8274,7 +8308,7 @@ static void part_paso(const coche_t *c, const float *r)
     neum_paso(c, r);
     if (part_tex_ok) { trozos_pide(c); humo_pide(c, vc); }
 #ifndef DIAG_SIN_AGUA
-    if (agua_tex_ok) agua_pide(vc);
+    if (agua_tex_ok) { agua_pide(vc); fuentes_pide(c->pos); }
 #endif
     trozos_paso(c);
     humo_paso();
@@ -8851,6 +8885,18 @@ static int part_z(int *en_union, int *pos)
 static int curso_id = -1;
 #define COL_SEG(s) ((s) == MADRID_SEG_NOCHE ? MADRID_SEG_NOCHE - 1 : (s))   /* MADRID DREAM: la colision es una */
 #define ES_MADRID(id) ((id) > MADRID_ARBOL && (id) <= MADRID_ARBOL + 2)
+/* (Rev 2.15.83) OUTRUN con MADRID DREAM delante: el arbol 0 tal cual (nodos 0..14, sus claves y niveles) y la etapa en el
+   nodo 15, de nivel 15 (fuera de los cinco del mapa, de la tabla de tiempos del original y de los records), con sus dos
+   hijos en PALM: la union es un tunel sin bifurcacion (une_recta) */
+#define ES_PROLOGO(id) ((id) > MADRID_PROLOGO && (id) <= MADRID_PROLOGO + 2)
+#define NODO_PROLOGO 15
+static int une_recta(const etapa_t *e) { return e->izq >= 0 && e->izq == e->der; }
+static int madrid_en(int nodo) { return ES_MADRID(curso_id) || (ES_PROLOGO(curso_id) && nodo == NODO_PROLOGO); }
+static int crono_pro, puntos_pro;                              /* crono y puntos al dejar la etapa de Madrid: los records del curso cuentan desde PALM, como siempre */
+#define MADRID_T0 (110 * 60)                                    /* cuadros al salir */
+#define MADRID_T1 (95 * 60)                                     /* y los que da su control intermedio */
+#define MADRID_CONTROL 5150.0f                                  /* m: el control, en Gran Via (tools/madrid_traza.py CONTROL) */
+static int madrid_ct;                                           /* 1: ya pasado */
 #ifndef PRUEBA_CURSO
 #define PRUEBA_CURSO 0                                          /* prueba: arbol de la carrera (id de CURSO.DAT) */
 #endif
@@ -9135,7 +9181,8 @@ FRIO static void rk_un_jugador(int meta, int piloto)
 {
     const uint8_t *l = menu_licencia(); uint8_t rec[16]; uint32_t r0, r8, ms = meta ? (uint32_t)cuadros_ms(crono) : 0;
     int v, p = preset_curso & 3, c, ruta = 0, k, cambio = manual_ & 1, pos;
-    if (!l || piloto || juego_sp || (ES_MADRID(curso_id) && variante != 7)) return;   /* (MADRID DREAM: records solo en la CONTRARRELOJ) */
+    if (!l || piloto || juego_sp || (ES_MADRID(curso_id) && variante != 7)) return;
+    if (meta && crono_pro) ms = (uint32_t)cuadros_ms(crono - crono_pro);   /* (MADRID DREAM: records solo en la CONTRARRELOJ) */
     if (variante == 1 || variante == 2) {
         if (variante == 2 && p > 1) return;                     /* (Rev 2.9.4) */
         for (k = 0; k < 4; k++) if (rama_nivel[k] == 1) ruta |= 1 << k;
@@ -9150,7 +9197,7 @@ FRIO static void rk_un_jugador(int meta, int piloto)
         dbglog(DBG_INFO, "RANKING: contrarreloj codigo 0x%02x: %u ms, puesto %d (RKTA)\n", ta_codigo, (unsigned)ms, pos + 1);
         return;
     } else return;
-    r0 = ((uint32_t)puntos & 0xffffff) | ((uint32_t)(rk_modelo & 0xf) << 28) | ((uint32_t)ruta << 24);
+    r0 = ((uint32_t)(puntos - puntos_pro) & 0xffffff) | ((uint32_t)(rk_modelo & 0xf) << 28) | ((uint32_t)ruta << 24);
     {   uint32_t ht = v == 2 && infarto_total() > 0 ? (uint32_t)infarto_total() : 0;   /* saturado (Rev 2.9.4) */
         r8 = ht > 0xfff ? 0xfff : ht; }
     r8 |= (uint32_t)cambio << 17 | (uint32_t)(l32_lic(l, 0x1c) & 0x1f) << 12;
@@ -9406,7 +9453,7 @@ FRIO static void curso_reinicia(void)
         pcarga_avance(0.7f);                                    /* (la pantalla de carga: se anima mientras lee) */
         musica_pausa_lectura(1);                                /* el GD para la etapa (la musica tira del anillo) */
         r = curso_lee_etapa(k);
-        taxi_madrid(ES_MADRID(curso_id));
+        taxi_madrid(ES_MADRID(curso_id) || (ES_PROLOGO(curso_id) && k == NODO_PROLOGO)); taxi_ram_pide(ES_PROLOGO(curso_id) && k == NODO_PROLOGO);
         musica_pausa_lectura(0);
         if (r) { char nn_[16]; sprintf(nn_, "SEG%02d.DAT", curso[k].seg); dbglog(DBG_ERROR, "CURSO: %s da %d\n", nn_, r); curso_error("No se pudo leer la etapa de salida"); }
     } else {
@@ -9474,10 +9521,26 @@ static void curso_recentra(float dx, float dz)
     col_et.marco[0] -= dx; col_et.marco[2] -= dz; col_un.marco[0] -= dx; col_un.marco[2] -= dz;   /* 7D2DA0 / 7D3190 */
     ojo[0] -= dx; ojo[2] -= dz;
 }
+/* PALM detras de MADRID DREAM: su arco START (los nodos de la pancarta, a 22-27 m de su origen) no sale a mitad de curso; bajo tierra */
+FRIO static void palm_sin_arco(modelo_t *m, const float *M)
+{
+    uint32_t i, k, j, n = 0; float c = cosf(M[3]), sn = sinf(M[3]);
+    for (i = 0; i < m->nnodos; i++) {
+        float dx = m->nodos[i].cx - M[0], dz = m->nodos[i].cz - M[2], x = dx * c - dz * sn, z = dx * sn + dz * c;
+        if (m->nodos[i].r > 12 || z > -22 || z < -27 || fabsf(x) > 11) continue;
+        for (k = 0; k < m->nmallas; k++) if (m->mallas[k].nodo == (int)i) {
+            vert_t *v = m->verts + m->mallas[k].v0;
+            for (j = 0; j < m->mallas[k].n; j++) v[j].y -= 300;
+            m->mallas[k].cy -= 300;
+        }
+        m->nodos[i].cy -= 300; n++;
+    }
+    dbglog(DBG_INFO, "PROLOGO: PALM sin su arco START (%u nodos)\n", (unsigned)n);
+}
 /* una vez por paso de logica en carrera: cargas, eleccion de rama, liberaciones y cambio de etapa; devuelve los
    sucesos CUR_* */
 static int tiene_hijos(const etapa_t *e) { return e->izq >= 0 || e->der >= 0; }   /* no es la meta */
-static int tr_bifurca(void) { return cur_nodo >= 0 && tiene_hijos(curso + cur_nodo); }   /* la union es una bifurcacion */
+static int tr_bifurca(void) { return cur_nodo >= 0 && tiene_hijos(curso + cur_nodo) && !une_recta(curso + cur_nodo); }   /* la union es una bifurcacion */
 /* sitio de BKD.DAT (la ruta de la rama derecha, 105 KB): lo que sobra del hueco de la etapa detras de su SEGnn.DAT y
    de su COLnn.DAT (la misma cuenta que col_en_hueco y carga_hilo). Del monton no: en la carrera quedan ~250 KB libres
    pero troceados y no habia 108 KB seguidos ("Out of memory" al acabar de leer BK00.DAT, "No se pudo leer la etapa
@@ -9547,7 +9610,8 @@ static int curso_paso(void)
             if ((int)(i_union = ruta_anade(m)) < 0) curso_error("Sin memoria para la ruta");
             PK("ruta union");
             j_union = ruta_salto; s_union = s_base + i_union * PASO;
-            if (tiene_hijos(e)) { uint32_t c = 0; uint8_t *b = der_sitio(&c); carga_pide(&uni_der, "BKD.DAT", b, c, marco_un); }
+            if (une_recta(e)) s_decide = s_union + 2 * PASO;    /* (el tunel de MADRID DREAM a PALM: sin segunda ruta) */
+            else if (tiene_hijos(e)) { uint32_t c = 0; uint8_t *b = der_sitio(&c); carga_pide(&uni_der, "BKD.DAT", b, c, marco_un); }
             else {
                 s_meta = s_union + e->meta;                     /* la meta: la pancarta GOAL */
                 /* su escena (META.DAT, 113 KB): ya sin la etapa anterior ni la siguiente; se suelta en el menu. La lee
@@ -9569,6 +9633,7 @@ static int curso_paso(void)
             if (!col_et.ok) dbglog(DBG_ERROR, "COLI: sin la colision de %s\n", fich_sig);
             if ((i = ruta_anade(m)) < 0) curso_error("Sin memoria para la ruta");
             s_sig = s_base + i * PASO;
+            if (une_recta(e)) palm_sin_arco(m, marco_sig);
             bst.ofs_sig = ruta_salto_f * PASO;                  /* (turbo boost) s_sig cae en ese sitio de su fichero */
             PK("ruta etapa");
         }
@@ -9592,7 +9657,7 @@ static int curso_paso(void)
     if (s_meta >= 0 && yo.s >= s_meta) { s_meta = -1; ev |= CUR_META; }
     if (s_decide >= 0 && cur_rama < 0 && yo.s >= s_decide) {   /* la rama: el centro mas cercano al coche */
         uint32_t k = j_union + (uint32_t)((yo.s - s_union) / PASO);
-        cur_rama = dist_centro(&uni_der, k, yo.pos) < dist_centro(&uni, k, yo.pos);
+        cur_rama = !une_recta(e) && dist_centro(&uni_der, k, yo.pos) < dist_centro(&uni, k, yo.pos);
 #ifdef PRUEBA_RAMA_FIJA
         cur_rama = PRUEBA_RAMA_FIJA;                            /* prueba: esa rama (1: la derecha, sin hijo en las misiones) */
 #endif
@@ -9600,6 +9665,7 @@ static int curso_paso(void)
         cur_rama = (PRUEBA_RAMAS >> curso[cur_nodo].nivel) & 1; /* prueba: la rama del nivel (bit n: 1 la derecha), p. ej. 0xA:
                                                                    BEAC SANF SEQU LASV PRIN del arbol 1 (Rev 3.9.12, correccion 3) */
 #endif
+        if (une_recta(e)) cur_rama = 0;
         if (cur_rama) {                                         /* la derecha: su ruta en lugar de la izquierda */
             float p[3], th, th_; ruta_en(yo.s, p, &th_, NULL, NULL);
             ruta_n = i_union;
@@ -9679,6 +9745,7 @@ static uint64_t cm_t0;                                          /* curso_al_menu
 static int curso_subido(void) { return ar_bloque || etapa.tv || uni.tv || sig.tv || uni.datos || sig.datos || bo_mod.datos; }
 FRIO static void curso_fuera(const char *por)
 {
+    taxi_ram_pide(0);
     cm_t0 = 0; carga.estado = 0;
     libera_modelo(&uni); libera_modelo(&uni_der); libera_modelo(&sig);
     col_suelta();                                               /* sus huecos, para el menu */
@@ -10593,7 +10660,7 @@ static void bo_paso(int ev)
     int i, lado; const bo_conj_t *c;
     if (!bo_dat) return;
     if (ev & CUR_SIGUIENTE) { bo_quita(); bo_cuentas_cero(); return; }   /* fuera de la union: 4F0600 / 4F11B0 */
-    if ((ev & CUR_UNION) && tiene_hijos(curso + cur_nodo) && bo_estado == 0) {   /* car+0x184 = 0 y car+0x5C != 0 */
+    if ((ev & CUR_UNION) && tr_bifurca() && bo_estado == 0) {   /* car+0x184 = 0 y car+0x5C != 0 */
         bo_sel = bo_elige(); bo_estado = 1; memset(bo_obj, 0, sizeof bo_obj);
 #ifdef PRUEBA_BO
         bo_sel = PRUEBA_BO;                                     /* prueba: el conjunto pedido */
@@ -13451,6 +13518,7 @@ static void geo_paso(void)
        en las bifurcaciones. Antes se seguia dibujando hasta la pancarta y su calzada y su final (MAYA: la plaza de la
        piramide) se pintaban encima de los de BKnn.DAT de la meta: lineas blancas en el suelo y la piramide mezclada */
     if (!u || !cur_en_union || (cur_rama < 0 && !(cur_nodo >= 0 && cur_nodo < ncurso && !tiene_hijos(curso + cur_nodo)))) { geo_reinicia(); return; }
+    if (une_recta(curso + cur_nodo)) { geo_cambio = pos >= 0x18; geo_esc = 1.0f; geo_rumbo = 0; return; }   /* (en el tunel no hace falta que crezca) */
     if (!geo_cambio && pos >= 0x18) { geo_cambio = 1; geo_esc = 0; geo_odo0 = -1.0f; }
     if (!geo_cambio || !sig.tv) return;                         /* (44C530 solo con la etapa nueva leida: 0xC..0x11) */
     if (pos <= 0x84) { geo_esc = 0; geo_odo0 = -1.0f; return; }
@@ -20444,7 +20512,7 @@ static int tabla_hecha;                                         /* la tabla de l
 static void etapas_empieza(void) { memset(et_ms, 0, sizeof et_ms); memset(et_ok, 0, sizeof et_ok); memset(et_nodo, -1, sizeof et_nodo); tabla_on = 0; tabla_hecha = 0; }
 static void etapa_acaba(int nivel)
 {
-    int k, ms = cuadros_ms(crono);
+    int k, ms = cuadros_ms(crono - crono_pro);
     if (nivel < 0 || nivel >= 15) return;
     for (k = 0; k < nivel; k++) ms -= et_ms[k];
     et_ms[nivel] = ms; et_ok[nivel] = 1;
@@ -20463,10 +20531,18 @@ FRIO static void tabla_entra(void)
     memset(&t, 0, sizeof t);
     t.variante = variante; t.n = 0;
     for (k = 0; k < ncurso; k++) if (curso[k].nivel + 1 > t.n) t.n = curso[k].nivel + 1;   /* 4EF710 */
+    if (ES_PROLOGO(curso_id)) {                                 /* seis filas: la primera, MADRID DREAM */
+        t.n = 6; t.ok[0] = 1; t.ms[0] = cuadros_ms(crono_pro); memcpy(t.zona[0], curso[NODO_PROLOGO].zona, 4);
+        for (k = 0; k < 5; k++) {
+            t.ok[k + 1] = et_ok[k]; t.ms[k + 1] = et_ms[k];
+            if (et_nodo[k] >= 0) memcpy(t.zona[k + 1], curso[et_nodo[k]].zona, 4); else memset(t.zona[k + 1], ' ', 4);
+        }
+    } else {
     if (t.n > 15) t.n = 15;
     for (k = 0; k < t.n; k++) {
         t.ok[k] = et_ok[k]; t.ms[k] = et_ms[k];
         if (et_nodo[k] >= 0) memcpy(t.zona[k], curso[et_nodo[k]].zona, 4); else memset(t.zona[k], ' ', 4);
+    }
     }
     t.avance = 1; t.total_ms = cuadros_ms(crono); t.puntos = pt_visible();
     /* Rev 2.9.4: 466190(2), el registro 2 del fantasma: 467C60 lo pone en cada stage clear si la vuelta mejora, asi
@@ -21718,7 +21794,7 @@ int main(int argc, char **argv)
                 }
             }
         }
-        mando.nivel = etapa_n;
+        mando.nivel = etapa_n == NODO_PROLOGO ? 0 : etapa_n;
         {   /* la bocina: suena mientras X en la carrera (no en pausa ni con el piloto); en el modo OutRun la acompanante
                contesta (489A90 del PC: [82F23C] -> voz 0x163) al pulsarla */
             static int ant_x; int on = bocina_x && !pausa && !auto_ && (estado == CUENTA || estado == CARRERA);
@@ -21905,6 +21981,8 @@ int main(int argc, char **argv)
                     if (ta_ >= 0 || ha_ >= 0) dbglog(DBG_INFO, "CURSO: tablero, variante %d, codigo %d, juego %d -> arbol %d\n", variante, ta_, ha_, curso_pedido);
                 }
                 if (variante == 1 && !auto_ && menu_madrid()) { curso_pedido = MADRID_ARBOL + menu_madrid(); nodo_salida = 0; }   /* la etapa propia */
+                else if (variante == 1 && !auto_ && menu_prologo()) { curso_pedido = MADRID_PROLOGO + menu_prologo(); nodo_salida = NODO_PROLOGO; }
+                else if (variante == 1 && !auto_ && nodo_salida == NODO_PROLOGO) nodo_salida = 0;
                 or2_choques_preset(&choq, preset_curso);        /* 0x191d20 / 0x191d70 */
                 /* difficulty_of de 44DC70 (PS2 0x1cdc98..0x1cdcbc): 0 en el juego de la consola (43F860 != 0); en el
                    de OUTRUN2SP 2 en la variante 4 y si no la de la licencia activa (+E0) */
@@ -22023,7 +22101,7 @@ int main(int argc, char **argv)
                        (double)yo.pos[2], reintenta ? " (REINTENTAR)" : "");
                 lejos = LEJOS_MAX; entorno_reinicia(); niebla_paso(); niebla_pon();   /* la distancia del original */
                 credito_comprueba();                            /* el credito del port, otra vez (comun/menu.c) */
-                tim_cuadros = tim_zona(cur_nodo, etapa_n); tiempo = tim_cuadros / TIM_HZ; DIAGLOG(DBG_INFO, "TIEMPO: inicial %d cuadros (dificultad %d, etapa %d)\n", tim_cuadros, TIM_DIF, cur_nodo); estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
+                tim_cuadros = madrid_en(cur_nodo) ? MADRID_T0 : tim_zona(cur_nodo, etapa_n); crono_pro = puntos_pro = madrid_ct = 0; tiempo = tim_cuadros / TIM_HZ; DIAGLOG(DBG_INFO, "TIEMPO: inicial %d cuadros (dificultad %d, etapa %d)\n", tim_cuadros, TIM_DIF, cur_nodo); estado = CUENTA; t_estado = 0; t_cuenta = -60; fac_on = 0; fac_base = 30001; salida_entra(); pausa = 0; crono = 0; pt_inicia(); fin_carrera_empieza(!juego_sp); etapas_empieza(); etapa_entra(cur_nodo); gh_empieza();
                 ariete_carrera(auto_); boost_carrera(auto_);                           /* (turbo boost) la barra a cero y la cima de esta carrera */
                 reintenta = 0;
                 if (voz_ok) voces_carrera();
@@ -22561,7 +22639,11 @@ int main(int argc, char **argv)
 #endif
                     bo_cuenta(); bo_paso(ev);                   /* objetos animados de la union (44EDE0 / 44F190) */
                     bo_reloj++;                                 /* 0x1030d0: +1 por cuadro del original (60 por s) */
-                    if (cur_rama < 0 && s_decide >= 0 && yo.s >= s_decide - 450.0f && t_estado % 30 == 0) {
+                    if (madrid_en(cur_nodo) && !madrid_ct && yo.s - s_etapa >= MADRID_CONTROL && estado == CARRERA) {   /* su control intermedio */
+                        madrid_ct = 1; tim_cuadros += MADRID_T1; tiempo = tim_cuadros / TIM_HZ; t_ext = 0; if (voz_ok) voces_checkpoint();
+                        dbglog(DBG_INFO, "MADRID: control intermedio en %.1f s, quedan %.1f s\n", (double)(crono / TIM_HZ), (double)tiempo);
+                    }
+                    if (tr_bifurca() && cur_rama < 0 && s_decide >= 0 && yo.s >= s_decide - 450.0f && t_estado % 30 == 0) {
                         char b[64]; const char *zi = zona_nombre(curso[cur_nodo].izq), *zd = zona_nombre(curso[cur_nodo].der);
                         if (curso[cur_nodo].izq < 0 || curso[cur_nodo].der < 0) sprintf(b, "< %s  %s >", zi, zd);
                         else if (strlen(zi) + strlen(zd) > 14) sprintf(b, "< %.4s  %.4s >", curso[curso[cur_nodo].izq].zona, curso[curso[cur_nodo].der].zona);   /* cabe en el rotulo */
@@ -22577,7 +22659,7 @@ int main(int argc, char **argv)
                         int fin_f, u_, pos_ = tr_fila(yo.s, &fin_f, &u_); float f;
                         if (!u_) fac_base = fin_f + 1;
                         f = (float)(u_ ? fac_base + pos_ : pos_) / (float)(fac_base + 0xF2);
-                        if (f >= (etapa_n ? 0.7f : 0.65f) && !fac_on && tiene_hijos(&curso[cur_nodo])) { fac_on = 1; t_bif = 0; }
+                        if (f >= (etapa_n ? 0.7f : 0.65f) && !fac_on && tr_bifurca()) { fac_on = 1; t_bif = 0; }
                         if (f >= (etapa_n ? 0.75f : 0.72f) && fac_on) fac_on = 0;
                     } else fac_on = 0;
                     /* El checkpoint del original: el principio de la etapa siguiente (no la entrada de la union).
@@ -22611,6 +22693,7 @@ int main(int argc, char **argv)
                         int amp = tim_zona(cur_nodo, curso[cur_nodo].nivel);
                         etapa_acaba(curso[cur_nodo].nivel - 1); etapa_entra(cur_nodo);   /* 44FF20: stage clear */
                         pt_bonus_etapa(); tim_cuadros += amp; tiempo = tim_cuadros / TIM_HZ; t_ext = 0;
+                        if (ES_PROLOGO(curso_id) && cur_nodo == 0) { crono_pro = crono; puntos_pro = puntos; taxi_ram_deja(); }   /* de Madrid a PALM */
                         DIAGLOG(DBG_INFO, "TIEMPO: punto de control +%d cuadros (dificultad %d, etapa %d)\n", amp, TIM_DIF, cur_nodo);
                         if (voz_ok) voces_checkpoint();         /* EXTEND TIME: efecto 0x4d y voz 0x16c */
                         if (variante == 2) { infarto_etapa(cur_nodo, curso[cur_nodo].nivel); ha_meta_carga(); }   /* stage clear */
@@ -22692,7 +22775,7 @@ int main(int argc, char **argv)
                     tiempo = 0; estado = AGOTADO; t_estado = 0; texto_centro("TIEMPO AGOTADO"); if (voz_ok) voces_tiempo_fuera();
                     {   /* 450CC0 al acabarse: 4AEEF0(car+5C, nivel de car+68, car+64 / 43D470) para el mapa de la ruta */
                         int fin_f, u_, pos_ = tr_fila(yo.s, &fin_f, &u_);
-                        fin_nivel = etapa_n; fin_lado = u_; fin_razon = fin_f ? (float)pos_ / (float)fin_f : -1.0f;
+                        fin_nivel = etapa_n == NODO_PROLOGO ? 0 : etapa_n; fin_lado = etapa_n == NODO_PROLOGO ? 0 : u_; fin_razon = etapa_n == NODO_PROLOGO ? 0.0f : fin_f ? (float)pos_ / (float)fin_f : -1.0f;
                     }
                     dbglog(DBG_INFO, "CURSO: tiempo agotado en %.4s (s %.0f)\n", curso[cur_nodo].zona, (double)yo.s);
                 }
@@ -23210,7 +23293,7 @@ int main(int argc, char **argv)
                     he.infarto = variante == 2 || variante == 5; he.mision = variante == 6;
                     /* 0x1be240: sin mapa con la Contrarreloj de una etapa ([0x373e50] y codigo < 0x3c) y en las misiones
                        ([0x36f3a4] sin la variante 4); el de 15 casillas con los presets 2 / 3, nada pasado el 4 */
-                    he.ruta = (variante == 7 && ta_codigo >= 0 && ta_codigo < 0x3c) || variante == 6 || preset_curso > 4 || ES_MADRID(curso_id) ? 0 :
+                    he.ruta = (variante == 7 && ta_codigo >= 0 && ta_codigo < 0x3c) || variante == 6 || preset_curso > 4 || ES_MADRID(curso_id) ? 0 :   /* (con el prologo, el mapa de 5 niveles y delante la casilla de Madrid) */
                               preset_curso == 2 || preset_curso == 3 ? 2 : 1;
                     mapa_paso(cur_nodo, he.ruta);
                     he.casilla = mapa_casilla; memcpy(he.casillas, mapa_casillas, sizeof he.casillas);
@@ -23221,6 +23304,7 @@ int main(int argc, char **argv)
                     navi = estado == CUENTA || estado == CARRERA || (estado == META && variante == 1 && t_estado < META_CUADROS - 0x3fc);
                     he.velo_propio = es_vaina() ? 1 : BLOSTE_ARIETE && es_bloste() && kit.rot ? 2 : 0;   /* (2.15.62: 2, BLOSTE-A: con la caja de cambios) */
                     if (navi) hud_dibuja(&he);
+                    if (navi && ES_PROLOGO(curso_id) && !he.solo_puntos) madrid_casilla(cur_nodo == NODO_PROLOGO);
                     if (navi && he.velo_propio && !he.solo_puntos) vaina_velo_dibuja((uint32_t)cuadro);   /* (Rev 2.15.45) */
                     if (navi && bst.on && (estado == CUENTA || estado == CARRERA) && !(VAINA_VELO_VUELO && es_vaina())) BMS(1, boost_hud_dibuja((uint32_t)cuadro));   /* (turbo boost) la barra */
                     if (navi && variante == 6 && estado == CARRERA && !pausa) c2c_dibuja();   /* NAVI_PUB 0x1bd6f4 */

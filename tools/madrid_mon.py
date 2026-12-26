@@ -22,41 +22,61 @@ def estatua(e, M, x, z, y, h, tex='bronce', ancho=1.0):
         e.prisma(tex, circulo(M, x, z, r0 * h * ancho, n), M.y + y + a * h, M.y + y + b * h, 2, 2, pol2=circulo(M, x, z, r1 * h * ancho, n))
 
 
+def explanada(e, M, x0, x1, z0, z1, tex=(30, 65), h=.02, t=None):
+    """suelo de los edificios que quedan mas alla del terreno de la calle; con t, sin las losas que pisarian la calzada"""
+    n = max(1, round((x1 - x0) / 20)); m = max(1, round((z1 - z0) / 20)); e.nodo(9)
+    q = [t.p(s, l)[[0, 2]] for s in np.arange(0, t.largo, 6.0) for l in (-t.ancho(s) - 5, -t.ancho(s) / 2, 0, t.ancho(s) / 2, t.ancho(s) + 5)] if t is not None else []
+    q = np.array(q) if len(q) else np.zeros((0, 2)); q = (q - M.o) @ np.array([M.ex, M.ez]).T
+    for i in range(n):
+        a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
+        for j in range(m):
+            c, d = z0 + (z1 - z0) * j / m, z0 + (z1 - z0) * (j + 1) / m
+            if len(q) and ((q[:, 0] > a - 4) & (q[:, 0] < b + 4) & (q[:, 1] > c - 4) & (q[:, 1] < d + 4)).any(): continue
+            e.tapa(tex, rect(M, a, b, c, d), M.y + h, 8)
+
+
 def pasillo(t, s0, s1, l0, l1):
     """sitio que se deja libre (vista al monumento)"""
     return [t.p(s, l)[[0, 2]] for s, l in ((s0, l0), (s0, l1), (s1, l1), (s1, l0))]
 
 
-def alcala(e, t, Marco):
-    s = 166; M = Marco(t.p(s, -(46)), t.rumbo(s)); e.nodo(8); W = 22; D = 5
-    for z in (-D, D): e.cuadro('alcala', M.p(-W, 0, z), M.p(W, 0, z), 22, (0, 1, 0, 1), (1, .98, .94) if z < 0 else (.72, .73, .78))
-    for x in (-21.5, 21.5): e.cuadro('granito', M.p(x, 0, -D), M.p(x, 0, D), 14.6, (0, 2, 0, 3), (.8, .79, .77))
+def alcala_en(e, M, k=1.0):
+    """la Puerta de Alcala en el marco M (madrid_mon2.glorieta la pone en el centro de la rotonda)"""
+    e.nodo(9); W = 22; D = 5; S = M
+    class Esc:                                                  # algo mayor que la de verdad: se ve de lejos
+        y = S.y; ang = S.ang
+        q = staticmethod(lambda x, z: S.q(x * k, z * k)); p = staticmethod(lambda x, y, z: S.p(x * k, y * k, z * k))
+    v0 = e.cuadro; e_c = lambda tx, a, b, h, *r, **n: v0(tx, a, b, h * k, *r, **n); M = Esc
+    for z in (-D, D): e_c('alcala', M.p(-W, 0, z), M.p(W, 0, z), 22, (0, 1, 0, 1), (1, .98, .94) if z < 0 else (.72, .73, .78))
+    for x in (-21.5, 21.5): e_c('granito', M.p(x, 0, -D), M.p(x, 0, D), 14.6, (0, 2, 0, 3), (.8, .79, .77))
     for cx, r, h in ((-17.3, 1.6, 6.6), (-7.2, 2.15, 7.6), (0, 2.15, 7.9), (7.2, 2.15, 7.6), (17.3, 1.6, 6.6)):   # jambas y techos de los vanos
-        for x in (cx - r, cx + r): e.cuadro('granito', M.p(x, 0, -D), M.p(x, 0, D), h, (0, 2, 0, 1.5), (.62, .61, .6))
+        for x in (cx - r, cx + r): e_c('granito', M.p(x, 0, -D), M.p(x, 0, D), h, (0, 2, 0, 1.5), (.62, .61, .6))
         e.tira('granito', [M.p(cx - r, h + (2 if r > 2 else 0), -D), M.p(cx - r, h + (2 if r > 2 else 0), D), M.p(cx + r, h + (2 if r > 2 else 0), -D), M.p(cx + r, h + (2 if r > 2 else 0), D)], [(0, 0), (0, 2), (1, 0), (1, 2)], (.5, .49, .48))
-    e.tapa('granito', rect(M, -21.5, 21.5, -D, D), M.y + 14.6, 6); e.caja('granito', M, -7.6, 7.6, -D + .1, D - .1, 14.6, 18.6, 6, 6, caras=(1, 3))
+    e.tapa('granito', rect(M, -21.5, 21.5, -D, D), M.y + 14.6 * k, 6); e.prisma('granito', rect(M, -7.6, 7.6, -D + .1, D - .1), M.y + 14.6 * k, M.y + 18.6 * k, 6, 6, caras=(1, 3))
     q = [(7.6 * np.sin(a), 18.8 + 2.1 * np.cos(a)) for a in np.linspace(-np.pi / 2, np.pi / 2, 9)]
     e.tira('granito', [M.p(x, y, z) for x, y in q for z in (-D, D)], [(i / 3, k * 2) for i in range(9) for k in (0, 1)], (.95, .93, .88))
-    e.nodo(7); e.tapa((0, 4), circulo(M, 0, 0, 27, 14), M.y + .16, 9)
-    return [rect(M, -24, 24, -9, 9), pasillo(t, 20, 150, -t.ancho(80) - 3, -62)]
 
 
 def cibeles(e, t, Marco):
-    s = 752; M = Marco(t.p(s, -35), t.rumbo(s)); e.nodo(8); g = 'granito'
+    s = 1299; a = t.rumbo(s); M = Marco(t.p(s) - np.array([np.sin(a), 0, np.cos(a)]) * 58 - np.array([np.cos(a), 0, -np.sin(a)]) * 62, t.rumbo(1240)); e.nodo(8); g = 'granito'; e.claro = (1.75, 1.7, 1.6)
     e.prisma(g, circulo(M, 0, 0, 16, 16), M.y, M.y + 1.1, 5, 2); e.tapa('agua', circulo(M, 0, 0, 15.4, 16), M.y + .9, 6); e.tapa((0, 4), circulo(M, 0, 0, 19, 16), M.y + .17, 7)
     e.prisma(g, circulo(M, 0, 0, 6.5, 10), M.y + .9, M.y + 2.6, 4, 2, pol2=circulo(M, 0, 0, 5, 10)); e.tapa(g, circulo(M, 0, 0, 5, 10), M.y + 2.6, 4)
+    e.fuentes.append((*M.p(0, .9, 0), 11, 4.2)); e.prisma(g, circulo(M, 0, 0, 4.6, 10), M.y + 2.6, M.y + 5.4, 4, 2, pol2=circulo(M, 0, 0, 3.9, 10)); e.tapa(g, circulo(M, 0, 0, 3.9, 10), M.y + 5.4, 4)   # mas alta que la de verdad: se ve por encima de la valla
+    M1 = M; M = Marco(M.p(0, 2.8, 0), M.ang)
     mar = 'marmol'; e.caja(mar, M, -1.5, 1.5, -.4, 3.2, 2.6, 4.6, 3, 3, techo=mar)               # el carro
     for x in (-1.9, 1.9): e.prisma(mar, [M.q(x - .15, 0), M.q(x + .15, 0), M.q(x + .15, 2.6), M.q(x - .15, 2.6)], M.y + 2.7, M.y + 5, 2, 2)
     e.caja(mar, M, -.8, .8, 1.0, 2.4, 4.6, 6.0, 2, 2); estatua(e, M, 0, 1.4, 5.0, 4.0, mar, 1.15)  # la diosa sentada
     for x in (-1.6, 1.6):                                       # los leones
         e.caja(mar, M, x - .6, x + .6, -4.4, -1.4, 3.2, 4.7, 2, 2, techo=mar); e.prisma(mar, circulo(M, x, -4.5, 1.0, 7), M.y + 3.9, M.y + 5.7, 2, 2, pol2=circulo(M, x, -4.5, .6, 7))
         for z in (-4.2, -1.8): e.caja(mar, M, x - .5, x + .5, z - .25, z + .25, 2.4, 3.3, 2, 2)
+    M = M1
     for a in np.arange(8) * np.pi / 4: e.cruz('chorro', M.p(11 * np.cos(a), .9, 11 * np.sin(a)), 1.8, 4.2)
-    return [circulo(M, 0, 0, 20, 8), pasillo(t, 690, 800, -t.ancho(752) - 3, -40)]
+    e.claro = None
+    return [circulo(M, 0, 0, 20, 8), pasillo(t, 1200, 1330, -t.ancho(s) - 3, -52)]
 
 
 def palacio_cibeles(e, t, Marco):
-    s = 640; M = Marco(t.p(s, -98), t.rumbo(600) + .1); e.nodo(9); p = 'palacio'
+    s = 1299; a = t.rumbo(s); M = Marco(t.p(s) - np.array([np.sin(a), 0, np.cos(a)]) * 176 - np.array([np.cos(a), 0, -np.sin(a)]) * 18, a); explanada(e, M, -110, 110, -60, 60, t=t); e.nodo(9); p = 'palacio'
     e.caja(p, M, -36, 36, 0, 40, 0, 27, 18, 27, techo='liso')
     for x in (-36, 36): e.caja(p, M, x - 6, x + 6, -3, 10, 0, 38, 12, 19, techo='liso'); e.prisma('liso', circulo(M, x, 3, 4, 8), M.y + 38, M.y + 47, 3, 4, pol2=circulo(M, x, 3, 2.6, 8)); cupula(e, 'pizarraL', M, x, 3, 2.7, 47, 4, 8, 3)
     e.caja(p, M, -11, 11, 6, 26, 27, 48, 11, 21, techo='liso')
@@ -66,7 +86,7 @@ def palacio_cibeles(e, t, Marco):
 
 
 def metropolis(e, t, Marco):
-    s = 1130; M = Marco(t.p(s) - np.array([np.sin(t.rumbo(s)), 0, np.cos(t.rumbo(s))]) * 100, t.rumbo(s)); e.nodo(9); h = 25; b = 'blanco'
+    s = 4640; a = t.rumbo(s); M = Marco(t.p(s) - np.array([np.sin(a), 0, np.cos(a)]) * 108 - np.array([np.cos(a), 0, -np.sin(a)]) * 4, a); e.nodo(9); h = 25; b = 'blanco'
     pol = [M.q(-15, 8)] + [M.q(9 * np.cos(a), 7 + 9 * np.sin(a)) for a in np.radians((200, 230, 255, 285, 310, 340))] + [M.q(15, 8), M.q(19, 40), M.q(-19, 40)]
     e.prisma('tiendas', pol, M.y, M.y + 6, 12, 6, base=.8); e.prisma(b, pol, M.y + 6, M.y + h, 9, 10.5); e.prisma('cornisa', pol, M.y + h, M.y + h + 1.8, 6, 1.8); e.tapa('liso', pol, M.y + h + 1.8)
     e.prisma('columnas', circulo(M, 0, 8, 7.4, 14), M.y + h + 1.8, M.y + h + 7, 3.4, 7.2); e.prisma('cornisa', circulo(M, 0, 8, 7.9, 14), M.y + h + 7, M.y + h + 8.2, 5, 1.2)
@@ -77,7 +97,7 @@ def metropolis(e, t, Marco):
 
 
 def capitol(e, t, Marco):
-    s = 1895; M = Marco(t.p(s) - np.array([np.sin(t.rumbo(s)), 0, np.cos(t.rumbo(s))]) * 101, t.rumbo(s)); e.nodo(9)
+    s = 5405; M = Marco(t.p(s) - np.array([np.sin(t.rumbo(s)), 0, np.cos(t.rumbo(s))]) * 103, t.rumbo(s)); e.nodo(9)
     def planta(r, f, an): return [M.q(-an, f)] + [M.q(r * np.cos(a), r + r * np.sin(a)) for a in np.radians((190, 220, 250, 290, 320, 350))] + [M.q(an, f)]
     p = planta(8.5, 38, 18); e.prisma('tiendas', p, M.y, M.y + 6, 12, 6, base=.8); e.prisma('capitol', p, M.y + 6, M.y + 38, 12, 8); e.prisma('cornisa', p, M.y + 38, M.y + 39.2, 6, 1.2); e.tapa('liso', p, M.y + 39.2)
     q = planta(7.2, 26, 11); e.prisma('capitol', q, M.y + 39.2, M.y + 47, 12, 8); e.tapa('liso', q, M.y + 47); e.prisma('liso', circulo(M, 0, 7.5, 4.6, 10), M.y + 47, M.y + 54, 5, 5); e.tapa('liso', circulo(M, 0, 7.5, 4.6, 10), M.y + 54)
@@ -86,13 +106,13 @@ def capitol(e, t, Marco):
 
 
 def telefonica(e, t, Marco):
-    s = 1600; M = Marco(t.p(s, t.ancho(s) + 11), t.rumbo(s) - np.pi / 2); e.nodo(9); p = 'piedra'
+    s = 5080; M = Marco(t.p(s, t.ancho(s) + 11), t.rumbo(s) - np.pi / 2); e.nodo(9); p = 'piedra'
     e.caja('tiendas', M, -20, 20, 0, 26, 0, 6, 14, 6, base=.8); e.caja(p, M, -20, 20, 0, 26, 6, 46, 13, 7.2, techo='liso'); e.caja(p, M, -13, 13, 2, 22, 46, 62, 13, 7.2, techo='liso'); e.caja(p, M, -7, 7, 4, 18, 62, 76, 14, 7.2, techo='liso')
     e.caja('liso', M, -4, 4, 7, 15, 76, 82, 5, 5, techo='liso'); e.prisma('granito', circulo(M, 0, 11, 1, 6), M.y + 82, M.y + 90, 3, 3, pol2=circulo(M, 0, 11, .2, 6)); return [rect(M, -21, 21, -1, 27)]
 
 
 def espana(e, t, Marco):
-    out = []; s = 2690; M = Marco(t.p(s, 42), t.rumbo(s) - np.pi / 2); e.nodo(10); b, o = 'espanab', 'espana'   # piedra blanca con panos ocres
+    out = []; s = 6128; M = Marco(t.p(s, 48), t.rumbo(s) - np.pi / 2); e.nodo(10); b, o = 'espanab', 'espana'   # piedra blanca con panos ocres
     def cuerpo(W, z0, z1, y0, y1, p):
         """un cuerpo: piedra clara y, en el centro de las cuatro caras, el pano ocre de p de medio ancho"""
         e.caja(b, M, -W, W, z0, z1, y0, y1, 18, 14, techo='liso'); e.caja('cornisa', M, -W - .3, W + .3, z0 - .3, z1 + .3, y1 - 2.4, y1, 6, 2.4)
@@ -102,20 +122,20 @@ def espana(e, t, Marco):
     e.caja('tiendas', M, -40, 40, 0, 44, 0, 6, 14, 6, base=.8); cuerpo(40, 0, 44, 6, 46, 0); cuerpo(26, -3, 40, 6, 78, 13); cuerpo(13, -1, 32, 78, 106, 0)
     for x in (-33, 33): e.cuadro(o, M.p(x - 5, 6, -.25), M.p(x + 5, 6, -.25), 34, (0, 1, 0, 34 / 14), (.97, .95, .9))
     e.caja('liso', M, -5, 5, 8, 20, 106, 117, 5, 5, techo='liso'); e.caja(b, M, -5, 5, -4.5, 0, 0, 20, 10, 14, techo='liso')
-    out.append(rect(M, -41, 41, -5, 45)); s = 2580; M = Marco(t.p(s, 42), t.rumbo(s) - np.pi / 2); e.nodo(10); b = 'blanca'
+    out.append(rect(M, -41, 41, -5, 45)); s = 6034; M = Marco(t.p(s, 44), t.rumbo(s) - np.pi / 2); e.nodo(10); b = 'blanca'
     e.caja('tiendas', M, -18, 18, 0, 34, 0, 5, 14, 5, base=.8); e.caja(b, M, -18, 18, 0, 34, 5, 40, 11, 14, techo='liso'); e.caja(b, M, -9, 18, 2, 32, 40, 62, 11, 14, techo='liso')   # escalonada por un lado
     e.caja(b, M, 0, 18, 1, 25, 5, 118, 9, 14, techo='liso'); e.caja(b, M, 2, 16, 3, 23, 118, 128, 7, 10, techo='liso'); e.prisma('liso', circulo(M, 9, 13, 1.2, 5), M.y + 128, M.y + 142, 3, 4, pol2=circulo(M, 9, 13, .15, 5))
     out.append(rect(M, -19, 19, -1, 35)); return out
 
 
 def palacio_real(e, t, Marco):
-    s = 3095; M = Marco(t.p(s, 42), t.rumbo(s) - np.pi / 2); e.nodo(10); p = 'palacio'; W = 62
+    s = 6760; a = t.rumbo(s); M = Marco(t.p(s) - np.array([np.sin(a), 0, np.cos(a)]) * 200 + np.array([np.cos(a), 0, -np.sin(a)]) * 34, a); explanada(e, M, -86, 140, -50, 112, (0, 4), t=t); e.nodo(10); p = 'palacio'; W = 62
     e.caja(p, M, -W, W, 0, 110, 0, 30, 19, 30, techo='liso'); e.caja('balaustre', M, -W, W, 0, 110, 30, 32.4, 4, 2.4)
     for x in (-W, 0, W): e.caja(p, M, x - 11, x + 11, -3, 6, 0, 30, 11, 30, techo='liso'); e.caja('balaustre', M, x - 11, x + 11, -3, 6, 30, 32.4, 4, 2.4)
     e.caja('granito', M, -7, 7, -3.2, 2, 30, 37, 6, 6, techo='granito')
     for x in np.linspace(-W + 4, W - 4, 11): estatua(e, M, x, .4, 32.4, 4.5, 'marmol')
     out = [rect(M, -W - 12, W + 12, -4, 111)]
-    s = 3240; M = Marco(t.p(s, 36), t.rumbo(s) - np.pi / 2); e.nodo(10); W = 24
+    s = 7112; M = Marco(t.p(s, 36), t.rumbo(s) - np.pi / 2); e.nodo(10); W = 24
     e.caja(p, M, -W, W, 0, 74, 0, 26, 12, 26, techo='pizarraL')
     for x in (-W + 5, W - 5):                                   # las torres: campanario y chapitel gris
         e.caja(p, M, x - 5, x + 5, -2, 9, 0, 36, 10, 18, techo='liso'); e.caja('columnas', M, x - 4.2, x + 4.2, -1.2, 8.2, 36, 45, 5, 9, techo='liso'); e.prisma('plomo', circulo(M, x, 3.5, 4.4, 8), M.y + 45, M.y + 50, 4, 4, pol2=circulo(M, x, 3.5, 2, 8))
@@ -127,7 +147,7 @@ def palacio_real(e, t, Marco):
 
 
 def bernabeu(e, t, Marco):
-    s = 4225; c = t.p(s, 118); M = Marco(c, t.rumbo(s)); e.nodo(10); n = 28
+    s = 8440; a = t.rumbo(s); c = t.p(s) - np.array([np.sin(a), 0, np.cos(a)]) * 282 - np.array([np.cos(a), 0, -np.sin(a)]) * 22; M = Marco(c, a); explanada(e, M, -150, 150, -118, 130, t=t); e.nodo(10); n = 28
     def pl(k, a=88, b=100): return [M.q(k * a * np.sign(np.cos(f)) * abs(np.cos(f)) ** .55, k * b * np.sign(np.sin(f)) * abs(np.sin(f)) ** .55) for f in np.arange(n) * 2 * np.pi / n]
     for k0, k1, y0, y1, tx, m in ((.93, .97, 0, 7, 'vidrio', 10), (.97, 1.02, 7, 22, 'acero', 24), (1.02, 1.0, 22, 40, 'acero', 24), (1.0, .9, 40, 52, 'acero', 24)): e.prisma(tx, pl(k0), M.y + y0, M.y + y1, m, 18, pol2=pl(k1), v0=y0 / 18)
     e.prisma('acero', pl(.9), M.y + 52, M.y + 56, 24, 18, pol2=pl(.62)); e.tapa('liso', pl(.62), M.y + 55.9, 20, .8)
@@ -135,7 +155,7 @@ def bernabeu(e, t, Marco):
 
 
 def kio(e, t, Marco):
-    s = 4810; out = []
+    s = 9610; out = []
     for sg in (-1, 1):
         M = Marco(t.p(s, sg * 58), t.rumbo(s)); e.nodo(10); a = 17.5; inc = -sg * 30.4   # 14,3 grados: 30,4 m en 114
         for i in range(6):
@@ -149,8 +169,8 @@ def kio(e, t, Marco):
 
 
 def cuatro_torres(e, t, Marco):
-    # presiden la meta (5,4 km): en arco, de la izquierda de la pancarta al frente, que es a donde mira la camara al acabar
-    s = 5398; out = []; T = t.rumbo(s); c = t.p(s); f = np.array([-np.sin(T), 0, -np.cos(T)]); r = np.array([np.cos(T), 0, -np.sin(T)])
+    # presiden la meta (10,5 km): en arco, de la izquierda de la pancarta al frente, que es a donde mira la camara al acabar
+    s = 10498; out = []; T = t.rumbo(s); c = t.p(s); f = np.array([-np.sin(T), 0, -np.cos(T)]); r = np.array([np.cos(T), 0, -np.sin(T)])
     for i, (x, z) in enumerate(((-96, 45), (-98, 125), (-78, 205), (-30, 300), (34, 318))):
         M = Marco(c + f * z + r * x, T); e.nodo(11); a = 17
         if i == 0:                                              # la de los dos nucleos y los huecos
@@ -174,22 +194,21 @@ def cuatro_torres(e, t, Marco):
 
 def monumentos(e, t, Marco):
     def f(q, g): P[q] = g(), 0; e.noche and P.__setitem__(q + '_n', (mt.de_noche(g, len(P)), 0))
-    P = e.prop; P['alcala'] = mt.alcala(), 1; f('palacio', lambda: mt.palacio()); P['acero'] = mt.estadio(), 0; P['agua'] = mt.liso((92, 140, 158), 32, 32, 14), 0; P['marmol'] = mt.liso((226, 222, 212), 32, 32, 7), 0
-    P['bronce'] = mt.liso((92, 88, 70), 32, 32, 9), 0; P['oro'] = mt.liso((214, 168, 70), 32, 32, 12), 0; f('capitol', lambda: mt.ladrillo((212, 200, 178), (232, 224, 206), 3, 2, 64, 64))
-    f('espana', lambda: mt.ladrillo((178, 146, 108), (226, 220, 206), 5, 4)); f('espanab', lambda: mt.ladrillo((226, 224, 216), (242, 240, 234), 6, 4)); f('blanca', lambda: mt.ladrillo((224, 220, 210), (240, 238, 232), 3, 4)); f('kio', lambda: mt.vidrio((58, 64, 72), (128, 120, 116), 10, 10, 128, 128, semilla=4))
-    f('cristal', lambda: mt.vidrio((150, 178, 194), (120, 144, 160), 5, 8))
-    im, d = mt.lienzo(64, 64, (196, 188, 172, 255))             # columnata
-    mt.R(d, 0, 0, 64, 6, (222, 214, 198, 255)); mt.R(d, 0, 6, 64, 64, (92, 94, 98, 255))
-    for i in range(2): x = 6 + i * 32; mt.R(d, x, 6, x + 13, 64, (216, 208, 192, 255)); mt.R(d, x + 9, 10, x + 13, 60, (164, 156, 142, 255)); mt.R(d, x - 2, 6, x + 15, 11, (228, 220, 204, 255)); mt.R(d, x - 2, 59, x + 15, 64, (222, 214, 198, 255))
-    P['columnas'] = mt.baja(im, 3), 0
+    import madrid_tex3 as m3
+    P = e.prop; P['alcala'] = m3.alcala(), 1; f('palacio', lambda: m3.palacio()); P['acero'] = mt.estadio(), 0; P['agua'] = mt.liso((92, 140, 158), 32, 32, 14), 0; P['marmol'] = m3.Relieve(32, 32, (228, 224, 214), semilla=15).textura(manchas=.07, grano=3), 0
+    P['bronce'] = mt.liso((92, 88, 70), 32, 32, 9), 0; P['oro'] = mt.liso((214, 168, 70), 32, 32, 12), 0; f('capitol', lambda: m3.ladrillo((212, 200, 178), (232, 224, 206), 3, 2, 64, 64, visto=False))
+    f('espana', lambda: m3.ladrillo((178, 138, 100), (226, 220, 206), 5, 4)); f('espanab', lambda: m3.ladrillo((226, 224, 216), (242, 240, 234), 6, 4, visto=False)); f('blanca', lambda: m3.ladrillo((224, 220, 210), (240, 238, 232), 3, 4, visto=False)); f('kio', lambda: m3.vidrio((58, 64, 72), (128, 120, 116), 10, 10, semilla=4))
+    f('cristal', lambda: m3.vidrio((150, 178, 194), (120, 144, 160), 5, 8))
+    P['columnas'] = m3.columnas(), 0
     im, d = mt.lienzo(64, 32); mt.R(d, 0, 0, 64, 6, (222, 214, 198, 255)); mt.R(d, 0, 27, 64, 32, (210, 202, 186, 255)); mt.R(d, 0, 0, 7, 32, (216, 208, 192, 255))
     for i in range(7): x = 10 + i * 8; mt.R(d, x, 6, x + 4, 27, (206, 198, 182, 255)); mt.R(d, x - 1, 14, x + 5, 21, (216, 208, 192, 255))
     b = mt.baja(im); b[..., 3] = np.where(b[..., 3] > 127, 255, 0); P['balaustre'] = b, 1
-    a = mt.pizarra(64, 64, False).astype(int); a[:, 28:36, :3] = (206, 162, 66); a[6:12, :, :3] = (206, 162, 66); P['pizarraO'] = a.clip(0, 255).astype(np.uint8), 0
+    a = m3.pizarra(64, 64, False).astype(int); a[:, 56:72, :3] = (206, 162, 66); a[12:24, :, :3] = (206, 162, 66); P['pizarraO'] = a.clip(0, 255).astype(np.uint8), 0
     y, x = np.mgrid[0:64, 0:32]; r = np.random.RandomState(3).rand(64, 32); w = 2 + 9 * np.sin(np.clip((64 - y) / 64, 0, 1) * np.pi * .62); m = (abs(x - 15.5) < w) & (r > .42); a = np.zeros((64, 32, 4), np.uint8); a[..., :3] = 236; a[..., 3] = m * 255; P['chorro'] = a, 1
     P['plomo'] = mt.liso((128, 142, 156), 32, 32, 9), 0; P['lama'] = mt.liso((168, 164, 160), 16, 16, 3), 0
+    import madrid_mon2; P['arenisca'] = m3.piedra((206, 170, 120), semilla=6, var=.07), 0
     out = []
-    for q, foco in ((alcala, 1), (cibeles, 2), (palacio_cibeles, 1), (metropolis, 1), (capitol, 0), (telefonica, 1), (espana, 1), (palacio_real, 1), (bernabeu, 3), (kio, 0), (cuatro_torres, 0)):
+    for q, foco in tuple(madrid_mon2.TODOS) + ((cibeles, 2), (palacio_cibeles, 1), (metropolis, 1), (capitol, 0), (telefonica, 1), (espana, 1), (palacio_real, 1), (bernabeu, 3), (kio, 0), (cuatro_torres, 0)):
         e.foco = (None, (1.0, .80, .52), (.92, .90, 1.0), (.50, .58, 1.0))[foco] if e.noche else None; out += q(e, t, Marco)      # de noche, con focos
     e.foco = None
     return out

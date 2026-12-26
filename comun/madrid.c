@@ -16,6 +16,12 @@ int madrid_hay(void)
     if (hay < 0) { hay = !gd_busca("MADCART.DAT", &l, &t) && t >= 32 + 2 * TAM_T; }
     return hay;
 }
+int madrid_prologo_hay(void)
+{
+    static int hay = -1; uint32_t a, b;
+    if (hay < 0) hay = madrid_hay() && !gd_busca("BK902.DAT", &a, &b);
+    return hay;
+}
 void madrid_sube(void)
 {
     uint8_t *b; uint32_t t; int i;

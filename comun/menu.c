@@ -2905,6 +2905,7 @@ static int tb_ra, tb_rd;                                    /* R de las metas (0
    records. El carrusel del original no lleva esos cuadros: se esconde y la tarjeta se dibuja aqui (tb_mad_dibuja) */
 static int tb_madrid;                                       /* la elegida: 0 ninguna, 1 de dia, 2 de noche */
 static int tb_mad, tb_mad_no = 1, tb_mad_t;                 /* la del carrusel (0: en las del original), la ultima de OUTRUN y sus pasos */
+static int tb_prol = 1;                                     /* (Rev 2.15.83) OUTRUN2: la etapa de Madrid delante de PALM: 1 de dia, 2 de noche, 0 sin ella */
 static int tb_opb;                                          /* +0x27e68: opcion B puesta */
 static struct { const tb_d_t *t; int max, idx; sa_r_t r; } tb_car;   /* carrusel (0x26df20 = 51B7B0 del PC) */
 static sa_r_t tb_cur, tb_cand, tb_rind, tb_bani, tb_aviso;
@@ -3241,10 +3242,29 @@ static int tb_mad_sitio(void)                               /* 1: el tablero lle
 {
     return ((tb_k == 0x24 && tb_modo() == 1) || (tb_k == 0x27 && tb_modo() == 4 && !tb_rd)) && madrid_hay();
 }
+/* (Rev 2.15.83) el curso OUTRUN2 empieza en MADRID DREAM: arriba / abajo, de dia, de noche o como el original */
+static int tb_prol_sitio(void) { return tb_k == 0x24 && tb_modo() == 1 && !tb_mad && tb_car.idx == 0 && madrid_prologo_hay(); }
+static void tb_prol_dibuja(void)
+{
+    static const char *const T[3] = { "MADRID DIURNO", "MADRID NOCTURNO", "SIN MADRID" }; static const int8_t V[3] = { 1, 2, 0 };
+    float z = hudd_z() + 0.01f; int i;
+    if (!tb_prol_sitio() || !sr_listo(&tb_car.r)) return;
+    texto_c("PRIMERA ETAPA", 262, 126, 1, 1, z, 0x46565c);
+    for (i = 0; i < 3; i++) {
+        int s = V[i] == tb_prol;
+        if (s) madrid_caja(258, 146 + 28 * i, 196, 24, 0xffc80a14, z);
+        texto_c(T[i], 270, 150 + 28 * i, 1, 1, z + .005f, s ? 0xffffff : 0x5a6a70);
+    }
+    texto_c(tb_prol ? "6 ETAPAS: MADRID Y PALM BEACH..." : "5 ETAPAS: PALM BEACH...", 262, 236, 1, .8f, z, 0x5a6a70);
+    texto_c("ARRIBA / ABAJO: CAMBIAR", 262, 316, 1, .8f, z, 0x5a6a70);
+}
 /* la accion a con MADRID DREAM en el carrusel o al entrar en ella: 1 si es suya, 2 elegida */
 static int tb_mad_control(int a)
 {
     int v = tb_mad;
+    if ((a == 2 || a == 4) && tb_prol_sitio()) {            /* dia -> noche -> sin ella */
+        tb_prol = a == 4 ? (tb_prol + 1) % 3 : (tb_prol + 2) % 3; sfx_menu(SFX_CURSOR); return 1;
+    }
     if (!tb_mad_sitio()) return 0;
     if (!v) {
         if (a != 5 || tb_car.idx != tb_car.max) return 0;
@@ -3274,7 +3294,7 @@ static void tb_mad_dibuja(void)
     for (i = 0; i <= n + et; i++) madrid_caja(67 + 16 * i, 389, 13, 4, i == n + (et ? m - 1 : 0) ? 0xffc80a14 : 0xff5a6a70, z);
     if (et && m == 1) { madrid_caja(340, 368, 4, 4, 0xffc80a14, z); texto_c(N[2], 354, 361, 1, 0.45f, z, 0x5a6a70); }
     if (!et) {
-        texto_c("ETAPA PROPIA  5400 METROS", 262, 146, 1, 1, z, 0x46565c); texto_c("POR EL CENTRO DE MADRID", 262, 176, 1, 1, z, 0x46565c); texto_c("HASTA LAS CUATRO TORRES", 262, 198, 1, 1, z, 0x46565c);
+        texto_c("ETAPA PROPIA  10,5 KM", 262, 146, 1, 1, z, 0x46565c); texto_c("POR EL CENTRO DE MADRID", 262, 176, 1, 1, z, 0x46565c); texto_c("HASTA LAS CUATRO TORRES", 262, 198, 1, 1, z, 0x46565c);
         for (i = 1; i <= 2; i++) { if (i == m) madrid_caja(258, 222 + 28 * i, 112, 24, 0xffc80a14, z); texto_c(i == 1 ? "DIURNA" : "NOCTURNA", 270, 226 + 28 * i, 1, 1, z + .005f, i == m ? 0xffffff : 0x5a6a70); }
         texto_c("ARRIBA / ABAJO: CAMBIAR", 262, 316, 1, .8f, z, 0x5a6a70);
     }
@@ -3363,7 +3383,7 @@ static void tb_dibuja(void)
     if (!TB) return;
     spr_dibuja(0, SPR_CAPAS, 3, 0);
     tb_lista_dibuja(hudd_z() + 0.01f);                      /* Rev 2.9.4 */
-    tb_mad_dibuja();
+    tb_mad_dibuja(); tb_prol_dibuja();
 }
 /* CONTRARRELOJ: el codigo del curso de la carrera ([656234]; 0x2a6758 = 4EEC80 del PC) o -1. preset: 0x2a6978 (juego
    0 -> 1, 1 -> 0) y los cursos seguidos (5 / 11: preset 2 / 3) */
@@ -3393,6 +3413,7 @@ int menu_ha_juego(void) { return !sp_sel && modo_sel == 2 && tb_modo() == 2 ? tb
    lee 0x2a6758 al salir del menu en cualquier modo de la consola (0x2a6978: el preset) */
 int menu_juego_cursos(void) { return tb_juego(); }
 /* MADRID DREAM elegida en OUTRUN o en OUTRUN2SP (la CONTRARRELOJ va por menu_ta_codigo) */
+int menu_prologo(void) { return !sp_sel && modo_sel == 1 && tb_modo() == 1 && !tb_madrid && tb_juego() == 0 && madrid_prologo_hay() ? tb_prol : 0; }
 int menu_madrid(void) { return sp_sel ? fsp_madrid() : modo_sel == 1 && tb_modo() == 1 ? tb_madrid : 0; }
 
 /* 0x1f6d70: tiempo de juego (licencia +0x10C, cuadros) en horas, minutos y segundos: s = cuadros / 60,2 */
