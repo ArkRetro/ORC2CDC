@@ -11,6 +11,7 @@
    de llamar a registro_paso (un error que para la carrera; registro_guarda), se vacia esperando: no se pierde nada. */
 #include <kos.h>
 #include <string.h>
+#include <stdarg.h>
 #include "registro.h"
 
 #define SCFTDR2 (*(volatile uint8_t *)0xffe8000C)
@@ -63,6 +64,13 @@ void registro_guarda(void)
 {
     if (diferido && an_l != an_e && timer_ms_gettime64() - t_paso > 300) vacia();
 }
+/* el dbglog de KallistiOS, en una funcion (registro.h): el mismo filtro de nivel y el mismo printf */
+__attribute__((optimize("Os"))) void reg_dbglog(int lvl, const char *fmt, ...)
+{
+    va_list ap;
+    if (lvl > DBGLOG_LEVEL_SUPPORT || lvl > dbglog_level) return;
+    va_start(ap, fmt); vprintf(fmt, ap); va_end(ap);
+}
 void registro_inicia(void)
 {
     const char *n = dbgio_dev_get();
@@ -70,3 +78,29 @@ void registro_inicia(void)
     dbgio_add_handler(&manejador);
     dbgio_dev_select("scif_dif");
 }
+
+/* (Rev 2.15.47) sscanf y siscanf propios, vacios: los unicos que los piden son fs_pty de KallistiOS (al abrir
+   /pty/xx, que el juego no usa) y tzset_r de newlib (solo con la variable TZ, que la consola no tiene). Con los de
+   newlib entraban el escaner de formatos y strtod enteros (~20 KB de .text que nunca se ejecutaban). Devuelven 0
+   (nada leido): fs_pty y tzset_r lo tratan como un nombre o un TZ invalido. */
+int sscanf(const char *s, const char *f, ...) { (void)s; (void)f; return 0; }
+int siscanf(const char *s, const char *f, ...) { (void)s; (void)f; return 0; }
+
+/* (Rev 2.15.62) printf, vprintf y fprintf propios, sobre vsnprintf: los de newlib enlazan un segundo formateador entero
+   (vfprintf, 12,8 KB de .text) ademas del de vsnprintf / sprintf, que ya esta. El mismo formato y la misma salida (fwrite en el
+   FILE de siempre); una linea de mas de REG_LINEA - 1 bytes sale cortada. REG_PRINTF_PROPIO 0 = los de newlib */
+#ifndef REG_PRINTF_PROPIO
+#define REG_PRINTF_PROPIO 1
+#endif
+#if REG_PRINTF_PROPIO
+#define REG_LINEA 768
+__attribute__((optimize("Os"))) static int reg_escribe(FILE *f, const char *fmt, va_list ap)
+{
+    char b[REG_LINEA]; int n = vsnprintf(b, sizeof b, fmt, ap);
+    if (n > 0) fwrite(b, 1, n < REG_LINEA ? (size_t)n : REG_LINEA - 1, f);
+    return n;
+}
+int vprintf(const char *fmt, va_list ap) { return reg_escribe(stdout, fmt, ap); }
+__attribute__((optimize("Os"))) int printf(const char *fmt, ...) { va_list ap; int n; va_start(ap, fmt); n = reg_escribe(stdout, fmt, ap); va_end(ap); return n; }
+__attribute__((optimize("Os"))) int fprintf(FILE *f, const char *fmt, ...) { va_list ap; int n; va_start(ap, fmt); n = reg_escribe(f, fmt, ap); va_end(ap); return n; }
+#endif

@@ -100,9 +100,10 @@ def main():
     for cod, base, (f0, f1), tira, ult, paso, b0, tit in PAGINAS:
         assert hay(cod, 0x80, 0x24000000 | (base & 0xffff), ADDIU), 'base %x' % cod
         assert hay(cod, 0x300, 0x24000000 | f0, ADDIU), 'primera fila %x' % cod
-        assert hay(cod, 0x300, 0x28020000 | f1, 0xfc1fffff), 'ultima fila %x' % cod     # slti v0, rs, f1
+        mas = 2 if cod == 0x25cf00 else 0                    # extras: el ELF no tiene los 2 articulos del Salon
+        assert hay(cod, 0x300, 0x28020000 | (f1 - mas), 0xfc1fffff), 'ultima fila %x' % cod     # slti v0, rs, f1
         assert hay(cod, 0x300, 0x34a50000 | (tira & 0xffff)), 'tira %x' % cod
-        assert hay(cod, 0x300, 0x24060000 | ult) and hay(cod, 0x300, 0x24070000 | paso) and \
+        assert hay(cod, 0x300, 0x24060000 | (ult - mas)) and hay(cod, 0x300, 0x24070000 | paso) and \
             hay(cod, 0x300, 0x24080000 | b0), 'tira %x' % cod
         if tit is not None: assert hay(cod, 0x300, 0x24050000 | tit), 'titulo %x' % cod
     # lista: 19 de paso, (-180, -50), capa 1, limite 7 (0x60 la principal)
@@ -183,7 +184,7 @@ def main():
     # ---- escenas por pagina (un grupo de atlas cada una)
     toks = lambda f0, f1: sorted(set(filas[k][0] & 0xffff for k in range(f0, f1)))
     comun = sorted(set(filas[k][0] & 0xffff for k in list(range(0, 34)) + list(range(252, 257))))
-    grupos = [('COMUN', comun + [0x7d] + toks(0x28, 0x2d))]
+    grupos = [('COMUN', comun + [0x7d, 0x77] + toks(0x28, 0x2d))]   # 0x77: la cabecera "showroom" (Rev 2.9.3)
     for nom, (cod, base, (f0, f1), tira, *_r) in zip(['COCHES', 'ESCENARIOS', 'MUSICA', 'COLORES', 'EXTRAS'], PAGINAS[1:]):
         grupos.append((nom, sorted(set(toks(f0, f1) + [tira & 0xffff]) - set(k for _, ks in grupos for k in ks))))
     for nom, ks in grupos: print('  grupo %s: %s' % (nom, ' '.join('%x' % k for k in ks)))

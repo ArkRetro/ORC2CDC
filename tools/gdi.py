@@ -17,6 +17,9 @@ LBA_ALTA = 45000                     # inicio de la zona de alta densidad
 FIN_GD = 549150 - 32                 # ultimo sector de datos del GD-ROM, con margen (mkgdi.py)
 APLICACION = b'ORC2CDC TOOLS/GDI.PY'
 
+class NoCabe(SystemExit):
+    """el track03 no cabe hasta FIN_GD: con el 1ST_READ.BIN mas alla, la BIOS (GDEMU) no arranca la imagen"""
+
 def _ambos16(x): return struct.pack('<H', x) + struct.pack('>H', x)
 def _ambos32(x): return struct.pack('<I', x) + struct.pack('>I', x)
 
@@ -165,8 +168,15 @@ def escribe(salida, primero, ip, datos=None, volumen='OUTRUN_DC', fecha=None, pr
     t3 = os.path.join(salida, 'track03.iso')
     # sin relleno, para medir; luego con el relleno de ceros que lleva el ejecutable al final del disco
     n3 = _mide(fs)
-    if LBA_ALTA + n3 < FIN_GD:
-        fs.append(Fichero('0.0', tam=(FIN_GD - LBA_ALTA - n3) * SECTOR, peso=3, ceros=True, fecha=fecha))
+    libre = FIN_GD - LBA_ALTA - n3                                # sectores que quedan (el relleno 0.0)
+    # (2026-12-13) sin sitio no se escribe nada: antes salia un track03 mas grande sin relleno, con el 1ST_READ.BIN
+    # pasado el final del GD-ROM, y GDEMU no lo arrancaba (Flycast si)
+    if libre < 0:
+        raise NoCabe('el track03 no cabe en el GD-ROM: sobran %d KB (%d KB de datos y programa, caben %d KB hasta el '
+                     'sector %d); GDEMU no arrancaria la imagen' % (-libre * SECTOR >> 10, n3 * SECTOR >> 10,
+                                                                     (FIN_GD - LBA_ALTA) * SECTOR >> 10, FIN_GD))
+    if libre:
+        fs.append(Fichero('0.0', tam=libre * SECTOR, peso=3, ceros=True, fecha=fecha))
     iso9660(t3, fs, volumen, base=LBA_ALTA, ip=ip, relleno_final=False, fecha=fecha, progreso=progreso)
     # track01: un ISO pequeno (300 sectores) y track02: 4 s de silencio
     t1 = os.path.join(salida, 'track01.iso')
@@ -182,7 +192,8 @@ def escribe(salida, primero, ip, datos=None, volumen='OUTRUN_DC', fecha=None, pr
     with open(os.path.join(salida, 'track02.raw'), 'wb') as f: f.write(bytes(302 * 2352))
     with open(os.path.join(salida, 'disc.gdi'), 'w', newline='\r\n') as f:
         f.write('3\n1 0 4 2048 track01.iso 0\n2 %d 0 2352 track02.raw 0\n3 45000 4 2048 track03.iso 0\n' % (n1 + 150))
-    informe('gdi en %s (track03: %d KB)' % (salida, os.path.getsize(t3) >> 10))
+    informe('gdi en %s (track03: %d KB, libre %d KB = %.1f MB)' % (salida, os.path.getsize(t3) >> 10, libre * SECTOR >> 10,
+                                                                  libre * SECTOR / 2**20))
 
 def _mide(fs):
     """sectores del track03 sin escribirlo (lo que mide iso9660)"""

@@ -31,6 +31,7 @@
 #include "sfx.h"
 #include "menu.h"
 #include "fsp.h"
+#include "madrid.h"
 
 typedef struct {
     char m[4];
@@ -102,6 +103,31 @@ static int pista_sonando = -1;
 #define H(a) ((int)U32(a))
 static int crea(uint32_t tok, int capa, int modo, int a, int b) { return spr_crea(tok, capa, modo, a, b); }
 static int crea_fila(int r, int capa, int modo) { return spr_crea(T->fila[r][0], capa, modo, T->fila[r][1], T->fila[r][2]); }
+/* "Elige la musica" con la fila de mas (SPLASH WAVE REMASTER; tools/fsp_musica.py y docs/PARIDAD.md): el bloque MUSX
+   detras de FSP1 (o NULL): u32 filas por lado (9), desfase del lado 1 en 2E0028 (830), cuadros del cambio de lado en
+   2E0028 (870..889 y 1700..1719), 2, 0, 0; y por lado {tema, avance, 4 x {escena, primero, ultimo}} (como 5C8D00). La
+   posicion p de la lista (fila + lado x filas) va al registro del original lado x 8 + fila o, la fila 9, al de MUSX */
+static const uint32_t *mx;
+static int mus_n(void) { return mx ? (int)mx[2] : 8; }
+static int mus_idx(int p)                               /* registro de 5C8D00 o -1 (el de MUSX) */
+{
+    int n = mus_n(), lado = p >= n, r = p - lado * n;
+    if (!mx) return p & 15;
+    return r >= 8 ? -1 : (lado * 8 + r) & 15;
+}
+static const uint32_t *mus_x(int p) { return mx + 10 + 14 * (p >= mus_n()); }
+static uint32_t mus_campo(int p, int k)                 /* 0 tema, 1 avance */
+{
+    int i = mus_idx(p);
+    return i >= 0 ? T->mus[i][k] : mus_x(p)[k];
+}
+static int mus_fila(int p, int k, int capa, int modo)  /* k = 2..5: las filas del registro */
+{
+    int i = mus_idx(p); const uint32_t *f;
+    if (i >= 0) return crea_fila(T->mus[i][k], capa, modo);
+    f = mus_x(p) + 2 + 3 * (k - 2);
+    return spr_crea(f[0], capa, modo, f[1], f[2]);
+}
 static void suelta(uint32_t a) { spr_suelta(H(a)); }
 static int estado_h(int h) { return h < 0 ? 0 : spr_estado(h); }
 static void inm(uint32_t tok, float x, float y, int capa, int cuadro) { spr_inmediata(tok, x, y, capa, cuadro); }
@@ -204,7 +230,6 @@ static void f_4bf030(void)
 }
 /* 4BF260: la Dreamcast lee el coche entero al elegirlo (demo/main.c, menu_coche): las 10 ranuras quedan listas */
 static void modelos_4bf260(void) { uint32_t i; for (i = 0; i < 10; i++) P32(0x84a2e8 + i * 4, 2); }
-static int index_4bf370(uint32_t key, uint8_t kind) { (void)key; (void)kind; return 1; }   /* (pagina 84A218: sin portar) */
 static void paso6_4bf3b0(void)
 {
     P32(0x844990, crea(0x2e004f, 8, 1, 0, 0xe));
@@ -256,14 +281,26 @@ static void fn12_init_4bfb90(void)
     WP8(8, WU8(8) & 0xfc); WP8(0xa, WU8(0xa) & 0xfc);
     WP16(0x3c, 0); WP16(0x3e, 0); WP32(0x40, 0xffffffffu);
 }
+#ifndef SP_VAINA
+#define SP_VAINA 1          /* (Rev 2.15.61) la vaina (modelo 5) en el frontal de OUTRUN2SP si SPFE.DAT trae su hueco (tools/sp_tarjetas.py
+                               --desde-original); 0: ni aunque lo traiga (la lista acaba antes). Sin su tarjeta en SPFE.DAT el hueco
+                               es 0xFF y no sale nunca */
+#endif
+#define SP_MODELO_VAINA 5
+#ifndef SP_BLOSTE
+#define SP_BLOSTE 1         /* (Rev 2.15.62) lo mismo con BLOSTE-A (modelo 4, el hueco 5: tools/sp_tarjetas.py --bloste-a) */
+#endif
+#define SP_MODELO_BLOSTE 4
+static int sp_fuera(int m) { return (!SP_VAINA && m == SP_MODELO_VAINA) || (!SP_BLOSTE && m == SP_MODELO_BLOSTE); }
 static uint32_t elige_4bfbd0(void)
 {
     int8_t bl; int k, r, e;
     if (!pulsa(8) && !r_4bfb20() && (WU8(8) & 3) != 1) return 0;
     bl = WI8(0x19); k = bl;
-    if (T && T->coche[k][0] == 0 && !menu_taxi_comprado()) { sonido(3); return 0; }   /* taxi sin comprar ni ENTIRETY */
+    /* taxi sin comprar ni ENTIRETY; (Rev 2.15.40, tools/retrocars.py) hueco sin coche de RetroCars: modelo 0xFF */
+    if (T && (T->coche[k][0] >= 30 || (T->coche[k][0] == 0 && !menu_taxi_comprado()) || sp_fuera(T->coche[k][0]))) { sonido(3); return 0; }
     r = T->coche[k][4];
-    if (!pulsa(8)) sonido_4bee60(T->son[T->voz_coche[k] & 63]);
+    if (!pulsa(8) && T->voz_coche[k] < 64) sonido_4bee60(T->son[T->voz_coche[k]]);   /* (0xFF: sin voz) */
     suelta(0x8449c4); suelta(0x8449cc); suelta(0x84497c); suelta(0x844980); suelta(0x844984);
     P32(0x8449c4, 0xffffffffu); P32(0x8449cc, 0xffffffffu); P32(0x84497c, 0xffffffffu); P32(0x844980, 0xffffffffu);
     P32(0x8449c4, crea(T->tok1a[0], 3, 1, T->fila[r][1], T->fila[r][2]));
@@ -428,12 +465,19 @@ static void paso11_4c0de0(void)
     WP8(0xa, a); seq_k = 0; WP8(0x15, i);
     secuencia_4c2ac0(i);
 }
+static int taxi_col = 1;                                    /* el color del Crazy Taxi (Y en "Elige coche"): 2, de Madrid */
+static int mad, mad_no = 1;                                 /* 0: no esta puesta; la ultima que se vio */
 static void paso4_4c0110(void)
 {
     /* 453320 = [0x54c108] (PS2 0x178478) = el byte +0x13 de los ajustes de 0x5493d0 (0x178108, copiado por 0x178338),
        2 por defecto (0x177310 / 0x177440, nadie lo cambia): 5 filas con los 15 recorridos continuos (presets 2 / 3,
-       arboles csc_data_cvt_ren / csc_data_2_ren). Esos arboles no estan convertidos: DESVIACION, 0 (3 filas) */
+       arboles csc_data_cvt_ren / csc_data_2_ren = 291 / 290 de CURSOTA.DAT). Desde la Rev 2.9.9.c (modos "sp") como
+       el original; -DFSP_FILAS3: 0 (3 filas, la DESVIACION de antes) */
+#ifdef FSP_FILAS3
     int r = 0;
+#else
+    int r = 2;
+#endif
     P32(0x8449e0, (uint32_t)r);
     if (r == 0) P32(0x844944, 0); else if (r > 0 && r <= 2) P32(0x844944, 1);
     P32(0x84a24c, T->m60[0]); P32(0x84a23c, 0x2e0022);
@@ -448,7 +492,7 @@ static void fn5_init_4c01e0(void)
 {
     int r; static const int O[7] = { 0x3e, 0x3f, 0x40, 0x41, 0x19, 0x1a, 0x27 }; int i;
     WP8(8, WU8(8) & 0xfc); WP8(0xa, WU8(0xa) & 0xfc);
-    WP16(0x10, 0x384); WP16(0x12, 0x3c); WP16(0x3c, 0); WP8(0x1f, 0xff);
+    WP16(0x10, 0x384); WP16(0x12, 0x3c); WP16(0x3c, 0); WP8(0x1f, 0xff); mad = 0;
     r = I32(0x8449e0);
     P32(0x844950, 0);
     if (r >= 0 && r <= 2) lista_4bee90(T->m50[U32(0x844944) & 1], (int8_t)(r == 0 ? 3 : 5), T->f70[1], T->f70[0], 1080.0f, 7);
@@ -480,7 +524,7 @@ static void panel_4c0a10(void)
         inm(0x2e0012, 580.0f, Y_(esi), 5, ebx); ++esi;
     }
     if (WU8(0x23) != 0xff) { inm(0x2e0015, 580.0f, Y_(esi), 5, WI8(0x23)); ++esi; }
-    if (WU8(0x20) != 0xff) inm(0x2e0013, 580.0f, Y_(esi), 5, WI8(0x20));
+    if (WU8(0x20) != 0xff) inm(0x2e0013, 580.0f, Y_(esi), 5, mus_idx(WI8(0x20)) >= 0 ? mus_idx(WI8(0x20)) : 16);   /* (MUSX: cuadro 16) */
 #undef Y_
 }
 static int palanca_4c0bd0(int arg)
@@ -791,7 +835,7 @@ static void fn9_init_4c04d0(void)
     P32(0x8449f4, 3);
     if (WU32(0x54) == 0) {
         P32(0x844950, 0);
-        lista_4bee90(0x2e0028, 8, T->f70[3], T->f70[2], 740.0f, 7);
+        lista_4bee90(0x2e0028, (int8_t)mus_n(), T->f70[3], T->f70[2], mx ? (float)mx[3] : 740.0f, 7);
         WP8(8, WU8(8) & 0xfc); WP8(0xa, WU8(0xa) & 0xfc);
         WP16(0x10, 0x4b0); WP16(0x12, 0x3c);
         WP8(0x19, 0); WP8(0x1a, 0); WP8(0x48, 0); WP32(0x3c, 0); WP32(0x44, 0);
@@ -820,10 +864,12 @@ static void fn11_init_4c05f0(void)
     {   uint32_t kind = T->coche[k][0];
         if ((kind == 6 || kind == 5 || kind == 3 || kind == 9) && WU8(0x1e) == 4) WP8(0x1e, 5); }
     mu = WU8(0x20);
-    if (mu == 7) p = rand() % 7;
-    else if (mu == 0xf) p = rand() % 7 + 8;
-    else p = (int8_t)mu;
-    musica_fsp = (int)(T->mus[p & 15][0] & 0xff);
+    p = mus_idx(mu);
+    if (p == 7) p = rand() % 7;
+    else if (p == 0xf) p = rand() % 7 + 8;
+    else if (p < 0) p = -1;                             /* (la fila de mas: su tema) */
+    else p = mx ? p : (int8_t)mu;
+    musica_fsp = (int)((p >= 0 ? T->mus[p & 15][0] : mus_x(mu)[0]) & 0xff);
     if (WU8(0x1f) == 0xff) WP8(0x1f, 1);
 }
 static void disp6_4c1e80(void)
@@ -861,7 +907,10 @@ static void fn6_init_4c18c0(void)
     P32(0x84a214, 0xc);
     WP8(0xa, a & 0xfc);
     WP16(0x10, 0x4b0); WP16(0x12, 0x3c);
-    if (first == 1) lista_4bee90(T->tok19[0], 0xa, T->lx, T->ly, 0.0f, 7);
+    /* (Rev 2.15.41, tools/retrocars.py) la lista llega hasta el ultimo hueco seguido con coche de RetroCars (los
+       huecos sin coche, modelo 0xFF, van al final y SPFE.DAT no dibuja su tarjeta); sin ninguno, los 10 */
+    if (first == 1) { int8_t n = 0; while (n < 10 && T->coche[n][0] < 30 && !sp_fuera(T->coche[n][0])) n++;
+                      lista_4bee90(T->tok19[0], n ? n : 0xa, T->lx, T->ly, 0.0f, 7); }
     WP8(0x1b, 1);
     musica_401000(0x1e);
     sonido(4);
@@ -946,7 +995,7 @@ static void coche_4c1ac0(void)
         if (U32(0x84a2e8 + T->ranura[(WI8(0x19) & 0x7f) % 10] * 4) != 2) return;
         colores_84a208 = WI8(0x19);
         if (!U32(0x84a218)) { P32(0x84a2dc, 1); P32(0x84a2e4, 0); return; }   /* 4BF340: la camara (sin portar) */
-        (void)index_4bf370(0, 0);
+        /* (4BF370, pagina 84A218: sin portar) */
         P32(0x84a2e4, 0);
     }
 }
@@ -1121,6 +1170,23 @@ static void fn6_ctrl_4c2d20(void)
     if (elige_4bfbd0() == 1) return;
     coche_4c1ac0();
 }
+/* (RetroCars) MADRID DREAM, un recorrido mas de "modo de juego": R pasa de "OutRun2SP" a "OutRun2" y de ahi a la etapa
+   propia, y otra vez al primero; arriba / abajo, de dia o de noche; A la elige con el modo OutRun. Va por delante de
+   4C3DC0, que no se entera (mad_filtra quita los mandos que son suyos) */
+static void mad_filtra(void)
+{
+    if (fn_actual == 6 && (bot_nuevos & CONT_Y) && T && T->coche[(WI8(0x19) & 0x7f) % 10][0] == 0 && madrid_hay()) { taxi_col = 3 - taxi_col; sonido(1); }
+    if (fn_actual != 5 || !madrid_hay() || U32(0x844958) || (WU8(8) & 3) > 1 || U8(0x84a293)) return;
+    if (!mad) {
+        if (!(bot_nuevos >> 31) || WU8(0x3e) != 1 || U8(0x84a292)) return;
+        mad = mad_no; bot_nuevos &= ~(1u << 31); sonido(1); return;
+    }
+    if (bot_nuevos & CONT_B) { mad = 0; return; }           /* B: atras, lo de siempre */
+    if (bot_nuevos & (CONT_A | CONT_START)) { WP8(0x19, 0); return; }   /* la fila OutRun */
+    if (bot_nuevos >> 31) { mad = 0; return; }              /* R: 4C3DC0 vuelve al otro lado */
+    if (bot_nuevos & (CONT_DPAD_UP | CONT_DPAD_DOWN | CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) { mad = mad_no = 3 - mad; sonido(1); }
+    bot_nuevos = 0; eje_x = eje_x_ant = 0;
+}
 static void fn5_ctrl_4c3dc0(void)
 {
     uint32_t esi = WI8(0x3e) & 1, ebp = 0; uint16_t ax, cx;
@@ -1284,7 +1350,7 @@ static void fn9_ctrl_4c4880(void)
     if ((WU8(8) & 3) <= 1 && I32(0x8449cc) >= 0 && estado_h(H(0x8449cc)) == 3) {
         int h;
         suelta(0x8449cc);
-        h = crea_fila(T->mus[MUS() & 15][3], 4, 0);
+        h = mus_fila(MUS(), 3, 4, 0);
         P32(0x8449cc, (uint32_t)h); spr_velocidad(h, 1.0f);
         if (U32(0x844958)) {
             int y = cvtt(F32(0x84a284)), x = cvtt(F32(0x84a280));
@@ -1304,7 +1370,7 @@ static void fn9_ctrl_4c4880(void)
             P32(0x8449bc, 0xffffffffu); P32(0x8449c0, 0xffffffffu); P16(0x84494c, 1);
             spr_suelta(h);
             P32(0x8449c4, 0xffffffffu);
-            P32(0x8449c4, crea_fila(WI8(0x19) >= 8 ? 0x178 : 0x16f, 4, 1));
+            P32(0x8449c4, crea_fila(WI8(0x19) >= mus_n() ? 0x178 : 0x16f, 4, 1));
             WP8(0x4b, WU8(0x4b) + 1);
             COLA();
             return;
@@ -1350,18 +1416,18 @@ static void fn9_ctrl_4c4880(void)
             if (k <= 1) {
                 int h;
                 suelta(0x8449cc);
-                h = crea_fila(T->mus[MUS() & 15][2], 4, 1);
+                h = mus_fila(MUS(), 2, 4, 1);
                 P32(0x8449cc, (uint32_t)h); spr_velocidad(h, 1.0f);
             } else if (k == 2 || k == 3) {
                 uint32_t a = k == 2 ? 0x30c : 0x5f0, b = k == 2 ? 0x31f : 0x603;
                 suelta(0x8449c4); suelta(0x8449cc);
-                P32(0x8449c4, crea(U32(0x84a298), 7, 1, a, b));
+                P32(0x8449c4, crea(U32(0x84a298), 7, 1, mx ? mx[k == 2 ? 4 : 6] : a, mx ? mx[k == 2 ? 5 : 7] : b));   /* (MUSX: 2E0028 mas larga) */
                 P32(0x8449cc, crea(0x2e0027, 4, 1, a, b));
                 spr_velocidad(H(0x8449c4), 1.0f);
                 if (k == 2) spr_velocidad(H(0x8449cc), 1.0f);
                 P8(0x84a293, 1); P32(0x8449e8, 0);
             }
-            P32(0x844a00, T->mus[MUS() & 15][1]);
+            P32(0x844a00, mus_campo(MUS(), 1));
             sonido(3);
         }
     }
@@ -1372,11 +1438,11 @@ static void fn9_ctrl_4c4880(void)
         P32(0x8449cc, 0xffffffffu);
         if (WU8(0x48) == 0) { WP8(0x20, a); p = (int8_t)a; }
         else { uint8_t cl = U8(0x84a291); WP8(0x20, (uint8_t)(a + cl)); p = (int8_t)a + (int8_t)cl; }
-        P32(0x8449c4, crea_fila(T->mus[p & 15][4], 4, 1));
+        P32(0x8449c4, mus_fila(p, 4, 4, 1));
         P32(0x8449e8, 0);
         if (pulsa(8)) { WP8(8, WU8(8) | 3); WP32(0x54, 0); }
         else {
-            sonido_4bee60(T->son[(0xac / 4 + WI8(0x20)) & 63]);
+            if (mus_idx(WI8(0x20)) >= 0) sonido_4bee60(T->son[(0xac / 4 + mus_idx(WI8(0x20))) & 63]);   /* (la de mas: sin voz) */
             WP16(8, (uint16_t)((WU16(8) & 0xfffe) | 2));
         }
         WP16(0x10, 0);
@@ -1458,6 +1524,11 @@ int fsp_entra(void)
     if (!T || tam < sizeof(tab_t) || memcmp(T->m, "FSP1", 4)) {
         dbglog(DBG_ERROR, "FSP: SPFE.DAT sin tablas\n"); spr_cierra(bk); bk = NULL; if (fsp_hueco) fsp_hueco(0); return -1;
     }
+    {   uint32_t o; mx = NULL;                          /* MUSX (fsp_musica.py) detras de FSP1 */
+        for (o = (sizeof(tab_t) + 3) & ~3u; o + 8 + 4 * 38 <= tam; o += 4)
+            if (!memcmp((const uint8_t *)T + o, "MUSX", 4)) { mx = (const uint32_t *)((const uint8_t *)T + o); break; }
+        if (mx && mx[2] != 9) mx = NULL;
+    }
     memset(mm, 0, sizeof mm); memset(wk, 0, sizeof wk);
     umbral_mas = T->fb4; umbral_menos = T->fb8; suave_84a314 = 0; (void)fb_;
     pista_sonando = -1; colores_84a208 = -1; ta_84a240 = -1; musica_fsp = 0;
@@ -1465,7 +1536,7 @@ int fsp_entra(void)
     /* 48B210 / 48AE90: estados 0..6 (bancos y coche del frontal) y el suceso 4 con la funcion [655B5C] = 1 */
     modo10 = 7; estado_ev = 2; activo = 1; salida = FSP_SIGUE; fn_actual = 0;
     pon_funcion(1);
-    dbglog(DBG_INFO, "FSP: frontal de recreativa (SPFE.DAT, %u bytes de tablas), VRAM libre %uK\n", (unsigned)tam,
+    dbglog(DBG_INFO, "FSP: frontal de recreativa (SPFE.DAT, %u bytes de tablas, %d filas de musica), VRAM libre %uK\n", (unsigned)tam, mus_n(),
            (unsigned)(pvr_mem_available() >> 10));
     return 0;
 }
@@ -1489,6 +1560,7 @@ int fsp_paso(unsigned nuevos)
         WP32(4, f);
         pon_funcion((int)f + 1);
     }
+    mad_filtra();
     fn_ctrl(fn_actual);
     capa8_4bfa20();
     spr_paso();
@@ -1500,19 +1572,36 @@ int fsp_paso(unsigned nuevos)
                salida == FSP_CARRERA ? "carrera" : "al menu", fsp_modelo(), fsp_color(), fsp_manual() ? "MT" : "AT",
                fsp_variante(), fsp_preset(), fsp_musica(), fsp_balance());
         res[0] = fsp_modelo(); res[1] = fsp_color(); res[2] = fsp_manual(); res[3] = fsp_variante();
-        res[4] = fsp_preset(); res[5] = fsp_musica(); res[6] = fsp_config(); res[7] = fsp_balance();
+        res[4] = fsp_preset(); res[5] = fsp_musica(); res[6] = fsp_config(); res[7] = fsp_balance(); if (salida != FSP_CARRERA) mad = 0;
         activo = 0;
         return salida;
     }
     return FSP_SIGUE;
 }
 
+/* la etapa propia sobre "modo de juego": las dos tarjetas en el panel (la elegida, con el marco naranja de las del original) y
+   una pequena en el sitio del rotulo del recorrido; en el lado "OutRun2", la pequena abajo: es la siguiente con R */
+static void mad_dibuja(void)
+{
+    int i;
+    if (fn_actual != 5 || !madrid_hay() || U32(0x844958) || (WU8(8) & 3) > 1) return;
+    if (mad) {
+        madrid_caja(30, 84, 495, 216, 0xff16283e, 60);
+        for (i = 0; i < 2; i++) {
+            float x = 88 + 212 * i, k = mad == i + 1;
+            if (k) madrid_caja(x - 5, 92, 167 + 10, 200, 0xffff8c1c, 61);
+            madrid_tarjeta(i, x, 97, 0.86f, k ? 1 : .45f, 62);
+        }
+        madrid_caja(46, 303, 132, 86, 0xff16283e, 60); madrid_tarjeta(mad - 1, 80, 306, 0.36f, 1, 62);
+    } else if (WU8(0x3e) == 1 && !U8(0x84a292)) { madrid_caja(340, 404, 130, 66, 0xff083c78, 60); madrid_tarjeta(mad_no - 1, 380, 406, 0.28f, 1, 62); }
+}
 void fsp_dibuja(int tras_coche)
 {
     if (!activo && !bk) return;
     fn_disp(fn_actual);
     if (tras_coche) { spr_dibuja(0, 8, 0.0002f, 1); spr_dibuja(8, SPR_CAPAS, 50.0f, 0); }
     else spr_dibuja(0, SPR_CAPAS, 50.0f, 0);
+    mad_dibuja();
 }
 
 void fsp_sale(void)
@@ -1522,6 +1611,7 @@ void fsp_sale(void)
     spr_cierra(bk); bk = NULL; T = NULL; activo = 0;
     if (fsp_hueco) fsp_hueco(0);
 }
+int fsp_madrid(void) { return mad; }
 int fsp_activo(void) { return activo; }
 int fsp_coche3d(void) { return activo && U32(0x84a318) == 2; }
 int fsp_modelo(void) { if (!activo) return res[0]; return T ? (int)T->coche[(WI8(fn_actual == 6 ? 0x19 : 0x1d) & 0x7f) % 10][0] : 0; }
@@ -1531,6 +1621,7 @@ int fsp_color(void)
     if (!activo) return res[1];
     if (!T) return 1;
     k = (WI8(fn_actual == 6 ? 0x19 : 0x1d) & 0x7f) % 10;
+    if (T->coche[k][0] == 0) return taxi_col;
     if (fn_actual == 6 && U32(0x844948)) return (int)T->col[k][1 + U32(0x844954) % (T->col[k][0] ? T->col[k][0] : 1)];
     return WU8(0x1e) ? WU8(0x1e) : 1;
 }

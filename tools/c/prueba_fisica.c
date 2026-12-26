@@ -181,6 +181,7 @@ static void prueba_aceleracion(const or2_param_t *p)
     or2_inicia(&c, p);
     entrada_libre(&e);
     e.acelerador = 1.0f;
+    if (getenv("PAR_K")) { e.par_k = (float)atof(getenv("PAR_K")); printf("  (Rev 2.15.55) par_k %.2f (la vaina: 1,10)\n", e.par_k); }
     for (i = 0; i < (int)(70.0f * HZ); ++i) {
         or2_paso(&c, p, &e, 0.0f);
         t = (float)(i + 1) * DT;

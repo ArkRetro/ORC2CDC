@@ -27,7 +27,8 @@
    sin musica (en el original suena la pelicula), al salir de el arranca la musica de menu (pista 30 de MUSIC.PS2,
    MUS30.ADP); en la musica cada tema suena con su avance (pista 33 + tema) y al confirmar empieza el tema elegido.
    Musica: las 3 listas del original (9 / 7 / 12 temas) mas ALL I WANT al final de la lista 2 (tema 28, MUS67.ADP;
-   una tarjeta mas, para cualquier coche), 29 en total; el gatillo R pasa a la siguiente (el bit 0x2000, R1 / R2 del
+   una tarjeta mas, para cualquier coche) y, con el MENU.DAT de tools/menu_musica.py, otra detras: SPLASH WAVE
+   REMASTER (tema 29, ver musica.h); el gatillo R pasa a la siguiente (el bit 0x2000, R1 / R2 del
    PS2), candado y sonido 3 en los temas sin su bit de la licencia, RANDOM (Y) elige uno desbloqueado y sale a correr.
    VRAM: en la RAM solo las tablas de MENU.DAT; las texturas de cada pantalla se leen del GD al entrar y se quedan
    mientras quepan (se echa la pantalla usada hace mas tiempo). hud.c libera la VRAM unos cuadros despues de su ultimo
@@ -42,11 +43,14 @@
 #include "musica.h"
 #include "sfx.h"
 #include "menu.h"
+#include "madrid.h"
 #include "rksp.h"
 #include "vmu.h"
 #include "vmuesc.h"
 #include "fsp.h"
 #include "sprani.h"
+#include "../demo/nombre.h"
+#include "gd.h"
 
 void (*menu_gancho)(int pantalla, int evento, int valor);
 void (*menu_suelta_coche)(void);
@@ -63,22 +67,22 @@ static const char *const VNOM[NV] = { "TITULO", "COMUN", "MENU", "MODO", "COCHE"
                                       "MUSICA2" };
 /* pantallas del menu (las de menu.h, MP_*) y la VRAM que necesita cada una */
 enum { P_TITULO, P_MENU, P_MODO, P_COCHE, P_CAMBIO, P_MUSICA, P_LICENCIA, P_EDITOR, P_OPCIONES, P_RANKING, P_MULTI,
-       P_C2C, P_SALON, P_TABLERO, NP };                     /* P_C2C: categorias y mapa de COAST 2 COAST (C2C.DAT); P_SALON:
+       P_C2C, P_SALON, P_TABLERO, P_RKLISTA, NP };          /* P_RKLISTA: la consulta de RANKINGS (Rev 2.9.3) */                     /* P_C2C: categorias y mapa de COAST 2 COAST (C2C.DAT); P_SALON:
                                                                el salon (SALON.DAT); P_TABLERO: los tableros de cursos
                                                                de INFARTO / CONTRARRELOJ (TABLERO.DAT) */
 #define VB(v) (1 << (v))
 static const int MASCARA[NP] = {
-    VB(V_TITULO), VB(V_COMUN) | VB(V_MENU), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_COCHE),
+    VB(V_TITULO) | VB(V_COMUN), VB(V_COMUN) | VB(V_MENU),   /* (el titulo, con COMUN por su fuente: el rotulo del port) */ VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_COCHE),
     VB(V_COMUN) | VB(V_COCHE) | VB(V_CAMBIO), VB(V_COMUN) | VB(V_MUSICA), VB(V_COMUN) | VB(V_LICENCIA),
-    VB(V_COMUN) | VB(V_LICENCIA), VB(V_COMUN) | VB(V_OPCIONES), VB(V_COMUN) | VB(V_RANKING), VB(V_COMUN) | VB(V_MULTI),
-    VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO) };
+    VB(V_COMUN) | VB(V_LICENCIA), VB(V_COMUN) | VB(V_OPCIONES) | VB(V_PAUSA), VB(V_COMUN) | VB(V_RANKING), VB(V_COMUN) | VB(V_MULTI),
+    VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) | VB(V_MODO), VB(V_COMUN) };
 
 enum { U_TFONDO, U_TLOGO, U_TSTART, U_FONDO, U_CABMENU, U_PRINC, U_CABMODO, U_UNJUG, U_CABCOCHE, U_INFO, U_INFO_T,
        U_CAND, U_CAMBIO, U_RADIO, U_AYUDA, U_L0, U_T0, U_LISTA, U_MCAND, U_CABMUSICA,
        U_BARRA_MENU, U_BARRA_MODO, U_BARRA_COCHE, U_BARRA_CAMBIO, U_BARRA_MUSICA, U_BARRA_LIC, U_BARRA_OPC, U_FUENTE,
        U_CABLIC, U_TARJ, U_FL_D, U_FL_I, U_EDITOR, U_TARJ_E, U_REJ_FOTO, U_REJ_BAND, U_REJ_SIGNO, U_HECHO, U_FOTO,
        U_BAND, U_SIGNO, U_LIC_BARRA, U_CABRANK, U_RANK, U_CABMULTI, U_MULTI, U_CABOPC, U_OPC_BARRA,
-       U_P_FILA, U_P_BARRA, U_P_OPC, U_P_VOL, U_P_FUENTE, U_L1, U_L2, U_T1, U_T2, NU };
+       U_P_FILA, U_P_BARRA, U_P_OPC, U_P_VOL, U_P_FUENTE, U_L1, U_L2, U_T1, U_T2, U_L3, U_T3, NU };   /* (2.15.54: L3 / T3, la seccion RETROCARS) */
 static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_START", "FONDO", "CABECERA_MENU",
     "MODO_PRINCIPAL", "CABECERA_MODO", "MODO_UN_JUGADOR", "CABECERA_COCHE", "COCHE_INFO", "COCHE_INFO_T",
     "COCHE_CANDADO", "CAMBIO", "MUSICA_RADIO", "MUSICA_AYUDA", "MUSICA_L0", "MUSICA_T0", "MUSICA_LISTA",
@@ -88,31 +92,40 @@ static const char *const UNOM[NU] = { "TITULO_FONDO", "TITULO_LOGO", "TITULO_STA
     "LIC_REJ_FOTO", "LIC_REJ_BANDERA", "LIC_REJ_SIGNO", "LIC_HECHO", "LIC_FOTO", "LIC_BANDERA", "LIC_SIGNO",
     "LIC_BARRA", "CABECERA_RANKING", "MODO_RANKING", "CABECERA_MULTI", "MODO_MULTI", "CABECERA_OPCIONE", "OPC_BARRA",
     "PAUSA_FILA", "PAUSA_BARRA", "PAUSA_OPC", "PAUSA_VOL", "FUENTE_PAUSA", "MUSICA_L1", "MUSICA_L2", "MUSICA_T1",
-    "MUSICA_T2" };
+    "MUSICA_T2", "MUSICA_L3", "MUSICA_T3" };
 
 #define N_OPC 5                                             /* opciones de un jugador (y del carrusel 0x440000) */
-#define N_COCHES 15
-#define SPR_ESCUDO_TAXI 613                                /* sprite nuevo de MENU.DAT (tools: _trabajo/ficha_parche.py) */
+#define N_SITIOS 15                                         /* sitios del carrusel por variante en MNU2 (c_indice) */
 /* musica (4C9790 / 4C9C20 del PC; tablas del PS2 0x375DA8 y 0x4191E8): 3 listas de 9 / 7 / 13 temas (68F36C), el
    tema k (0..28, 4C9750: lista 0, luego la 1 y la 2) es la pista k de MUSIC.PS2 (68F370: la misma) y su avance la
    k + 0x21; los temas 0..6 siempre estan y los demas con su bit de la licencia (5C9AB0). El 28 es ALL I WANT (Crazy
-   Taxi, MUS67.ADP): una tarjeta mas al final de la lista 2 y siempre disponible, para cualquier coche. */
-#define N_LISTAS 3
-#define N_TEMAS 29
-static const int8_t TEMAS_LISTA[N_LISTAS] = { 9, 7, 13 };
+   Taxi, MUS67.ADP): una tarjeta mas al final de la lista 2 y siempre disponible, para cualquier coche; el 29, SPLASH
+   WAVE REMASTER (MUS70 / avance MUS71), detras, solo si MENU.DAT la lleva (musica.h); el 30, KNIGHT RIDER (MUS72 /
+   avance MUS73), detras de las dos, igual (tools/menu_tema.py). */
+#ifndef MUSICA_RETROCARS
+#define MUSICA_RETROCARS 1                                  /* (Rev 2.15.52) 1: la seccion RETROCARS (lista 3) si MENU.DAT lleva la tarjeta 18; 0: las tres listas de la 2.15.51 */
+#endif
+#ifndef MUSICA_RC_L3
+#define MUSICA_RC_L3 1                                      /* (Rev 2.15.54) 1: la lista 3 con su propio carrusel (MUSICA_L3 / T3, solo sus cinco) y su aleatorio */
+#endif
+#define N_LISTAS 4                                          /* (Rev 2.15.52: la 3, la seccion RETROCARS; sin ella, 3) */
+#define N_TEMAS 33
+static int8_t TEMAS_LISTA[N_LISTAS] = { 9, 7, 13, 0 };          /* (14 en la 2 con SPLASH WAVE y 15 con KNIGHT RIDER: menu_inicia) */
 static const uint8_t DESBLOQ_TEMA[N_TEMAS] = { 174, 174, 174, 174, 174, 174, 174, 172, 173, 174, 175, 176, 177, 178,
                                                179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192,
-                                               192 };
+                                               192, 192, 192, 192, 192 };
 #define T_DEMO (8 * 60)                                     /* inactividad en el titulo hasta la demo */
 #define T_FUNDIDO 12
 #define T_CARGA_MAX 90                                      /* cuadros que se espera a la VRAM de una pantalla */
 #define T_SUELTA_COCHE 2                                    /* cuadros sin VRAM hasta soltar el coche 3D */
 #define T_REORDENA 20                                       /* ... y hasta bajar todas las pantallas y subirlas otra vez */
 #define PRECARGA_MARGEN (128 * 1024)                        /* VRAM que se deja libre al precargar */
+#define MUSICA_VRAM_MAX ((1824 - 64) * 1024)                /* VRAM del selector de musica: COMUN + MUSICA + la lista mayor
+                                                               (1824K libres en el menu sin el coche 3D, menos 64K de margen) */
 #define HOLGURA (256 * 1024)                                /* libre de mas antes de subir sin echar nada */
 #define PISTA_MENU 30                                       /* musica de los menus */
 #define PISTA_AVANCE 33                                     /* avance del tema k: pista 33 + k */
-/* ALL I WANT (tema 28): MUS67.ADP; la conversion de tema a pista la hace musica_pon (MUSICA_PISTA_ALL_I_WANT) */
+/* ALL I WANT (tema 28): MUS67.ADP; la conversion de tema a pista la hace musica_pista_tema (musica.h) */
 
 static hud_dat_t *md;
 /* la ficha de la portada de OutRunners y el credito (usos OR_PORTADA / OR_CREDITO de MENU.DAT; -1 sin ellos) */
@@ -182,16 +195,74 @@ static void texto_c(const char *s, float x, float y, int flags, float alfa, floa
 {
     texto((const uint8_t *)s, strlen(s), x, y, flags, alfa, z, col);
 }
-/* la ficha del taxi (COCHE07 = modelo 0 = F50) lleva el escudo de Crazy Taxi encima del de Ferrari: el sprite 613,
-   36x57 en (573, 63), el mismo sitio que el escudo 154 de CABECERA_COCHE. En el resto de fichas no se dibuja. */
-static void escudo_taxi(float alfa, float z)
+/* ---------------------------------------------------------------- credito del port (PORT BY ARKRETRO)
+   (pedido del usuario, 2026-12-14: "lo del rotulo de Port by Arkretro es por seguridad") El rotulo de la pantalla de
+   inicio protege la atribucion del port: si el binario se modifica para quitarlo o cambiarlo, el juego no sigue. Se
+   comprueba al arrancar, al dibujar el titulo, al salir del titulo y al empezar cada carrera (docs/DREAMCAST.md,
+   "Credito del port"). El texto no esta en claro en el binario (cada letra con su propia mascara) y se comprueba con su
+   huella FNV-1a; el codigo de esta seccion (.text.credito: el dibujo con su sitio, color y fuente, y las comprobaciones)
+   lo sella tools/sella_credito.py al enlazar (demo/Makefile) con su direccion, su largo y su huella en cred_sello. Si
+   algo no cuadra: pantalla fija con el aviso (vmuesc_aviso) y el juego se queda ahi; no toca la VMU ni nada fuera del
+   propio programa. */
+#define CRED_SEC __attribute__((section(".text.credito"), noinline))
+#define CRED_M(i) (0x5Du + 0x3Bu * (i))
+#define CO(c, i) (uint8_t)((c) ^ CRED_M(i))
+static const volatile uint8_t cred_ofus[16] = {
+    CO('P', 0), CO('O', 1), CO('R', 2), CO('T', 3), CO(' ', 4), CO('B', 5), CO('Y', 6), CO(' ', 7),
+    CO('A', 8), CO('R', 9), CO('K', 10), CO('R', 11), CO('E', 12), CO('T', 13), CO('R', 14),
+#ifdef PRUEBA_ARKR_ROTO
+    CO('0', 15)                                             /* prueba: el rotulo alterado (la pantalla del aviso) */
+#else
+    CO('O', 15)
+#endif
+};
+#define CRED_H 0x055FA3E1u                                  /* FNV-1a de 32 bits de las 16 letras del rotulo */
+/* direccion y largo de .text.credito y su huella FNV-1a: los escribe tools/sella_credito.py en el ELF enlazado */
+typedef struct { uint32_t dir, tam, huella; } cred_sello_t;
+const volatile cred_sello_t cred_sello __attribute__((used)) = { 0, 0, 0 };
+static char cred_txt[17];
+static uint32_t cred_visto;                                 /* CRED_H cuando el rotulo ya se ha dibujado */
+CRED_SEC static uint32_t cred_fnv(const uint8_t *p, uint32_t n)
 {
-    float m[6], q[4];
-    if (!md || alfa <= 0.004f || hudd_n_spr(md) <= SPR_ESCUDO_TAXI) return;
-    m[0] = 1; m[1] = 0; m[2] = 0; m[3] = 1; m[4] = 573; m[5] = 63;
-    q[0] = 0; q[1] = 0; q[2] = 36; q[3] = 57;
-    hudd_capa(md, z, 0);
-    hudd_sprite(SPR_ESCUDO_TAXI, m, q, alfa, 0);
+    uint32_t h = 0x811C9DC5u;
+    while (n--) h = (h ^ *p++) * 0x01000193u;
+    return h;
+}
+CRED_SEC __attribute__((noreturn)) static void cred_bloquea(void)
+{
+    dbglog(DBG_CRITICAL, "CREDITO: copia modificada: falta el credito PORT BY ARKRETRO; el juego se detiene\n");
+    pvr_shutdown();                                         /* (deja la VRAM a cero; al arrancar ya esta en negro) */
+    vid_set_mode(vid_mode->generic, PM_RGB565);
+    spu_disable();
+    vmuesc_aviso("Copia modificada: falta el credito PORT BY ARKRETRO", "El juego se detiene.");
+    for (;;) thd_sleep(1000);
+}
+CRED_SEC static const char *cred_texto(void)
+{
+    int i;
+    for (i = 0; i < 16; i++) cred_txt[i] = (char)(cred_ofus[i] ^ CRED_M(i));
+    if (cred_fnv((const uint8_t *)cred_txt, 16) != CRED_H) cred_bloquea();
+    return cred_txt;
+}
+CRED_SEC static void cred_dibuja(void)
+{
+    /* (pedido del usuario, 2026-12-12: "en la pantalla de inicio, PORT BY ARKRETRO") abajo y centrado, con la fuente
+       del menu, en el azul oscuro del logo (el fondo del titulo es blanco) */
+    texto_c(cred_texto(), 320, 446, 4, 1, 3.5f, 0x23457E);
+    cred_visto = CRED_H;
+}
+/* al pulsar START en el titulo (t: pasos en la pantalla): sin el rotulo dibujado no se sale del titulo */
+CRED_SEC static int cred_salida(int t_)
+{
+    if (cred_visto == CRED_H) return 1;
+    if (t_ > 60) cred_bloquea();
+    return 0;
+}
+CRED_SEC void credito_comprueba(void)
+{
+    uint32_t d = cred_sello.dir, n = cred_sello.tam;
+    cred_texto();
+    if ((uint32_t)cred_dibuja - d >= n || cred_fnv((const uint8_t *)d, n) != cred_sello.huella) cred_bloquea();
 }
 
 /* ---------------------------------------------------------------- licencias (registro de 0x40C del original) */
@@ -215,18 +286,33 @@ static void lic_reinicia(uint8_t *p)
     for (i = 0; i < sizeof cero / sizeof *cero; i++) p32(p, cero[i], 0);
     for (i = 0; i < sizeof diez / sizeof *diez; i++) p32(p, diez[i], 10);
     p32(p, 0xc0, 0x3f000000); p32(p, 0xd8, 2); p32(p, 0xe4, 1); p32(p, 0xf4, 1);
-    p[0xe8] = p[0xe9] = p[0xea] = p[0xed] = p[0xee] = 0; p[0xeb] = 4; p[0xec] = 1; p[0] = 0;
+    p[0xe8] = p[0xe9] = p[0xea] = p[0xed] = p[0xee] = p[0xef] = 0; p[0xeb] = 4; p[0xec] = 1; p[0] = 0;
     memcpy(&x, &a, 4); memcpy(&y, &b, 4); x -= y; memcpy(&a, &x, 4); p32(p, 0x110, (int)a); p32(p, 0x118, 9);
     memset(p + 0x28, 0, 0x96);
     memset(p + 0x125, 7, 0x52); memset(p + 0x177, 7, 0x52);
     memset(p + 0x1dd, 7, 0xc8); memset(p + 0x2a5, 0, 0xc8); memset(p + 0x1c9, 0, 20); memset(p + 0x36e, 0x77, 0x84);
     p[0x3f4] = (p[0x3f4] & 0xfc) | 2;
+#ifdef PRUEBA_CFG                                           /* prueba (rama config): CONFIGURACION y CONTROLES de fabrica */
+    p[0xe8] = PRUEBA_CFG >> 0 & 1; p[0xe9] = PRUEBA_CFG >> 1 & 1; p32(p, 0xdc, PRUEBA_CFG >> 2 & 1);
+    p[0xea] = PRUEBA_CFG >> 4 & 15; p[0xee] = (uint8_t)(PRUEBA_CFG >> 8); p[0xef] = (uint8_t)(PRUEBA_CFG >> 16);
+#endif
     memcpy(p + 0x3fc, "051013153129", 12); p32(p, 0x408, rand());
+#ifdef PRUEBA_DIF
+    p32(p, 0xe0, PRUEBA_DIF);                               /* prueba: la licencia nueva con esa dificultad (0..4) */
+#endif
 #ifdef PRUEBA_NOTAS_C2C
     {   /* prueba de las pantallas de COAST 2 COAST: notas en las categorias 0..5 (Flagman 1 entero y el principio de
            Flagman 2): la 0 con 6 en todas, la 1 con 4 / 5, la 2 con 3 en la 1.a (la 2.a cerrada), las demas sin jugar */
         int c, i;
         for (c = 0; c < 6; c++) for (i = 0; i < 5; i++) p[0x1dd + 5 * c + i] = c == 0 ? 6 : c == 2 ? (i ? 7 : 3) : c == 5 ? 7 : 4 + (i & 1);
+    }
+#endif
+#ifdef PRUEBA_NOTAS_CAMP
+    {   /* prueba del mapa de las peticiones: Flagman 1 y 2 con nota 6 (abren el primer campeonato) y resultados en
+           dos de cada tres tipos de curso (dos resultados, 3 y 5, o los cuatro: 6, 6, 6 y 4) */
+        int t;
+        memset(p + 0x1dd, 6, 5 * 14);
+        for (t = 0; t < 60; t++) if (t % 3 != 2) { p[0x36e + 2 * t] = t % 3 ? 0x66 : 0x53; p[0x36f + 2 * t] = t % 3 ? 0x46 : 0x77; }
     }
 #endif
 }
@@ -291,8 +377,28 @@ static void vmu_lee(void)
             memcpy(&ver, d + 4, 4);
             memcpy(&lic_sel, d + 8, 4);
             memcpy(lic, d + 12, sizeof lic);
-            if (ver >= 2 && o + 12 + (int)sizeof lic + 4 + RKSP_TAM <= sz && !memcmp(d + 12 + sizeof lic, "RKSP", 4))
-                rksp_pon(d + 12 + sizeof lic + 4);              /* version 2: los rankings de OUTRUN2SP */
+            {   /* version 2: 'RKSP' y los rankings de OUTRUN2SP; version 3 (Rev 2.9.3): bloques con su marca, 'RKSP' el
+                   primero (las versiones de antes lo siguen leyendo) y 'RKUJ' los records de UN JUGADOR. Version 4 (Rev
+                   2.9.4): detras de 'RKSP', bloques con marca y tamano (u32 tam y tam bytes): 'RKU2' (los records de UN
+                   JUGADOR compactos, rkuj_compacta) y 'RKTA' (los de la CONTRARRELOJ por codigo). 'RKSP' y 'RKUJ' siguen
+                   con su tamano fijo; una marca desconocida o un tamano que no cuadra paran la lectura (los lectores de la
+                   2.9.3 paran en 'RKU2': conservan 'RKSP') */
+                int q = o + 12 + (int)sizeof lic;
+                while (ver >= 2 && q + 8 <= sz) {
+                    uint32_t tb;
+                    if (!memcmp(b + q, "RKSP", 4) || !memcmp(b + q, "RKUJ", 4)) {
+                        if (q + 4 + RKSP_TAM > sz) break;
+                        if (b[q + 3] == 'P') rksp_pon(b + q + 4); else rkuj_pon(b + q + 4);
+                        q += 4 + RKSP_TAM; continue;
+                    }
+                    memcpy(&tb, b + q + 4, 4);
+                    if (ver < 4 || tb > (uint32_t)(sz - q - 8)) break;
+                    if (!memcmp(b + q, "RKU2", 4)) { if (rkuj_expande(b + q + 8, tb)) break; }
+                    else if (!memcmp(b + q, "RKTA", 4)) { if (rkta_pon(b + q + 8, tb)) break; }
+                    else break;
+                    q += 8 + (int)tb;
+                }
+            }
             if (lic_sel < -1 || lic_sel >= N_LIC || (lic_sel >= 0 && !lic_usada(lic_sel))) lic_sel = -1;
             vmu_ok = 1;
         }
@@ -306,7 +412,7 @@ static void vmu_lee(void)
    sin sitio / directorio lleno / sin VMU. vmu_diag: lo del ultimo guardado (el codigo que se ensena con el error y la
    pantalla de diagnostico, L + R + Y). Codigos: vmuesc.h y docs/DREAMCAST.md */
 static vmuesc_diag_t vmu_diag;
-static int vmu_escribe(const uint8_t *buf, int n)
+static int vmu_escribe_n(const char *nombre, const uint8_t *buf, int n)
 {
     maple_device_t *dev, *v; int r = VE_SIN_VMU, k, nv;
     uint8_t *b; int nb = (n + 511) & ~511;
@@ -320,29 +426,65 @@ static int vmu_escribe(const uint8_t *buf, int n)
         if (k) thd_sleep(500);
         if (!(dev = vmu_unidad_guardar())) { r = VE_SIN_VMU; vmu_diag.cod = r; vmu_diag.intento = k + 1;
                                              dbglog(DBG_ERROR, "menu: no hay ninguna VMU\n"); break; }
-        r = vmuesc_escribe(dev, VMU_NOMBRE, b, nb, &vmu_diag);
+        r = vmuesc_escribe(dev, nombre, b, nb, &vmu_diag);
         vmu_diag.intento = k + 1; vmu_diag.n_vmu = nv;
         {
             char c[80]; vmuesc_codigo(&vmu_diag, c, sizeof c);
             dbglog(r ? DBG_ERROR : DBG_INFO, "menu: guardado %s en %c%d (%d bytes, %d bloques), intento %d: %s (%d) [%s]\n",
-                   VMU_NOMBRE, 'a' + dev->port, dev->unit, n, nb / 512, k + 1, !r ? "bien, releido igual" :
+                   nombre, 'a' + dev->port, dev->unit, n, nb / 512, k + 1, !r ? "bien, releido igual" :
                    r == VE_SITIO ? "no hay sitio" : r == VE_DISTINTO ? "releido distinto" : r == VE_RELEE ?
                    "no se puede releer" : "fallo", r, c);
         }
-        if (!r) { vmu_puerto = dev->port; vmu_unidad = dev->unit; break; }
+        if (!r) { if (!strcmp(nombre, VMU_NOMBRE)) { vmu_puerto = dev->port; vmu_unidad = dev->unit; } break; }
         if (r == VE_SITIO || r == VE_DIR_LLENO || r == VE_FORMATO) break;   /* reintentar no sirve */
     }
     free(b);
     return r;
 }
+static int vmu_escribe(const uint8_t *buf, int n) { return vmu_escribe_n(VMU_NOMBRE, buf, n); }
+/* otro fichero de la VMU (el fantasma de la CONTRARRELOJ, demo/main.c): datos con la cabecera VMS del juego y la
+   descripcion larga desc; lo escribe en la VMU de la licencia (o la primera). Bloquea unos segundos: desde un hilo.
+   0 bien o VE_* */
+int menu_vmu_guarda(const char *nombre, const char *desc, const uint8_t *datos, int n)
+{
+    vmu_pkg_t pkg; uint8_t *out = NULL; int tam, r;
+    memset(&pkg, 0, sizeof pkg); vmu_cabecera(&pkg);
+    strncpy(pkg.desc_long, desc, sizeof pkg.desc_long - 1);
+    pkg.eyecatch_type = VMUPKG_EC_NONE; pkg.eyecatch_data = NULL;   /* (sin la imagen: 8 bloques menos) */
+    pkg.data_len = n; pkg.data = datos;
+    if (vmu_pkg_build(&pkg, &out, &tam)) return VE_MEMORIA;
+    musica_pausa_lectura(1); vmu_lcd_pausa(1); thd_sleep(100);
+    r = vmu_escribe_n(nombre, out, tam);
+    vmu_lcd_pausa(0); musica_pausa_lectura(0);
+    free(out);
+    return r;
+}
+/* lee el fichero nombre de cualquier VMU: sus datos (sin la cabecera VMS) en buf (como mucho cap bytes); bytes o -1 */
+int menu_vmu_lee(const char *nombre, uint8_t *buf, int cap)
+{
+    maple_device_t *dev; void *v = NULL; int sz = 0, i, n = -1;
+    for (i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_MEMCARD)); i++) if (!vmufs_read(dev, nombre, &v, &sz)) break;
+    if (!dev || !v) return -1;
+    {   vmu_pkg_t pk;
+        if (!vmu_pkg_parse(v, sz, &pk) && pk.data_len > 0) { n = pk.data_len < cap ? pk.data_len : cap; memcpy(buf, pk.data, n); }
+    }
+    free(v);
+    return n;
+}
 /* el fichero empaquetado (cabecera VMS + datos), malloc; NULL sin memoria */
 static uint8_t *vmu_prepara(int *n)
 {
-    vmu_pkg_t pkg; uint8_t *d, *out = NULL; int v = rksp_hay() ? 2 : 1;
-    uint32_t tam = 12 + sizeof lic + (v == 2 ? 4 + RKSP_TAM : 0);
+    /* Rev 2.9.4 (version 4): 'RKU2' (6720 bytes) en lugar de 'RKUJ' (0x2bc0) y 'RKTA' (5924): con VMU.DAT, 66 bloques
+       con todo (64 la 2.9.3 con 'RKUJ'). 'RKSP' va el primero, como antes */
+    vmu_pkg_t pkg; uint8_t *d, *out = NULL; int v = rkuj_hay() || rkta_hay() ? 4 : rksp_hay() ? 2 : 1;
+    uint32_t tam = 12 + sizeof lic + (rksp_hay() ? 4 + RKSP_TAM : 0) + (rkuj_hay() ? 8 + RKUJ2_TAM : 0) +
+                   (rkta_hay() ? 8 + RKTA_BLOQUE : 0), q, tb;
     d = malloc(tam); if (!d) return NULL;
     memcpy(d, "OR2L", 4); memcpy(d + 4, &v, 4); memcpy(d + 8, &lic_sel, 4); memcpy(d + 12, lic, sizeof lic);
-    if (v == 2) { memcpy(d + 12 + sizeof lic, "RKSP", 4); memcpy(d + 16 + sizeof lic, rksp_tablas(), RKSP_TAM); }
+    q = 12 + sizeof lic;
+    if (rksp_hay()) { memcpy(d + q, "RKSP", 4); memcpy(d + q + 4, rksp_tablas(), RKSP_TAM); q += 4 + RKSP_TAM; }
+    if (rkuj_hay()) { tb = RKUJ2_TAM; memcpy(d + q, "RKU2", 4); memcpy(d + q + 4, &tb, 4); rkuj_compacta(d + q + 8); q += 8 + tb; }
+    if (rkta_hay()) { tb = RKTA_BLOQUE; memcpy(d + q, "RKTA", 4); memcpy(d + q + 4, &tb, 4); rkta_bloque(d + q + 8); q += 8 + tb; }
     memset(&pkg, 0, sizeof pkg);
     vmu_cabecera(&pkg);                                     /* descripciones, icono y eyecatch (comun/vmu.c) */
     pkg.data_len = tam; pkg.data = d;
@@ -384,6 +526,7 @@ int menu_guarda_vmu(void) { return vmu_guarda(); }
 typedef struct { int u; float c; int ini, fin, modo; } anim_t;
 enum { F_ENTRA, F_QUIETO, F_SALE };
 static anim_t a_cab, a_sel, a_aux, a_radio, a_ayuda, a_tarj, a_fl_d, a_fl_i, a_ed, a_ed_t, a_barra;
+static void eq_dibuja(float z);                             /* ecualizador de la radio (Rev 2.9.3) */
 static int pant = -1, fase, t, sig, inact, t_bloq, entra_atras, barra_ant = -1, cargando, t_carga;
 enum { G_NADA, G_PIDE, G_BIEN, G_MAL };
 static int g_est, g_t;                                      /* guardar con Y (g_paso) */
@@ -431,12 +574,31 @@ static int menu_or_ok(void)
    tambien el frontal de OUTRUN2SP */
 int menu_taxi_comprado(void)
 {
+#ifdef PRUEBA_COCHES_TODOS
+    return 1;
+#endif
     const uint8_t *p = activa();
     if (!p) return 0;
     if (lic_entirety(p)) return 1;
     return lic_bit(SA_BIT_TAXI);
 }
 static int lista, curs[N_LISTAS], elegido;                  /* 84B0F4, 84B0EC y 830364 del PC */
+static int n_listas = 3;                                    /* (Rev 2.15.52) 4 con la seccion RETROCARS */
+static int n_rc = 5;                                        /* (Rev 2.15.64) temas de esa seccion: 6 con la tarjeta 19 (marca 'RC34'), 7 con la 20 ('RC35'), 8 con la 21 ('RC36') */
+static uint8_t rc_t[8]; static int sin_29;                  /* (Rev 2.15.75) los temas de esa seccion cuyo MUSnn.ADP esta en el disco; sin SPLASH WAVE REMASTER */
+static int l3_ok;                                           /* (Rev 2.15.54) la seccion con su carrusel propio */
+
+static const uint8_t RC_TEMAS[8] = { 28, 30, 31, 32, 33, 34, 35, 36 };  /* (Rev 2.15.52) la seccion RETROCARS (lista 3) */
+/* (Rev 2.15.75) RetroCars hecho desde la ISO de PS2: las canciones que no pone el usuario no estan en el disco; aqui se quitan de la
+   lista 3 (su carrusel lo compacta igual tools/retrocars_iso.py carrusel(), en el mismo orden y por el mismo fichero) y de la 2 */
+static int hay_tema(int k) { char f[16]; uint32_t a, b; sprintf(f, "MUS%d.ADP", musica_pista_tema(k)); return !gd_busca(f, &a, &b); }
+static void rc_filtra(void)
+{
+    int i, n = 0;
+    for (i = 0; i < n_rc; i++) if (hay_tema(RC_TEMAS[i])) rc_t[n++] = RC_TEMAS[i];
+    if (!n || !l3_ok) { memcpy(rc_t, RC_TEMAS, sizeof rc_t); return; }   /* (sin el carrusel propio, las tarjetas de la 2: todas) */
+    n_rc = n; sin_29 = !hay_tema(MUSICA_TEMA_EXTRA);
+}
 
 static int tramo(int u, const char *n, int *ini, int *fin, int *modo)
 {
@@ -541,6 +703,7 @@ static void bloqueado(void);
 /* SALON (mas abajo) */
 static int sa_abre(void);
 static void sa_cierra(void);
+static void sa_repone(void);
 static void sa_entra(void);
 static int sa_control(unsigned n, int atiende);
 static void sa_dibuja(void);
@@ -551,6 +714,7 @@ static int sa_tiene(int b);
 static void sa_prueba_pagina(int p);
 #endif
 static int sa_car_on, sa_car_reg, sa_car_col;
+static int sa_cab = -1;                                    /* Rev 2.9.3: cabecera "showroom" 0x440077 de SALON.DAT */
 /* TABLEROS de cursos (mas abajo) */
 static int tb_abre(void);
 static void tb_cierra(void);
@@ -558,6 +722,11 @@ static void tb_entra(void);
 static int tb_control(unsigned n, int atiende);
 static void tb_dibuja(void);
 static int tb_activo(void);
+static int rk_abre(void);
+static void rk_cierra(void);
+static void rk_control(unsigned n, int r1);
+static void rk_dibuja(void);
+static int rk_set;                                          /* 0 OUTRUN2SP, 1 UN JUGADOR */
 static int tb_sig;
 static uint32_t tb_bits;
 typedef struct { int desbl, modelo, bit, ficha; int8_t color, col[8]; } sa_reg_t;
@@ -565,7 +734,7 @@ static sa_reg_t sa_reg[30];
 
 /* ---------------------------------------------------------------- VRAM */
 /* la de la musica, con la lista que se ve */
-static int mascara(int p) { return MASCARA[p] | (p == P_MUSICA ? VB(V_MUS0 + lista) : 0); }
+static int mascara(int p) { return MASCARA[p] | (p == P_MUSICA ? VB(V_MUS0 + (lista > 2 ? 2 : lista)) : 0); }   /* (la 3, la pantalla de la 2) */
 static int sube_err;                                        /* lo ultimo de hudd_sube: -2 VRAM, -3 RAM, -4 GD */
 static int sube_p(int p)
 {
@@ -598,7 +767,15 @@ static int asegura(int mascara)
                 if (cargada[q] && !(mascara & (1 << q)) && (v < 0 || edad[q] < edad[v])) v = q;
             /* con holgura (la VRAM libre puede estar partida: un intento fallido avisa "out of PVR memory") */
             if (pvr_mem_available() >= pan[pidx[p]].vram + (v < 0 ? 16384 : HOLGURA) && !sube_p(p)) break;
-            if (v < 0) { if (!hudd_pendiente() && !sube_p(p)) break; ok = 0; if (!sube_err) sube_err = -2; break; }
+            if (v < 0) {
+                if (!hudd_pendiente() && !sube_p(p)) break;
+                if (!sube_err) sube_err = -2;
+                /* (Rev 2.15.33) con liberaciones pendientes no se suben aun las pantallas menores: ocupaban los huecos
+                   y la grande (MUSICA2 con sus tarjetas de mas, 1314K en la 2.15.32) ya no encontraba sitio
+                   aunque la VRAM libre sumara de sobra; el selector salia sin tarjetas */
+                if (hudd_pendiente()) return 0;
+                ok = 0; break;
+            }
             baja_p(v);
         }
     }
@@ -610,7 +787,7 @@ unsigned menu_vram(void)
     for (p = 0; p < NV; p++) if (cargada[p]) s += pan[pidx[p]].vram;
     return s;
 }
-void menu_sale(void) { int p; c2_cierra(); sa_cierra(); tb_cierra(); for (p = 0; p < NV; p++) baja_p(p); fsp_sale(); hudd_vacia(); }
+void menu_sale(void) { int p; c2_cierra(); sa_cierra(); tb_cierra(); for (p = 0; p < NV; p++) baja_p(p); fsp_sale(); madrid_suelta(); hudd_vacia(); }
 /* antes del frontal de recreativa: la VRAM del menu fuera (sus tablas siguen en la RAM) */
 static void menu_libera_todo(void) { int p; for (p = 0; p < NV; p++) baja_p(p); if (menu_suelta_coche) menu_suelta_coche(); hudd_vacia(); }
 void menu_libera_vram(void)
@@ -748,6 +925,31 @@ int menu_inicia(void)
         if (h[5]) col_tarjeta = h[5];
         if (h[6] && !memcmp(mnu2 + h[6], "PRG1", 4)) prg = mnu2 + h[6] + 4;
     }
+    /* tema de mas (tools/menu_musica.py): la marca en MUSICA2 y su tarjeta detras de ALL I WANT (14 en la lista 2) */
+    if (pidx[V_MUS2] >= 0 && pan[pidx[V_MUS2]]._r[0] == MUSICA_MARCA_EXTRA)       /* (y otro detras: tools/menu_tema.py) */
+        TEMAS_LISTA[2] = pan[pidx[V_MUS2]]._r[1] != MUSICA_MARCA_EXTRA2 ? 14 : pan[pidx[V_MUS2]]._r[2] != MUSICA_MARCA_EXTRA3 ? 15 : pan[pidx[V_MUS2]]._r[3] == MUSICA_MARCA_EXTRA4 ? 17 : 16;
+    /* (Rev 2.15.52, MUSICA_RETROCARS) la seccion RETROCARS: con la tarjeta 18 (marca 'RC33' en MUSICA1) la lista 3 reune los
+       temas de los coches de RetroCars (28 ALL I WANT del taxi, 30 KNIGHT RIDER del Firebird, 31 POWER OF LOVE del DeLorean, 32
+       GHOSTBUSTERS del Ecto-1) y el 33 (NEON COAST OVERDRIVE), y la lista 2 se queda con los suyos (16-27 y 29). Los temas no
+       cambian de numero (lo guardado, el desbloqueo y la musica de cada coche siguen igual): las listas solo dicen en que
+       orden se ven; la lista 3 usa el carrusel y la radio de la 2 (sus tarjetas) */
+    if (MUSICA_RETROCARS && TEMAS_LISTA[2] == 17 && pidx[V_MUS1] >= 0 && pan[pidx[V_MUS1]]._r[0] == MUSICA_MARCA_RC) {
+        TEMAS_LISTA[2] = 18; n_listas = 4; l3_ok = us[U_L3] >= 0 && us[U_T3] >= 0;
+        if (pan[pidx[V_MUS1]]._r[1] == MUSICA_MARCA_RC2) { TEMAS_LISTA[2] = 19; n_rc = 6; }   /* (Rev 2.15.64) y el 34 (COASTAL DRIVE-A) */
+        if (n_rc == 6 && pan[pidx[V_MUS1]]._r[2] == MUSICA_MARCA_RC3) { TEMAS_LISTA[2] = 20; n_rc = 7; }   /* (Rev 2.15.71) y el 35 (PULSE BLOSTE KNIGHT) */
+        if (n_rc == 7 && pan[pidx[V_MUS1]]._r[3] == MUSICA_MARCA_RC4) { TEMAS_LISTA[2] = 21; n_rc = 8; }   /* (Rev 2.15.79) y el 36 (KANEDABLOST) */
+        rc_filtra();
+    }
+    dbglog(DBG_INFO, "menu: lista 2 de la musica con %d temas%s\n", TEMAS_LISTA[2], n_listas > 3 ? n_rc > 7 ? "; seccion RETROCARS (lista 3) con 8" : n_rc > 6 ? "; seccion RETROCARS (lista 3) con 7" : n_rc > 5 ? "; seccion RETROCARS (lista 3) con 6" : "; seccion RETROCARS (lista 3) con 5" : "");
+    {   /* la VRAM del selector de musica (COMUN, MUSICA y la lista mayor) frente a la que deja libre el menu con el
+           coche 3D fuera (1824K medidos), con pan[].vram (la de MUSICA2 es la suma real desde tools/menu_tema.py de la
+           2.15.33; la del original se quedaba 162K corta): tools/pruebas/test_menu_vram.py lo mide en bloques de
+           pvr_mem sobre MENU.DAT */
+        uint32_t m = 0;
+        for (i = V_MUS0; i <= V_MUS2; i++) if (pidx[i] >= 0 && pan[pidx[i]].vram > m) m = pan[pidx[i]].vram;
+        if (pidx[V_COMUN] >= 0 && pidx[V_MUSICA] >= 0 && (m += pan[pidx[V_COMUN]].vram + pan[pidx[V_MUSICA]].vram) > MUSICA_VRAM_MAX)
+            dbglog(DBG_ERROR, "menu: el selector de musica pide %uK de VRAM (limite %uK)\n", (unsigned)(m >> 10), (unsigned)(MUSICA_VRAM_MAX >> 10));
+    }
 #ifdef PRUEBA_TAXI_DESBLOQUEO
     prueba_taxi_desbloqueo();
 #endif
@@ -761,28 +963,37 @@ static int8_t colores[30];                                  /* 68ECA8: color ele
 static int colores_ok;
 static uint8_t ficha_de_modelo[32];                         /* COCHEnn.DAT de cada modelo (0xFF si no hay) */
 static float giro;
-static int c_indice(void) { return c_cursor + 15 * c_var; }
+static int c_indice(void) { return c_cursor + N_SITIOS * c_var; }
+/* (Rev 2.15.40) coches del carrusel: los sitios seguidos con modelo en MNU2 (tools/retrocars.py, 0xFF en los que
+   sobran); sin la tabla, los 15 del original */
+static int n_coches(void) { int n = 0; if (!t_modelo) return N_SITIOS; while (n < N_SITIOS && t_modelo[n] != 0xFF) n++; return n; }
 static int c_modelo(int i) { return t_modelo ? t_modelo[i] : i; }
 static int lic_bit(int b) { const uint8_t *p = activa(); return p && ((p[0x28 + b / 8] >> (b % 8)) & 1); }
-/* 4C8F90: las dos primeras fichas siempre; las demas, su bit de la licencia. La ficha del taxi (modelo 0) es una
-   entrada nueva de Crazy Taxi: se compra en el Salon (bit SA_BIT_TAXI) o el nombre ENTIRETY, y hasta entonces no se
-   puede elegir. El F50 tuneado (modelo 15, variante "_t") sigue como estaba. */
+/* 4C8F90: el bit de la licencia de cada sitio (MNU2). (Rev 2.15.40, tools/retrocars.py) el desbloqueo va POR COCHE:
+   -1 = siempre abierto (el original abria los dos primeros sitios); un sitio sin coche (0xFF), cerrado. El taxi
+   (modelo 0 y su variante "_t", 15): se compra en el Salon (bit SA_BIT_TAXI) o el nombre ENTIRETY. */
 static int c_desbloqueado(int i)
 {
-    if (i < 2) return 1;
-    if (t_modelo && i < 30) {
-        if (t_modelo[i] == 15) return 1;
-        if (t_modelo[i] == 0) return menu_taxi_comprado();
-    }
-    return t_desbloq && lic_bit(t_desbloq[i]);
+#ifdef PRUEBA_COCHES_TODOS                                      /* prueba: todas las fichas abiertas (capturas de la seleccion) */
+    return 1;
+#endif
+    if (!t_modelo || !t_desbloq || (unsigned)i >= 30 || t_modelo[i] == 0xFF) return 0;
+    if (t_modelo[i] == 0 || t_modelo[i] == 15) return menu_taxi_comprado();
+    return t_desbloq[i] < 0 || lic_bit(t_desbloq[i]);
 }
 /* 4C8FC0: color c de la ficha i */
 static int c_color_ok(int i, int c)
 {
     int b; if (!t_colbit) return 1;
+    if ((unsigned)i >= 30) return 0;
+    if (c_modelo(i) == 0) return c == 0 || (c == 1 && madrid_hay());   /* (RetroCars) el Crazy Taxi: amarillo o de Madrid */
     b = t_colbit[8 * i + c];
     return b < 0 ? b == -1 : lic_bit(b);
 }
+/* ficha de color fijo (DESVIACION pedida, docs/PARIDAD.md "Pontiac Firebird": tools/menu_coche.py --color-fijo deja
+   en -3 los colores 1..7 de la ficha en la tabla de MENU.DAT): el boton Y no hace nada, su aviso de la barra de ayuda
+   no se dibuja y el color es siempre el 1, guarde lo que guarde la licencia. Ninguna ficha del original lleva -3 */
+static int c_fijo(int i) { return t_colbit && i >= 0 && i < 30 && (c_modelo(i) != 0 || !madrid_hay()) && t_colbit[8 * i + 1] == -3; }
 /* COCHEnn.DAT del modelo (los "_t", 15-29, no estan: el normal, modelo - 15) */
 static int ficha_de(int m)
 {
@@ -795,7 +1006,6 @@ void menu_fichas(const uint8_t *fm, int n)
     int i; memset(ficha_de_modelo, 0xFF, sizeof ficha_de_modelo);
     for (i = 0; i < n; i++) if (fm[i] < 30) ficha_de_modelo[fm[i]] = i;
 }
-void menu_coches(unsigned mascara) { (void)mascara; }
 /* 4C9010: si la ficha esta desbloqueada y su color no, el primero desbloqueado (o el 0) */
 static void c_arregla_color(void)
 {
@@ -811,7 +1021,9 @@ static int cabecera(int p)
 {
     switch (p) {
     case P_MENU: return U_CABMENU;
-    case P_MODO: case P_C2C: case P_SALON: case P_TABLERO: return U_CABMODO;
+    case P_SALON: if (sa_cab >= 0) return -1;              /* la del salon (0x416B70 clave 0x2B: 0x440077, "showroom") */
+    /* fall through */                                     /* (SALON.DAT de antes: la de ELEGIR MODO) */
+    case P_MODO: case P_C2C: case P_TABLERO: return U_CABMODO;
     case P_COCHE: case P_CAMBIO: return U_CABCOCHE;
     case P_MUSICA: return U_CABMUSICA;
     case P_LICENCIA: case P_EDITOR: return U_CABLIC;
@@ -846,22 +1058,35 @@ static int pon_pista(int n)
 }
 static void pon_musica(int k)
 {
-    if (k == MUSICA_TEMA_ALL_I_WANT) { pon_pista(k); return; }   /* ALL I WANT: suena entero (musica_pon lo lleva a MUS67) */
-    if (pista_sonando != PISTA_AVANCE + k && pista_sonando != k && pon_pista(PISTA_AVANCE + k) && k < n_ok) pon_pista(k);
+    int a = musica_avance_tema(k), p = musica_pista_tema(k);   /* (PISTA_AVANCE + k y k; el 29: 71 y 70; el 28: 67) */
+    if (k == MUSICA_TEMA_ALL_I_WANT) { pon_pista(p); return; }   /* ALL I WANT: suena entero (MUS67, sin avance) */
+    if (pista_sonando != a && pista_sonando != p && pon_pista(a) && (k < n_ok || MUSICA_ES_EXTRA(k))) pon_pista(p);
 }
 static void musica_menu(void)
 {
     if (pon_pista(PISTA_MENU) && pista_sonando < 0) pon_pista(menu_pista());
 }
 /* 4C9750: tema de la lista y el cursor actuales */
-static int tema_actual(void) { int k = curs[lista], l; for (l = 0; l < lista; l++) k += TEMAS_LISTA[l]; return k; }
+static int lista_n(int l) { return n_listas < 4 ? TEMAS_LISTA[l] : l == 3 ? n_rc : l == 2 ? 13 - sin_29 : TEMAS_LISTA[l]; }   /* temas de la lista l */
+static int lista_tema(int l, int c)                         /* el tema c de la lista l */
+{
+    int k = c, i;
+    if (n_listas > 3 && l == 3) return rc_t[c];
+    if (n_listas > 3 && l == 2) return c < 12 ? 16 + c : 29;
+    for (i = 0; i < l; i++) k += TEMAS_LISTA[i];
+    return k;
+}
+static int tema_actual(void) { return lista_tema(lista, curs[lista]); }
+#define lista_l3() (MUSICA_RC_L3 && l3_ok)                 /* (2.15.54) la 3 con su carrusel (MUSICA_L3 / T3 en el MENU.DAT) */
+static int lista_tarjeta(int l, int c) { return l < 2 || (l == 3 && lista_l3()) ? c : lista_tema(l, c) - 16; }   /* la tarjeta del carrusel (la 3: las de la 2 o las suyas) */
 static int lic_bit(int b);
-static int tema_libre(int k) { return k == MUSICA_TEMA_ALL_I_WANT || k <= 6 || lic_bit(DESBLOQ_TEMA[k]); }   /* 4474E0 */
+static int tema_libre(int k) { return k <= 6 || k == MUSICA_TEMA_ALL_I_WANT || MUSICA_ES_EXTRA(k) || lic_bit(DESBLOQ_TEMA[k]); }   /* 4474E0 solo por encima del 6; los de mas siempre */
 static void musica_lista(void)                              /* carrusel y titulo de la lista actual en su tema */
 {
-    static const int UL[N_LISTAS] = { U_L0, U_L1, U_L2 }, UT[N_LISTAS] = { U_T0, U_T1, U_T2 };
-    a_sel.u = us[UL[lista]]; an_tramo_n(&a_sel, "TEMA%d", curs[lista]);
-    a_aux.u = us[UT[lista]]; an_tramo_n(&a_aux, "TEMA%d", curs[lista]);
+    static const int UL[N_LISTAS] = { U_L0, U_L1, U_L2, U_L2 }, UT[N_LISTAS] = { U_T0, U_T1, U_T2, U_T2 };
+    const int c = lista_tarjeta(lista, curs[lista]), l3 = lista == 3 && lista_l3();
+    a_sel.u = us[l3 ? U_L3 : UL[lista]]; an_tramo_n(&a_sel, "TEMA%d", c);
+    a_aux.u = us[l3 ? U_T3 : UT[lista]]; an_tramo_n(&a_aux, "TEMA%d", c);
 }
 
 /* ---- licencia: eleccion (4E2970) y editor (4DE2B0) */
@@ -893,7 +1118,9 @@ static void entra(int p, int atras)
     if (p != P_C2C) c2_cierra();
     if (p != P_SALON) sa_cierra();
     if (p != P_TABLERO) tb_cierra();
-    if ((p == P_C2C) != (pant == P_C2C) || (p == P_SALON) != (pant == P_SALON) || (p == P_TABLERO) != (pant == P_TABLERO))
+    if (p != P_RKLISTA) rk_cierra();
+    if ((p == P_C2C) != (pant == P_C2C) || (p == P_SALON) != (pant == P_SALON) || (p == P_TABLERO) != (pant == P_TABLERO) ||
+        (p == P_RKLISTA) != (pant == P_RKLISTA))
         menu_libera_todo();                                 /* (igual el salon y los tableros) */
     cargando = !asegura(mascara(p)); t_carga = 0;
     barra_ant = pant >= 0 ? barra(pant) : -1;
@@ -910,6 +1137,10 @@ static void entra(int p, int atras)
     case P_SALON:
         if (sa_abre()) { entra(P_MODO, 1); bloqueado(); return; }   /* (sin SALON.DAT o sin el hueco) */
         sa_entra();
+        break;
+    case P_RKLISTA:
+        if (rk_abre()) { entra(P_RANKING, 1); bloqueado(); return; }   /* (sin RANKSP.DAT o sin el hueco) */
+        fase = F_QUIETO;
         break;
     case P_TABLERO:
         if (tb_abre()) { entra(P_MODO, 1); bloqueado(); return; }   /* (sin TABLERO.DAT o sin el hueco) */
@@ -931,7 +1162,7 @@ static void entra(int p, int atras)
     case P_MUSICA:
         a_radio.u = us[U_RADIO]; an_tramo(&a_radio, "ENTRA");
         a_ayuda.u = us[U_AYUDA]; an_tramo(&a_ayuda, "ENTRA");
-        musica_lista(); if (!curs[lista]) an_tramo(&a_sel, "ENTRA");
+        musica_lista(); if (!curs[lista] && (lista < 3 || lista_l3())) an_tramo(&a_sel, "ENTRA");
         pon_musica(tema_actual());
         break;
     case P_LICENCIA:
@@ -954,7 +1185,8 @@ static void entra(int p, int atras)
 void menu_entra(int man, int pista, int npistas)
 {
     manual = man; pista_sonando = -2; n_ok = npistas < N_TEMAS ? npistas : N_TEMAS;
-    elegido = pista >= 0 && pista < N_TEMAS ? pista : 0;   /* las listas y sus cursores siguen como estaban */
+    pista = musica_tema_pista(pista);                      /* (la 70 y la 67: los temas de mas) */
+    elegido = pista >= 0 && (pista < MUSICA_TEMA_EXTRA || (MUSICA_ES_EXTRA(pista) && TEMAS_LISTA[2] > 13 + pista - MUSICA_TEMA_EXTRA)) ? pista : 0;   /* las listas y sus cursores siguen como estaban */
     inact = 0; a_cab.u = -1; pant = -1;
     /* vuelta a los menus: 4457B7 del PC guarda (416420) si la licencia activa tiene cambios (+3F4 bit 1), p. ej. el
        tiempo de juego que suma la carrera (menu_suma_tiempo) */
@@ -978,8 +1210,12 @@ void menu_suma_tiempo(int cuadros)
     uint8_t *p = activa();
     if (!p || cuadros <= 0) return;
     p32(p, 0x10c, l32(p, 0x10c) + cuadros); p[0x3f4] |= 2;
-    dbglog(DBG_INFO, "LICENCIA: tiempo de juego +%d cuadros = %d\n", cuadros, l32(p, 0x10c));
+    DIAGLOG(DBG_INFO, "LICENCIA: tiempo de juego +%d cuadros = %d\n", cuadros, l32(p, 0x10c));
 }
+
+/* Rev 2.9.4: la licencia activa con cambios sin guardar (+3F4 |= 2), tras un registro en las tablas de records
+   (rk_un_jugador: antes dependia de que menu_suma_tiempo la marcara justo antes, y con crono <= 0 no lo hacia) */
+void menu_marca_cambios(void) { uint8_t *p = activa(); if (p) p[0x3f4] |= 2; }
 
 /* millas OutRun de la licencia activa (+0x24, float): 4EF510 (PS2 0x1f41d8) al salir del modo 34 suma las de la carrera
    (entero sin signo pasado a float, suma en float) y marca +3F4 |= 2 */
@@ -989,13 +1225,14 @@ void menu_suma_millas(uint32_t millas)
     if (!p) return;
     s = millas >> 31 ? (float)((millas >> 1) | (millas & 1)) * 2.0f : (float)(int32_t)millas;
     memcpy(&m, p + 0x24, 4); m += s; memcpy(p + 0x24, &m, 4); p[0x3f4] |= 2;
-    dbglog(DBG_INFO, "LICENCIA: millas +%u = %.0f\n", (unsigned)millas, (double)m);
+    DIAGLOG(DBG_INFO, "LICENCIA: millas +%u = %.0f\n", (unsigned)millas, (double)m);
 }
 
 /* variante de [780258] (PS2 0x443508) del modo elegido, como 4EEAD0 del PC (runtime_route_mode: 1 OutRun, 2 Heart
    Attack, 7 Time Attack, 6 las misiones de COAST 2 COAST) */
 static int mis_sel = -1;                                    /* COAST 2 COAST: la mision elegida (ver abajo) */
-int menu_modo(void) { return sp_sel ? fsp_variante() : modo_sel == 2 ? 2 : modo_sel == 3 ? 7 : modo_sel == 0 && mis_sel >= 0 ? 6 : 1; }
+static int camp_sel = -1, camp_lista;                       /* COAST 2 COAST: el campeonato elegido (nodo del mapa, casilla) */
+int menu_modo(void) { return sp_sel ? fsp_variante() : modo_sel == 2 ? 2 : modo_sel == 3 ? 7 : modo_sel == 0 && mis_sel >= 0 ? 6 : modo_sel == 0 && camp_sel >= 0 ? 5 : 1; }
 
 /* COAST 2 COAST: las misiones de Races.bin (variante 6 de 4EEAD0, selector 0). Pantallas del original (P_C2C, mas
    abajo): categorias (suceso 0x3a), mapa de misiones y detalle de la mision (suceso 0x3b); de ahi a la seleccion de
@@ -1030,13 +1267,30 @@ void menu_elige_mision(int idx) { mis_sel = idx; }
 int menu_mision(void) { return modo_sel == 0 && !sp_sel ? mis_sel : -1; }
 /* 495A20 (PS2 0x1f81cc): nota de la mision en la licencia +0x1D7 + 5 clave + subclave si mejora o la guardada es 7
    (sin jugar); +3F4 |= 2. Se guarda en la VMU al volver al menu (menu_entra) */
+/* 0x22edd8 (campeonatos): la nota de la etapa de tipo t en la casilla de su lista de los cuartetos +0x36E + 2 t si
+   mejora o no habia (7); +3F4 |= 2; 1 si la ha puesto (el gestor da entonces sus millas) */
+int menu_nota_camp(int t, int lista, int nota)
+{
+    uint8_t *p = activa(); unsigned w, ant; int r = 0;
+    if (!p || t < 0 || t >= 0x42 || lista < 0 || lista > 3 || nota < 0 || nota > 6) return 0;
+    w = p[0x36e + 2 * t] | (unsigned)p[0x36f + 2 * t] << 8; ant = (w >> (4 * lista)) & 15;
+    if (ant == 7 || ant < (unsigned)nota) {
+        w = (w & ~(15u << (4 * lista))) | (unsigned)nota << (4 * lista);
+        p[0x36e + 2 * t] = (uint8_t)w; p[0x36f + 2 * t] = (uint8_t)(w >> 8); p[0x3f4] |= 2; r = 1;
+    }
+    DIAGLOG(DBG_INFO, "LICENCIA: campeonato etapa tipo %d casilla %d nota %d (guardada %d)\n", t, lista, nota, (int)((w >> (4 * lista)) & 15));
+    return r;
+}
+/* el campeonato elegido en el mapa de las peticiones: nodo (0 la salida, i la etapa i - 1) y casilla; -1 ninguno */
+int menu_camp(int *lista) { if (lista) *lista = camp_lista; return modo_sel == 0 && !sp_sel ? camp_sel : -1; }
+int (*menu_camp_puede)(int grupo);
 void menu_nota_mision(int clave, int sub, int nota)
 {
     uint8_t *p = activa(); int off = 0x1d7 + 5 * clave + sub, have;
     if (!p || off < 0x1d7 || off >= 0x1dd + 0xc8) return;
     have = p[off];
     if (nota > have || have == 7) { p[0x3f4] |= 2; p[off] = (uint8_t)nota; }
-    dbglog(DBG_INFO, "LICENCIA: mision %d-%d nota %d (guardada %d)\n", clave, sub, nota, p[off]);
+    DIAGLOG(DBG_INFO, "LICENCIA: mision %d-%d nota %d (guardada %d)\n", clave, sub, nota, p[off]);
 }
 int menu_sp(void) { return sp_sel; }
 void menu_entra_sp(void)
@@ -1048,7 +1302,8 @@ int menu_preset(void) { return sp_sel ? fsp_preset() : 0; }
 int menu_manual(void) { return sp_sel ? fsp_manual() : manual; }
 int menu_pista(void) {
     if (sp_sel) return fsp_musica();
-    return elegido < n_ok ? elegido : 0;                   /* 28 = ALL I WANT; musica_pon lo lleva a MUS67 */
+    if (MUSICA_ES_EXTRA(elegido) || elegido == MUSICA_TEMA_ALL_I_WANT) return musica_pista_tema(elegido);   /* 70 / 72 / 67 */
+    return elegido < n_ok ? elegido : 0;
 }
 int menu_coche3d(void)
 {
@@ -1058,11 +1313,31 @@ int menu_coche3d(void)
 }
 int menu_modelo(void) { return sp_sel ? fsp_modelo() : pant == P_SALON && sa_car_on ? sa_reg[sa_car_reg].modelo : c_modelo(c_indice()); }
 int menu_coche(void) { return ficha_de(menu_modelo()); }
-int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : colores[c_indice()] + 1; }
+int menu_color(void) { return sp_sel ? fsp_color() : pant == P_SALON && sa_car_on ? sa_car_col : c_fijo(c_indice()) ? 1 : colores[c_indice()] + 1; }
+int menu_en_salon(void) { return pant == P_SALON; }              /* (Rev 2.15.79) la BlostKira Bike, en el Salon sin piloto */
 float menu_giro(void) { return giro; }
 int menu_vista(void) { const uint8_t *p = activa(); return p ? l32(p, 0xd8) : 2; }
-int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) : 0; }
-int menu_dificultad(void) { const uint8_t *p = activa(); return p ? l32(p, 0xe0) : 0; }
+int menu_mph(void) { const uint8_t *p = activa(); return p ? l32(p, 0xdc) == 1 : 0; }
+/* CONFIGURACION y CONTROLES (rama config, PS2 0x248030 / 0x248b20): bytes de la licencia. +E8 formato (0 4:3, 1 16:9),
+   +E9 coches fantasma (0 Si, 1 No: textos 0x12 / 0x13), +EA disposicion de botones (Config A..K = 0..10). Fuera de
+   rango, lo de una licencia nueva (0) */
+static int lic_b(int off, int n)
+{
+    const uint8_t *p = activa(); int v = p ? p[off] : 0;
+#ifdef PRUEBA_CFG                                           /* prueba: sin licencia (el piloto), la de fabrica de PRUEBA_CFG */
+    if (!p) { static uint8_t f[LIC_BYTES]; static int h; if (!h) { lic_reinicia(f); h = 1; } v = f[off]; }
+#endif
+    return v < n ? v : 0;
+}
+int menu_formato(void) { return lic_b(0xe8, 2); }
+int menu_fantasmas(void) { return !lic_b(0xe9, 2); }
+int menu_disposicion(void) { return lic_b(0xea, 11); }
+/* +EB: la fila de la velocidad de la direccion (0x1b4154: 0x3F8800 + 0x18 x +EB en la carrera); 4 de fabrica */
+int menu_sensibilidad(void) { const uint8_t *p = activa(); int v = p ? p[0xeb] : 4; return v < 8 ? v : 4; }
+/* dificultad de la licencia (+E0, "OUTRUN2SP DIF.": textos 8..0xC, 0 Muy facil .. 4 Muy dificil; el widget del original,
+   0x2383b0(8, 0xc), no deja salir de ahi). Fuera de 0..4 (una VMU estropeada o de otra version) la tabla de tiempos se
+   leeria fuera de su fila: 0, como una licencia nueva */
+int menu_dificultad(void) { const uint8_t *p = activa(); int v = p ? l32(p, 0xe0) : 0; return v < 0 || v > 4 ? 0 : v; }
 int menu_foto(void) { const uint8_t *p = activa(); return p ? l32(p, 0x20) : 0; }
 
 static void sale(int destino, int ok) { fase = F_SALE; t = 0; sig = destino; sale_ok = ok; sfx_menu(ok ? SFX_ACEPTA : SFX_CANCELA); }
@@ -1222,12 +1497,22 @@ static void lic_control(unsigned n)
     } else if (atras) sale(lic_sel >= 0 && l_vuelta != P_TITULO ? l_vuelta : P_TITULO, 0);   /* sin licencia: titulo */
 }
 
+static int pz_frontal;                                      /* rama config: ventana de la pausa abierta en OPCIONES */
+#define OPC_FILA_DX 40                                      /* rotulos de la pausa en las filas 3 y 4 de OPCIONES */
+#define OPC_FILA_DY 113
+static void pz_frontal_abre(int config);
+static void pz_frontal_paso(unsigned n);
 static void opc_control(unsigned n)
 {
     static const int OFF[3] = { 0xd8, 0xdc, 0xe0 }, MAXV[3] = { 3, 2, 5 };
     uint8_t *p = activa(); int v;
+    if (pz_frontal) { pz_frontal_paso(n); return; }
     if (n & CONT_DPAD_UP && e_item > 0) { e_item--; an_tramo(&a_barra, "ENTRA"); sfx_menu(SFX_CURSOR); }
-    else if (n & CONT_DPAD_DOWN && e_item < 2) { e_item++; an_tramo(&a_barra, "ENTRA"); sfx_menu(SFX_CURSOR); }
+    else if (n & CONT_DPAD_DOWN && e_item < 4) { e_item++; an_tramo(&a_barra, "ENTRA"); sfx_menu(SFX_CURSOR); }
+    else if (e_item >= 3 && n & (CONT_A | CONT_START)) {   /* CONFIGURACION / CONTROLES: las ventanas de la pausa */
+        if (!p || !cargada[V_PAUSA]) { bloqueado(); return; }
+        pz_frontal_abre(e_item == 3); sfx_menu(SFX_ACEPTA);
+    } else if (e_item >= 3 && (n & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT))) ;
     else if (n & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) {     /* 446010 / 446050: sin dar la vuelta */
         if (!p) { bloqueado(); return; }
         v = l32(p, OFF[e_item]) + (n & CONT_DPAD_RIGHT ? 1 : -1);
@@ -1242,13 +1527,14 @@ static void opc_control(unsigned n)
    miran la seleccion de musica (lista siguiente, 0x24e748 = 4C9C20 del PC) y la de coche (variante, 0x244c44 =
    4C9290), sobre lo pulsado en este cuadro (+8 del mando, 0x101bd4). En la DC: el gatillo R, que es analogico (0..255);
    cuenta como pulsado desde la mitad del recorrido (128) y vale el cuadro en que pasa a pulsado. */
-static int r1_nuevo, r1_ant;
+static int r1_nuevo, r1_ant, l1_nuevo, l1_ant;
 static void lee_r1(void)
 {
     maple_device_t *d = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
     cont_state_t *st = d ? (cont_state_t *)maple_dev_status(d) : NULL;
-    int on = st && st->rtrig >= 128;
+    int on = st && st->rtrig >= 128, onl = st && st->ltrig >= 128 && !on;   /* (Rev 2.15.52: L, hacia atras) */
     r1_nuevo = on && !r1_ant; r1_ant = on;
+    l1_nuevo = MUSICA_RETROCARS && onl && !l1_ant; l1_ant = onl;
 }
 
 /* entrada en las pantallas en reposo */
@@ -1258,7 +1544,7 @@ static void control(unsigned n)
     int r1 = r1_nuevo;
     switch (pant) {
     case P_TITULO:
-        if (ok) { if (lic_sel < 0) a_licencia(P_MENU); else sale(P_MENU, 1); musica_menu(); }
+        if (ok && cred_salida(t)) { if (lic_sel < 0) a_licencia(P_MENU); else sale(P_MENU, 1); musica_menu(); }
         break;
     case P_MENU: case P_MODO:
         if (!an_hecho(&a_sel)) break;
@@ -1282,7 +1568,7 @@ static void control(unsigned n)
             } else if (c == 0) {                            /* COAST 2 COAST: categorias (P_C2C) */
                 if (mis_n && !c2_abre()) { modo_sel = 0; sale(P_C2C, 1); } else bloqueado();
             } else if (c <= 3) {                            /* OUTRUN, HEART ATTACK, TIME ATTACK: el tablero 0x24 (0x25dd58: */
-                modo_sel = c; mis_sel = -1;                 /* raiz +0x208 bits 5..7 = 0x20 / 0x40 / 0x80, tabla 0x375f58 */
+                modo_sel = c; mis_sel = -1; camp_sel = -1;  /* raiz +0x208 bits 5..7 = 0x20 / 0x40 / 0x80, tabla 0x375f58 */
                 /* = 0x3a, 0x24, 0x24, 0x24, 0x2b: OUTRUN tambien va a la 0x24, la de 4 posiciones; revision 44, antes
                    la DC lo llevaba directo al coche) */
                 tb_bits = (tb_bits & ~0xe0u) | (c == 1 ? 0x20u : c == 2 ? 0x40u : 0x80u); tb_sig = 0x24;
@@ -1302,23 +1588,26 @@ static void control(unsigned n)
         if (!an_hecho(&a_sel)) break;
         carrusel(n, pant == P_RANKING ? &c_rank : &c_multi, pant == P_RANKING ? 3 : 2, izq, der);
         if (izq || der) break;
-        if (ok) bloqueado();                                /* sin datos de ranking ni red */
+        /* Rev 2.9.3: UN JUGADOR y OUTRUN2SP a la consulta de sus tablas (DESVIACION: el original pasa por el carrusel
+           de modo 0x440099 / 0x44009a, pantalla 0x33, y la lista 0x267120 de la pantalla 0x30; aqui la tabla del tablero
+           0x200398 de OUTRUN2SP); MULTIJUGADOR sin red */
+        if (ok) { if (c_rank < 2) { rk_set = c_rank == 0; sale(P_RKLISTA, 1); } else bloqueado(); }
         else if (atras) sale(P_MENU, 0);
         break;
     case P_COCHE: {
         int i = c_indice();
         if (!an_hecho(&a_sel)) break;
         if (izq && c_cursor > 0) { an_mueve(&a_sel, c_cursor, c_cursor - 1); c_cursor--; c_arregla_color(); sfx_menu(SFX_CURSOR); }
-        else if (der && c_cursor < N_COCHES - 1) { an_mueve(&a_sel, c_cursor, c_cursor + 1); c_cursor++; c_arregla_color(); sfx_menu(SFX_CURSOR); }
+        else if (der && c_cursor < n_coches() - 1) { an_mueve(&a_sel, c_cursor, c_cursor + 1); c_cursor++; c_arregla_color(); sfx_menu(SFX_CURSOR); }
         else if (ok) { if (c_desbloqueado(i)) { GANCHO(P_COCHE, 1, c_modelo(i)); sale(P_CAMBIO, 1); } else sfx_menu(SFX_BLOQUEADO); }
         else if (r1) {                                      /* variante normal / "_t" (bit 0x2000: R1 / R2 del PS2) */
             c_var ^= 1; a_sel.u = us[c_var ? U_INFO_T : U_INFO]; an_tramo_n(&a_sel, "COCHE%d", c_cursor);
             c_arregla_color(); sfx_menu(SFX_CURSOR);
         } else if (n & CONT_Y) {                            /* COLOR: el siguiente desbloqueado de los 8 */
-            if (c_desbloqueado(i)) { int o = colores[i], c = o; do c = (c + 1) & 7; while (c != o && !c_color_ok(i, c)); colores[i] = c; }
+            if (c_desbloqueado(i) && !c_fijo(i)) { int o = colores[i], c = o; do c = (c + 1) & 7; while (c != o && !c_color_ok(i, c)); colores[i] = c; }
         } else if (atras) {                                 /* (C2C: al detalle; OUTRUN / INFARTO / CONTRARRELOJ: al tablero) */
             if (!sp_sel && modo_sel >= 1 && modo_sel <= 3 && !tb_abre()) sale(P_TABLERO, 0);
-            else sale(sp_sel ? P_MENU : modo_sel == 0 && mis_sel >= 0 ? P_C2C : P_MODO, 0);
+            else sale(sp_sel ? P_MENU : modo_sel == 0 && (mis_sel >= 0 || camp_sel >= 0) ? P_C2C : P_MODO, 0);
         }
         break; }
     case P_CAMBIO:
@@ -1332,20 +1621,36 @@ static void control(unsigned n)
         if (n & CONT_A) { elegido = tema_actual(); an_va(&a_radio, 25, 0, 0); sale(-1, 1); break; }
 #endif
         if (!an_hecho(&a_sel)) break;
+        const int vuelta = MUSICA_RC_L3 && lista == 3;   /* (Rev 2.15.54) la RETROCARS da la vuelta (del ultimo al primero) */
         if (n & CONT_Y) {                                   /* RANDOM (0x10 del PS2): un tema desbloqueado y a correr */
             int k = 0, i;                                   /* (rand & 0x1F) * 27 >> 5: 0..26, 100 intentos o el 0 */
             for (i = 1; i < 100; i++) { k = ((rand() & 0x1f) * 0x1b) >> 5; if (tema_libre(k)) break; }
             if (i == 100) k = 0;
+            if (vuelta) k = rc_t[rand() % n_rc];        /* (Rev 2.15.54) en la RETROCARS, uno de los suyos */
+#ifdef PRUEBA_VAINA
+            if (vuelta) {                                   /* (prueba) 40 sorteos mas como este, para ver que solo salen los suyos */
+                char b_[160]; int p_ = 0, j_;
+                for (j_ = 0; j_ < 40; j_++) p_ += sprintf(b_ + p_, " %d", rc_t[rand() % n_rc]);
+                dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d; sorteos:%s\n", lista, k, b_);
+            } else dbglog(DBG_INFO, "ALEATORIO lista %d: tema %d\n", lista, k);
+#endif
             elegido = k; an_va(&a_radio, 25, 0, 0);
             fase = F_SALE; t = 0; sig = -1; sale_ok = 1;     /* sin el sonido de aceptar (como el original) */
         } else if (r1) {                                    /* lista siguiente (bit 0x2000: R1 / R2 del PS2; gatillo
                                                                R de la DC) con su cursor, titulo y avance */
-            lista = (lista + 1) % N_LISTAS;
+            lista = (lista + 1) % n_listas;
             cargando = !asegura(mascara(P_MUSICA)); t_carga = 0;
             musica_lista(); pon_musica(tema_actual());
-        } else if ((izq && curs[lista] > 0) || (der && curs[lista] < TEMAS_LISTA[lista] - 1)) {
-            int k = curs[lista] + (der ? 1 : -1);
-            an_mueve(&a_sel, curs[lista], k); curs[lista] = k; an_tramo_n(&a_aux, "TEMA%d", k); sfx_menu(SFX_CURSOR);
+        } else if (l1_nuevo) {                              /* (Rev 2.15.52) L: la lista anterior (tambien la RETROCARS) */
+            lista = (lista + n_listas - 1) % n_listas;
+            cargando = !asegura(mascara(P_MUSICA)); t_carga = 0;
+            musica_lista(); pon_musica(tema_actual());
+        } else if ((izq && (curs[lista] > 0 || vuelta)) || (der && (curs[lista] < lista_n(lista) - 1 || vuelta))) {
+            int k = (curs[lista] + (der ? 1 : -1) + lista_n(lista)) % lista_n(lista), c0 = lista_tarjeta(lista, curs[lista]), c1 = lista_tarjeta(lista, k);
+            curs[lista] = k;
+            if (c1 == c0 + 1 || c1 == c0 - 1) an_mueve(&a_sel, c0, c1);
+            else { an_tramo_n(&a_sel, "TEMA%d", c1); pon_musica(tema_actual()); }   /* (saltos de la 2 y la 3: sin el movimiento; el avance, ya) */
+            an_tramo_n(&a_aux, "TEMA%d", c1); sfx_menu(SFX_CURSOR);
         } else if (ok) {                                    /* bloqueado: sonido 3 */
 #ifdef PRUEBA_SALTA_MUSICA
             elegido = tema_actual(); an_va(&a_radio, 25, 0, 0); sale(-1, 1);   /* prueba: sin elegir tema */
@@ -1387,6 +1692,10 @@ int menu_paso(unsigned n)
     aplica_audio();                                         /* volumen de la licencia activa (cambia al elegirla) */
     giro += 100.0f * 2.0f * (float)M_PI / 65536.0f;         /* 4A5B20: +100 por paso */
     if (giro > 2.0f * (float)M_PI) giro -= 2.0f * (float)M_PI;
+#ifdef DIAG_GIRO_FIJO
+    giro = DIAG_GIRO_FIJO;                                  /* medida: el coche de la seleccion quieto en ese angulo
+                                                               (capturas comparables pixel a pixel, Rev 2.9.7) */
+#endif
     if (cargando) {                                         /* la VRAM de la pantalla aun no esta: se espera */
 #ifdef PRUEBA_SALON_COMPRAS
         if (pant == P_SALON) { cargando = 0; fase = F_QUIETO; }   /* prueba: la tienda sin esperar la VRAM */
@@ -1419,7 +1728,7 @@ int menu_paso(unsigned n)
             if (pant == P_MENU || pant == P_MODO) an_tramo_n(&a_sel, "SEL%d", pant == P_MENU ? c_menu : c_modo);
             else if (pant == P_RANKING || pant == P_MULTI) an_tramo_n(&a_sel, "SEL%d", pant == P_RANKING ? c_rank : c_multi);
             else if (pant == P_COCHE) an_tramo_n(&a_sel, "COCHE%d", c_cursor);
-            else if (pant == P_MUSICA) { an_tramo_n(&a_sel, "TEMA%d", curs[lista]); pon_musica(tema_actual()); }
+            else if (pant == P_MUSICA) { an_tramo_n(&a_sel, "TEMA%d", lista_tarjeta(lista, curs[lista])); pon_musica(tema_actual()); }
             else if (pant == P_CAMBIO) an_tramo(&a_sel, manual ? "MT" : "AT");
             else if (pant == P_EDITOR) { an_tramo_n(&a_ed, "OPC%d", e_item); an_tramo_n(&a_ed_t, "OPC%d", e_item); a_sel = a_ed; }
         }
@@ -1432,6 +1741,7 @@ int menu_paso(unsigned n)
         if (r == 1) sale(P_MODO, 0);
         else if (r == 2) a_licencia(P_SALON);
     }
+    if (pant == P_RKLISTA && fase != F_SALE && !cargando) rk_control(n, r1_nuevo);
     if (pant == P_TABLERO && tb_activo() && fase != F_SALE) {
         int r = tb_control(n, fase == F_QUIETO && !cargando);
         if (r == 1) sale(P_COCHE, 1);
@@ -1451,6 +1761,7 @@ int menu_paso(unsigned n)
         for (p = 0; p < NV; p++) if ((mascara(sigp) & (1 << p)) && pidx[p] >= 0 && !cargada[p]) falta += pan[pidx[p]].vram;
         if (falta && pvr_mem_available() > (size_t)(falta + PRECARGA_MARGEN)) asegura(mascara(sigp) | mascara(pant));
     }
+    if (pant == P_SALON && fase == F_QUIETO) sa_repone();
     g_paso();
     if (fase == F_QUIETO && g_est != G_PIDE) control(n);
     else if (fase == F_SALE) {
@@ -1557,6 +1868,25 @@ static int c2_nodo;                                         /* nodo del mapa (PS
 static int c2_det, c2_cur;                                  /* detalle (+0x4c) y su carrera (+0x50) */
 static int c2_h_sel = -1, c2_h_cur = -1, c2_h_eleg = -1;    /* recursos +0x5ec (categorias), +0x194 y +0x234 (mapa) */
 static uint8_t c2_vacia[LIC_BYTES]; static int c2_vacia_ok; /* sin licencia: todas sin jugar */
+/* Peticiones: el mapa de 15 etapas de los campeonatos (botones 4..6 de las categorias, suceso 0x3c). PS2 0x240d68
+   inicio, 0x240e20 control, 0x241228 dibujo, 0x240bc8 cursor, 0x240948 resultados hechos = 4EA330 / 4EA3C0 / 4EA610 /
+   4EA210 / 4EA030 del PC (outrun2-decomp platform/frontend_requests.cpp): el mismo codigo; los tokens y las tablas
+   son los de PS2 (bloque REQ1 de C2C.DAT, tools/conv_c2c.py). Capas de los recursos: las de sus llamadas a 0x228e60. */
+typedef struct {
+    char m[4];
+    uint32_t t_fondo, t_encima, t_nodo, t_casilla, t_icono, t_panel, t_titulo, t_lista, t_cursor;
+    float cursor[16][2], etapa[16][2], rot_xy[3][2], casilla[8][2];
+    int32_t vec[16][4]; uint32_t res[16];
+    c2_d_t lista[4], nota[7], pie[3], titulo[3], tit_lista[4];
+    uint32_t icono[30], curso[30];
+    uint8_t tipo[3][15], _r[3];
+    uint32_t tx_inicio, tx_hecho, tx_nuevo, tx_pet[33];
+    uint8_t pet[60][16];                                    /* cuentas de las 4 listas y el rotulo de sus peticiones */
+} rq_t;
+static const rq_t *RQ;
+static int rq_sel;                                          /* nodo del mapa (PS2 0x3752e0 = 84B7F8): 0 la salida */
+static int rq_det, rq_cur;                                  /* detalle (+0x4c) y su casilla (+0x50) */
+static int rq_h_cur = -1, rq_h_lista = -1;                  /* recursos +0x194 y +0x234 */
 
 static int c2_activo(void) { return C2 != NULL; }
 static int c2_abre(void)
@@ -1574,7 +1904,9 @@ static int c2_abre(void)
     }
     c2_h = spr_hud(c2_bk); c2_uf = hudd_uso(c2_h, "F14");
     if (c2_uf >= 0 && hudd_sube_uso(c2_h, c2_uf)) dbglog(DBG_ERROR, "C2C: sin VRAM para los glifos\n");
-    c2_h_sel = c2_h_cur = c2_h_eleg = -1;
+    c2_h_sel = c2_h_cur = c2_h_eleg = -1; rq_h_cur = rq_h_lista = -1;
+    RQ = (const rq_t *)(C2 + 1);                            /* (un C2C.DAT de antes no lo lleva: los campeonatos, cerrados) */
+    if (sizeof(c2_t) + sizeof(rq_t) > C2->o_txt || memcmp(RQ->m, "REQ1", 4)) RQ = NULL;
     dbglog(DBG_INFO, "C2C: C2C.DAT (%u bytes de tablas en el hueco), VRAM libre %uK\n", (unsigned)hudd_tablas_ocupa(),
            (unsigned)(pvr_mem_available() >> 10));
     return 0;
@@ -1582,8 +1914,8 @@ static int c2_abre(void)
 static void c2_cierra(void)
 {
     if (!c2_bk) return;
-    spr_suelta_todas(); spr_cierra(c2_bk); c2_bk = NULL; C2 = NULL; c2_h = NULL; c2_uf = -1;
-    c2_h_sel = c2_h_cur = c2_h_eleg = -1;
+    spr_suelta_todas(); spr_cierra(c2_bk); c2_bk = NULL; C2 = NULL; RQ = NULL; c2_h = NULL; c2_uf = -1;
+    c2_h_sel = c2_h_cur = c2_h_eleg = -1; rq_h_cur = rq_h_lista = -1;
     if (menu_hueco) menu_hueco(0);
 }
 static const uint8_t *c2_lic(void)
@@ -1653,19 +1985,22 @@ static void c2_sel_mapa(void)
 static void c2_suelta_cursores(void)
 {
     spr_suelta(c2_h_sel); spr_suelta(c2_h_cur); spr_suelta(c2_h_eleg); c2_h_sel = c2_h_cur = c2_h_eleg = -1;
+    spr_suelta(rq_h_cur); spr_suelta(rq_h_lista); rq_h_cur = rq_h_lista = -1;
 }
 static void c2_a_categorias(void)                           /* 0x242648: init de las categorias (nodo 0) */
 {
-    c2_suelta_cursores(); c2_mapa = 0; c2_nodo = 0; c2_det = 0; c2_cur = 0; c2_sel_cat();
+    c2_suelta_cursores(); c2_mapa = 0; c2_nodo = 0; c2_det = 0; c2_cur = 0; rq_sel = 0; c2_sel_cat();   /* (0x242660 / 0x242668) */
 }
 static void c2_a_mapa(void)                                 /* 0x243698: init del mapa (sin detalle) */
 {
     c2_suelta_cursores(); c2_mapa = 1; c2_det = 0; c2_cur = 0; c2_sel_mapa();
 }
+static void rq_cursor(void);
 /* al entrar en P_C2C: desde ELEGIR MODO, las categorias; de vuelta de la seleccion de coche, el detalle donde estaba */
 static void c2_entra(void)
 {
-    if (entra_atras && c2_mapa && mis_sel >= 0) { c2_suelta_cursores(); c2_det = 1; c2_sel_mapa(); }
+    if (entra_atras && c2_mapa == 1 && mis_sel >= 0) { c2_suelta_cursores(); c2_det = 1; c2_sel_mapa(); }
+    else if (entra_atras && c2_mapa == 2 && camp_sel >= 0 && RQ) { c2_suelta_cursores(); rq_cursor(); }   /* (el mapa de las peticiones) */
     else c2_a_categorias();
 }
 
@@ -1718,6 +2053,124 @@ static void c2_parrafo(const char *s, float x, float y, int ancho, int alto, flo
     }
 }
 
+/* ---- peticiones (campeonatos) */
+static int rq_tipo(int etapa) { return RQ->tipo[c2_cat - 4][etapa]; }   /* 0x62a880[grupo - 4] + 0x78 etapa + 0x1c */
+/* 0x2406b0 (4E9DE0): el resultado j (0..3) del tipo de curso: los cuartetos de la licencia +0x36E + 2 tipo; 7 = sin el */
+static int rq_resultado(const uint8_t *p, int tipo, int j)
+{
+    unsigned w = p[0x36e + 2 * tipo] | (unsigned)p[0x36f + 2 * tipo] << 8;
+    return j == 1 ? (w >> 4) & 15 : j == 2 ? (w >> 8) & 15 : j == 3 ? w >> 12 : w & 15;
+}
+/* 0x240948 (4EA030): uno mas que el ultimo resultado hecho de la etapa */
+static int rq_hechos(const uint8_t *p, int etapa, int tipo)
+{
+    int j, n = 0;
+    for (j = 0; j < (int)RQ->res[etapa + 1]; j++) if (rq_resultado(p, tipo, j) != 7) n = j + 1;
+    return n;
+}
+static int rq_etapa(void) { return rq_sel > 0 ? rq_sel - 1 : 0; }
+/* 0x240bc8 (4EA210): el cursor: en un nodo del mapa o en la casilla, con la imagen de su lista */
+static void rq_cursor(void)
+{
+    spr_suelta(rq_h_lista); rq_h_lista = -1; spr_suelta(rq_h_cur);
+    if (!rq_det) {
+        rq_h_cur = spr_crea(RQ->t_cursor, 4, 0, 0, 0x34); spr_traslada(rq_h_cur, RQ->cursor[rq_sel][0], RQ->cursor[rq_sel][1]);
+        return;
+    }
+    rq_h_lista = spr_crea(RQ->lista[rq_cur].tok, 4, 0, (int)RQ->lista[rq_cur].pri, (int)RQ->lista[rq_cur].ult);
+    rq_h_cur = spr_crea(RQ->t_cursor, 5, 0, 0, 0x34);
+    spr_traslada(rq_h_cur, RQ->casilla[rq_cur][0] - 320, RQ->casilla[rq_cur][1] - 240);
+}
+static void rq_entra(void)                                  /* 0x240d68: sin detalle */
+{
+    c2_suelta_cursores(); c2_mapa = 2; rq_det = 0; rq_cur = 0; rq_cursor();
+}
+static void rq_control(int ok, int atras, int act)          /* 0x240e20 */
+{
+    const uint8_t *p = c2_lic();
+    int etapa = rq_etapa(), tipo = rq_tipo(etapa), hechos = rq_hechos(p, etapa, tipo), v;
+    if (ok) {
+        if (rq_sel && !hechos) { sfx_menu(SFX_BLOQUEADO); return; }
+        if (rq_sel && !rq_det) { sfx_menu(SFX_ACEPTA); rq_det = 1; rq_cur = 0; rq_cursor(); return; }
+        /* root+0x208: nodo << 12, casilla << 18; suceso 0xa (coche, cambio, musica) y la carrera con la variante 5
+           (4EEB50: {curso, forzada = nodo != 0, etapa nodo - 1, lista = casilla}; comun/campeonato.c) */
+        if (menu_camp_puede && menu_camp_puede(c2_cat - 4)) { bloqueado(); return; }   /* (sin su arbol en CURSO.DAT) */
+        sfx_menu(SFX_ACEPTA); modo_sel = 0; mis_sel = -1; camp_sel = rq_sel; camp_lista = rq_det ? rq_cur : 0;
+        DIAGLOG(DBG_INFO, "C2C: campeonato %d nodo %d casilla %d\n", c2_cat - 4, camp_sel, camp_lista);
+        GANCHO(P_C2C, 1, 0x100 + camp_sel); sale(P_COCHE, 1); return;
+    }
+    if (atras) {
+        if (rq_det) { rq_det = 0; rq_cur = 0; rq_cursor(); }
+        else { c2_a_categorias(); sfx_menu(SFX_CANCELA); }
+        return;
+    }
+    if (act < 2) return;
+    if (rq_det) {
+        if (act == 5) { if (rq_cur >= hechos - 1) return; rq_cur++; }
+        else if (act == 3) { if (rq_cur <= 0) return; rq_cur--; }
+        else return;
+    } else {
+        static const int COL[4] = { 0, 3, 1, 2 };           /* tabla de saltos 0x417050: arriba, izquierda, abajo, derecha */
+        if ((v = RQ->vec[rq_sel][COL[act - 2]]) < 0) return;
+        rq_sel = v;
+    }
+    rq_cursor(); sfx_menu(SFX_CURSOR);
+}
+static void rq_dibuja(void)                                 /* 0x241228 */
+{
+    const uint8_t *p = c2_lic();
+    int g = c2_cat - 4, etapa = rq_etapa(), tipo = rq_tipo(etapa), hechos = rq_hechos(p, etapa, tipo);
+    int icono = tipo >= 30 && tipo < 60 ? tipo - 30 : tipo == 60 ? 0 : tipo == 61 ? 15 : tipo, i, j, casillas;
+    float z;
+    if (icono >= 30) icono = 0;
+    spr_inmediata(RQ->t_fondo, 0, 0, 1, rq_sel > 0); spr_inmediata(RQ->t_encima, 0, 0, 3, rq_sel > 0);
+    for (i = 0; i < 15; i++) {                              /* las etapas con algun resultado: el nodo y su nota */
+        int t = rq_tipo(i), n = (int)RQ->res[i + 1], ult = 0, suma = 0, q, nota;
+        for (j = 0; j < n; j++) { int r = rq_resultado(p, t, j); if (r != 7) { ult = j + 1; suma += r + 1; } }
+        if (!ult) continue;
+        spr_inmediata(RQ->t_nodo, RQ->etapa[i + 1][0], RQ->etapa[i + 1][1], 2, 0);
+        q = suma / n - 1; nota = q >= 0 ? q : suma ? 0 : 7;   /* 0x240748: la media de (resultado + 1), menos 1 */
+        if (nota < 7) spr_inmediata(RQ->nota[nota].tok, RQ->etapa[i + 1][0] + 2, RQ->etapa[i + 1][1], 3, (int)RQ->nota[nota].pri);
+    }
+    casillas = (int)RQ->res[rq_sel];                        /* las casillas de resultado del nodo elegido */
+    for (i = 0; i < casillas; i++) {
+        float x = RQ->casilla[i][0] - 320, y = RQ->casilla[i][1] - 240;
+        if (i < hechos) {
+            int r = rq_resultado(p, tipo, i);
+            spr_inmediata(RQ->t_casilla, x, y, 3, 3); spr_inmediata(RQ->t_icono, x, y, 2, (int)RQ->icono[icono]);
+            if (r < 7) spr_inmediata(RQ->nota[r].tok, RQ->casilla[i + 4][0] - 320, RQ->casilla[i + 4][1] - 240, 4, (int)RQ->nota[r].pri);
+        } else spr_inmediata(RQ->t_casilla, x, y, 2, 5);
+    }
+    spr_inmediata(RQ->t_panel, 0, 0, 2, 3);
+    {   const c2_d_t *d = rq_det ? &RQ->tit_lista[rq_cur] : rq_sel ? NULL : &RQ->titulo[g];
+        if (d) spr_inmediata(d->tok, -83, 148, 2, (int)d->pri);
+        else spr_inmediata(RQ->t_titulo, -83, 148, 2, (int)RQ->curso[icono]);
+    }
+    spr_inmediata(RQ->pie[g].tok, 0, 0, 1, (int)RQ->pie[g].pri);
+    if (rq_det) {                                           /* las peticiones de la lista de la casilla (del guion del curso) */
+        const uint8_t *q = tipo < 60 ? RQ->pet[tipo] : NULL;
+        int n = q && q[rq_cur] <= 3 ? q[rq_cur] : 0;
+        if (n) spr_inmediata(RQ->t_lista, 0, 0, 3, n - 1);
+        spr_dibuja(0, SPR_CAPAS, 3, 0); z = hudd_z();
+        for (i = 0; i < n; i++) {
+            int k = q[4 + 3 * rq_cur + i]; const char *s = k < 33 ? c2_txt(RQ->tx_pet[k]) : NULL;
+            if (s) { c2_texto(s, strlen(s), (int)RQ->rot_xy[i][0], (int)RQ->rot_xy[i][1], 1, z, 0x3F474A); z = hudd_z(); }
+        }
+        return;
+    }
+    spr_dibuja(0, SPR_CAPAS, 3, 0); z = hudd_z();
+    {   /* el cuadro de texto: en la salida 0x461; en una etapa 0x462 si tiene algun resultado y si no 0x380 */
+        const char *s = c2_txt(!rq_sel ? RQ->tx_inicio : hechos ? RQ->tx_hecho : RQ->tx_nuevo);
+        if (s) c2_parrafo(s, 300, 330, 570 - 300, 14, z, 0x3F474A);
+    }
+}
+
+/* la quinta palabra de la peticion del campeonato (PS2 0x2a6b08..0x2a6bc8, lo que lee 46C520 = [7F94D4]): 1 el de
+   OutRun2 SP (grupo 4), 0 el de OutRun 2 (grupo 5), 2 el mixto (grupo 6); -1 fuera de los campeonatos */
+int menu_campeonato(void)
+{
+    return c2_mapa == 2 && c2_cat >= 4 && c2_cat <= 6 ? (c2_cat == 4 ? 1 : c2_cat == 5 ? 0 : 2) : -1;
+}
 static void c2_control(unsigned n)
 {
     int ok = n & (CONT_A | CONT_START), atras = n & CONT_B, act = -1;
@@ -1727,7 +2180,10 @@ static void c2_control(unsigned n)
     if (!c2_mapa) {                                         /* 0x242680 */
         if (ok) {
             if (!c2_abierto(c2_cat)) { sfx_menu(SFX_BLOQUEADO); return; }
-            if (c2_cat >= 4) { bloqueado(); return; }       /* campeonatos (suceso 0x3c): no estan */
+            if (c2_cat >= 4) {                              /* campeonatos (suceso 0x3c): el mapa de las peticiones */
+                if (!RQ) { bloqueado(); return; }
+                sfx_menu(SFX_ACEPTA); rq_entra(); return;
+            }
             sfx_menu(SFX_ACEPTA); c2_a_mapa();
         } else if (atras) { c2_suelta_cursores(); sale(P_MODO, 0); }
         else if (act >= 2) {
@@ -1738,6 +2194,7 @@ static void c2_control(unsigned n)
         }
         return;
     }
+    if (c2_mapa == 2) { if (RQ) rq_control(ok, atras, act); return; }
     {   /* 0x243748 */
         int g = c2_grupo(), c = c2_categoria();
         const uint8_t *p = c2_lic();
@@ -1745,7 +2202,7 @@ static void c2_control(unsigned n)
             if (!c2_det) { c2_det = 1; c2_cur = 0; c2_sel_mapa(); return; }
             {   int m = mis_busca(c + 1, c2_cur + 1);       /* root+0x208: categoria << 12, carrera << 18; suceso 0xa */
                 if (m < 0 || !mis_jug[m]) { bloqueado(); return; }   /* (DESVIACION: solo las de carrera que caben) */
-                modo_sel = 0; mis_sel = mis_idx[m];
+                modo_sel = 0; mis_sel = mis_idx[m]; camp_sel = -1;
                 dbglog(DBG_INFO, "C2C: mision %d-%d (Races.bin %d)\n", c + 1, c2_cur + 1, mis_sel);
                 GANCHO(P_C2C, 1, mis_sel); sale(P_COCHE, 1);
             }
@@ -1799,6 +2256,7 @@ static void c2_dibuja(void)
         }
         return;
     }
+    if (c2_mapa == 2) { if (RQ) rq_dibuja(); return; }
     {   /* 0x243b88 */
         int g = c2_grupo(), c = c2_categoria(), nc = c2_carreras(c), t1 = 0, m;
         c2_inm(&C2->fondo[g], 1, 320, 240); c2_inm(&C2->encima[g], 3, 320, 240);
@@ -1905,7 +2363,8 @@ static int sa_lf0, sa_ln, sa_lsel, sa_lini, sa_llim, sa_lscroll;
 static int sa_cvis[110], sa_cn;
 /* orden visible de la pagina EXTRAS: los dos articulos (filas 0xfc y 0xfd) primero y despues los 14 extras de
    siempre (filas 0xee..0xfb). El objeto de la fila i sigue siendo 0xc1 + fila real, asi que los bits no cambian. */
-static const int sa_xorden[16] = { 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+#define SA_NEXTRA 16                                        /* filas de EXTRAS que se ven (sin el arte: SA_NEXTRA - SA_NITEM) */
+static const int sa_xorden[SA_NEXTRA] = { 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
 /* tira (0x238798 = 446710): activa, escena, ultimo indice, paso, base, el objeto */
 static int sa_ton, sa_tult, sa_tpaso, sa_tb0, sa_ti; static uint32_t sa_ttok;
 /* registros de las paginas de coches y colores (+0x4c: 30 x 0x20) */
@@ -1948,16 +2407,27 @@ static int sa_abre(void)
     if (sa_uv >= 0 && hudd_sube_uso(sa_h, sa_uv)) dbglog(DBG_ERROR, "SALON: sin VRAM para la ventana\n");
     if (sa_uf >= 0 && hudd_sube_uso(sa_h, sa_uf)) dbglog(DBG_ERROR, "SALON: sin VRAM para los glifos\n");
     if (sa_ub >= 0 && hudd_sube_uso(sa_h, sa_ub)) dbglog(DBG_ERROR, "SALON: sin VRAM para la barra\n");
-    sa_fondo.h = sa_tit.h = sa_tit2.h = sa_icono.h = sa_vent.h = sa_tira.h = sa_arte.h = -1;
+    sa_fondo.h = sa_tit.h = sa_tit2.h = sa_icono.h = sa_vent.h = sa_tira.h = sa_arte.h = sa_cab = -1;
     dbglog(DBG_INFO, "SALON: SALON.DAT (%u bytes de tablas en el hueco), VRAM libre %uK\n", (unsigned)hudd_tablas_ocupa(),
            (unsigned)(pvr_mem_available() >> 10));
     return 0;
+}
+/* (Rev 2.15.68) lo del salon que no cupo al abrirlo (sa_abre: la barra de ayuda, con el menu de RetroCars): el menu tenia aun la
+   pantalla de COCHE, precargada desde UN JUGADOR. Se echa una pantalla que el salon no use cada vez y, liberada, se reintenta */
+static void sa_repone(void)
+{
+    static int esp; const int u[3] = { sa_uv, sa_uf, sa_ub }; int k, q, v = -1, falta = 0;
+    if (!SA || (esp && --esp) || hudd_pendiente()) return;
+    for (k = 0; k < 3; k++) if (u[k] >= 0 && !hudd_uso_residente(sa_h, u[k]) && hudd_sube_uso(sa_h, u[k])) falta = 1;
+    if (!falta) return;
+    for (q = 0; q < NV; q++) if (cargada[q] && !(mascara(P_SALON) & (1 << q)) && (v < 0 || edad[q] < edad[v])) v = q;
+    if (v >= 0) baja_p(v); else esp = 60;
 }
 static void sa_cierra(void)
 {
     if (!sa_bk) return;
     spr_suelta_todas(); spr_cierra(sa_bk); sa_bk = NULL; SA = NULL; sa_h = NULL; sa_uf = sa_ub = sa_uv = -1;
-    sa_fondo.h = sa_tit.h = sa_tit2.h = sa_icono.h = sa_vent.h = sa_tira.h = sa_arte.h = -1;
+    sa_fondo.h = sa_tit.h = sa_tit2.h = sa_icono.h = sa_vent.h = sa_tira.h = sa_arte.h = sa_cab = -1;
     sa_car_on = 0; sa_ln = 0; sa_ton = 0;
     if (menu_hueco) menu_hueco(0);
 }
@@ -1968,6 +2438,7 @@ static int sa_tiene(int b)
     const uint8_t *p = c2_lic();
     /* los dos articulos cuentan como comprados tambien con el nombre ENTIRETY (es el mismo desbloqueo que lee el
        menu): asi la ficha no ofrece una compra que ya esta hecha y el icono de comprado sale desde el principio */
+    if (b == 0x4000) return 1;                              /* (Rev 2.15.79) BlostKira Bike: ya comprada (tools/retrocars_graf.py SAL_LIBRE) */
     if (b == SA_BIT_OUTRUNNERS && menu_or_ok()) return 1;
     if (b == SA_BIT_TAXI && menu_taxi_comprado()) return 1;   /* el nombre ENTIRETY ya lo desbloquea: sin precio ni compra */
     return b >= 0 && b < 0x96 * 8 && ((p[0x28 + b / 8] >> (b % 8)) & 1);
@@ -1987,19 +2458,23 @@ static int sa_compra(int b, uint32_t precio)
     return 1;
 }
 /* 0x25d170 (4D4200): la fila de la tabla que se ve en la posicion i de la lista */
-static int sa_crow(int i) { return sa_base == 0x1c && i >= 0 && i < sa_cn ? sa_cvis[i] : i; }
+/* (Rev 2.15.41) tambien en la de COCHES (sa_base -1): solo los registros de los coches de RetroCars (sa_vis) */
+static int sa_crow(int i) { return (sa_base == 0x1c || sa_base < 0) && i >= 0 && i < sa_cn ? sa_cvis[i] : i; }
+/* el articulo OUTRUNNERS solo si SALON.DAT trae su arte (tools/conv_salon.py deja la fila vacia: el arte y
+   OUTRUNNERS.BIN no salen del disco de PS2); sin el, las 14 filas del original en su orden */
+static int sa_articulo(void) { return SA && SA->fila[SA_FITEM].tok != 0; }
 static int sa_fila_de(int i)
 {
-    if (sa_base == 0xc1 && i >= 0 && i < 16) return sa_xorden[i];
+    if (sa_base == 0xc1 && sa_articulo() && i >= 0 && i < SA_NEXTRA) return sa_xorden[i];
     return sa_crow(i);
 }
-static int sa_item_nuevo(void) { return sa_base == 0xc1 && sa_lsel >= 0 && sa_lsel < SA_NITEM; }
+static int sa_item_nuevo(void) { return sa_base == 0xc1 && sa_articulo() && sa_lsel >= 0 && sa_lsel < SA_NITEM; }
 /* el objeto de la fila elegida */
 static int sa_objeto(void)
 {
     if (sa_base == 0xcf) return 0;
     if (sa_base >= 0) return sa_base + sa_fila_de(sa_lsel);
-    return sa_lsel >= 0 && sa_lsel < 30 ? sa_reg[sa_lsel].bit : 0;
+    return sa_lsel >= 0 && sa_lsel < 30 ? sa_reg[sa_crow(sa_lsel)].bit : 0;
 }
 /* la tira de vista previa de los dos articulos: escena 0xc6, cuadros 4 y 5 (0/1 son los rotulos de la lista y
    2/3 los rotulos grandes de la vista previa) */
@@ -2066,7 +2541,7 @@ static void sa_tira_inicia(uint32_t tok, int ult, int paso, int b0)
 }
 static void sa_tira_deja(void) {
     int i;
-    if (sa_base == 0xc1 && sa_ti >= 0 && sa_ti < SA_NITEM) return;   /* el articulo no usa la tira */
+    if (sa_base == 0xc1 && sa_articulo() && sa_ti >= 0 && sa_ti < SA_NITEM) return;   /* el articulo no usa la tira */
     i = sa_fila_de(sa_ti);
     sa_tira_pon(sa_tcuadro(sa_ti), sa_tpaso * (i + 1), 3);
 }
@@ -2147,27 +2622,34 @@ static void sa_pagina(int p)                                /* init (0x25bce8, 0
     sa_base = g->base;
     if (p == 1 || p == 4) {                                 /* 482E70(1): la camara del salon; registros y coche */
         sa_registros(p == 4);
-        if (p == 4) {                                       /* sin las filas del taxi (modelo 0) */
-            sa_cn = 0;
+        sa_cn = 0;
+        if (p == 4) {                                       /* sin las filas del taxi (modelo 0) ni las de los
+                                                               Ferrari (Rev 2.15.41: tools/retrocars.py les pone el 0) */
             for (i = 0; i < 110; i++) {
                 int reg = SA->k_fila[i].reg;
                 if (reg >= 0 && reg < 30 && SA->k_modelo[reg] != 0) sa_cvis[sa_cn++] = i;
             }
             if (sa_cn > 0) sa_coche(SA->k_fila[sa_cvis[0]].reg, SA->k_fila[sa_cvis[0]].color);
-        } else sa_coche(0, sa_reg[0].color);
+        } else {                                            /* (Rev 2.15.41) COCHES: solo los registros con coche de
+                                                               RetroCars (tools/retrocars.py: 30 + sitio a los Ferrari) */
+            for (i = 0; i < 0x1c; i++) if ((uint32_t)SA->c_ficha[i] < 30) sa_cvis[sa_cn++] = i;
+            if (sa_cn > 0) sa_coche(sa_cvis[0], sa_reg[sa_cvis[0]].color);
+        }
         if (p == 4) sa_refresca = 1;
     }
     if (p == 3) { sa_mus = 0; pon_pista(PISTA_AVANCE + (int)SA->pista[0]); }   /* 0x25c9f0: 401000(0, pista + 0x21, 1) */
     if (p == 0) { sr_suelta(&sa_icono); sa_icono_muestra(); }
     if (p != 5) sa_arte_suelta();
     sa_lista(g->f0, g->f1, p ? 7 : 0x60, p != 0);
-    if (p == 4) sa_ln = sa_cn;
+    if (p == 1 || p == 4) sa_ln = sa_cn;
+    if (p == 5) sa_ln = sa_articulo() ? SA_NEXTRA : SA_NEXTRA - SA_NITEM;
     if (p == 5)                                             /* EXTRAS: los dos articulos tienen que estar en la lista */
-        dbglog(DBG_INFO, "SALON EXTRAS: fila %02x tok %08x precio %u; fila %02x tok %08x precio %u\n",
+        DIAGLOG(DBG_INFO, "SALON EXTRAS: fila %02x tok %08x precio %u; fila %02x tok %08x precio %u\n",
                SA_FITEM, (unsigned)SA->fila[SA_FITEM].tok, (unsigned)sa_precio(0xcf),
                SA_FITEM + 1, (unsigned)SA->fila[SA_FITEM + 1].tok, (unsigned)sa_precio(0xd0));
     sa_tira_inicia(g->tira, g->ult, g->paso, g->b0);
-    if (p == 4 && sa_cn > 0) sa_tult = sa_cn - 1;
+    if ((p == 1 || p == 4) && sa_cn > 0) sa_tult = sa_cn - 1;
+    if (p == 5) sa_tult = (sa_articulo() ? SA_NEXTRA : SA_NEXTRA - SA_NITEM) - 1;
     if (p == 5) sa_prev_actualiza();
     if (g->tit >= 0) sa_tit_entra(g->tit);
     sa_est++;
@@ -2226,14 +2708,15 @@ static void sa_pag_control(int p, int a)                    /* 0x25c2d0 / 0x25c5
             pon_pista(PISTA_AVANCE + (int)SA->pista[sa_mus]);   /* 0x25ca40 */
         }
         sa_lista_mueve(ad); if (ad) sa_tira_sig(); else sa_tira_ant();
-        if (p == 1) sa_coche(sa_lsel, sa_reg[sa_lsel].color);
-        if (p == 4) { int row = 0x49 + sa_crow(sa_lsel); sa_coche(SA->k_fila[row].reg, SA->k_fila[row].color); }
+        if (p == 1) { int reg = sa_crow(sa_lsel); sa_coche(reg, sa_reg[reg].color); }
+        if (p == 4) {   /* 0x25ce50: 0x41ba30[+0x410] (Rev 2.9.3: sin el 0x49 de los rotulos, que daba el coche de otra fila) */
+            int row = sa_crow(sa_lsel); sa_coche(SA->k_fila[row].reg, SA->k_fila[row].color); }
         if (p == 5) sa_prev_actualiza();
         sa_refresca = 1;
     }
     if (p == 1) {                                           /* el registro elegido se desbloqueo (la compra) */
-        sa_reg_t *r = sa_reg + sa_lsel;
-        if (c_desbloqueado(r->ficha) != r->desbl) { r->desbl = 1; sa_coche(sa_lsel, r->color); }
+        int reg = sa_crow(sa_lsel); sa_reg_t *r = sa_reg + reg;
+        if (c_desbloqueado(r->ficha) != r->desbl) { r->desbl = 1; sa_coche(reg, r->color); }
     }
 }
 /* control y logica de un paso (0x25b5d0); n: botones nuevos (0 si no se atiende la entrada). 1: salir del salon */
@@ -2292,8 +2775,8 @@ static int sa_control(unsigned n, int atiende)
             dbglog(DBG_INFO, "SALON: guardado en la VMU %s (%d)\n", r ? "mal" : "bien", r);
         }
         if (sa_vuelta >= 4 && sa_vuelta <= 0x13 && (sa_vuelta - 4) % 3 == 0) sa_est = sa_vuelta;
-        if (sa_est == 4) sa_coche(sa_lsel, sa_reg[sa_lsel].color);
-        if (sa_est == 13) { int row = 0x49 + sa_crow(sa_lsel); sa_coche(SA->k_fila[row].reg, SA->k_fila[row].color); }
+        if (sa_est == 4) { int reg = sa_crow(sa_lsel); sa_coche(reg, sa_reg[reg].color); }
+        if (sa_est == 13) { int row = sa_crow(sa_lsel); sa_coche(SA->k_fila[row].reg, SA->k_fila[row].color); }
         break;
     }
     return 0;
@@ -2305,6 +2788,11 @@ static void sa_entra(void)
     sa_ton = 0; sa_tira.h = -1; sa_ln = 0; sa_car_on = 0; sa_refresca = 0;
     sa_base = 0xcf; sa_est = 0;
     sr_fila(&sa_tit, 16, 0, 1, 1);                          /* 0x25b418: +0x938 la fila 16 (+0x2084 sin aplicar) */
+    /* Rev 2.9.3 (el usuario: nombres que no corresponden en el salon): la cabecera del salon es "showroom" (0x23D4A8 con
+       la clave 0x2B: 0x440077; 0..40 entra, como las de MENU.DAT), no la de ELEGIR MODO; -1 sin ella en SALON.DAT.
+       (Rev 3.9.23) con un SALON.DAT de antes de la 2.9.3 la escena existe pero vacia: spr_crea daba un hueco valido y el
+       salon salia sin cabecera ni franja de abajo (los textos de los botones, blanco sobre blanco) */
+    if (sa_cab < 0 && spr_hay(0x00440077u)) { sa_cab = spr_crea(0x00440077u, 4, 1, 0, 40); }
 #if defined(PRUEBA_SALON_MILLAS)
     {   /* prueba (-DPRUEBA_SALON_MILLAS=n): la licencia activa, si no tiene millas, con n al entrar en el salon por
            primera vez (con la VMU de un arranque anterior, las que le quedaron) */
@@ -2320,6 +2808,7 @@ static void sa_entra(void)
 }
 /* el texto de las cifras y de la ventana: la fuente del MENU.DAT (la F14 del SALON.DAT no lleva las mismas
    metricas y las cifras salian corridas). Se dibuja con el mismo texto() de las demas pantallas. */
+#define SA_SUBE 6                                           /* (Rev 3.9.23) px: la fuente del MENU.DAT cae mas abajo que la F14; el precio pisaba la linea */
 static void sa_texto(const char *s, float x, float y, float z, uint32_t col)
 {
     texto_c(s, x + 1, y + 1, 1, 1, z, 0x101010);            /* sombra: el fondo del salon es claro */
@@ -2359,12 +2848,12 @@ static void sa_dibuja(void)
     if (sa_ln > 0) sa_lista_dibuja();
     spr_dibuja(0, 0xc, 3, 0); z = hudd_z();
     snprintf(b, sizeof b, (const char *)SA + SA->t_formato, sa_ftoi(sa_millas()));   /* 0x25b8c0: millas */
-    sa_texto(b, 480, 87, z, 0xFFFFFF); z = hudd_z();
+    sa_texto(b, 480, 87 - SA_SUBE, z, 0xFFFFFF); z = hudd_z();
     /* el precio: en EXTRAS los dos articulos lo siguen mostrando aunque ya esten comprados (la ficha lleva a la vez
        el precio y el icono de comprado; antes, al comprarlos, la fila se quedaba sin precio y parecia que faltaba) */
     if (sa_base != 0xcf && (sa_comprado != 1 || sa_item_nuevo())) {
         snprintf(b, sizeof b, (const char *)SA + SA->t_formato, (int)sa_precio(sa_objeto()));
-        sa_texto(b, 480, 368, z, 0xFFFFFF);
+        sa_texto(b, 480, 368 - SA_SUBE, z, 0xFFFFFF);
     }
     if (sa_ub >= 0) hudd_dibuja(sa_h, sa_ub, 0, 0, 0, 1, 7.5f, 0);   /* barra de ayuda */
     if (sa_est == 0x16 || sa_est == 0x15) {                 /* ventana (48C5F0, capa 0xc) y su icono (0xd) */
@@ -2385,9 +2874,10 @@ static void sa_dibuja(void)
           0xcb..0xce (curso seguido) y 0xc1 + 2 i / 0xc2 + 2 i (metas del reves): los METAS que vende el SALON.
      0x27 (0x257e58, control 0x258610): las 15 etapas; R (0x25a880) las del reves con los candados 0x8a + 2 i /
           0x8b + 2 i; abajo en la etapa 0 la opcion B (0xa8..0xab): ETAPAS del SALON.
-   Sin la lista de records de cada curso (0x267210 / 0x2674d8 / 0x269880: no hay records de Contrarreloj en la DC):
-   el foco no baja a la lista (la barra de ayuda es la de sin tarjeta de memoria, 0x25303c). El curso elegido llega a
-   la carrera por menu_ta_codigo (0x2a6758 = 4EEC80 del PC) y menu_ha_arbol. */
+   Rev 2.9.4: la lista de records de cada curso en la CONTRARRELOJ (0x26 y 0x27; ver tb_lista_*), si TABLERO.DAT trae
+   el bloque 'LST1' (uno de antes: sin la lista). La barra de ayuda sigue siendo la de sin tarjeta de memoria
+   (0x25303c; la de con lista no se ha buscado: SIN PORTAR). El curso elegido llega a la carrera por menu_ta_codigo
+   (0x2a6758 = 4EEC80 del PC) y menu_ha_arbol. */
 #define TABLERO_RAM (256u << 10)                            /* tablas de TABLERO.DAT (animacion, sprites, TAB1) */
 typedef struct { uint32_t tok, pri, ult; } tb_d_t;
 typedef struct {
@@ -2396,15 +2886,39 @@ typedef struct {
     tb_d_t cursor, candado, r_si, r_no, aviso, bani[4][3];  /* 0x41a078, 0x41a088, 0x419d58, 0x419d64, 0x41abd0, 0x41a6c8.. */
     float cx, cy;                                           /* el candado en (-363, -206) */
 } tb_t;
+/* Rev 2.9.4: 'LST1' detras de tb_t (tools/conv_tablero.py): la lista de records (objeto 0x267120 = 51E080 del PC) */
+typedef struct {
+    char m[4];
+    tb_d_t lista[150];                                      /* 0x41dcb8 (= 5E70F8 del PC): los cuadros de 0x268d88 */
+    uint8_t b30[30], _p[2], b16[16]; uint32_t d30[30];      /* 0x41db18 / 0x41db38 / 0x41db48 */
+    float x, y0, paso, yt, xt, xn;                          /* 99, -100, 36 (0x2685cc..), 124, 484, 316 ([0x41db10]) */
+    uint32_t vis, flechas;                                  /* 5 (0x26736c) y 82 (0x440034: 0x267378) */
+} tb_lt_t;
+static const tb_lt_t *TL;
 static spr_banco_t *tb_bk; static const tb_t *TB;
 static int tb_k = 0x24; static int tb_sig = 0x24;                      /* clave del tablero y la del siguiente */
 static uint32_t tb_bits;                                    /* raiz +0x208 (la declaracion de arriba) */
 static int tb_20c;                                          /* raiz +0x20c bit 0 (opcion B de la etapa 0) */
 static int tb_ra, tb_rd;                                    /* R de las metas (0x375e30) y de las etapas (0x375f50) */
+/* (RetroCars) MADRID DREAM, la etapa propia (madrid.h): en OUTRUN, la posicion que sigue a la ultima del carrusel del tablero
+   0x24 (arriba / abajo: de dia o de noche); en la CONTRARRELOJ, dos posiciones mas detras de las etapas (tablero 0x27) con sus
+   records. El carrusel del original no lleva esos cuadros: se esconde y la tarjeta se dibuja aqui (tb_mad_dibuja) */
+static int tb_madrid;                                       /* la elegida: 0 ninguna, 1 de dia, 2 de noche */
+static int tb_mad, tb_mad_no = 1, tb_mad_t;                 /* la del carrusel (0: en las del original), la ultima de OUTRUN y sus pasos */
+static int tb_prol = 1;                                     /* (Rev 2.15.83) OUTRUN2: la etapa de Madrid delante de PALM: 1 de dia, 2 de noche, 0 sin ella */
 static int tb_opb;                                          /* +0x27e68: opcion B puesta */
 static struct { const tb_d_t *t; int max, idx; sa_r_t r; } tb_car;   /* carrusel (0x26df20 = 51B7B0 del PC) */
 static sa_r_t tb_cur, tb_cand, tb_rind, tb_bani, tb_aviso;
 static int tb_activo(void) { return TB != NULL; }
+/* Rev 2.9.4: la lista de records de cada curso (mas abajo) */
+#define TB_LN 10                                            /* 10 filas de clase 6 / 7 (0x24f620 / 0x2582d8) */
+typedef struct { int hay; uint32_t ms; char nombre[5]; int cambio, bandera, config, coche, ruta; } tb_fila_t;
+static tb_fila_t tb_fila[TB_LN];
+static sa_r_t tb_fsr[TB_LN][7];                             /* fondo, puesto, cambio, bandera, configuracion, coche, ruta */
+static int tb_lclave = -1, tb_ltop, tb_lfoco, tb_lclase, tb_lseg, tb_letapa, tb_lcodigo = -1;
+static sa_r_t tb_lfl;                                       /* las flechas 0x440034 (+0x26120 del PC) */
+static void tb_lista_olvida(void);
+static void tb_lista_suelta(void);
 static int tb_abre(void)
 {
     void *ram; uint32_t tam;
@@ -2420,14 +2934,18 @@ static int tb_abre(void)
     }
     spr_por_tramos(tb_bk, 1);
     tb_car.r.h = tb_cur.h = tb_cand.h = tb_rind.h = tb_bani.h = tb_aviso.h = -1;
-    dbglog(DBG_INFO, "TABLERO: TABLERO.DAT (%u bytes de tablas en el hueco), VRAM libre %uK\n", (unsigned)hudd_tablas_ocupa(),
-           (unsigned)(pvr_mem_available() >> 10));
+    TL = tam >= sizeof(tb_t) + sizeof(tb_lt_t) && !memcmp((const uint8_t *)TB + sizeof(tb_t), "LST1", 4) ?
+         (const tb_lt_t *)((const uint8_t *)TB + sizeof(tb_t)) : NULL;   /* (uno de antes de la 2.9.4: sin la lista) */
+    tb_lista_olvida();
+    dbglog(DBG_INFO, "TABLERO: TABLERO.DAT (%u bytes de tablas en el hueco), VRAM libre %uK, %s\n", (unsigned)hudd_tablas_ocupa(),
+           (unsigned)(pvr_mem_available() >> 10), TL ? "con la lista de records" : "sin la lista de records (anterior a la 2.9.4)");
     return 0;
 }
 static void tb_cierra(void)
 {
     if (!tb_bk) return;
-    spr_suelta_todas(); spr_cierra(tb_bk); tb_bk = NULL; TB = NULL;
+    madrid_suelta(); tb_mad = 0;
+    spr_suelta_todas(); tb_lista_olvida(); spr_cierra(tb_bk); tb_bk = NULL; TB = NULL; TL = NULL;
     tb_car.r.h = tb_cur.h = tb_cand.h = tb_rind.h = tb_bani.h = tb_aviso.h = -1;
     if (menu_hueco) menu_hueco(0);
 }
@@ -2444,7 +2962,7 @@ static void tb_car_conf(int e, int rev, int quieta)
 }
 static void tb_car_init(const tb_d_t *t, int n) { sr_suelta(&tb_car.r); tb_car.t = t; tb_car.max = (n - 1) / 2; tb_car.idx = 0; }
 static void tb_car_elige(int i) { if (i >= 0 && i <= tb_car.max) { tb_car.idx = i; sr_suelta(&tb_car.r); } }
-static void tb_car_paso(void) { sr_tick(&tb_car.r); if (sr_listo(&tb_car.r)) tb_car_conf(tb_car.idx * 2 + 1, 0, 1); }
+static void tb_car_paso(void) { if (tb_mad) { tb_mad_t++; return; } sr_tick(&tb_car.r); if (sr_listo(&tb_car.r)) tb_car_conf(tb_car.idx * 2 + 1, 0, 1); }
 static void tb_car_mueve(int der)
 {
     int v = tb_car.idx;
@@ -2479,6 +2997,7 @@ static void tb_car_etapas(int r)
 static int tb_candado(void)
 {
     int i = tb_car.idx, j = tb_juego();
+    if (tb_mad) return -1;
     switch (tb_k) {
     case 0x24: return tb_modo() == 1 && i >= 2 ? (i == 3 ? 0xcb : 0xcc) : -1;   /* (solo con OUTRUN: 4 posiciones) */
     case 0x26:
@@ -2500,7 +3019,8 @@ static void tb_entra(void)
 {
     tb_k = tb_sig;
     sr_suelta(&tb_cur); sr_suelta(&tb_cand); sr_suelta(&tb_rind); sr_suelta(&tb_bani); sr_suelta(&tb_aviso);
-    tb_opb = 0;
+    tb_lista_suelta();
+    tb_opb = 0; tb_mad = tb_madrid = 0;
 #if defined(PRUEBA_TABLERO_TODO)
     {   /* prueba (-DPRUEBA_TABLERO_TODO): la licencia activa con todas las ETAPAS y METAS del SALON (bits 0x8a..0xce)
            al entrar en un tablero por primera vez */
@@ -2533,6 +3053,252 @@ static void tb_opcion_b(int pon)                            /* 0x259ea0 / 0x25a0
     if (pon) { sr_pon(&tb_bani, t[1].tok, (int)t[0].pri, (int)t[1].ult, 1, 5, 1); tb_opb = 1; }
     else { sr_pon(&tb_bani, t[2].tok, (int)t[2].pri, (int)t[2].ult, 1, 3, 1); tb_opb = 0; }
 }
+/* ---- Rev 2.9.4: la lista de records de cada curso (SLES-53998, objeto 0x267120 = 51E080 / 51C050 del PC):
+   0x267210 = 51C440 (reset: el modo 1 da 5 filas a la vista, +0x70d4, y las flechas 0x440034 cuadros 0..0xa en la
+   capa 8, modo 3), 0x2674d8 = 51E140 (anade un registro), 0x269880 = 51F280 (rellena y ensena desde la fila top),
+   0x268910 = 51EDC0 (dibuja) y 0x268d88 = 51C710 (el cuadro de cada columna: tb_fr). Tableros (CONTRARRELOJ, palabra
+   0x80): 0x26 (0x24f620 al entrar, 0x250c80 / 0x250e2c al mover el carrusel) 10 filas de clase 6 (a[1] = puesto, a[7]
+   = 0x251c58() el indice, a[8] = fila); 0x27 (0x2582d8..0x258388) 10 filas de clase 7 de la etapa elegida
+   (0x25ac10). Cada fila (tick de 51DB70 del PC, PROBABLE igual en el PS2: no desensamblado) en (99, fila x 36 - 100):
+   el fondo 0x440035 (cuadros 0..10 de entrada, capa 4, despues el 10; el 11 con la fila resaltada, sin uso aqui) y en
+   la capa 8 el puesto (0x440040, cuadro = puesto: clases 0, 6 y 7 con 0x267d40), el cambio (0x440037, AT / MT) y la
+   bandera de la licencia (0x440038), en la 9 la configuracion (0x440039: (v != 0) x 2), el coche (0x44003a, cuadro
+   D30[coche]) y la ruta (0x440041: B16[ruta]; clase 6 con el curso seguido [0x375fac] = 1: frames(8) = cuadro 31;
+   clase 7: frames(0xa, etapa)); la columna a[6] (0x44003f) sin red es el cuadro 0, sin piezas: no se pone. Textos
+   (0x268910, widgets con 0x26e7e8, fuente 0xe = la 14, banderas 0xb: sin alinear y centrado en vertical): el nombre
+   en (316, 124 + 36 fila) y el tiempo "%2d'%.2d'%.3d" en (484, misma y).
+   Datos (0x269b60 = 51D0F0, sin red [0x373ea4] = 0): las tablas de la partida 0x2804 (metas, 10 por meta), 0x9154
+   (curso seguido) y 0x4d84 (etapas). En la Dreamcast:
+   - metas A..E (0x3c..0x45): rkuj (comun/rksp.c, variante 0, preset del codigo, cuenta = meta, configuracion 0) con
+     las dos tablas de cambio mezcladas por tiempo. DESVIACION: el PS2 tiene una tabla por meta con el cambio en cada
+     registro; el nombre es de 4 caracteres (el PS2 guarda 16);
+   - lo demas (metas del reves, cursos seguidos y etapas): RKTA (Rev 2.9.4, rkta_fila16), si esta;
+   - filas vacias: el fondo y el puesto, sin texto (DESVIACION: no se sabe que pone el PS2 por defecto).
+   Control (como 4CB480 / 4CEF30 del PC): abajo lleva el foco del carrusel (0) a la flecha de abajo (1) y a la de
+   arriba (7), arriba lo deshace; con el foco en una flecha A pasa de pagina (top 0 <-> 5, sonido 0x40) y el carrusel
+   no se mueve; B vuelve el foco al carrusel (PROBABLE). Flechas: cuadro 0xa sin foco, 0xb / 0xc con el foco abajo /
+   arriba (51EC80). SIN PORTAR: el deslizamiento de las filas al pasar de pagina (51C220: las filas se ponen ya en su
+   sitio), la lista con red (0x226df8 / 0x5f8598), "Total players", los filtros y los rotulos (60, 342) / (60, 82). */
+static int ta_codigo_de(int juego, int curso, int c);
+static const tb_d_t *tb_fr(int clase, int v)                /* 0x268d88 (51C710): la entrada de la lista */
+{
+    int i;
+    if (!TL) return NULL;
+    switch (clase) {
+    case 0: case 10: i = v + 0x14; break;
+    case 1: i = v + 0x24; break;                            /* cambio */
+    case 2: i = (v >= 0 && v <= 25 ? v : 0) + 0x26; break;  /* bandera (0x41dcb8: 26 cuadros de 0x440038, 0x26..0x3f;
+                                                               DESVIACION: limitada como en tarjeta(), una licencia
+                                                               corrupta con 26..31 daria la configuracion o el coche) */
+    case 3: i = (v != 0) * 2 + 0x40; break;                 /* configuracion (sin las tablas de OUTRUN2SP) */
+    case 4: i = (v >= 0 && v < 30 ? (int)TL->d30[v] : 0) + 0x43; break;   /* coche */
+    case 5: i = v + 0x5c; break;
+    case 6: i = v + 0x5e; break;                            /* puesto */
+    case 8: i = v + 0x23; break;                            /* curso seguido */
+    case 9: i = (v >= 0 && v < 16 ? TL->b16[v] : 0) + 4; break;   /* ruta */
+    default: return NULL;
+    }
+    return i >= 0 && i < 150 ? TL->lista + i : NULL;
+}
+static void tb_lista_esconde(void)
+{
+    int i, k;
+    for (i = 0; i < TB_LN; i++) for (k = 0; k < 7; k++) sr_suelta(&tb_fsr[i][k]);
+}
+static void tb_lista_olvida(void)                          /* los asideros a -1 sin soltar (tras spr_suelta_todas) */
+{
+    int i, k;
+    for (i = 0; i < TB_LN; i++) for (k = 0; k < 7; k++) tb_fsr[i][k].h = -1;
+    tb_lfl.h = -1; tb_lclave = -1; tb_ltop = 0; tb_lfoco = 0; tb_lcodigo = -1;
+}
+static void tb_lista_suelta(void)
+{
+    tb_lista_esconde(); sr_suelta(&tb_lfl);
+    tb_lclave = -1; tb_ltop = 0; tb_lfoco = 0; tb_lcodigo = -1;
+}
+static uint32_t tb_l32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static void tb_fila_de(tb_fila_t *f, const uint8_t *r)     /* un registro de 16 bytes (rksp.h) */
+{
+    uint32_t r0 = tb_l32(r), r8 = tb_l32(r + 8); int k;
+    f->ms = tb_l32(r + 4);
+    for (k = 0; k < 4 && r[11 + k]; k++) f->nombre[k] = (char)r[11 + k];
+    f->nombre[k] = 0;
+    f->hay = f->ms != 0xffffffffu && f->nombre[0];
+    f->cambio = (int)(r8 >> 17) & 1; f->bandera = (int)(r8 >> 12) & 0x1f; f->config = (int)(r8 >> 18) & 1;
+    f->coche = (int)(r0 >> 28); f->ruta = (int)(r0 >> 24) & 0xf;
+}
+/* 0x24f620 / 0x250c80 / 0x2582d8: las filas del curso de la posicion del carrusel */
+static void tb_lista_llena(void)
+{
+    int i, j, c, codigo;
+    tb_lista_esconde();
+    for (i = 0; i < TB_LN; i++) { tb_fila[i].hay = 0; tb_fila[i].nombre[0] = 0; }
+    tb_ltop = 0;
+    if (tb_k == 0x26) { c = tb_car.idx + (tb_ra ? 6 : 0); codigo = ta_codigo_de(tb_juego(), 1, c); tb_lclase = 6; }
+    else { c = tb_car.idx + (tb_rd ? 0xf : 0); codigo = ta_codigo_de(tb_juego(), 0, c); tb_lclase = 7; }
+    tb_lseg = codigo >= 0x50 && codigo <= 0x53;             /* 0x251c58: [0x375fac] = 1 con el curso seguido */
+    if (tb_mad) codigo = MADRID_TA + tb_mad;
+    tb_letapa = tb_car.idx; tb_lcodigo = codigo;
+    if (codigo >= 0x3c && codigo < 0x46) {                  /* metas A..E: rkuj con los dos cambios mezclados */
+        const uint8_t *t = rkuj_hay() ? rkuj_tablas() : NULL;
+        int p = codigo < 0x41 ? 1 : 0, m = (codigo - 0x3c) % 5, ia = 0, ib = 0;
+        if (t) {
+            const uint8_t *A = t + rksp_tabla(0, p, m, 0, 0), *B = t + rksp_tabla(0, p, m, 1, 0);
+            for (i = 0; i < TB_LN; ) {                      /* las 10 mejores de las 20, saltando las vacias */
+                tb_fila_t fa, fb; int ha, hb;
+                fa.hay = fb.hay = 0;
+                if (ia < 10) tb_fila_de(&fa, A + 16 * ia);
+                if (ib < 10) tb_fila_de(&fb, B + 16 * ib);
+                ha = ia < 10 && fa.hay; hb = ib < 10 && fb.hay;
+                if (ia < 10 && !ha) { ia++; continue; }
+                if (ib < 10 && !hb) { ib++; continue; }
+                if (!ha && !hb) break;
+                if (ha && (!hb || fa.ms <= fb.ms)) { tb_fila[i] = fa; ia++; }
+                else { tb_fila[i] = fb; ib++; }
+                i++;
+            }
+        }
+    }
+    else if (codigo >= 0 && rkta_hay()) {                   /* Rev 2.9.4: RKTA (comun/rksp.c) */
+        uint8_t q[160];
+        if (rkta_fila16(codigo, q) >= 0) for (i = 0; i < TB_LN; i++) tb_fila_de(&tb_fila[i], q + 16 * i);
+    }
+    for (i = j = 0; i < TB_LN; i++) j += tb_fila[i].hay;
+    DIAGLOG(DBG_INFO, "TABLERO: lista del curso 0x%02x (clase %d): %d records\n", codigo, tb_lclase, j);
+}
+/* 0x269880 (51F280) y el tick de cada fila: las filas top..top + 4 con sus columnas, en su sitio */
+static void tb_lista_ensena(void)
+{
+    int i, k;
+    tb_lista_esconde();
+    for (i = tb_ltop; i < tb_ltop + (int)TL->vis && i < TB_LN; i++) {
+        tb_fila_t *f = tb_fila + i; float y = TL->y0 + TL->paso * (float)(i - tb_ltop);
+        const tb_d_t *d[7]; static const int CAPA[7] = { 4, 8, 8, 8, 9, 9, 9 };
+        d[0] = TL->lista + 0;                               /* fondo: 0..10 de entrada */
+        d[1] = tb_fr(6, i);
+        d[2] = f->hay ? tb_fr(1, f->cambio) : NULL;
+        d[3] = f->hay ? tb_fr(2, f->bandera) : NULL;
+        d[4] = f->hay ? tb_fr(3, f->config) : NULL;
+        d[5] = f->hay ? tb_fr(4, f->coche) : NULL;
+        d[6] = !f->hay || tb_mad ? NULL : tb_lclase == 7 ? tb_fr(10, tb_letapa) : tb_lseg ? tb_fr(8, 0) : tb_fr(9, f->ruta);
+        for (k = 0; k < 7; k++) {
+            if (!d[k]) continue;
+            sr_pon(&tb_fsr[i][k], d[k]->tok, (int)d[k]->pri, (int)d[k]->ult, CAPA[k], k == 0 ? 5 : 0, 1);
+            if (tb_fsr[i][k].h >= 0) spr_traslada(tb_fsr[i][k].h, TL->x, y);
+        }
+    }
+}
+static void tb_lista_flecha(void)                           /* 51EC80: 0xa, 0xb (foco abajo) o 0xc (arriba) */
+{
+    const tb_d_t *d = TL->lista + TL->flechas;
+    int f = tb_lfoco == 1 ? 0xb : tb_lfoco == 7 ? 0xc : 0xa;
+    if (tb_lfl.h < 0) { sr_pon(&tb_lfl, d->tok, (int)d->pri, (int)d->ult, 8, 5, 1); return; }   /* 0..0xa de entrada */
+    if (tb_lfl.modo == 5 && !sr_listo(&tb_lfl)) return;
+    sr_pon(&tb_lfl, d->tok, f, f, 8, 0, 1);                 /* (el mismo cuadro quieto: nada) */
+}
+/* un paso: la lista sigue a la posicion del carrusel (y a R); devuelve 1 si el foco esta en ella */
+static int tb_lista_paso(void)
+{
+    int clave;
+    if (!TL || tb_modo() != 4 || (tb_k != 0x26 && tb_k != 0x27)) return 0;
+    clave = tb_mad << 24 | tb_k << 16 | tb_juego() << 12 | (tb_k == 0x26 ? tb_ra : tb_rd) << 8 | tb_car.idx;
+    if (clave != tb_lclave) { tb_lclave = clave; tb_lfoco = 0; tb_lista_llena(); tb_lista_ensena(); }
+    tb_lista_flecha();
+    return tb_lfoco != 0;
+}
+static int tb_lista_control(int a)                          /* 1: la accion es de la lista */
+{
+    if (!TL || tb_lclave < 0) return 0;
+    if (a == 4 && tb_lfoco != 7) {                          /* abajo: 0 -> 1 -> 7 */
+        tb_lfoco = tb_lfoco == 0 ? 1 : 7; sfx_menu(SFX_CURSOR); return 1;
+    }
+    if (a == 2 && tb_lfoco) { tb_lfoco = tb_lfoco == 7 ? 1 : 0; sfx_menu(SFX_CURSOR); return 1; }
+    if (!tb_lfoco) return 0;
+    if (a == 0) {                                           /* A: la otra pagina (top 0 <-> 5) */
+        int top = tb_lfoco == 1 ? (int)TL->vis : 0;
+        if (top != tb_ltop && TB_LN > (int)TL->vis) { tb_ltop = top; tb_lista_ensena(); sfx_menu(SFX_ACEPTA); }
+        return 1;
+    }
+    if (a == 1) { tb_lfoco = 0; sfx_menu(SFX_CANCELA); return 1; }   /* (PROBABLE) */
+    return 1;                                               /* izquierda / derecha / R: nada */
+}
+static void tb_lista_dibuja(float z)                        /* 0x268910: nombre y tiempo de las filas a la vista */
+{
+    int i; char b[24];
+    if (!TL || tb_lclave < 0) return;
+    for (i = tb_ltop; i < tb_ltop + (int)TL->vis && i < TB_LN; i++) {
+        const tb_fila_t *f = tb_fila + i; float y = TL->yt + TL->paso * (float)(i - tb_ltop);
+        unsigned q, mn;
+        if (!f->hay) continue;
+        /* 0x268a74..0x268b00 y 0x26b758: la fuente 14 en (316 / 484, 124 + 36 x fila) con las banderas 1 de 0x116aa8
+           (0x26b7ac: sin alinear, la y es la de arriba de las letras; antes 9, centrado en vertical, y salian subidas) */
+        texto_c(f->nombre, TL->xn, y, 1, 1, z, 0xFFFFFF);
+        q = f->ms / 1000; mn = q / 60;
+        snprintf(b, sizeof b, "%2u'%.2u'%.3u", mn, q - mn * 60, (unsigned)(f->ms % 1000));
+        texto_c(b, TL->xt, y, 1, 1, z, 0xFFFFFF);
+    }
+}
+static int tb_mad_sitio(void)                               /* 1: el tablero lleva MADRID DREAM detras de su ultima posicion */
+{
+    return ((tb_k == 0x24 && tb_modo() == 1) || (tb_k == 0x27 && tb_modo() == 4 && !tb_rd)) && madrid_hay();
+}
+/* (Rev 2.15.83) el curso OUTRUN2 empieza en MADRID DREAM: arriba / abajo, de dia, de noche o como el original */
+static int tb_prol_sitio(void) { return tb_k == 0x24 && tb_modo() == 1 && !tb_mad && tb_car.idx == 0 && madrid_prologo_hay(); }
+static void tb_prol_dibuja(void)
+{
+    static const char *const T[3] = { "MADRID DIURNO", "MADRID NOCTURNO", "SIN MADRID" }; static const int8_t V[3] = { 1, 2, 0 };
+    float z = hudd_z() + 0.01f; int i;
+    if (!tb_prol_sitio() || !sr_listo(&tb_car.r)) return;
+    texto_c("PRIMERA ETAPA", 262, 126, 1, 1, z, 0x46565c);
+    for (i = 0; i < 3; i++) {
+        int s = V[i] == tb_prol;
+        if (s) madrid_caja(258, 146 + 28 * i, 196, 24, 0xffc80a14, z);
+        texto_c(T[i], 270, 150 + 28 * i, 1, 1, z + .005f, s ? 0xffffff : 0x5a6a70);
+    }
+    texto_c(tb_prol ? "6 ETAPAS: MADRID Y PALM BEACH..." : "5 ETAPAS: PALM BEACH...", 262, 236, 1, .8f, z, 0x5a6a70);
+    texto_c("ARRIBA / ABAJO: CAMBIAR", 262, 316, 1, .8f, z, 0x5a6a70);
+}
+/* la accion a con MADRID DREAM en el carrusel o al entrar en ella: 1 si es suya, 2 elegida */
+static int tb_mad_control(int a)
+{
+    int v = tb_mad;
+    if ((a == 2 || a == 4) && tb_prol_sitio()) {            /* dia -> noche -> sin ella */
+        tb_prol = a == 4 ? (tb_prol + 1) % 3 : (tb_prol + 2) % 3; sfx_menu(SFX_CURSOR); return 1;
+    }
+    if (!tb_mad_sitio()) return 0;
+    if (!v) {
+        if (a != 5 || tb_car.idx != tb_car.max) return 0;
+        tb_mad = tb_k == 0x24 ? tb_mad_no : 1; sr_suelta(&tb_car.r);
+    } else if (a == 0) { tb_madrid = v; return 2; }
+    else if (a == 1 || a == 12) return 0;
+    else if (tb_k == 0x24 && (a == 2 || a == 4 || a == 11)) tb_mad = tb_mad_no = 3 - v;
+    else if (a == 3) { tb_mad = tb_k == 0x24 ? 0 : v - 1; if (!tb_mad) tb_car_conf(tb_car.idx * 2 + 1, 0, 1); }
+    else if (a == 5 && tb_k == 0x27 && v == 1) tb_mad = 2;
+    else return 1;
+    tb_mad_t = 0; sfx_menu(SFX_CURSOR); return 1;
+}
+static void tb_mad_dibuja(void)
+{
+    static const char *const N[3] = { "MADRID DREAM", "MADRID DREAM DIURNA", "MADRID DREAM NOCTURNA" };
+    float z = hudd_z() + 0.01f, f; int i, n = tb_car.max + 1, et = tb_k == 0x27, m = tb_mad;
+    if (!tb_mad_sitio() || (!m && tb_car.idx != tb_car.max)) return;
+    if (!m) {                                               /* la vecina, detras del rotulo de la ultima del original */
+        if (!sr_listo(&tb_car.r)) return;
+        f = et ? 330 : 440; madrid_caja(f, 368, 4, 4, 0xffc80a14, z); texto_c(et ? N[1] : N[0], f + 14, 361, 1, 0.45f, z, 0x5a6a70);
+        for (i = 0; i <= et; i++) madrid_caja(67 + 16 * (n + i), 389, 13, 4, 0xff5a6a70, z);
+        return;
+    }
+    f = tb_mad_t < 10 ? 1 - tb_mad_t * 0.1f : 0; f *= f;    /* entra desde la derecha */
+    madrid_tarjeta(m == 2, 54 + 60 * f, 118, 1, 1 - f, z);
+    texto_c(N[m], 67 + 60 * f, 361, 1, 1 - f, z + .005f, 0x46565c);
+    for (i = 0; i <= n + et; i++) madrid_caja(67 + 16 * i, 389, 13, 4, i == n + (et ? m - 1 : 0) ? 0xffc80a14 : 0xff5a6a70, z);
+    if (et && m == 1) { madrid_caja(340, 368, 4, 4, 0xffc80a14, z); texto_c(N[2], 354, 361, 1, 0.45f, z, 0x5a6a70); }
+    if (!et) {
+        texto_c("ETAPA PROPIA  10,5 KM", 262, 146, 1, 1, z, 0x46565c); texto_c("POR EL CENTRO DE MADRID", 262, 176, 1, 1, z, 0x46565c); texto_c("HASTA LAS CUATRO TORRES", 262, 198, 1, 1, z, 0x46565c);
+        for (i = 1; i <= 2; i++) { if (i == m) madrid_caja(258, 222 + 28 * i, 112, 24, 0xffc80a14, z); texto_c(i == 1 ? "DIURNA" : "NOCTURNA", 270, 226 + 28 * i, 1, 1, z + .005f, i == m ? 0xffffff : 0x5a6a70); }
+        texto_c("ARRIBA / ABAJO: CAMBIAR", 262, 316, 1, .8f, z, 0x5a6a70);
+    }
+}
 /* un paso del tablero: 0 sigue, 1 al coche (clave 0xa), 2 atras a UN JUGADOR, 3 a otro tablero (tb_sig) */
 static int tb_control(unsigned n, int atiende)
 {
@@ -2542,7 +3308,11 @@ static int tb_control(unsigned n, int atiende)
     if (atiende && a == 12 && r1_nuevo) a = 11;               /* el gatillo R (bit 0x2000 del frontal) */
     spr_paso();
     tb_car_paso();
-    if (tb_cur.h < 0) sr_pon(&tb_cur, TB->cursor.tok, (int)TB->cursor.pri, (int)TB->cursor.ult, 4, 0, 1);   /* +0x2a8 */
+    if (tb_lista_paso() && a != 12) { if (tb_lista_control(a)) a = 12; }   /* Rev 2.9.4: el foco en la lista */
+    else if ((a == 4 || a == 2) && !(tb_k == 0x27 && tb_car.idx == 0 && a == 4 && (tb_opb || sa_tiene(tb_bit_b()))) &&
+             tb_lista_control(a)) a = 12;              /* abajo: a la lista (la opcion B de la etapa 0 antes) */
+    if (tb_lfoco) sr_suelta(&tb_cur);
+    else if (tb_cur.h < 0) sr_pon(&tb_cur, TB->cursor.tok, (int)TB->cursor.pri, (int)TB->cursor.ult, 4, 0, 1);   /* +0x2a8 */
     b = tb_candado();
     if (b >= 0 && !sa_tiene(b)) {
         if (tb_cand.h < 0) { sr_pon(&tb_cand, TB->candado.tok, (int)TB->candado.pri, (int)TB->candado.ult, 4, 0, 1); spr_traslada(tb_cand.h, TB->cx, TB->cy); }
@@ -2557,6 +3327,7 @@ static int tb_control(unsigned n, int atiende)
         sr_tick(&tb_bani);
     }
     i = tb_car.idx;
+    {   int r = tb_mad_control(a); if (r == 2) return 1; if (r) return 0; }
     switch (a) {
     case 0:                                                 /* A */
         switch (tb_k) {
@@ -2595,7 +3366,9 @@ static int tb_control(unsigned n, int atiende)
         break;
     case 4:                                                 /* abajo: la opcion B en la etapa 0 (0x259ea0) */
         if (tb_k != 0x27 || i != 0) break;
-        if (tb_opb) tb_opcion_b(0);
+        if (tb_opb) { tb_opcion_b(0); tb_lista_control(4); }   /* DESVIACION (Rev 2.9.4): al quitar la opcion B, el foco
+                                                           a la lista (el original solo la alterna: sin esto las filas
+                                                           6..10 de la etapa 0 no se podian ver con la opcion B) */
         else if (sa_tiene(tb_bit_b())) tb_opcion_b(1);
         break;
     case 11:                                                /* R: las del reves (0x250288 / 0x25914c) */
@@ -2609,22 +3382,29 @@ static void tb_dibuja(void)
 {
     if (!TB) return;
     spr_dibuja(0, SPR_CAPAS, 3, 0);
+    tb_lista_dibuja(hudd_z() + 0.01f);                      /* Rev 2.9.4 */
+    tb_mad_dibuja(); tb_prol_dibuja();
 }
 /* CONTRARRELOJ: el codigo del curso de la carrera ([656234]; 0x2a6758 = 4EEC80 del PC) o -1. preset: 0x2a6978 (juego
    0 -> 1, 1 -> 0) y los cursos seguidos (5 / 11: preset 2 / 3) */
-int menu_ta_codigo(int *bandera)
+static int ta_codigo_de(int juego, int curso, int c)       /* 0x2a6758 con el juego, curso / etapa y la posicion */
 {
-    int pre = tb_juego() == 0 ? 1 : tb_juego() == 1 ? 0 : tb_juego() == 2 ? 3 : 2, c = tb_codigo();
-    if (bandera) *bandera = 0;
-    if (sp_sel || modo_sel != 3 || tb_modo() != 4) return -1;
-    if (!(tb_bits & 0x800)) {                               /* 0x2a6800: una etapa */
+    int pre = juego == 0 ? 1 : juego == 1 ? 0 : juego == 2 ? 3 : 2;
+    if (!curso) {                                           /* 0x2a6800: una etapa */
         if (c >= 0xf) c += 0xf;
         if (pre == 0) c += 0xf;
-        if (bandera) *bandera = tb_20c;
         return c;
     }
     if (pre == 0) return c == 5 ? 0x52 : c == 11 ? 0x53 : c + (c > 5 ? 0x45 : 0x41);
     return c == 5 ? 0x50 : c == 11 ? 0x51 : c + (c > 5 ? 0x40 : 0x3c);
+}
+int menu_ta_codigo(int *bandera)
+{
+    if (bandera) *bandera = 0;
+    if (sp_sel || modo_sel != 3 || tb_modo() != 4) return -1;
+    if (bandera && !(tb_bits & 0x800)) *bandera = tb_20c;
+    if (tb_madrid) { if (bandera) *bandera = 0; return MADRID_TA + tb_madrid; }
+    return ta_codigo_de(tb_juego(), (tb_bits & 0x800) != 0, tb_codigo());
 }
 /* INFARTO: el juego de cursos elegido (raiz +0x208 bits 0..1): 0 OutRun 2 (csc_data_2: el arbol 0), 1 OutRun 2 SP
    (csc_data_cvt: el arbol 1); -1 fuera del INFARTO */
@@ -2632,6 +3412,9 @@ int menu_ha_juego(void) { return !sp_sel && modo_sel == 2 && tb_modo() == 2 ? tb
 /* el juego de cursos de los tableros (raiz +0x208 bits 0..1; se queda de una carrera a otra, como en el original): lo
    lee 0x2a6758 al salir del menu en cualquier modo de la consola (0x2a6978: el preset) */
 int menu_juego_cursos(void) { return tb_juego(); }
+/* MADRID DREAM elegida en OUTRUN o en OUTRUN2SP (la CONTRARRELOJ va por menu_ta_codigo) */
+int menu_prologo(void) { return !sp_sel && modo_sel == 1 && tb_modo() == 1 && !tb_madrid && tb_juego() == 0 && madrid_prologo_hay() ? tb_prol : 0; }
+int menu_madrid(void) { return sp_sel ? fsp_madrid() : modo_sel == 1 && tb_modo() == 1 ? tb_madrid : 0; }
 
 /* 0x1f6d70: tiempo de juego (licencia +0x10C, cuadros) en horas, minutos y segundos: s = cuadros / 60,2 */
 static void tiempo_lic(uint32_t cuadros, int *h, int *m, int *sg)
@@ -2698,6 +3481,7 @@ void menu_dibuja(void)
         hudd_dibuja(md, us[U_TFONDO], 0, 0, 0, 1, 1, 0);
         hudd_dibuja(md, us[U_TLOGO], 0, 0, 0, 1, 2, 0);
         hudd_dibuja(md, us[U_TSTART], 0, 0, 0, a, 3, 0);
+        cred_dibuja();                                      /* PORT BY ARKRETRO, abajo y centrado */
         return;
     }
     hudd_dibuja(md, us[U_FONDO], 0, 0, 0, 1, 0.0002f, 1);  /* detras del coche 3D */
@@ -2705,7 +3489,23 @@ void menu_dibuja(void)
     {   /* barra de ayuda encima de la rejilla de la cabecera; se funde solo si cambia de una pantalla a otra */
         int b = barra(pant), bs = fase == F_SALE ? (sig < 0 ? -1 : barra(sig)) : b;
         float a = (bs != b ? a_sal : 1) * (fase == F_ENTRA && barra_ant != b ? a_ent : 1);
-        if (b >= 0) hudd_dibuja(md, us[b], 0, 0, 0, a, 7.5f, 0);
+        if (b >= 0) {
+            /* ficha de color fijo: sin el aviso del boton Y (las piezas del segundo hueco de la barra, x 140..400) */
+            static hudd_regla_t rf[12]; static int nrf; static const hud_dat_t *rf_md; static int rf_uso = -1;
+            const int f_ = pant == P_COCHE && c_fijo(c_indice());
+            if (f_ && (rf_md != md || rf_uso != us[b])) {
+                static hudd_pz_t pz[40]; int n_ = hudd_piezas(md, us[b], 0, pz, 40), i_, j_;
+                rf_md = md; rf_uso = us[b]; nrf = 0;
+                for (i_ = 0; i_ < n_; i_++) {
+                    if (pz[i_].x < 140.0f || pz[i_].x > 400.0f) continue;
+                    for (j_ = 0; j_ < nrf && rf[j_].spr != pz[i_].spr; j_++) ;
+                    if (j_ == nrf && nrf < 12) { rf[nrf].spr = (int16_t)pz[i_].spr; rf[nrf].nuevo = -1; rf[nrf].ancla = 0; rf[nrf].modo = 1; rf[nrf].sitio = 0; rf[nrf].x0 = 140.0f; rf[nrf].x1 = 400.0f; nrf++; }
+                }
+            }
+            if (f_) hudd_reglas(rf, nrf);
+            hudd_dibuja(md, us[b], 0, 0, 0, a, 7.5f, 0);
+            if (f_) hudd_reglas(NULL, 0);
+        }
     }
     switch (pant) {
     case P_MENU: case P_MODO: case P_RANKING: case P_MULTI:
@@ -2724,17 +3524,17 @@ void menu_dibuja(void)
     case P_C2C: c2_dibuja(); break;
     case P_SALON: sa_dibuja(); break;
     case P_TABLERO: tb_dibuja(); break;
+    case P_RKLISTA: rk_dibuja(); break;
     case P_COCHE:
         an_dibuja(&a_sel, 0, a_ent * a_sal, 4, 0);
-        if (c_cursor == 2 && ficha_de(c_modelo(2)) == 7) escudo_taxi(a_ent * a_sal, 7.0f);
         if (!c_desbloqueado(c_indice()) && an_hecho(&a_sel)) hudd_dibuja(md, us[U_CAND], 0, 0, 0, a_ent * a_sal, 5, 0);
         break;
     case P_CAMBIO:
         an_dibuja(&a_sel, 0, 1, 7, 0);
-        if (c_cursor == 2 && ficha_de(c_modelo(2)) == 7) escudo_taxi(a_sal, 7.2f);
         break;
     case P_MUSICA:
         an_dibuja(&a_radio, 0, 1, 4, 0);
+        if (fase != F_SALE && an_hecho(&a_radio) && a_radio.c >= 25.0f) eq_dibuja(4.2f);   /* (Rev 2.9.3) */
         an_dibuja(&a_ayuda, 0, a_sal, 4.5f, 0);
         if (!cargando) {                                    /* (la lista nueva aun sin VRAM: sin carrusel) */
             an_dibuja(&a_sel, sacude, a_sal, 3, 0);
@@ -2802,6 +3602,11 @@ void menu_dibuja(void)
             texto_c("<", 360, y, 12, al, 4, col_tarjeta); texto_c(">", 520, y, 12, al, 4, col_tarjeta);
             texto_id(PRI[i] + v, 440, y, 12, al, 4, i == e_item ? 0x202020 : col_tarjeta);
         }
+        if (cargada[V_PAUSA]) {                             /* (rama config) CONFIGURACION y CONTROLES: los rotulos de
+                                                               la lista de la pausa (0x2C00EE cuadros 0 y 1) */
+            for (i = 0; i < 2; i++) hudd_dibuja(md, us[U_P_FILA], i, OPC_FILA_DX, OPC_FILA_DY + 40 * i, al, 4, 0);
+            if (pz_frontal) menu_pausa_dibuja();
+        }
         break; }
     }
     if (g_est) {                                            /* guardar con Y: aviso en una franja en medio de la pantalla */
@@ -2826,6 +3631,7 @@ void menu_dibuja(void)
    sonido (sfx_master); musica: 0x100210(v / 10) = volumen del flujo de musica, v / 10 * 0x3fff (musica_nivel). Sin
    licencia, los de una licencia nueva (4471A0: 10 y 10). */
 static int ap_se = -1, ap_bgm = -1;
+static void aplica_pantalla(void);
 static int vol_lic(int off) { const uint8_t *p = activa(); int v = p ? l32(p, off) : 10; return v < 0 || v > 10 ? 0 : v; }
 static int master_de(int v) { return (int)((float)v / 10.0f * 144.0f); }
 static void aplica_audio(void)
@@ -2833,6 +3639,7 @@ static void aplica_audio(void)
     int se = vol_lic(0xd4), bgm = vol_lic(0xd0);
     if (se != ap_se) { sfx_master(master_de(se)); ap_se = se; }
     if (bgm != ap_bgm) { musica_nivel((float)bgm / 10.0f); ap_bgm = bgm; }
+    aplica_pantalla();                                      /* (rama config) la posicion de la licencia */
 }
 void menu_aplica_audio(void) { aplica_audio(); }
 
@@ -2850,8 +3657,72 @@ void menu_aplica_audio(void) { aplica_audio(); }
    bloqueada (PROVISIONAL). La ventana (en el original, imagenes 0x3004x de 48C5F0 de un XST sin localizar) es un
    rectangulo claro con barra oscura (PROVISIONAL); su sitio y tamano son los del original (135, 110, 350 x filas * 16 +
    104; audio 120, 110, 380; confirmacion 120, 110, 380 x 150). */
-enum { PZ_LISTA, PZ_AUDIO, PZ_CONFIRMA };
-static int pz_estado, pz_sel, pz_aud, pz_conf, pz_t, pz_vol[2], pz_ok;
+enum { PZ_LISTA, PZ_AUDIO, PZ_CONFIRMA, PZ_VIBRA, PZ_CONFIG, PZ_POSICION };
+static int pz_estado, pz_sel, pz_aud, pz_conf, pz_t, pz_vol[2], pz_ok, pz_vib;
+/* CONFIGURACION (PS2 0x248030 crea, 0x248418 control) y CONTROLES (0x248b20 / 0x248d50), rama config. Filas de la
+   tabla 0x4187F8 0x11..0x16: el rotulo es el cuadro de 0x2C00FB (en PAUSA_OPC, el cuadro k del grupo es el
+   PAUSA_OPC_CUADROS[k] de tools/conv_menu.py: 12, 13, 0..5, 8..11), y el valor, el texto de TEXT.PS2 primero + valor.
+   POSICION DE LA PANTALLA es una accion (sin valor). En carrera (0x2481a8) faltan CAMARA y OUTRUN2SP DIF. CONTROLES:
+   la disposicion de botones (+EA, Config A..K) y la vibracion (+CC, el medidor de AUDIO). Los cambios van a la
+   licencia al momento (+3F4 |= 2; a la VMU al cerrar la pausa o al salir de OPCIONES). DESVIACION: el original los
+   escribe al cerrar la ventana; aqui se ven al momento (el formato y la posicion) */
+typedef struct { uint8_t grupo; uint8_t n; uint16_t off; uint16_t texto; uint8_t byte; } pz_fila_t;
+static const pz_fila_t PZ_CFG[6] = {
+    { 3, 0, 0, 0, 0 },          /* POSICION DE LA PANTALLA (cuadro 1): accion */
+    { 4, 2, 0xe8, 1, 1 },       /* FORMATO PANTALLA (2): Normal (4:3) / Pantalla ancha (16:9) */
+    { 5, 3, 0xd8, 3, 0 },       /* CAMARA (3) */
+    { 6, 2, 0xdc, 6, 0 },       /* VELOCIMETRO (4): Km/h / Mph */
+    { 7, 5, 0xe0, 8, 0 },       /* OUTRUN2SP DIF. (5) */
+    { 8, 2, 0xe9, 0x12, 1 } };  /* COCHES FANTASMAS (8): Si / No */
+static const pz_fila_t PZ_CTL[3] = {
+    { 9, 11, 0xea, 0x14, 1 },   /* disposicion de los botones (cuadro 9; 0x238558, lista): Config A..K */
+    { 10, 8, 0xeb, 0, 1 },      /* SENSIBILIDAD (10; 0x238be8, barra): 0..7, 4 de fabrica (fila de 0x3F8800) */
+    { 11, 11, 0xcc, 0, 0 } };   /* VIBRACION (11): 0..10 con el medidor */
+static int pz_filas[6], pz_nf, pz_cf, pz_carrera = 1;
+static int pz_val(const pz_fila_t *f)
+{
+    const uint8_t *p = activa(); int v;
+    if (!p || !f->n) return 0;
+    v = f->byte ? p[f->off] : l32(p, f->off);
+    return v < 0 || v >= f->n ? 0 : v;
+}
+static void pz_pon(const pz_fila_t *f, int v)
+{
+    uint8_t *p = activa();
+    if (!p) return;
+    if (f->byte) p[f->off] = (uint8_t)v; else p32(p, f->off, v);
+    p[0x3f4] |= 2;
+}
+static void pz_config_abre(void)
+{
+    int i; pz_nf = 0;
+    for (i = 0; i < 6; i++) if (!pz_carrera || (i != 2 && i != 4)) pz_filas[pz_nf++] = i;
+    pz_estado = PZ_CONFIG; pz_cf = 0;
+}
+/* POSICION DE LA PANTALLA: el desplazamiento de la imagen en los registros de la salida de video de la DC (VO_STARTX
+   0xA05F80EC y VO_STARTY 0xA05F80F0, los que pone vid_set_mode: los de KallistiOS al arrancar + el desplazamiento),
+   en la licencia +EE (x, pixeles) y +EF (y, lineas), con signo. DESVIACION: el original lo hace con la salida del PS2
+   y no lo guarda en esos bytes (+EE / +EF no los lee ni escribe el SLES-53998: libres) */
+#define POS_MAX_X 24
+#define POS_MAX_Y 16
+static uint32_t pos_bx, pos_by; static int pos_ok, pos_ax = 999, pos_ay = 999;
+static void aplica_pantalla(void)
+{
+    const uint8_t *p = activa(); int dx = p ? (int8_t)p[0xee] : 0, dy = p ? (int8_t)p[0xef] : 0;
+    volatile uint32_t *r = (volatile uint32_t *)0xa05f8000;
+    if (dx < -POS_MAX_X || dx > POS_MAX_X) dx = 0;
+    if (dy < -POS_MAX_Y || dy > POS_MAX_Y) dy = 0;
+    if (dx == pos_ax && dy == pos_ay) return;
+    if (!pos_ok) { pos_bx = r[0xec / 4] & 0x3ff; pos_by = r[0xf0 / 4]; pos_ok = 1; }
+    r[0xec / 4] = (pos_bx + dx) & 0x3ff;
+    r[0xf0 / 4] = ((((pos_by >> 16) & 0x3ff) + dy) & 0x3ff) << 16 | (((pos_by & 0x3ff) + dy) & 0x3ff);
+    pos_ax = dx; pos_ay = dy;
+    DIAGLOG(DBG_INFO, "PANTALLA: posicion %d %d (VO_STARTX 0x%03x)\n", dx, dy, (unsigned)((pos_bx + dx) & 0x3ff));
+}
+void menu_aplica_pantalla(void) { aplica_pantalla(); }
+/* vibracion de la licencia (+0xCC, 0..10; 10 en una licencia nueva: init 0x1a1508). La lee 0x1d0420 por 0x1201d0 y la
+   divide entre 10 (fuera de rango: 0). Sin licencia, 10 */
+int menu_vibracion(void) { const uint8_t *p = activa(); int v = p ? l32(p, 0xcc) : 10; return v < 0 || v > 10 ? 0 : v; }
 static const int PZ_FILA[6] = { 9, 8, 7, 0, 1, 4 };          /* cuadro de 0x2C00EE de cada fila */
 #define PZ_ESPERA 15
 static pvr_poly_hdr_t pz_cab;
@@ -2875,6 +3746,28 @@ static void pz_rect(float x, float y, float w, float h, uint32_t argb, float z)
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.x = x + ((k & 1) ? w : 0); v.y = y + ((k & 2) ? h : 0);
         pvr_prim(&v, sizeof v);
+    }
+}
+/* Rev 2.9.3 (pedido del usuario, con un video del original: "la radio ... tiene un ecualizador que en el original
+   tiene animacion y en el port no"). DESVIACION: la escena de la radio del PS2 (0x4400A7) es una sola pieza quieta y ni
+   ella ni los titulos (0x44002E..0x440030) animan el ecualizador; el video (otra version) enciende la rejilla de
+   puntos apagados que lleva la radio: 20 columnas de 3 px cada 4 desde x = 267 y 5 filas de 1 px cada 2 desde y = 252
+   (medidas en la escena), en el azul de los titulos (66, 150, 204). Alturas al azar, mas altas en los graves, que
+   suben de golpe y bajan poco a poco */
+static void eq_dibuja(float z)
+{
+    static float h[20]; static int t;
+    int c, f;
+    if ((t++ & 3) == 0)
+        for (c = 0; c < 20; c++) {
+            float base = 4.2f - c * 0.12f, o = base * (0.35f + (rand() % 1000) * 0.00065f);
+            if (o > h[c]) h[c] = o;
+        }
+    for (c = 0; c < 20; c++) {
+        int n = (int)(h[c] + 0.5f);
+        if (n > 5) n = 5;
+        for (f = 0; f < n; f++) pz_rect(267.0f + 4 * c, 260.0f - 2 * f, 3.0f, 1.0f, 0xFF4296CC, z);
+        h[c] -= 0.18f; if (h[c] < 0) h[c] = 0;
     }
 }
 /* ventana (PROVISIONAL, ver arriba) con las medidas de 48C5F0: cuerpo claro, cabecera de 26, pie de 16 y franja de
@@ -2950,7 +3843,7 @@ static void pz_botones(float x, float y, float w, float h, float z, int elegir)
 
 int menu_pausa_entra(void)
 {
-    pz_estado = PZ_LISTA; pz_sel = 0; pz_t = 0; pz_ok = 0;
+    pz_estado = PZ_LISTA; pz_sel = 0; pz_t = 0; pz_ok = 0; pz_carrera = 1;
     if (!md || pidx[V_PAUSA] < 0) return -1;
     if (sube_p(V_PAUSA)) { dbglog(DBG_INFO, "menu: pausa sin VRAM (libre %uK)\n", (unsigned)(pvr_mem_available() >> 10)); return -2; }
     pz_ok = 1;
@@ -2978,12 +3871,46 @@ int menu_pausa_paso(unsigned n)
             else if (pz_sel == 5) {
                 pz_estado = PZ_AUDIO; pz_aud = 0; pz_vol[0] = vol_lic(0xd4); pz_vol[1] = vol_lic(0xd0);
                 sfx_menu(SFX_ACEPTA);
-            } else sfx_menu(SFX_BLOQUEADO);                 /* CONFIGURACION, CONTROLES: no estan */
+            } else if (pz_sel == 4) {                       /* CONTROLES: disposicion (+EA) y vibracion (+CC) */
+                pz_estado = PZ_VIBRA; pz_vib = menu_vibracion(); pz_cf = 0; sfx_menu(SFX_ACEPTA);
+            } else { pz_config_abre(); sfx_menu(SFX_ACEPTA); }   /* CONFIGURACION (0x248030) */
         }
         break;
     case PZ_CONFIRMA:                                       /* 4D7B20 / 4D7C70: A confirma, B vuelve */
         if (ok) { sfx_menu(SFX_ACEPTA); pz_guarda(); return pz_conf == 1 ? PAUSA_REINTENTA : PAUSA_ABANDONA; }
         if (atras) { pz_estado = PZ_LISTA; sfx_menu(SFX_CANCELA); }
+        break;
+    case PZ_CONFIG:                                         /* 0x248418: arriba / abajo, izquierda / derecha */
+        if (ar || ab) { pz_cf = (pz_cf + (ab ? 1 : pz_nf - 1)) % pz_nf; sfx_menu(SFX_CURSOR); }
+        else if ((iz || de) && PZ_CFG[pz_filas[pz_cf]].n) {
+            const pz_fila_t *f = &PZ_CFG[pz_filas[pz_cf]]; int v = pz_val(f) + (de ? 1 : -1);
+            if (v >= 0 && v < f->n && activa()) { pz_pon(f, v); sfx_menu(SFX_CURSOR); aplica_pantalla(); }
+        } else if (ok && pz_filas[pz_cf] == 0 && activa()) { pz_estado = PZ_POSICION; sfx_menu(SFX_ACEPTA); }
+        else if (atras || ok) { pz_estado = PZ_LISTA; sfx_menu(atras ? SFX_CANCELA : SFX_ACEPTA); }
+        break;
+    case PZ_POSICION: {                                     /* la imagen con la cruceta; A / B vuelve */
+        uint8_t *p = activa(); int dx = (int8_t)p[0xee], dy = (int8_t)p[0xef];
+        if (iz && dx > -POS_MAX_X) dx--;
+        if (de && dx < POS_MAX_X) dx++;
+        if (ar && dy > -POS_MAX_Y) dy--;
+        if (ab && dy < POS_MAX_Y) dy++;
+        if ((int8_t)p[0xee] != dx || (int8_t)p[0xef] != dy) {
+            p[0xee] = (uint8_t)dx; p[0xef] = (uint8_t)dy; p[0x3f4] |= 2; aplica_pantalla(); sfx_menu(SFX_CURSOR);
+        } else if (ok || atras) { pz_estado = PZ_CONFIG; sfx_menu(atras ? SFX_CANCELA : SFX_ACEPTA); }
+        break; }
+    case PZ_VIBRA:                                          /* CONTROLES: disposicion, sensibilidad y vibracion */
+        if (ar || ab) { pz_cf = (pz_cf + (ab ? 1 : 2)) % 3; sfx_menu(SFX_CURSOR); }
+        else if ((iz || de) && pz_cf < 2) {
+            const pz_fila_t *f = &PZ_CTL[pz_cf]; int v = (pz_cf ? menu_sensibilidad() : pz_val(f)) + (de ? 1 : -1);
+            if (v >= 0 && v < f->n && activa()) { pz_pon(f, v); sfx_menu(SFX_CURSOR); }
+        } else if (iz || de) {
+            int v = pz_vib + (de ? 1 : -1);
+            if (v >= 0 && v <= 10) { pz_vib = v; sfx_menu(SFX_CURSOR); }
+        } else if (atras || ok) {
+            uint8_t *p = activa();
+            if (p && l32(p, 0xcc) != pz_vib) { p32(p, 0xcc, pz_vib); p[0x3f4] |= 2; }
+            pz_estado = PZ_LISTA; sfx_menu(atras ? SFX_CANCELA : SFX_ACEPTA);
+        }
         break;
     case PZ_AUDIO:                                          /* 0x249530 */
         if (ar || ab) {                                     /* cambia de fila: vuelve a mandar el de efectos */
@@ -3005,6 +3932,25 @@ int menu_pausa_paso(unsigned n)
     return PAUSA_SIGUE;
 }
 
+/* el valor de una fila: el texto centrado en el sitio del medidor de AUDIO y las flechas de 4463A0 */
+static void pz_valor(int i, int id, int fi, int fd, float z)
+{
+    texto_id(id, 321 + 0x97 / 2 - 2, 161 + 16 * i - 2, 4, 1, z + 3, 0x202020);
+    if (fi) texto_c("<", 321 - 24, 161 + 16 * i - 2, 1, 1, z + 3, 0x3f474a);
+    if (fd) texto_c(">", 321 + 0x97 + 4, 161 + 16 * i - 2, 1, 1, z + 3, 0x3f474a);
+}
+/* OPCIONES del frontal (rama config): las filas CONFIGURACION y CONTROLES abren las mismas ventanas (fuera de la
+   carrera, con todas las filas, como el original con 0x1b49e0 != 0x10). La pantalla PAUSA va con OPCIONES (MASCARA) */
+static void pz_frontal_abre(int config)
+{
+    pz_carrera = 0; pz_t = PZ_ESPERA; pz_frontal = 1;
+    if (config) pz_config_abre(); else { pz_estado = PZ_VIBRA; pz_vib = menu_vibracion(); pz_cf = 0; }
+}
+static void pz_frontal_paso(unsigned n)
+{
+    menu_pausa_paso(n);
+    if (pz_estado == PZ_LISTA) pz_frontal = 0;
+}
 void menu_pausa_dibuja(void)
 {
     float z = 200.0f; int i;
@@ -3031,6 +3977,41 @@ void menu_pausa_dibuja(void)
             if (pz_vol[i] < 10) texto_c(">", 321 + 0x97 - 12, 161 + 16 * i + 3, 1, 1, z + 3, 0x3f474a);
         }
     }
+    if (pz_estado == PZ_VIBRA) {                            /* CONTROLES: disposicion (Config A..K), sensibilidad y
+                                                               vibracion. SIMPLIFICADO: la sensibilidad con el medidor
+                                                               de AUDIO (0..7 -> 0..10), sin los textos Baja / Normal /
+                                                               Alta (0x1F..0x21) */
+        int v = pz_val(&PZ_CTL[0]), se = menu_sensibilidad();
+        pz_ventana(120, 110, 380, 3 * 16 + 104, z);
+        pz_botones(120, 110, 380, 3 * 16 + 104, z + 3, 0);
+        for (i = 0; i < 3; i++) {
+            hudd_dibuja(md, us[U_P_BARRA], i == pz_cf ? 1 : 0, 0, 16 * i, 1, z + 1, 0);
+            hudd_dibuja(md, us[U_P_OPC], PZ_CTL[i].grupo, 0, 16 * i, 1, z + 2, 0);
+        }
+        pz_valor(0, 0x14 + v, v > 0, v < 10, z);
+        hudd_dibuja(md, us[U_P_VOL], (se * 10 + 3) / 7, 0, 16, 1, z + 2, 0);
+        if (se > 0) texto_c("<", 321 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
+        if (se < 7) texto_c(">", 321 + 0x97 - 12, 161 + 16 + 3, 1, 1, z + 3, 0x3f474a);
+        hudd_dibuja(md, us[U_P_VOL], pz_vib, 0, 32, 1, z + 2, 0);
+        if (pz_vib > 0) texto_c("<", 321 - 12, 161 + 32 + 3, 1, 1, z + 3, 0x3f474a);
+        if (pz_vib < 10) texto_c(">", 321 + 0x97 - 12, 161 + 32 + 3, 1, 1, z + 3, 0x3f474a);
+    }
+    if (pz_estado == PZ_CONFIG || pz_estado == PZ_POSICION) {   /* CONFIGURACION (0x248030) */
+        float h = pz_nf * 16 + 104;
+        pz_ventana(120, 110, 380, h, z);
+        pz_botones(120, 110, 380, h, z + 3, 1);
+        for (i = 0; i < pz_nf; i++) {
+            const pz_fila_t *f = &PZ_CFG[pz_filas[i]]; int v = pz_val(f);
+            hudd_dibuja(md, us[U_P_BARRA], i == pz_cf ? 1 : 0, 0, 16 * i, 1, z + 1, 0);
+            hudd_dibuja(md, us[U_P_OPC], f->grupo, 0, 16 * i, 1, z + 2, 0);
+            if (f->n) pz_valor(i, f->texto + v, v > 0, v < f->n - 1, z);
+            else if (pz_estado == PZ_POSICION) {             /* el desplazamiento y las flechas de la cruceta */
+                const uint8_t *p = activa(); char b[24];
+                snprintf(b, sizeof b, "%d  %d", p ? (int8_t)p[0xee] : 0, p ? (int8_t)p[0xef] : 0);
+                texto_c(b, 321 + 0x97 / 2 - 2, 161 + 16 * i - 2, 4, 1, z + 3, 0xC08000);
+            }
+        }
+    }
     if (pz_estado == PZ_CONFIRMA) {
         pz_ventana(120, 110, 380, 150, z);
         texto_id(0x3a6, 120 + 14, 110 + 38, 1, 1, z + 3, 0x202020);
@@ -3038,3 +4019,96 @@ void menu_pausa_dibuja(void)
     }
     u_fuente = U_FUENTE;
 }
+
+/* ---------------------------------------------------------------- RANKINGS (Rev 2.9.3)
+   La consulta de las tablas: OUTRUN2SP (rksp, las de la entrada de nombre del juego de recreativa) y UN JUGADOR (rkuj,
+   las que guarda demo/main.c rk_un_jugador). Se ensenan con el tablero de la entrada de nombre (demo/nombre.c, 0x200398
+   con [0x424] = 1 y sin fila del jugador: lo que hace la demo de atraccion con 0x1ffa58) sobre el fondo de la meta.
+   Mandos: izquierda / derecha la meta A..E, arriba / abajo la pagina (1..5 / 6..10), R el modo (OUTRUN -> INFARTO ->
+   CONTRARRELOJ), Y el juego (OutRun 2 / OutRun 2 SP), X el cambio (AT / MT: las tablas de tiempo van por cambio), B
+   vuelve. Las tablas de cada cosa se abren de nuevo al cambiar (RANKSP.DAT, NOM5x.DAT del fondo y NOMTX.DAT, ~200 KB,
+   en el hueco de los tableros). DESVIACION: el original lo ensena con la lista del frontal 0x267120 (Rev 2.9.4: portada
+   en los tableros de la CONTRARRELOJ, tb_lista_*).
+   Rev 2.9.4: con UN JUGADOR, R tiene un cuarto modo, CONTRARRELOJ ETAPA (rk_v = 3): los records RKTA (comun/rksp.c)
+   por codigo. Izquierda / derecha recorre 21 posiciones (las 15 etapas, las METAS DEL REVES A..E y el curso seguido),
+   X el sentido (normal / del reves: etapas y curso seguido), Y el juego; el codigo sale de la posicion con las cuentas de
+   0x2a6758 (ta_codigo_de, como menu_ta_codigo). Se ensena con el mismo tablero (nombre_t consulta 3: tabla16 de
+   rkta_fila16, leida como la variante 0) con el fondo de la meta del registro: la etapa n con el registro n (PROBABLE:
+   el arbol de OutRun numera las 15 etapas como sus registros 0..14), las metas del reves con 10 + meta y el curso
+   seguido con el 14 (el fondo solo cambia en las metas: las etapas que no son meta llevan el de la meta A, 0x40d248),
+   sin la linea "META A" del titulo y con un rotulo de la posicion en la banda ("ETAPA n NORMAL / REVES", "META x REVES",
+   "CURSO ..."). Todo DESVIACION: el original lo ensena en la lista de los tableros y en la red. */
+static int rk_v = 1, rk_p = 1, rk_c, rk_a, rk_pag, rk_abierto;
+static void *rk_ram;
+static uint8_t rk_t16[160];                                 /* Rev 2.9.4: la tabla de la consulta 3 */
+static int rk_codigo(void)                                  /* Rev 2.9.4: el codigo de la posicion de CONTRARRELOJ ETAPA */
+{
+    int j = rk_p ? 0 : 1;                                   /* (preset 1 = OutRun 2 = juego 0: 0x2a6978) */
+    if (rk_c < 15) return ta_codigo_de(j, 0, rk_c + (rk_a ? 15 : 0));
+    if (rk_c < 20) return ta_codigo_de(j, 1, 6 + rk_c - 15);
+    return ta_codigo_de(j, 1, rk_a ? 11 : 5);
+}
+static int rk_carga(void)
+{
+    nombre_t d;
+    memset(&d, 0, sizeof d);
+    d.consulta = rk_set ? 2 : 1; d.variante = rk_v; d.preset = rk_p; d.cuenta = rk_c; d.registro4 = 10 + rk_c;
+    d.manual = rk_a; d.config = 0; d.ruta = 0; d.ram = rk_ram; d.ram_cap = TABLERO_RAM;
+    if (rk_v == 3) {                                        /* Rev 2.9.4: CONTRARRELOJ ETAPA */
+        rkta_fila16(rk_codigo(), rk_t16);
+        d.consulta = 3; d.tabla16 = rk_t16; d.variante = 0; d.manual = 0; d.cuenta = 0;
+        d.registro4 = rk_c < 15 ? rk_c : rk_c < 20 ? 10 + rk_c - 15 : 14;
+        /* el rotulo de la posicion en la banda: el fondo solo distingue las metas (RANKSP.DAT 0x40d248: las etapas que no
+           son meta llevan todas el de la meta A, 0x37000C / 0x37000D), asi que sin el rotulo la etapa no se veia */
+        if (rk_c < 15) { char e[3] = { rk_c >= 9 ? '1' : (char)('1' + rk_c), rk_c >= 9 ? (char)('0' + rk_c - 9) : 0, 0 };
+                         snprintf(d.rotulo3, sizeof d.rotulo3, "ETAPA %s %s", e, rk_a ? "REVES" : "NORMAL"); }
+        else if (rk_c < 20) snprintf(d.rotulo3, sizeof d.rotulo3, "META %c REVES", 'A' + rk_c - 15);
+        else snprintf(d.rotulo3, sizeof d.rotulo3, "CURSO %s", rk_a ? "REVES" : "NORMAL");
+    }
+    if (nombre_entra(&d)) return -1;
+    nombre_pagina(rk_pag);
+    if (rk_v == 3) dbglog(DBG_INFO, "RANKING: consulta CONTRARRELOJ ETAPA, codigo 0x%02x (posicion %d, %s), VRAM libre %uK\n", rk_codigo(),
+                          rk_c, rk_a ? "del reves" : "normal", (unsigned)(pvr_mem_available() >> 10));
+    else dbglog(DBG_INFO, "RANKING: consulta %s, variante %d preset %d meta %c cambio %s, VRAM libre %uK\n", rk_set ? "UN JUGADOR" : "OUTRUN2SP",
+           rk_v, rk_p, 'A' + rk_c, rk_a ? "MT" : "AT", (unsigned)(pvr_mem_available() >> 10));
+    return 0;
+}
+static int rk_abre(void)
+{
+    if (rk_abierto) return 0;
+    if (!(rk_ram = menu_hueco ? menu_hueco(TABLERO_RAM) : NULL)) { dbglog(DBG_ERROR, "RANKING: sin el hueco\n"); return -1; }
+    spr_suelta_todas();
+    rk_pag = 0;
+    if (rk_v == 3 && !rk_set) { rk_v = 1; rk_c %= 5; }     /* (Rev 2.9.4: ETAPA solo con UN JUGADOR) */
+    if (rk_carga()) { menu_hueco(0); rk_ram = NULL; return -1; }
+    rk_abierto = 1;
+    return 0;
+}
+static void rk_cierra(void)
+{
+    if (!rk_abierto) return;
+    nombre_sale(); rk_abierto = 0;
+    if (menu_hueco) menu_hueco(0);
+    rk_ram = NULL;
+}
+static void rk_control(unsigned n, int r1)
+{
+    int cambia = 0;
+    if (!rk_abierto) return;
+    nombre_paso(0);                                         /* (spr_paso: las escenas de la tabla) */
+    if (n & CONT_B) { sale(P_RANKING, 0); return; }
+    {   int np = rk_v == 3 ? 21 : 5;                        /* (Rev 2.9.4: 21 posiciones en CONTRARRELOJ ETAPA) */
+        if (n & CONT_DPAD_LEFT) { rk_c = (rk_c + np - 1) % np; cambia = 1; }
+        if (n & CONT_DPAD_RIGHT) { rk_c = (rk_c + 1) % np; cambia = 1; }
+    }
+    if (r1) { rk_v = rk_v == 1 ? 2 : rk_v == 2 ? 0 : rk_v == 0 && rk_set ? 3 : 1; rk_c %= 5; cambia = 1; }
+    if (n & CONT_Y) { rk_p ^= 1; cambia = 1; }
+    if (n & CONT_X) { rk_a ^= 1; cambia = rk_v == 0 || (rk_v == 3 && (rk_c < 15 || rk_c == 20)); }
+    if (n & (CONT_DPAD_UP | CONT_DPAD_DOWN)) { rk_pag ^= 1; nombre_pagina(rk_pag); sfx_menu(SFX_CURSOR); }
+    if (cambia) {
+        sfx_menu(SFX_CURSOR);
+        pvr_wait_ready();
+        if (rk_carga()) { dbglog(DBG_ERROR, "RANKING: no se pudo abrir la tabla\n"); rk_cierra(); sale(P_RANKING, 0); }
+    }
+}
+static void rk_dibuja(void) { if (rk_abierto) nombre_dibuja(3.0f); }

@@ -21,7 +21,8 @@
      licencia; en OUTRUN2SP el 9 en las variantes 1, 3, 4 y 5 y el 6 en el resto). Las voces son las mismas para
      todas (SPANISH: 0x11f048 elige el juego de voces por la variante, no por el personaje, y en espanol todos los
      juegos de 0x3527a0 dan SPANISH).
-     Las de asustada y trompo solo las dice en Coast 2 Coast (variantes 3 y 4): aqui no.
+     Las de asustada y trompo el original solo las dice en Coast 2 Coast (variantes 3 y 4); desde la Rev 2.9.3 tambien
+     aqui (DESVIACION pedida), con la bocina (0x163) y 0x71 / 0x78 en el sorteo de los derrapes.
    - INFARTO (variante 2, voces_modo(1)): sin los comentarios de zona (488BD0 solo OutRun) ni de derrapes (488C90
      solo 1, 3, 4); las listas de aterrizaje / salto del INFARTO (PC 5C0FB0 / 5C0FD0 = PS2 0x40ea30 / 0x40ea40, delante
      de sus listas de movimientos 0x40ea48 / 0x40ea88 como las del OutRun 0x40eb10 / 0x40eb20 / 0x40eb28) son
@@ -32,6 +33,7 @@
      (4B9CD0 / 0x1c00d8) es el efecto 0x18d cuando quedan 600 cuadros o menos, cada 16, 8 o 4 cuadros (por debajo de
      420 y de 240).
    Todo va por pasos de logica (60 por segundo), como el original. */
+#include <kos.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,12 +59,14 @@ static int infarto;                                     /* variante 2: sin comen
 static int acomp = 9;                                   /* la acompanante (work+8 de 489A90): elige la lista de "aire" */
 void voces_modo(int ha) { infarto = ha; }
 void voces_acompanante(int k) { acomp = k; }
+static int kitt_bolsa[16], kitt_n, kitt_espera, kitt_pend, kitt_ult = -1;   /* Rev 2.15.38: KITT (mas abajo) */
+static void kitt_calla(void);
 
-int voces_inicia(void)
+int voces_inicia_en(void *buf, uint32_t cap)
 {
     uint32_t tam;
     if (listo) return 0;
-    if (sfx_voces_inicia()) return -1;
+    if (sfx_voces_inicia_en(buf, cap)) return -1;
     T = sfx_voces_tablas(&tam);
     if (!T || tam < sizeof(tablas_t)) return -1;
     listo = 1;
@@ -88,9 +92,14 @@ static void toca_cola(void)
     cola_fin = (cola_fin + 1) & 7;
 }
 
+/* Rev 2.9.3 (pedido: "todas las voces de la chica"): 0x71 y 0x78 estan en ORC.PAK (comentarios de la misma serie que
+   los de derrapes 0x6e..0x77) pero ninguna tabla del PS2 las usa. DESVIACION: entran en el sorteo de los derrapes
+   desde el 14 (la lista de varios al azar), con el mismo retardo y prioridad */
+static const com_t extra_derr[2] = { { 0x71, 120, 0, 0, -1, 14, -1 }, { 0x78, 120, 0, 0, -1, 14, -1 } };
 static void pon_pendiente(void)
 {
     if (pend_n <= 0) return;
+    if (pend_n >= 2 && pend_n <= 6) { pend[pend_n++] = &extra_derr[0]; pend[pend_n++] = &extra_derr[1]; }
     pon_cola(pend[rand() % pend_n]);
     pend_n = 0;
 }
@@ -102,6 +111,7 @@ void voces_carrera(void)
     zona_arma = zona_pend = checkpoint = 0;
     vueltas = derr_cuadros = derr_visto = derrapando = com_vuelta = com_l1 = com_l2 = 0;
     reaccion = R_NADA; espera = 0;
+    kitt_calla(); kitt_ult = -1;
     if (listo) sfx_voz_calla();
 }
 
@@ -115,9 +125,63 @@ void voces_checkpoint(void)
     checkpoint = 1;
 }
 
+/* Rev 2.9.3 (pedido: claxon en X): 489A90 del PC en el modo OutRun ([82F23C], la bocina): la voz 0x163 si no espera
+   otra reaccion (+80 <= 0) y 90 pasos de espera. El PS2 no tiene bocina; la voz 0x163 esta en su banco HC.PAK (la
+   anade tools/conv_sonido.py a VOCES.DAT). En el INFARTO, como el PC, nada */
+void voces_bocina(void)
+{
+    if (!listo || infarto) return;
+    if (espera <= 0) { sfx_voz(0x163); espera = 90; dbglog(DBG_INFO, "VOCES: bocina, voz 0x163\n"); }
+}
+/* Rev 2.15.38: las voces de KITT del Firebird (pedido del usuario: "frases aleatorias con la voz de KITT en espanol
+   cuando se apretaba el claxon"), como el disco que compilo el 2026-12-08 (su codigo no estaba en el repositorio; se
+   rehace desde su 1ST_READ.BIN: docs/RETROCARS.md, "Voces de KITT (Rev 2.15.38)"). Las muestras, en KITT.DAT
+   (tools/kitt_voces.py), ids 0x1a0..0x1b1: 16 del claxon, 0x1af del turbo boost y 0x1b1 del aceleron.
+   - Claxon: una al azar de las 16 sin repetir hasta agotarlas (bolsa barajada; al rebarajar, la primera no es la
+     ultima que sono); si KITT aun habla (su espera: lo que dura la frase y 30 cuadros mas) no corta: se apunta y suena
+     una al acabar la espera (como mucho una pendiente).
+   - Turbo boost (despegue) y aceleron: su frase en el acto (cortan a la anterior y olvidan la pendiente).
+   - Mientras dura la espera, el motor y el derrape bajan a 0,35 (sfx_motor_duck). Van por el canal de la acompanante:
+     KITT la corta y ella le corta a el (como entonces). */
+static const uint16_t kitt_claxon_id[16] = { 0x1a0, 0x1a1, 0x1a2, 0x1a3, 0x1a4, 0x1a5, 0x1a6, 0x1a7, 0x1a8, 0x1a9, 0x1aa,
+                                            0x1ab, 0x1ac, 0x1ad, 0x1ae, 0x1b0 };
+static void kitt_di(int id, const char *que)
+{
+    sfx_voz(id); sfx_motor_duck(1); kitt_espera = sfx_voz_cuadros(id) + 30; kitt_pend = 0;
+    dbglog(DBG_INFO, "VOCES: KITT %s 0x%x (%d cuadros)\n", que, id, kitt_espera);
+}
+void voces_kitt_claxon(void)
+{
+    int k, j, t;
+    if (!listo || !sfx_voz_hay(kitt_claxon_id[0])) return;
+    if (kitt_espera > 0) { kitt_pend = 1; return; }
+    if (kitt_n <= 0) {                                  /* la bolsa: barajada (Fisher-Yates), se saca por el final */
+        for (k = 0; k < 16; k++) kitt_bolsa[k] = k;
+        for (k = 16; k > 1; k--) { j = rand() % k; t = kitt_bolsa[k - 1]; kitt_bolsa[k - 1] = kitt_bolsa[j]; kitt_bolsa[j] = t; }
+        if (kitt_claxon_id[kitt_bolsa[15]] == kitt_ult) { t = kitt_bolsa[0]; kitt_bolsa[0] = kitt_bolsa[15]; kitt_bolsa[15] = t; }
+        kitt_n = 16;
+    }
+    kitt_ult = kitt_claxon_id[kitt_bolsa[--kitt_n]];
+    kitt_di(kitt_ult, "claxon");
+}
+void voces_kitt_turbo(void) { if (listo && sfx_voz_hay(0x1af)) kitt_di(0x1af, "turbo"); }
+void voces_kitt_aceleron(void) { if (listo && sfx_voz_hay(0x1b1)) kitt_di(0x1b1, "aceleron"); }
+int voces_kitt_hay(void) { return listo && sfx_voz_hay(kitt_claxon_id[0]); }
+/* (Rev 2.15.45) las voces de la vaina (VAINA.DAT, tools/kitt_voces.py --vaina; las pone el usuario): 0x1c0 al encender el
+   turbo, 0x1c1 en la salida, 0x1c2 tras un golpe de muro y 0x1c3..0x1c7 al azar al trazar bien; sin el fichero, nada */
+void voces_vaina(int k) { if (listo && k >= 0 && k < 8 && sfx_voz_hay(0x1c0 + k) && kitt_espera <= 0) kitt_di(0x1c0 + k, "vaina"); }
+static void kitt_paso(void)
+{
+    if (kitt_espera > 0 && !--kitt_espera) {
+        sfx_motor_duck(0);
+        if (kitt_pend) { kitt_pend = 0; voces_kitt_claxon(); }
+    }
+}
+static void kitt_calla(void) { kitt_n = kitt_espera = kitt_pend = 0; sfx_motor_duck(0); }
+
 void voces_meta(void) { if (listo) sfx_voz(0x16b); }
 void voces_tiempo_fuera(void) { if (listo) sfx_voz(0x155); }
-void voces_para(void) { if (listo) sfx_voz_calla(); }
+void voces_para(void) { if (listo) sfx_voz_calla(); kitt_pend = kitt_espera = 0; sfx_motor_duck(0); }
 
 void voces_tiempo(int t)
 {
@@ -152,12 +216,23 @@ static void reacciona(const voces_coche_t *c)
         reaccion = R_SALTO; sfx_voz(T->salto[turno(&turno_salto, T->n_salto)]);
     } else reaccion = R_NADA;
     if (c->contacto && c->t_choque > 0.0f && espera <= 0) { sfx_voz(T->choque[rand() % 5]); espera = 90; }
+    /* Rev 2.9.3 (pedido: "todas las voces de la chica"): asustada (5C1540, alternando) y trompo (5C1548, alternando,
+       150 pasos de espera) que el original solo dice en COAST 2 COAST (variantes 3 y 4). DESVIACION: tambien aqui.
+       Asustada: al pasar muy cerca de un coche del trafico deprisa (la DC no tiene car+4 & 0x1000: lo marca demo/main.c);
+       trompo: al empezar un choque del estado 7 (el trompo de 48A6BC) */
+    {   static int ant_trompo, alt_a, alt_t;
+        int trompo = c->t_choque > 0.0f && c->choque == 7;
+        if (c->susto && c->t_choque <= 0.0f && espera <= 0) { sfx_voz(T->asustada[alt_a]); alt_a ^= 1; espera = 90; }
+        if (trompo && !ant_trompo && espera <= 0) { sfx_voz(T->trompo[alt_t]); alt_t ^= 1; espera = 150; }
+        ant_trompo = trompo;
+    }
 }
 
 void voces_paso(const voces_coche_t *c)
 {
     const com_t *e;
     if (!listo) return;
+    kitt_paso();
     reacciona(c);
     if (infarto) { if (espera > 0) espera--; checkpoint = 0; return; }   /* 488BD0 / 488C90: solo OutRun (y red) */
     /* 488BD0 zona */

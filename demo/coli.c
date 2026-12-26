@@ -9,14 +9,14 @@
 typedef float v3[3];
 typedef v3 quad[4];
 
-int coli_abre(coli_t *c, const uint8_t *d, uint32_t tam, const float *marco)
+__attribute__((optimize("Os"))) int coli_abre(coli_t *c, const uint8_t *d, uint32_t tam, const float *marco)
 {
     uint32_t h[12], nv, nn, nr, nl, o;
     memset(c, 0, sizeof *c);
     if (!d || tam < 52 || memcmp(d, "COL1", 4)) return -1;
     memcpy(h, d + 4, sizeof h);
     c->n = h[0]; nv = h[1]; nn = h[2]; nr = h[3]; c->x0 = h[4]; c->z0 = h[5]; c->gw = h[6]; c->gh = h[7]; nl = h[8];
-    c->tipo = h[9];
+    c->tipo = h[9]; c->zc = (int)(h[10] & 0xffff); c->xc = (int)(h[10] >> 16);                         /* (etapas propias: celdas que se corre la rejilla en z y en x; 0 en las del original) */
     o = 52;
     c->v = (const float *)(d + o); o += nv * 12;
     c->nrm = (const float *)(d + o); o += nn * 12;
@@ -217,7 +217,7 @@ static int condicion(const coli_t *c, uint16_t lista, uint32_t modo, float x, fl
 /* ---- GetYPositionProg (pc_course_world.cpp get_y_position_prog_types) */
 static uint16_t celda(const coli_t *c, float x, float z)        /* CalcCollisionArea, en la rejilla recortada */
 {
-    int cx = (int)(x + 3072.0f) / 24, cz = (int)(z + 3072.0f) / 24;
+    int cx = (int)(x + 3072.0f + 24.0f * (float)c->xc) / 24, cz = (int)(z + 3072.0f + 24.0f * (float)c->zc) / 24;
     cx = cx < 0 ? 0 : cx > 255 ? 255 : cx; cz = cz < 0 ? 0 : cz > 255 ? 255 : cz;
     cx -= (int)c->x0; cz -= (int)c->z0;
     if (cx < 0 || cz < 0 || cx >= (int)c->gw || cz >= (int)c->gh) return 0;
@@ -231,7 +231,10 @@ int coli_altura(coli_t *const raices[2], coli_pred_t *pr, uint32_t modo, float x
         tipo = intento ? seg : prim;
         c = raices[tipo];
         if (!c || !c->ok) continue;
-        cs = cosf(c->marco[3]); sn = sinf(c->marco[3]);
+        if (c->m_ang != c->marco[3] || (c->m_cs == 0.0f && c->m_sn == 0.0f)) {   /* (c2c9) el giro del marco solo cambia al */
+            coli_t *w = (coli_t *)c; w->m_ang = c->marco[3]; w->m_cs = cosf(c->marco[3]); w->m_sn = sinf(c->marco[3]);   /* colocarlo: */
+        }                                               /* sus cosf / sinf (de la libreria, lentos) una vez; los mismos valores */
+        cs = c->m_cs; sn = c->m_sn;
         dx = x - c->marco[0]; dz = z - c->marco[2];
         lx = dx * cs - dz * sn; lz = dx * sn + dz * cs; ly = *y - c->marco[1];   /* inverso de modelo_coloca */
         lista = celda(c, lx, lz);

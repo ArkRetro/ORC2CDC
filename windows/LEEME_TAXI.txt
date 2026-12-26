@@ -1,0 +1,155 @@
+Outrun RetroCars (antes OutRun Mod; con el taxi de Crazy Taxi), Rev 2.15.83, para Dreamcast (orc2cdc) - programa para Windows
+==================================================================================================
+
+Desde tu ISO de PS2 (Rev 2.15.75)
+---------------------------------
+Es lo que hace el programa si eliges tu ISO en la primera ventana (INSTRUCCIONES.txt). Lo propio de RetroCars va en
+programa\paquete\retrocars.orc, cifrado: se abre con datos que se leen de tu ISO. Desde una consola:
+   OR_RetroCars.bat --iso "D:\isos\or2.iso" --taxi "D:\dc\crazytaxi\disc.gdi" "D:\salida"
+   [--racer "D:\dc\racer.cdi"] [--canciones "D:\canciones"] [--jobs 4] [--solo-preflight]
+--canciones: la carpeta de tus canciones; sin ella, <carpeta>\OR_RetroCars\extras o la carpeta canciones de al lado del .bat.
+--taxi: el .gdi de Crazy Taxi de Dreamcast (version americana) o el disc.gdi de un RetroCars tuyo.
+Los intermedios van en OR_RetroCars\trabajo_iso; al acabar no queda en ella nada de lo propio suelto.
+Si se cancela la ventana de la ISO, el programa hace lo de siempre, que es lo que cuenta el resto de este fichero: poner al
+dia un GD-ROM de RetroCars. Con uno anterior a la 2.15.62, dale tambien la ISO desde una consola:
+   OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso"
+
+Con un disco de la Rev 2.15.62 o posterior
+------------------------------------------
+(Rev 2.15.83) MADRID DREAM pasa a 10,5 km y es la primera etapa de OUTRUN: en la tarjeta OUTRUN2, arriba / abajo elige MADRID DIURNO,
+MADRID NOCTURNO o SIN MADRID. Vale cualquier disco de RetroCars, tambien uno 2.15.82 con la etapa de antes: la cambia por la nueva.
+Para hacerle sitio se comprimen sin perdida las escenas de llegada (FINE0 a FINE9). No se quita nada.
+(Rev 2.15.82) MADRID DREAM, la etapa propia, de dia y de noche: el programa la hace en tu PC con las texturas de tu disco
+y la anade a los discos 2.15.62 o posteriores. Esta en OUTRUN (la quinta, a la derecha de las cuatro;
+arriba / abajo, de dia o de noche), en CONTRARRELOJ (las dos ultimas, con sus records) y en OUTRUN2SP (en el modo de
+juego, con R). El Crazy Taxi se puede poner de taxi de Madrid con Y en la seleccion de coche.
+Si no se pudiera hacer, el disco sale igual sin la etapa y lo dice (trabajo\registro\madrid.txt).
+(Rev 2.15.81) Con un disco 2.15.80 solo cambia el programa de la Dreamcast: la entrada en meta de la moto.
+(Rev 2.15.80) Con un disco 2.15.79 se cambian el programa de la Dreamcast y la moto (su sonido y la pierna que saca en los
+derrapes); el resto se queda como esta.
+(Rev 2.15.79) BlostKira Bike, la moto, se anade a los discos 2.15.69 o posteriores (coche, sonidos, ELEGIR COCHE,
+OUTRUN2SP y records), y su cancion, KANEDABLOST, a los 2.15.71 o posteriores. Si con ellas el disco no cabe, se quitan los
+trozos de silencio del final de las canciones del juego y, si aun hace falta, SPLASH WAVE REMASTER pasa a 29 400 Hz.
+(Rev 2.15.78) Los cinco coches propios (DeLorean, Ecto-1, Firebird, BlosTeam-A y Blost-movil) se ponen al dia con los del
+programa, sin la ISO; si uno de tu disco es de una revision mas vieja y tiene otra forma, avisa y se queda el tuyo.
+Los demas datos ya estan completos: el programa los deja como estan (el taxi, la vaina,
+los sonidos, la musica y OUTRUN2SP) y cambia el programa de la Dreamcast y, en OUTRUN2SP, los nombres de las
+fichas pequenas del coche elegido (con un disco 2.15.62 eran de Ferrari), y hace el
+sonido del turbo y del golpe de la furgoneta (MODO ARIETE, Rev 2.15.67). El interior nuevo de la furgoneta esta
+en los datos del disco 2.15.67: con uno anterior no aparece. El Salon con su cabecera
+y las olas del agua (Rev 2.15.68) son del programa: salen con cualquiera. Blost-movil (Rev 2.15.69) esta en los datos del
+disco desde el 2.15.69 (con la cabina nueva, desde el 2.15.70; con techo, desde el 2.15.71; con el techo bajo y el salpicadero nuevo, desde el 2.15.73): con uno anterior
+no aparece. No pide la ISO ni el disco de
+Racer. La cancion COASTAL DRIVE-A, el nombre BlosTeam-A y las luces de freno de la furgoneta estan en los
+datos de los discos 2.15.64 y posteriores (desde la 2.15.65, la cancion corregida): con uno anterior no aparecen. Todo lo que sigue es para discos anteriores.
+
+Que hace
+--------
+Hace un GD-ROM nuevo de OutRun para Dreamcast con el taxi y con los arreglos de la Rev 1.4
+(la entrada a Maya desde Las Vegas sin la pared negra ni las losas en el cielo, la meta de
+Maya sin las franjas blancas, la banda de guarda de la PowerVR y el agua de las ruedas en el
+asfalto mojado de Las Vegas).
+
+El taxi, Axel y sus canciones NO estan en la ISO de PS2 (son de Crazy Taxi de Dreamcast), asi
+que este programa no los fabrica: los toma de TU GD-ROM de OutRun para Dreamcast que ya los
+lleva (su disc.gdi con las pistas) y le pone el programa nuevo de la Dreamcast (la rama mod-integra
+de orc2cdc). Este paquete no lleva nada de ningun juego: lo propio de RetroCars, cifrado.
+
+Requisitos
+----------
+- Windows 10 u 11 de 64 bits. No hay que instalar nada.
+- Tu GD-ROM de Outrun RetroCars de la Rev 2.15.31 o posterior (con el taxi, el DeLorean, el
+  Ecto-1 y el Pontiac Firebird): disc.gdi, track01.iso, track02.raw y track03.iso (o
+  track03.bin de 2352 bytes) en la misma carpeta. Con uno de antes (sin COCHE10, COCHE11 o
+  COCHE12) el programa se para al empezar y lo dice: esos coches no salen de la ISO.
+- Tu ISO de PS2 de OutRun 2006 Coast 2 Coast (PAL, SLES-53998, version 1.02): de ella salen
+  los datos nuevos de esta revision (campeonatos de COAST 2 COAST, INFARTO, los recorridos de
+  OUTRUN2SP, las uniones del campeonato de Holly, los mipmaps y el agua de las ruedas), con
+  los mismos pasos que el programa de la version clasica, y los de la entrega de la Rev 2.15.7:
+  decoracion -15 %, fachadas de PALM nitidas, carteles y farolas -50 %, muros de las
+  bifurcaciones a 32x32, cielos de las uniones a 64x32 VQ, la piramide de MAYA entera, fuera
+  las vallas de Vodafone, Shell, Bridgestone y Olympus (en las de AMD, el logo del
+  paquete cifrado), la matricula BL-05-TE en los coches del jugador y en
+  el taxi, y la PAUSA con CONFIGURACION y CONTROLES en MENU.DAT (esta, solo con la ISO). Del
+  taxi (ficha 7) solo cambia la matricula. Sin la ISO se quedan los ficheros de tu disco con solo esos
+  ultimos pasos (no necesitan la ISO). (El LEEME.txt del programa clasico, "Que hace cada
+  version", lo cuenta paso a paso; no va en este paquete.)
+- Unos 3 GB libres en la carpeta de salida, y una carpeta de salida con una ruta corta (menos
+  de unos 150 caracteres, por ejemplo C:\OutRun): Windows no abre rutas de mas de 260.
+
+Uso
+---
+1. Descomprime el zip entero en una carpeta (por ejemplo C:\OR_RetroCars).
+2. Doble clic en OR_RetroCars.bat. (Si Windows avisa, "Mas informacion" y "Ejecutar de todas
+   formas": el programa no esta firmado.)
+3. Cancela la ventana de la ISO, elige el disc.gdi de tu GD-ROM con el taxi y la carpeta de
+   salida. Dentro se crea OR_RetroCars.
+   Desde una consola: OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" [--jobs 4]
+   [--racer "D:\dc\racer.cdi"]
+4. Con la ISO y un disco de RetroCars reciente tarda alrededor de una hora (los pasos de la
+   entrega sobre las 62 etapas: sombra, luz horneada, edificios...; con un disco de antes de la
+   Rev 2.15.39, ademas las 11 uniones nuevas); sin ella, unos minutos. Al final dice LISTO y
+   donde esta el disc.gdi nuevo. Los registros de cada paso, en OR_RetroCars\trabajo\registro.
+   Abrelo con Flycast o copia disc.gdi y las tres pistas a una carpeta de la SD del GDEMU.
+
+Tarjeta de musica extra (opcional, como en la version clasica)
+--------------------------------------------------------------
+Si antes de lanzarlo creas la carpeta <carpeta>\OR_RetroCars\extras y pones en ella
+   splash_wave_remaster.mp3   (la cancion)
+   supneo.jpg                 (la imagen de su tarjeta)
+(y le das la ISO), el selector de musica lleva la tarjeta SPLASH WAVE REMASTER detras de la de
+ALL I WANT, y la lista "Elige la musica" de OUTRUN2SP una fila mas con ella.
+
+Vaina de carreras (Rev 2.15.45, opcional)
+-----------------------------------------
+El disco lleva siempre una vaina de carreras en ELEGIR COCHE (la quinta ficha, VAINA RC). Sin
+mas, es la de serie: dibujada por el programa, original de RetroCars. Si tienes tu disco de
+Star Wars Episode I Racer para Dreamcast (imagen .cdi), el programa te lo pide despues de la ISO
+(Cancelar = la de serie) y saca de el la vaina con su piloto, aqui, en tu PC (tools/conv_vaina.py;
+en el paquete solo va el conversor, nada del juego). Desde una consola: --racer "D:\dc\racer.cdi".
+Las voces y la musica de la vaina no salen de ese disco: el sistema esta preparado para un
+fichero tuyo (docs/VAINA.md, "Sonido").
+
+La carpeta de salida no puede ser la del GD-ROM de entrada (no se sobrescribe tu disco).
+
+Coches propios de RetroCars
+---------------------------
+El taxi (ficha 7), el DeLorean (ficha 10) y el Pontiac Firebird (ficha 12), con sus sonidos,
+canciones y datos de salto y de vuelo (SALTO.DAT, VUELO.DAT, DLSFX.DAT, MUS72..MUS77), y el
+Ecto-1 (ficha 11) con el sonido de su rayo (ECSFX.DAT), y las voces de KITT del Firebird
+(KITT.DAT, Rev 2.15.38), no estan en la ISO de PS2: el programa deja los de TU GD-ROM de
+RetroCars tal cual. Tampoco salen de la ISO los ficheros con la tabla de coches de RetroCars
+(Rev 2.15.40 y 2.15.41: ELEGIR COCHE con solo esos cuatro coches, COCHES.DAT, el SALON, las
+tarjetas de OUTRUN2SP, los rotulos de los records y el coche del mapa de la ruta: MENU.DAT,
+COCHES.DAT, SALON.DAT, SPFE.DAT, TABLERO.DAT, RANKSP.DAT y RUTASP.DAT): se quedan los de tu
+disco. Los Ferrari del jugador (sus COCHEnn.DAT) no van en el disco nuevo.
+Segun la revision de tu GD-ROM:
+- 2.15.41 o posterior: todo como en tu disco.
+- 2.15.40: se quedan los de esa revision (las tarjetas de OUTRUN2SP y los rotulos de los
+  records de la 2.15.40).
+- 2.15.31 a 2.15.39 (con los Ferrari en ELEGIR COCHE): el programa rehace esos siete ficheros
+  con la tabla de coches de RetroCars (tools/retrocars.py), igual que los del disco de la
+  2.15.41.
+- Sin KITT.DAT (antes de la 2.15.38): el Firebird va sin las voces de KITT.
+- Anterior a la 2.15.31: el programa se para y lo dice (ver Requisitos).
+
+Espacio del GD-ROM
+------------------
+Al final, si tu disco es de antes de la Rev 2.15.39, las 11 uniones del campeonato de Holly
+van dentro de UNIONES.PAK y las canciones propias del Mod (ALL I WANT, KNIGHT RIDER, el
+DeLorean, GHOSTBUSTERS) pasan a 22 050 Hz (unos 33 MB menos): asi el disco cabe en el
+GD-ROM. Si aun asi no cabe, el programa no escribe la imagen y dice cuantos KB sobran (una
+imagen que no cabe no arranca en GDEMU). Con el disco de la 2.15.41 sobran unos 22 MB.
+
+Antes de empezar, reanudar y si algo falla (Mod 2.15.14)
+--------------------------------------------------------
+Antes de convertir, el programa comprueba en segundos que todo esta (como la version clasica,
+ver LEEME.txt "Antes de empezar"): con la ISO, tambien la fuente Segoe UI Emoji de Windows
+(seguiemj.ttf, la del taxi de la tarjeta ALL I WANT; no se puede llevar en el paquete: se busca
+en la carpeta Fonts de Windows, en cualquier unidad). Solo la comprobacion:
+   OR_RetroCars.bat "D:\dc\outrun\disc.gdi" "D:\salida" --iso "D:\isos\or2.iso" --solo-preflight
+Para reanudar, vuelve a lanzarlo con los mismos ficheros y la misma carpeta. Si dice que no
+puede escribir o reemplazar un fichero, cierra el programa que lo tenga abierto (Flycast con el
+disco anterior, el explorador, el antivirus) y vuelve a lanzarlo. Cada fallo queda en
+OR_RetroCars\trabajo\registro\errores.txt (paso, script, fichero o textura, y la ruta exacta si
+es una fuente).

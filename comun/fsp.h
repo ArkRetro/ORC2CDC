@@ -12,6 +12,7 @@ int fsp_entra(void);                        /* abre SPFE.DAT y empieza (48B210 /
 int fsp_paso(unsigned nuevos);              /* un paso de logica (60 Hz) */
 void fsp_dibuja(int fondo_tras_coche);      /* lista TR; 1: las capas 0..7 detras del coche 3D (448FD0(0x100)) */
 void fsp_sale(void);                        /* suelta SPFE.DAT y su VRAM */
+int fsp_madrid(void);                                         /* MADRID DREAM en "modo de juego": 0 no, 1 de dia, 2 de noche */
 int fsp_activo(void);
 int fsp_coche3d(void);                      /* 84A318 == 2: el coche de la eleccion (49F4D0) */
 /* lo elegido (4C05F0: 48B130 / 48B150 / 48B170 / 48B190 / 48B1B0 / 48B1D0, 43F940, 43F950) */

@@ -1,6 +1,11 @@
 /* musica.c entrada salida.adp [wav] [desplazamiento] [intercalado] (con PCM=1 en el entorno, PCM de 16 bits): una pista de MUSIC.PS2 (ADPCM de PS2, estereo
    intercalado por bloques) a ADPCM de Yamaha para el AICA de la Dreamcast, estereo intercalado por nibbles como lo
    espera snd_stream de KallistiOS (nibble bajo: derecho, alto: izquierdo). Con wav, tambien un WAV de 16 bits.
+   Con desplazamiento "pcm" la entrada es PCM de 16 bits estereo intercalado (s16le, ya a la frecuencia con la que
+   suena: 44,1 kHz; tools/menu_musica.py, la cancion del usuario) en vez de ADPCM de PS2.
+   Con desplazamiento "adp" (Mod 2.15.39, tools/musica_frec.py) al reves: la entrada es ADPCM de Yamaha estereo (un
+   MUSn.ADP, sin la cabecera de musica_frec) y la salida PCM de 16 bits estereo intercalado (s16le), decodificado como
+   el AICA (tools/prueba_musica.py, decodifica).
    Sale de tu disco: no se distribuye. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,6 +50,21 @@ static int yam_cod(yam_t *e, int x)
     return v;
 }
 
+/* el decodificador del AICA (YMZ280B; tools/prueba_musica.py) */
+static const int PASO[8] = { 230, 230, 230, 230, 307, 409, 512, 614 };
+static int16_t yam_dec(yam_t *e, int v)
+{
+    int dl = v & 7, q = ((1 + (dl << 1)) * e->paso) >> 3;
+    if (q > 32767) q = 32767;
+    e->senal += v & 8 ? -q : q;
+    if (e->senal < -32768) e->senal = -32768;
+    if (e->senal > 32767) e->senal = 32767;
+    e->paso = (PASO[dl] * e->paso) >> 8;
+    if (e->paso < 0x7f) e->paso = 0x7f;
+    if (e->paso > 0x6000) e->paso = 0x6000;
+    return (int16_t)e->senal;
+}
+
 int main(int argc, char **argv)
 {
     FILE *f; uint8_t *d; long n, p; int16_t *L, *R; long ns = 0, cap, i;
@@ -53,7 +73,20 @@ int main(int argc, char **argv)
     if (argc < 3) { fprintf(stderr, "uso: musica entrada salida.adp [wav] [desplazamiento] [intercalado]\n"); return 1; }
     f = fopen(argv[1], "rb"); fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
     d = malloc(n); fread(d, 1, n, f); fclose(f);
-    cap = (n / 16) * 28; L = malloc(cap * 2); R = malloc(cap * 2);
+    cap = (n / 16) * 28; if (cap < n / 4) cap = n / 4; L = malloc(cap * 2); R = malloc(cap * 2);
+    if (argc > 4 && !strcmp(argv[4], "adp")) {             /* ADPCM de Yamaha estereo -> PCM s16le estereo */
+        yam_t dl = { 0, 0x7f }, dr = { 0, 0x7f }; int16_t *q = malloc(n * 4 + 4);
+        for (p = 0; p < n; p++) { q[2 * p] = yam_dec(&dl, d[p] >> 4); q[2 * p + 1] = yam_dec(&dr, d[p] & 15); }
+        f = fopen(argv[2], "wb"); if (!f) return 1; fwrite(q, 4, n, f); fclose(f);
+        fprintf(stderr, "PCM: %ld muestras por canal\n", n);
+        return 0;
+    }
+    if (argc > 4 && !strcmp(argv[4], "pcm")) {             /* PCM s16le estereo: tal cual */
+        for (p = 0; p + 4 <= n; p += 4) {
+            L[ns] = (int16_t)(d[p] | d[p + 1] << 8); R[ns] = (int16_t)(d[p + 2] | d[p + 3] << 8); ns++;
+        }
+        ini = n;                                            /* (sin bloques de PS2) */
+    }
     for (p = ini; p + 2 * inter <= n; p += 2 * inter) {
         long k;
         for (k = 0; k < inter; k += 16) {

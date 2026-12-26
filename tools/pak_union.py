@@ -1,4 +1,4 @@
-"""pak_union.py entrada/ salida/ [BKnn.DAT ...] [--pak=SEGS.PAK --prefijo=SEG --tope=KB] | --huella ficheros: las uniones (BKnn.DAT, ORD7 de conv_union.py) sin repetir lo que
+"""pak_union.py entrada/ salida/ [BKnn.DAT ...] [--pak=SEGS.PAK --prefijo=SEG --tope=KB] | --huella ficheros | --anade datos/: las uniones (BKnn.DAT, ORD7 de conv_union.py) sin repetir lo que
 tienen igual, para que quepan todas las de las misiones en el GD-ROM. Lo que se ve no cambia: la demo recompone
 cada fichero byte a byte (comun/gd.c, gd_carga_en) y se comprueba aqui mismo.
 
@@ -26,6 +26,9 @@ import os, struct, sys, hashlib
 import numpy as np
 
 PAK = 'UNIONES.PAK'
+# las uniones del campeonato de Holly (conv_union.BK_REQ: BK498..) van al final del paquete, detras de todas las demas,
+# para que los trozos y los descriptores de las de antes no cambien (el orden de los nombres decide el del paquete)
+AL_FINAL = 498
 SECT = lambda n: -(-n // 2048) * 2048
 MIN, MAX, MASCARA, VENT = 256, 16384, (1 << 10) - 1, 32      # trozos de ~1,3 KB de media
 
@@ -55,6 +58,22 @@ def flujos(b):
     V = np.frombuffer(b[pv:pv + 24 * nv], np.uint8).reshape(nv, 24)
     return pv, nv, [(0, 0, b[:pv]), (1, 0, V[:, :20].tobytes()), (2, 0, V[:, 20:].tobytes()), (0, pv + 24 * nv, b[pv + 24 * nv:])]
 
+def lee(ruta):
+    """los bytes de un fichero, cerrado al volver (Rev 3.9.14 (win_fuentes): sin open().read() sueltos)"""
+    with open(ruta, 'rb') as f: return f.read()
+
+
+def escribe(ruta, b):
+    with open(ruta, 'wb') as f: f.write(b)
+
+
+def mapa(ruta):
+    """el paquete en memoria (mmap de solo lectura); el fichero se cierra enseguida (el mmap lleva su propio
+    descriptor): con un P.close() no queda nada abierto (en Windows, un PAK abierto no se puede reemplazar)"""
+    import mmap
+    with open(ruta, 'rb') as f: return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+
+
 def recompone(desc, pak):
     """el ORD7 a partir del descriptor y el paquete (como comun/gd.c)"""
     tam, nops, pv, nv = struct.unpack('<4I', desc[4:20]); sal = bytearray(tam); F = {1: bytearray(20 * nv), 2: bytearray(4 * nv)}
@@ -65,6 +84,60 @@ def recompone(desc, pak):
     V[:, :20] = np.frombuffer(bytes(F[1]), np.uint8).reshape(nv, 20); V[:, 20:] = np.frombuffer(bytes(F[2]), np.uint8).reshape(nv, 4)
     sal[pv:pv + 24 * nv] = V.tobytes()
     return bytes(sal)
+
+def descriptor(b, trozos, pak, nombre_pak):
+    """el descriptor PAKD del ORD7 b; los trozos que no estan en trozos (sha1 -> posicion) se anaden al final de pak
+    (bytearray). Devuelve (descriptor, operaciones)"""
+    pv, nv, fl = flujos(b); ops = []
+    for t, base, d in fl:
+        p = 0
+        for c in cortes(d):
+            x = d[p:c]; k = hashlib.sha1(x).digest()
+            if k not in trozos: trozos[k] = len(pak); pak += x
+            ops.append([trozos[k], len(x), base + p, t]); p = c
+    ops.sort()
+    un = []                                                  # los seguidos en el paquete y en el destino, en uno
+    for o in ops:
+        if un and un[-1][3] == o[3] and un[-1][0] + un[-1][1] == o[0] and un[-1][2] + un[-1][1] == o[2]: un[-1][1] += o[1]
+        else: un.append(o)
+    d = b'PAKD' + struct.pack('<4I', len(b), len(un), pv, nv) + nombre_pak.encode().ljust(16, b'\0')
+    d += b''.join(struct.pack('<3I', s, l, q | t << 30) for s, l, q, t in un)
+    return d, un
+
+def es_bk(f, desde=0):
+    return f.startswith('BK') and f[2:-4].isdigit() and f.endswith('.DAT') and int(f[2:-4]) >= desde
+
+def anade_sueltas(D, desde=AL_FINAL, informe=print):
+    """Mod 2.15.39 (tamano del GD-ROM): las uniones BKnn.DAT (nn >= desde, las del campeonato de Holly) que estan
+    sueltas en D (ORD7 enteras, ~1,5 MB cada una) se meten al final de UNIONES.PAK, como en la clasica: el paquete se
+    rehace con las de antes (sus descriptores, recompuestos) en el mismo orden que main, comprobando que sale igual
+    byte a byte (sus descriptores no cambian), y detras los trozos nuevos de las sueltas. Cada descriptor nuevo se
+    comprueba recomponiendo. Si el paquete de D no sale igual, no se toca nada (excepcion). Devuelve las metidas."""
+    sueltas = sorted(f for f in os.listdir(D) if es_bk(f, desde) and lee(os.path.join(D, f))[:4] == b'ORD7')
+    if not sueltas: return []
+    ruta = os.path.join(D, PAK); P = lee(ruta)
+    antes = sorted((f for f in os.listdir(D) if es_bk(f)), key=lambda f: (int(f[2:-4]) >= AL_FINAL, f))
+    trozos = {}; pak = bytearray(); viejos = 0
+    for f in antes:
+        if f in sueltas: continue
+        b = lee(os.path.join(D, f))
+        if b[:4] != b'PAKD' or b[20:36].rstrip(b'\0') != PAK.encode(): continue
+        d, _ = descriptor(recompone(b, P), trozos, pak, PAK); viejos += 1
+        if d != b: raise RuntimeError('%s: su descriptor no sale igual al rehacer %s' % (f, PAK))
+    if bytes(pak) != P: raise RuntimeError('%s no sale igual al rehacerlo (%d / %d bytes)' % (PAK, len(pak), len(P)))
+    nuevos = {}
+    for f in sueltas:
+        b = lee(os.path.join(D, f)); d, _ = descriptor(b, trozos, pak, PAK)
+        assert len(d) <= 2048, '%s: descriptor de mas de un sector (comun/gd.c lee uno)' % f
+        assert recompone(d, pak) == b, f
+        nuevos[f] = d
+    escribe(ruta + '.tmp', bytes(pak)); os.replace(ruta + '.tmp', ruta)
+    for f, d in nuevos.items():
+        escribe(os.path.join(D, f) + '.tmp', d); os.replace(os.path.join(D, f) + '.tmp', os.path.join(D, f))
+    kb = sum(SECT(struct.unpack('<I', d[4:8])[0]) for d in nuevos.values()) >> 10
+    informe('uniones sueltas a %s: %d (%s..%s), %d KB sueltas -> paquete +%d KB; %d descriptores de antes iguales' %
+            (PAK, len(sueltas), sueltas[0], sueltas[-1], kb, (len(pak) - len(P)) >> 10, viejos))
+    return sueltas
 
 def huella(b):
     """la de comun/gd.c con DIAG_PAK: h = h * 31 + byte (32 bits)"""
@@ -77,11 +150,15 @@ def main():
     if '--huella' in sys.argv:                           # --huella f...: la huella de cada ORD7 suelto
         for f in a: b = open(f, 'rb').read(); print('%s %u bytes, huella %08x' % (f, len(b), huella(b)))
         return
+    if '--anade' in sys.argv:                            # --anade datos/: las uniones del arbol 302 sueltas, a UNIONES.PAK
+        for D in a: anade_sueltas(D)
+        return
     global PAK
     op = dict(x[2:].split('=', 1) for x in sys.argv[1:] if x.startswith('--') and '=' in x)
     PAK = op.get('pak', PAK); pre = op.get('prefijo', 'BK'); tope = int(op.get('tope', 0)) << 10
     ent, sal = a[0], a[1]
-    nombres = a[2:] or sorted(f for f in os.listdir(ent) if f.startswith(pre) and f[len(pre):len(pre) + 1].isdigit() and f.endswith('.DAT'))
+    nombres = a[2:] or sorted((f for f in os.listdir(ent) if f.startswith(pre) and f[len(pre):len(pre) + 1].isdigit() and f.endswith('.DAT')),
+                              key=lambda f: (pre == 'BK' and int(f[len(pre):-4]) >= AL_FINAL, f))
     if tope:                                                 # las que no dejan sitio a la ventana y al descriptor: sueltas
         sueltas = [nm for nm in nombres if SECT(os.path.getsize(os.path.join(ent, nm))) + 65536 + 131072 > tope]
         os.makedirs(sal, exist_ok=True)
@@ -93,20 +170,7 @@ def main():
     for nm in nombres:
         b = open(os.path.join(ent, nm), 'rb').read(); antes += len(b)
         if b[:4] != b'ORD7': raise SystemExit('%s no es ORD7 (ya empaquetado?)' % nm)
-        pv, nv, fl = flujos(b); ops = []
-        for t, base, d in fl:
-            p = 0
-            for c in cortes(d):
-                x = d[p:c]; k = hashlib.sha1(x).digest()
-                if k not in trozos: trozos[k] = len(pak); pak += x
-                ops.append([trozos[k], len(x), base + p, t]); p = c
-        ops.sort()
-        un = []                                              # los seguidos en el paquete y en el destino, en uno
-        for o in ops:
-            if un and un[-1][3] == o[3] and un[-1][0] + un[-1][1] == o[0] and un[-1][2] + un[-1][1] == o[2]: un[-1][1] += o[1]
-            else: un.append(o)
-        d = b'PAKD' + struct.pack('<4I', len(b), len(un), pv, nv) + PAK.encode().ljust(16, b'\0')
-        d += b''.join(struct.pack('<3I', s, l, q | t << 30) for s, l, q, t in un)
+        d, un = descriptor(b, trozos, pak, PAK)
         if tope: assert len(d) <= 131072, '%s: descriptor de mas de 128 KB' % nm
         else: assert len(d) <= 2048, '%s: descriptor de mas de un sector (comun/gd.c lee uno)' % nm
         descs[nm] = d

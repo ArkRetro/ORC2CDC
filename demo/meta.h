@@ -26,6 +26,8 @@ typedef struct {
 } meta_t;
 
 int  meta_carga(void);                              /* lee META.DAT; 0 = bien */
+int  meta_carga_en(uint8_t *buf, uint32_t cap);    /* lo mismo en buf (cap bytes; NULL: del monton) */
+int  meta_prestada(void);                           /* META.DAT esta en un hueco ajeno (meta_carga_en) */
 int  meta_lista(void);
 void meta_suelta(void);                             /* libera META.DAT (fuera de la carrera) */
 int  meta_escena(int variante, int preset, int meta);   /* 49C9C0: la escena (meta = 450380(8) - 0xA) */
@@ -43,4 +45,5 @@ int  salida_activa(void);
 void salida_suelta(void);                           /* fin de la escena: suelta el guion */
 void salida_sfx_paso(void);                         /* cada cuadro (segundos trozos de los efectos largos) */
 void salida_sfx_calla(void);
+extern int salida_mudo;                             /* (Rev 2.15.49) 1: los efectos del guion de la salida callados (la vaina: su derrape y su motor son del coche de OutRun) */
 #endif

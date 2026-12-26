@@ -1,0 +1,55 @@
+OUTRUN RETROCARS PARA DREAMCAST - PROGRAMA PARA WINDOWS (Rev 2.15.83)
+====================================================================
+
+Hace el disco de RetroCars desde tu ISO de PS2 de OutRun 2006.
+Los coches, sonidos, canciones e imagenes propios de RetroCars van cifrados en este programa y solo se abren con tu ISO.
+
+QUE NECESITAS
+- Windows 10 u 11 de 64 bits. No hay que instalar nada mas.
+- Unos 4 GB libres.
+- OBLIGATORIO: tu ISO de OutRun 2006 Coast 2 Coast de PS2, europea (SLES-53998, version 1.02), sin modificar.
+- OBLIGATORIO: tu disco de Crazy Taxi de Dreamcast, version americana (10S 51035), en formato .gdi con sus pistas.
+  De el salen el taxi, Axel y la cancion ALL I WANT.
+  Si no lo tienes, vale el disc.gdi de un RetroCars tuyo: de el salen esas tres cosas y, si las lleva, la vaina y las
+  canciones KNIGHT RIDER, POWER OF LOVE y GHOSTBUSTERS.
+- OPCIONAL: tu disco de Star Wars Episode I Racer de Dreamcast (.cdi), para la vaina con su piloto.
+  Sin el, la de tu disco de RetroCars si lo usas y la lleva; si no, una propia mas sencilla.
+
+PASOS
+1. Descomprime este zip entero en una ruta corta, por ejemplo C:\OR_RetroCars
+2. Copia tus canciones en la carpeta "canciones" (ver abajo).
+3. Doble clic en OR_RetroCars.bat
+   Si Windows avisa, "Mas informacion" y "Ejecutar de todas formas" (el programa no esta firmado).
+4. Elige tu ISO de PS2.
+5. Elige el .gdi de tu Crazy Taxi (o el disc.gdi de tu RetroCars).
+6. Elige tu disco de Racer, o Cancelar.
+7. Elige una carpeta de salida distinta de la de tus discos.
+8. Si avisa de que faltan canciones, elige su carpeta o sigue sin ellas.
+9. Espera a que ponga LISTO: tarda horas. Se puede cerrar y volver a lanzar con lo mismo: sigue donde iba.
+
+El disco nuevo queda en <tu carpeta>\OR_RetroCars : disc.gdi y sus tres pistas.
+- Flycast: abre disc.gdi.
+- GDEMU: copia los cuatro ficheros a una carpeta numerada de la tarjeta SD.
+
+PARA QUE SALGA TODO, SIN QUE FALTE NADA
+Los tres juegos (ISO de OutRun 2006, Crazy Taxi y Racer) y estos cinco ficheros tuyos en la carpeta "canciones", al lado de
+OR_RetroCars.bat, con estos nombres:
+- knight_rider.mp3, power_of_love.mp3, ghostbusters.mp3
+- splash_wave_remaster.mp3 y su imagen supneo.jpg
+No van en el programa porque son de otros autores. Si falta alguno, el programa avisa antes de empezar; puedes elegir otra
+carpeta o seguir sin ellos (esas canciones no salen en el selector de musica).
+
+SOLO PONER AL DIA UN DISCO DE RETROCARS (minutos)
+Si ya tienes un disco 2.15.62 o posterior: doble clic, pulsa Cancelar cuando pida la ISO y elige su disc.gdi.
+Se cambian el programa del juego y los cinco coches propios (DeLorean, Ecto-1, Firebird, BlosTeam-A y Blost-movil);
+la vaina, el taxi y sus sonidos se quedan como estan.
+BlostKira Bike se anade si tu disco es 2.15.69 o posterior, y su cancion KANEDABLOST si es 2.15.71 o posterior.
+MADRID DREAM, la etapa nueva de dia y de noche, se anade a todos: el programa la calcula en tu PC.
+Si el disco no cabe, el programa quita el silencio del final de las canciones del juego y pasa SPLASH WAVE REMASTER a 29 400 Hz.
+
+SI ALGO FALLA
+- Lee el mensaje de la ventana y vuelve a lanzarlo con la misma carpeta.
+- Los registros estan en <tu carpeta>\OR_RetroCars\trabajo_iso\registro (o trabajo\registro si solo lo pones al dia)
+- LEEME_TAXI.txt explica todo con mas detalle.
+
+Uso personal. El disco lleva datos de tus juegos: no lo compartas.

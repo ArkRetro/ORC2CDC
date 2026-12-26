@@ -11,12 +11,17 @@ tecla x; espera 6; foto ${P}_4                                       # menu prin
 if [ -n "${MENU_SP:-}" ]; then                                       # MENU_SP=1: OUTRUN2SP (uno a la derecha; sin
     tecla Right; espera 3; foto ${P}_5                               # MULTIPLAYER): el frontal de recreativa (fsp.c)
     tecla x; espera_log 'FSP: frontal' 30; espera 5; foto ${P}_6     # elige coche (el coche 3D)
+    for _c in $(seq 1 ${SP_COCHE:-0}); do tecla Right; espera 2; done; [ "${SP_COCHE:-0}" = 0 ] || foto ${P}_6c   # (Rev 2.15.61) SP_COCHE=n: n a la derecha
     tecla x; espera 5; foto ${P}_7                                   # elige transmision
     tecla x; espera 5; foto ${P}_8                                   # elige modo de juego (OutRun, lado 0 "Recorrido
     if [ "${SP_LADO:-1}" = 1 ]; then                                 # OutRun2SP": preset 0, arbol 1); SP_LADO=0 sin el R
         tecla v; espera 3; foto ${P}_8b                              # gatillo R: el otro lado ("OutRun2": preset 1, arbol 0)
     fi
-    tecla x; espera 5; foto ${P}_9                                   # elige la musica
+    for _f in $(seq 1 ${SP_FILA:-0}); do xdotool keydown Right; sleep 0.1; xdotool keyup Right; espera 2; done   # SP_FILA=n: n filas a la derecha (3 / 4: los 15
+    [ "${SP_FILA:-0}" = 0 ] || foto ${P}_8c                          # recorridos de OutRun / Contrarreloj, presets 2 / 3)
+    tecla x; espera 5; foto ${P}_9                                   # elige la musica (o la configuracion: Contrarreloj)
+    if [ -n "${SP_CONF:-}" ]; then tecla x; espera 5; foto ${P}_9b; fi   # SP_CONF=1: la Contrarreloj pide antes la
+                                                                     # configuracion del coche (la pulsacion de arriba)
     tecla x; espera 1; foto ${P}_carga                               # la pantalla de carga (el mapa, demo/pcarga.c)
     espera_log 'VRAM: zona del curso' 90; espera ${ESPERA_CARRERA:-15}
 else
@@ -47,6 +52,11 @@ if [ "${MODO_JUEGO:-0}" = 3 ]; then                                  # CONTRARRE
     tecla x; espera_log 'TABLERO: clave 0x26' 30; espera 4; foto ${P}_5t   # seleccion de coche)
 fi
 tecla x; espera 6; foto ${P}_6                                       # coche
+if [ -n "${COCHE_DER:-}" ]; then                                    # COCHE_DER=n: n fichas a la derecha en el carrusel (con
+    for _c in $(seq 1 $COCHE_DER); do tecla Right; espera 1; done   # -DPRUEBA_COCHES_TODOS para las cerradas), Y (el color:
+    espera 5; foto ${P}_6k; tecla d; espera 3; foto ${P}_6y         # en una ficha de color fijo no cambia nada ni sale su aviso)
+    tecla v; espera 4; foto ${P}_6t; tecla v; espera 4              # y R: la variante "_t" de la ficha, ida y vuelta
+fi
 if [ "${MODO_JUEGO:-0}" = 0 ] && [ -n "${C2C_RECORRE:-}" ]; then     # B: del coche al detalle de la mision y otra vez A
     tecla c; espera 5; foto ${P}_6b; tecla x; espera 6; foto ${P}_6c
 fi

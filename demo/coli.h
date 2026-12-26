@@ -13,10 +13,11 @@ typedef struct {
     const float *v, *nrm;                    /* vertices y normales (x, y, z) */
     const coli_pol_t *p;
     const uint16_t *rec, *rej, *li;          /* registros de normales (4), rejilla recortada, listas */
-    uint32_t n, x0, z0, gw, gh, tipo;
+    uint32_t n, x0, z0, gw, gh, tipo; int zc, xc;            /* zc: celdas de z que se corre la rejilla (etapas propias) */
     float marco[4];                          /* colocacion en el marco de la carrera (x, y, z, giro y; modelo_coloca) */
     int ok;
     int mat;                                 /* 1: los bits 4-7 de banderas son el codigo de superficie (seccion 4) */
+    float m_ang, m_cs, m_sn;                 /* (c2c9) cosf / sinf de marco[3] guardados (m_ang: el angulo de esos) */
 } coli_t;
 typedef struct { uint32_t recent[16], cursor, easy; } coli_pred_t;   /* EasyLctPredictionState */
 

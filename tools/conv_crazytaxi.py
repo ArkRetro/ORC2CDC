@@ -178,22 +178,21 @@ def _placa_ark_retro():
     d.rectangle([2, 2, 61, 3], fill=(28, 58, 145, 255))
     d.rectangle([2, 28, 61, 29], fill=(185, 30, 30, 255))
     txt = 'ARK-RETRO'
+    # Arial Bold (o Arial) de Windows / WSL, como antes (no se puede redistribuir); con tools/fuentes.py (Mod 2.15.14,
+    # win_fuentes): %WINDIR%\\Fonts en cualquier unidad y error claro con las rutas probadas, en vez de caer callado a
+    # la fuente de mapa de bits de Pillow (otra placa distinta sin avisar)
+    import fuentes
+    try: ruta = fuentes.sistema('arialbd.ttf', 'OR2_FUENTE_ARIAL')
+    except fuentes.FuenteNoEncontrada: ruta = fuentes.sistema('arial.ttf', 'OR2_FUENTE_ARIAL')
     font = None
-    for ruta in ('C:/Windows/Fonts/arialbd.ttf', 'C:/Windows/Fonts/arial.ttf',
-                 '/mnt/c/Windows/Fonts/arialbd.ttf', '/mnt/c/Windows/Fonts/arial.ttf'):
-        try:
-            for sz in range(9, 3, -1):
-                f = ImageFont.truetype(ruta, sz)
-                bb = d.textbbox((0, 0), txt, font=f)
-                if bb[2] - bb[0] <= 50:
-                    font = f
-                    break
-            if font is not None:
-                break
-        except Exception:
-            pass
+    for sz in range(9, 3, -1):
+        f = fuentes.carga_ruta(ruta, sz)
+        bb = d.textbbox((0, 0), txt, font=f)
+        if bb[2] - bb[0] <= 50:
+            font = f
+            break
     if font is None:
-        font = ImageFont.load_default()
+        raise ValueError('ARK-RETRO no cabe en la placa con %s' % ruta)
     bb = d.textbbox((0, 0), txt, font=font)
     x = (64 - (bb[2] - bb[0])) // 2 - bb[0]
     y = (28 - (bb[3] - bb[1])) // 2 - bb[1]
